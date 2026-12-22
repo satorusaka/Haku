@@ -323,7 +323,7 @@ export const { catalog, refresh, browse, search, resolve } = defineRuntimeModule
 - Images are references, never bytes. An image is a URL, or `{ url, headers }` for a service that takes its key in a header. Haku fetches it under the module's network rules and rate budget, four at a time and up to 25 MB each. `ctx.secret` works in both, and the reference keeps working after a restart.
 - Haku leaves out an item with a wrong shape and says so in the connection's log. The testing kit's `module.photos` throws instead, and `haku dev --photos ''` tries the real service.
 
-- Haku asks `resolve` when a Photos background is saved, then every hour for collections, and again after the connection's settings or your extension's version change. A photo keeps its place in the cache as long as its `id`, `width` and `height` stay the same, so a link that expires is fine.
+- Haku asks `resolve` when a Photos background is saved or a page with a Photos widget is published, then every hour for collections, and again after the connection's settings or your extension's version change. A photo keeps its place in the cache as long as its `id`, `width` and `height` stay the same, so a link that expires is fine.
 - Studio's preview also asks `resolve`, one pick at a time and for the first page only, so put photos worth showing first and mark a pick that no longer exists as missing.
 - A release that stops declaring a kind of pick a display shows can't be installed as an update (`EXTENSION_UPDATE_BLOCKED`). Keep understanding old kinds.
 

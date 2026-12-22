@@ -6,8 +6,8 @@ import { documentClock } from '@haku/browser/v3'
 import { boundIds, calendarRangeFor, displayPaths, historyFreshUntil, readAgainMs, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, widgetResources, type RuntimeResource, type SlotFill } from '@haku/browser/v3-runtime'
 import { gridPitch, gridRect, type GridProfile, type V1RuntimeWidgetState } from '@haku/contracts'
 import { civilDateOf, sunAt, v3GridScale, v3PageSize, type V3Manifest, type V3Registry, type V3SunDay } from '@haku/contracts/v3'
-import { useDisplayStyle, type DisplayWidget } from '@haku/renderer-react'
-import { WidgetV3, sceneClockDemand, type V3CoverContext, type V3Environment, type V3Intent } from '@haku/renderer-react/v3'
+import { useDisplayStyle, usePagePhoto, type DisplayWidget } from '@haku/renderer-react'
+import { WidgetV3, sceneClockDemand, type V3CoverContext, type V3Environment, type V3Intent, type V3Photo } from '@haku/renderer-react/v3'
 
 /** What every tile on the display shares: the household's formats and sun table, the clock, and the display settings. */
 export type TileHost = {
@@ -77,7 +77,7 @@ function useRequested(manifest: V3Manifest, widget: DisplayWidget, host: Pick<Ti
  * A v3 widget in its grid cell. `state` is the widget's live input states (already faded and without actions while
  * the display reconnects); `onIntent` is left out when commands can't go out.
  */
-export const V3Tile = memo(function V3Tile({ widget, manifest, registry, profile, cols, rows, state, host, ambient, live, onIntent, slots, cover, openCover }: {
+export const V3Tile = memo(function V3Tile({ widget, manifest, registry, profile, cols, rows, state, host, ambient, live, onIntent, slots, cover, openCover, photo }: {
   widget: DisplayWidget
   manifest: V3Manifest
   registry: V3Registry
@@ -94,10 +94,13 @@ export const V3Tile = memo(function V3Tile({ widget, manifest, registry, profile
   slots?: Record<string, SlotFill>
   /** Set when the widget shows as a cover (HAK-326): its event, countdown and Dismiss. */
   cover?: V3CoverContext
+  /** The photo its photos setting shows now (HAK-548). */
+  photo?: V3Photo
   /** What tapping an `opensCover` node does: the display's cover of `kind` for this resource, while it has one. */
   openCover?: (kind: string, resourceId: string) => (() => void) | undefined
 }) {
   const style = useDisplayStyle()
+  const pagePhoto = usePagePhoto()
   // 0×0 is a Full Page widget (doc 29): it fills the screen at real size and picks its page layout by size class (doc 32).
   const page = cols === 0
   const footprint = page ? 'page' : `${cols}x${rows}`
@@ -134,7 +137,7 @@ export const V3Tile = memo(function V3Tile({ widget, manifest, registry, profile
   })
   // Pictures come from this server only, such as media artwork at its runtime path (HAK-132).
   return <WidgetV3 manifest={manifest} footprint={footprint} resources={resources} registry={registry} settings={widget.settings}
-    resolveAsset={serverAsset} env={env} variant={variant} onIntent={onIntent} {...(complications ? { complications } : {})} {...(cover ? { cover } : {})} {...(opener ? { openCover: opener } : {})} />
+    resolveAsset={serverAsset} photo={photo} backgroundPhoto={pagePhoto} env={env} variant={variant} onIntent={onIntent} {...(complications ? { complications } : {})} {...(cover ? { cover } : {})} {...(opener ? { openCover: opener } : {})} />
 }, sameTile)
 
 /**

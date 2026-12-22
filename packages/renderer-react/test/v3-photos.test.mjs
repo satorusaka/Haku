@@ -1,0 +1,50 @@
+// HAK-548: the photo a widget shows and what it can read of it.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { register } from 'node:module'
+register('./tsx-hooks.mjs', import.meta.url)
+const { createElement } = await import('react')
+const { renderToStaticMarkup } = await import('react-dom/server')
+const { WidgetPreview, WidgetV3 } = await import('../src/v3/index.tsx')
+
+const ref = name => ({ ref: name })
+const present = name => ({ field: ref(name), present: true })
+const manifest = layouts => ({
+  formatVersion: 3, kind: 'widget', key: 'demo.photo', release: '1.0.0', title: 'Photo', inputs: {},
+  settings: { photos: { kind: 'photos', label: 'Photos', default: null } }, layouts,
+})
+const caption = { type: 'column', children: ['place', 'date'].map(field => ({ type: 'text', text: ref('$photo.' + field) })) }
+const tile = manifest([{ footprint: '4x4', artwork: { image: ref('$photo.image'), fill: 'image', scrim: [present('$photo.place')] }, root: caption }])
+const wall = { type: 'column', children: [{ type: 'text', text: ref('$background.photo.place') }] }
+const page = manifest([{ footprint: 'page', artwork: { image: ref('$photo.image'), fill: 'image', scrim: [{ any: [present('$photo.image'), present('$background.photo')] }] }, root: wall }])
+const photo = { src: '/api/v1/runtime/photos/1/renditions/640', focus: { x: 0.25, y: 0.5 }, takenAt: '2026-04-08T23:30:00', place: 'Hokkaido' }
+const env = { locale: 'en-GB', timeZone: 'America/New_York', theme: 'light', now: 0 }
+const draw = (widget, footprint, props) => renderToStaticMarkup(createElement(WidgetV3, { manifest: widget, footprint, resources: {}, env, ...props }))
+
+test('a tile shows its photo around its focus, with the date where it was taken', () => {
+  const html = draw(tile, '4x4', { photo })
+  assert.match(html, /<img[^>]+src="\/api\/v1\/runtime\/photos\/1\/renditions\/640"[^>]+object-position:25% 50%/)
+  assert.match(html, /Hokkaido/)
+  assert.match(html, /8 April 2026/)
+  assert.match(html, /data-paint="artwork"/)
+})
+
+test('the shade along the bottom shows only for a caption', () => {
+  assert.match(draw(tile, '4x4', { photo }), /data-scrim="bottom"/)
+  assert.match(draw(tile, '4x4', { photo: { src: photo.src } }), /data-scrim="none"/)
+  assert.doesNotMatch(draw(tile, '4x4', {}), /hv3-artwork/)
+})
+
+test('a page draws its own photo over the wallpaper, or shades the wallpaper photo', () => {
+  assert.match(draw(page, 'page', { photo }), /renditions\/640/)
+  const behind = draw(page, 'page', { backgroundPhoto: photo })
+  assert.doesNotMatch(behind, /<img/)
+  assert.match(behind, /data-scrim="bottom"/)
+  assert.match(behind, /data-theme="dark"/)
+  assert.match(behind, /Hokkaido/)
+  assert.doesNotMatch(draw(page, 'page', {}), /hv3-artwork/)
+})
+
+test('a preview shows a sample photo', () => {
+  assert.match(renderToStaticMarkup(createElement(WidgetPreview, { manifest: tile, footprint: '4x4' })), /<img[^>]+src="data:image\/svg/)
+})

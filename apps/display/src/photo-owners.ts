@@ -1,0 +1,48 @@
+import { gridRect } from '@haku/contracts'
+import type { DisplayPhotos, GridProfile, PhotoSelection, V1Background, V1Configuration } from '@haku/contracts'
+import { chosenPhotos, type V3Manifest } from '@haku/contracts/v3'
+
+// What on a display shows photos (HAK-546, HAK-548): its own background, each page's, and each Photos widget. Every one
+// plays by itself, at the size of its own box.
+
+type Page = Pick<V1Configuration['pages'][number], 'id' | 'background' | 'widgets' | 'layouts' | 'fullPage'>
+type Size = { width: number; height: number }
+/** The display's own background is '', a page's has the page's id and a widget its own id. */
+export type PhotoOwner = string
+export type PhotosShown = {
+  owner: PhotoOwner
+  photos: PhotoSelection
+  blur: number
+  box: Size
+  /** The server's list of its photos, once there is one. */
+  list?: { playlistId: string; version: number }
+  /** Set for a widget, which has a shuffle of its own. */
+  widgetId?: string
+}
+
+export function photosShown<P extends Page>({ background, pages, packages, sources, orientation, screen, profileOf }: {
+  background: V1Background | null
+  pages: readonly P[]
+  packages: ReadonlyMap<string, Pick<V3Manifest, 'settings'>>
+  sources: DisplayPhotos | undefined
+  orientation: 'landscape' | 'portrait'
+  screen: Size
+  profileOf: (page: P) => GridProfile
+}): PhotosShown[] {
+  const behind = (pageId: string | null, own: V1Background | null): PhotosShown[] => own?.type !== 'photos' ? [] : [{
+    owner: pageId ?? '', photos: own, blur: own.blur, box: screen, list: sources?.backgrounds.find(item => item.pageId === pageId),
+  }]
+  return [...behind(null, background), ...pages.flatMap(page => [...behind(page.id, page.background), ...page.widgets.flatMap((widget): PhotosShown[] => {
+    const manifest = packages.get(widget.definitionId)
+    const photos = manifest && chosenPhotos(manifest, widget.settings)
+    if (!photos) return []
+    const placement = page.layouts[orientation]?.placements.find(item => item.instanceId === widget.id)
+    const box = page.fullPage?.instanceId === widget.id ? screen : placement && gridRect(profileOf(page), placement)
+    if (!box) return []
+    return [{ owner: widget.id, photos, blur: 0, box: { width: box.width, height: box.height }, list: sources?.widgets.find(item => item.widgetId === widget.id), widgetId: widget.id }]
+  })])]
+}
+
+/** Whose photos are on screen with a page, or with the display's settings when there is none. */
+export const photosOnPage = (page: Page | undefined): PhotoOwner[] =>
+  page ? [page.background ? page.id : '', ...page.widgets.map(widget => widget.id)] : ['']

@@ -283,14 +283,17 @@ const slate = '#3f4b58'
 /**
  * v2's artwork surface (HAK-312): while the layout's artwork applies, the tile's brand colour from the image's average,
  * darkened and clamped as v2's (a slate until it is known), or the image itself under v2's edge scrim. No image to draw
- * leaves the plain surface.
+ * leaves the plain surface. A layout that says when to shade gets `scrim` in place of the edge scrim; on a page
+ * showing the wallpaper that shade can stand alone over it.
  */
-export function artworkSurface(artwork: V3Layout['artwork'], scope: Scope, sampled: string | undefined, resolve?: (source: unknown) => string | undefined) {
+export function artworkSurface(artwork: V3Layout['artwork'], scope: Scope, sampled: string | undefined, resolve?: (source: unknown) => string | undefined, onWallpaper = false):
+  { brand?: string; image?: string; scrim?: 'bottom' | 'none' } | undefined {
   if (!artwork || (artwork.when && !conditionMatches(artwork.when, scope))) return undefined
   if (artwork.fill === 'image') {
     const source = read(artwork.image, scope)
     const url = typeof source === 'string' && source ? (resolve ? resolve(source) : source) : undefined
-    return url ? { image: url } : undefined
+    const scrim = artwork.scrim && (conditionMatches(artwork.scrim, scope) ? 'bottom' as const : 'none' as const)
+    return url ? { image: url, ...(scrim ? { scrim } : {}) } : onWallpaper && scrim === 'bottom' ? { scrim } : undefined
   }
   return { brand: clampBackground(sampled ? artworkTone(sampled) : slate) }
 }

@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { PagePicker } from "./page-picker"
 import { sampleCatalog } from "./sample"
-import { WidgetPicker } from "./widget-picker"
+import { categoryOf, WidgetPicker } from "./widget-picker"
 
 Element.prototype.getAnimations ??= () => []
 let root: Root
@@ -33,5 +33,11 @@ it.each([
   expect(screen.getByRole("searchbox", { name: search })).toBeInTheDocument()
   expect(screen.getByText("Cancel")).toBeInTheDocument()
   expect(sections()).toHaveLength(0)
-  await waitFor(() => expect(sections().length).toBeGreaterThan(1))
+  // The order matters here, not how soon: drawing every built-in can take over a second on a busy machine.
+  await waitFor(() => expect(sections().length).toBeGreaterThan(1), { timeout: 4000 })
+})
+
+it("lists Photos under Media, not Time & date (HAK-548)", () => {
+  const photos = [...sampleCatalog.values()].find(entry => entry.manifest.key === "haku.photos")!
+  expect(categoryOf(photos)).toBe("media")
 })

@@ -1,4 +1,5 @@
 import { v2ValueValidator, type V2ValueSchema as Schema } from '../v2-capabilities.ts'
+import { photoSelectionSchema } from '../photos.ts'
 import { isIconName } from '../icons.ts'
 import type { V3Action, V3ChoiceOptions, V3FieldPredicate, V3Diagnostic, V3Expr, V3Manifest, V3Node, V3Predicate, V3Ref, V3Registry, V3Setting } from './types.ts'
 import { checkScene, sceneCost } from './scene-semantics.ts'
@@ -49,6 +50,7 @@ export function validSetting(s: V3Setting, value: unknown) {
       const entries = Object.entries(value)
       return entries.length <= 16 && entries.every(([option, icon]) => optionValue(option) && isIconName(icon))
     }
+    case 'photos': return value === null || photoSelectionSchema.safeParse(value).success
   }
 }
 const optionValue = (value: unknown) => typeof value === 'string' && value.length >= 1 && value.length <= 64 && !/[\p{Cc}\p{Cs}]/u.test(value)
@@ -84,6 +86,8 @@ export function settingType(setting: V3Setting): Schema {
     type: 'array', maxItems: setting.max, nullable: !Array.isArray(setting.options),
     items: { type: 'string', maxLength: 64, ...(Array.isArray(setting.options) ? { enum: setting.options.map(option => option.value) } : {}) },
   }
+  // Only whether anything is chosen can be read; the host plays the photos.
+  if (setting.kind === 'photos') return { type: 'object', properties: {}, nullable: true }
   if (setting.kind === 'optionIcons') return { type: 'map', maxEntries: 16, values: { type: 'string', maxLength: 64 } }
   return setting.kind === 'text' ? { type: 'string', maxLength: setting.maxLength ?? v3TextSetting.defaultMax } : { type: 'boolean' }
 }
@@ -119,6 +123,10 @@ const string: Schema = {type:'string',maxLength:4096}
 const instantField: Schema = {type:'string',maxLength:64}
 const clockSchema = (field: {type:string; minimum?:number; maximum?:number}) => (field.type === 'string' ? string
   : { type:field.type, ...(field.minimum !== undefined ? { minimum:field.minimum, maximum:field.maximum } : {}) }) as Schema
+const words = (maxLength: number): Schema => ({type:'string',maxLength,nullable:true})
+const photoFields = { date:words(64), place:words(200), album:words(200) }
+const photoSchema: Schema = {type:'object',nullable:true,properties:photoFields}
+const ownPhotoSchema: Schema = {type:'object',nullable:true,properties:{image:{type:'string',maxLength:4096},...photoFields}}
 const scalar = ['boolean','string','number','integer']
 const numeric = ['number','integer']
 export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
@@ -196,6 +204,9 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
   const cycles = Object.entries(manifest.settings).filter(([, setting]) => setting.kind === 'hourCycle')
   for (const [name] of cycles.slice(1)) issues.push(issue('HOUR_CYCLE_SETTING','/settings/' + pointerPart(name),
     'at most one hour cycle setting',String(cycles.length),'Keep one hour cycle setting; it sets the whole widget\'s clock.'))
+  const photoSettings = Object.entries(manifest.settings).filter(([, setting]) => setting.kind === 'photos')
+  for (const [name] of photoSettings.slice(1)) issues.push(issue('PHOTOS_SETTING','/settings/' + pointerPart(name),
+    'at most one photos setting',String(photoSettings.length),'Keep one photos setting; its photo is the widget\'s $photo.'))
   for (const [name, setting] of Object.entries(manifest.settings)) {
     if (!validSetting(setting, setting.default)) issues.push(issue('INVALID_SETTING', '/settings/' + name + '/default',setting.kind,'invalid default','Use a default within the declared domain.'))
     // HAK-352: a list or optionIcons setting draws its options from a declared input's list of strings.
@@ -325,7 +336,15 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           case '$surface': if (parts.shift() === 'bare') field = boolean; break
           // Doc 35: the tone of what the widget is drawn on (a page's wallpaper, the theme canvas, or its own tile), for
           // faces that pick their ink. Text already takes the matching theme.
-          case '$background': if (parts.shift() === 'tone') field = {type:'string',enum:['light','dark']} as Schema; break
+          case '$background': {
+            const key = parts.shift()
+            if (key === 'tone') field = {type:'string',enum:['light','dark']} as Schema
+            // HAK-548: the photo a page's Photos background shows, null without one.
+            else if (key === 'photo') field = photoSchema
+            break
+          }
+          // HAK-548: the photo the widget's photos setting shows now, null until there is one.
+          case '$photo': available = photoSettings.length > 0; field = ownPhotoSchema; break
           // HAK-287: the host clock. Hand angles belong to scenes; every other field reads anywhere.
           case '$clock': {
             const clock = clockField(expr.ref)
@@ -916,6 +935,9 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
       const from = issues.length
       visit({ type:'image', source:layout.artwork.image, fallback:{ type:'rule', axis:'horizontal' }, ...(layout.artwork.when ? { when:layout.artwork.when } : {}) },base+'/artwork',{decoration:true})
       for (const item of issues.slice(from)) item.path = item.path.replace(base+'/artwork/source',base+'/artwork/image')
+      const shade = issues.length
+      if (layout.artwork.scrim) visit({ type:'rule', axis:'horizontal', when:layout.artwork.scrim },base+'/artwork/scrim',{decoration:true})
+      for (const item of issues.slice(shade)) item.path = item.path.replace(base+'/artwork/scrim/when/',base+'/artwork/scrim/')
     }
     // The backdrop sits under every variant and takes no input: it is checked once, as decoration, with its own budget.
     if (layout.backdrop) {

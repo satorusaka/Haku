@@ -10,7 +10,7 @@ import { recordAudit } from '../operations/audit.ts'
 import type { AuditActor } from '../operations/audit.ts'
 import { prepareRevisionBindings, writeRevisionBindings } from './revision-bindings.ts'
 import { readDisplay, readDraft } from './store.ts'
-import { photoSourceIssue, recordDisplayPhotos } from '../photos/playlists.ts'
+import { backgroundPhotos, photoSourceIssue, recordDisplayPhotos, widgetPhotos } from '../photos/playlists.ts'
 import { configurationImages, missingImages } from '../backgrounds/images.ts'
 
 export const maximumDraftVersion = 2147483647
@@ -63,8 +63,13 @@ export async function publishDisplay(
     }
   }
   for (const [index, page] of configuration.pages.entries()) {
-    const issue = await photoSourceIssue(pool, page.background, `/configuration/pages/${index}/background`)
-    if (issue) issues.push(issue)
+    const path = `/configuration/pages/${index}`
+    const chosen = [{ photos: backgroundPhotos(page.background), path: path + '/background' },
+      ...widgetPhotos(page.widgets).map(widget => ({ photos: widget.photos, path: `${path}/widgets/${widget.index}/settings/${widget.key}` }))]
+    for (const { photos, path } of chosen) {
+      const issue = await photoSourceIssue(pool, photos, path)
+      if (issue) issues.push(issue)
+    }
   }
   if (issues.length) throw new V1Problem(422, 'INVALID_PUBLICATION', 'Unprocessable Content', undefined, { issues })
   // A Full Page widget's complications (doc 29) pin their own versions too, and so do the built-in covers (HAK-417).

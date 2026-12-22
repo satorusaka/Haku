@@ -15,6 +15,7 @@ export type BackgroundPhoto = {
   src: string; focus?: { x: number; y: number }
   /** A display playing its photos: the copy at `src` has its blur already, and a new photo fades in over the last. */
   playing?: boolean
+  takenAt?: string; place?: string; album?: string
 }
 
 /**
@@ -49,12 +50,19 @@ export function DisplayBackground({ background, screenCssPx, imageUrl, photo, pa
 /** How long a photo's fade can take before the one under it goes anyway: the CSS transition's 1.2 s and some room. */
 const photoFadeMs = 1500
 
-/**
- * A display's photos. A new one is laid over the last, decoded, and only then faded in on the compositor, so nothing
- * flashes and a busy page doesn't stall it. Low power and reduced motion cut instead.
- */
 function PlayingPhotos({ photo, dim }: { photo: BackgroundPhoto; dim: number }) {
   const { lowPower } = useDisplayStyle()
+  return <div className="hd-background" data-background="photos">
+    <PhotoLayers photo={photo} cut={lowPower} />
+    {dim > 0 && <div className="hd-background-dim" style={{ opacity: dim / 100 }} />}
+  </div>
+}
+
+/**
+ * Photos one after another, cropped to fill their box. A new one is laid over the last, decoded, and only then faded in
+ * on the compositor, so nothing flashes and a busy page doesn't stall it. With `cut` (Low power) it replaces the last.
+ */
+export function PhotoLayers({ photo, cut }: { photo: Pick<BackgroundPhoto, 'src' | 'focus'>; cut: boolean }) {
   const [layers, setLayers] = useState([photo])
   const [ready, setReady] = useState<string>()
   const top = layers.at(-1)!
@@ -63,11 +71,11 @@ function PlayingPhotos({ photo, dim }: { photo: BackgroundPhoto; dim: number }) 
   const done = () => setLayers(current => current.slice(-1))
   useEffect(() => {
     if (!fading) return
-    if (lowPower) { done(); return }
+    if (cut) { done(); return }
     const timer = setTimeout(done, photoFadeMs)
     return () => clearTimeout(timer)
-  }, [fading, lowPower, top.src])
-  return <div className="hd-background" data-background="photos">
+  }, [fading, cut, top.src])
+  return <>
     {layers.map((layer, index) => <img key={layer.src} alt="" src={layer.src} draggable={false}
       data-entering={index > 0 ? (fading ? 'shown' : 'waiting') : undefined}
       onLoad={event => {
@@ -76,8 +84,7 @@ function PlayingPhotos({ photo, dim }: { photo: BackgroundPhoto; dim: number }) 
       }}
       onTransitionEnd={index > 0 ? done : undefined}
       style={{ position: 'absolute', inset: 0, objectFit: 'cover', objectPosition: `${(layer.focus?.x ?? 0.5) * 100}% ${(layer.focus?.y ?? 0.5) * 100}%` }} />)}
-    {dim > 0 && <div className="hd-background-dim" style={{ opacity: dim / 100 }} />}
-  </div>
+  </>
 }
 
 function KeyColorBackground({ dim }: { dim: number }) {

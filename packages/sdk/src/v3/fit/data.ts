@@ -47,6 +47,9 @@ export function fitReports(manifest: V3Manifest, data: V3PreviewData, registry: 
 /** The resource label a long check uses: the longest a connection may name a resource. */
 export const longLabel = wide(longest)
 
+/** What a photo says at its longest. */
+export const longPhoto = { takenAt: '2028-09-27T00:00:00', place: longLabel, album: longLabel }
+
 /** A name an Owner types into a text setting: long enough that any one-line name truncates, in words as names are. */
 const longName = wide(40)
 

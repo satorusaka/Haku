@@ -96,10 +96,12 @@ export const photoPlaylistSchema = z.strictObject({
   id: z.uuid(), version: z.int().nonnegative(), photos: z.array(playlistPhotoSchema).max(resolvedPhotosMax),
 })
 export type PhotoPlaylist = z.infer<typeof photoPlaylistSchema>
-/** The photo lists behind a display's backgrounds: its own (`pageId` null) and its published pages'. */
+const listed = { playlistId: z.uuid(), version: z.int().nonnegative(), count: z.int().nonnegative() }
+/** The photo lists behind a display's backgrounds, its own (`pageId` null) and its published pages', and behind its Photos widgets. */
 export const displayPhotosSchema = z.strictObject({
   version: z.string().max(64),
-  backgrounds: z.array(z.strictObject({ pageId: z.uuid().nullable(), playlistId: z.uuid(), version: z.int().nonnegative(), count: z.int().nonnegative() })),
+  backgrounds: z.array(z.strictObject({ pageId: z.uuid().nullable(), ...listed })),
+  widgets: z.array(z.strictObject({ widgetId: z.uuid(), ...listed })),
 })
 export type DisplayPhotos = z.infer<typeof displayPhotosSchema>
 
@@ -121,7 +123,7 @@ export type PhotoPageView = z.infer<typeof photoPageSchema>
 export const photoPreviewRequestSchema = z.strictObject({ picks: z.array(labelledPickSchema).min(1).max(chosenPhotosMax) })
 /** A few of the photos the picks would show, of either shape, and the picks the source no longer has. Images are Haku's own paths. */
 export const photoPreviewSchema = z.strictObject({
-  photos: z.array(sourcePhotoSchema.pick({ width: true, height: true, focus: true }).extend({ image: z.string() })),
+  photos: z.array(sourcePhotoSchema.pick({ width: true, height: true, focus: true, takenAt: true, place: true, album: true }).extend({ image: z.string() })),
   missing: z.array(photoPickSchema),
   /** The first of the chosen photos, by the source's own ids. Empty for collections. */
   chosen: z.array(photoThumbnailSchema.pick({ id: true }).extend({ thumbnail: z.string() })),

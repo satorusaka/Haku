@@ -20,9 +20,10 @@ import { entriesInput, entryIntent, entryResource } from './list-entries.ts'
 import { isListInput } from '@haku/contracts/v3'
 import { iconData, iconsVersion, subscribeIcons, transportIconViewBoxes } from '../display/icons.ts'
 import { NamedIconSvg } from '../display/haku-icon.tsx'
-import { DisplayBackground } from '../display/background.tsx'
+import { DisplayBackground, PhotoLayers } from '../display/background.tsx'
 import { keyRamp } from '../display/background.ts'
 import { tuneForWhite, useImagePalette } from '../display/image-color.ts'
+import { photoFields } from './photo.ts'
 import { retryImage } from '../display/image-retry.ts'
 import { themedKey } from '../oklch.ts'
 import { AppearContext, FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon, useMotionHost } from './motion.tsx'
@@ -675,7 +676,10 @@ function WidgetBody(props: V3WidgetProps & { morph?: string }) {
   }
   // Doc 35 (HAK-382): a shader backdrop is tuned for white text, so the page's content draws in the dark theme on it.
   const onShader = pageBackground === 'own' && layout?.backdrop?.type === 'shader'
-  const placed = onShader ? {...supplied,theme:'dark' as const} : bare && supplied.backdrop && supplied.backdrop !== supplied.theme ? {...supplied,theme:supplied.backdrop} : supplied
+  // HAK-548: words on a photo are white, on the widget's own or over the shade on the page's.
+  const showsPhoto = layout?.artwork?.image.ref.startsWith('$photo.') === true
+  const onPhoto = showsPhoto && !!(props.photo || (pageBackground === 'page' && props.backgroundPhoto && layout?.artwork?.scrim))
+  const placed = onShader || onPhoto ? {...supplied,theme:'dark' as const} : bare && supplied.backdrop && supplied.backdrop !== supplied.theme ? {...supplied,theme:supplied.backdrop} : supplied
   // The key colour follows the theme the tile is drawn in: light themes darken a bright key so it stays readable.
   const toned = Object.freeze({...placed,keyColor:themedKey(placed.keyColor,placed.theme)})
   // A skeleton is inert, draws every state colour neutral and stands at the preview's moment, so its sample lines up.
@@ -740,7 +744,8 @@ function WidgetBody(props: V3WidgetProps & { morph?: string }) {
   const status = tileStatus(manifest, resources, env.now)
   scope.$status = onIntent.failure ? {...status, ...onIntent.failure} : status
   scope.$surface = { bare }
-  scope.$background = { tone: env.theme }
+  scope.$background = { tone: env.theme, photo: props.backgroundPhoto ? photoFields(props.backgroundPhoto, env.locale) : null }
+  scope.$photo = props.photo ? { image: props.photo.src, ...photoFields(props.photo, env.locale) } : null
   // Controls and the drawer read the reports as the device gave them; everything else reads held values over them.
   const aliases = Object.keys(manifest.inputs)
   const reports: Scope = Object.fromEntries(aliases.map(alias => [alias, scope[alias]]))
@@ -785,7 +790,7 @@ function WidgetBody(props: V3WidgetProps & { morph?: string }) {
   const lit = !layout.lit || faded || skeleton ? undefined : layout.lit.mixed && conditionMatches(layout.lit.mixed,scope) ? 'mixed' : conditionMatches(layout.lit.when,scope) ? 'on' : undefined
   const tint = lit && layout.lit?.tint ? read(layout.lit.tint,scope) : undefined
   if (typeof tint === 'number') (style as Record<string,string>)['--hv3-lit-key'] = warmthColor(tint)
-  const art = artworkSurface(layout.artwork, scope, sampled, props.resolveAsset)
+  const art = artworkSurface(layout.artwork, scope, sampled, showsPhoto ? String : props.resolveAsset, pageBackground === 'page')
   // v2's artwork surface (HAK-312): the brand paint in the artwork's colour, or the artwork itself under the edge scrim.
   if (art?.brand) (style as Record<string,string>)['--hv3-brand'] = art.brand
   // v2's condition tint (HAK-313): the host's colour for the value, such as the weather now, else the map's slate.
@@ -797,7 +802,7 @@ function WidgetBody(props: V3WidgetProps & { morph?: string }) {
   {continuous && <span className="hv3-capsule-shadow" aria-hidden="true" data-theme={env.theme} data-surface={env.surface ?? 'solid'}
     data-quiet={env.lowPower || env.reducedMotion} style={{'--hv3-color':style['--hv3-color' as never]} as CSSProperties} />}
   <article ref={attach} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={name}
-    data-paint={bare ? layout.surface : paint} data-page-background={pageBackground} data-lit={lit} data-tone={attention ? 'attention' : undefined} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
+    data-paint={bare && !art?.image && !art?.scrim ? layout.surface : paint} data-page-background={pageBackground} data-lit={lit} data-tone={attention ? 'attention' : undefined} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
     {...longPress}
     data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-faded={faded}
@@ -813,7 +818,10 @@ function WidgetBody(props: V3WidgetProps & { morph?: string }) {
     data-skeleton={skeleton ? loading.phase : undefined} data-reveal={loading.phase === 'ready' && loading.reveal && !own ? true : undefined} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='object' ? 'split' : layout.padding!==undefined ? undefined : 'regular'}>
     <MotionProvider value={{level,active:animating.current,clock:frames.current}}><AppearContext.Provider value={settled}><MarqueeProvider value={marquees}>
     {/* The next song's artwork fades in over the last, as an image node's picture does (HAK-256). */}
-    {art?.image && !bare && <div className="hv3-artwork" aria-hidden="true"><ImageOrFallback src={art.image} alt="" fallback={null}/></div>}
+    {/* A photo crosses over more slowly, as a Photos background does, and covers a page's wallpaper. */}
+    {art && (art.scrim || art.image) && (showsPhoto || !bare) && <div className="hv3-artwork" aria-hidden="true" data-scrim={art.scrim}>
+      {!art.image ? null : showsPhoto ? <PhotoLayers photo={props.photo!} cut={!!(env.lowPower || env.reducedMotion)} /> : <ImageOrFallback src={art.image} alt="" fallback={null}/>}
+    </div>}
     {layout.backdrop && !bare && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
       <Boundary key={'backdrop:'+[manifest.key,manifest.release,footprint].join(':')}>
         <Tree root={layout.backdrop} scope={scope} context={{...props,onIntent:onIntent.send,resources,env,hasClockCaption,scenePaints,sweep,drawer,redaction,reports,morph:undefined}} />
@@ -834,6 +842,8 @@ function WidgetBody(props: V3WidgetProps & { morph?: string }) {
       open={drawerOpen && canOpen.current} onOpenChange={setDrawerOpen} dismissible={!pressing}/>}
   </HoldContext.Provider>
 }
+export type { V3Photo, V3PhotoDetails } from './photo.ts'
+export { samplePhoto } from './photo.ts'
 export { inspectLayout } from './layout.ts'
 export { toneDark, toneLight } from './tones.ts'
 export { SceneRenderer, deriveSceneClock, deriveSweepAngles, sweepPeriods, type SceneRendererProps, type SweepAngles } from './scene-renderer.tsx'

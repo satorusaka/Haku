@@ -64,8 +64,8 @@ export const displayV1 = {
   imageUrl: (imageId: string, size: { width: number; height: number }, blur = 0) =>
     `/api/v1/runtime/background-images/${encodeURIComponent(imageId)}/renditions/${size.width}?height=${size.height}${blur > 0 ? `&blur=${blur}` : ''}`,
   /** The photos behind one of this display's Photos backgrounds, in the order they play. */
-  photoPlaylist: (playlistId: string, order: PhotoSelection['order'], signal?: AbortSignal) =>
-    apiV1(`/runtime/photo-playlists/${encodeURIComponent(playlistId)}?order=${order}`, photoPlaylistSchema, { signal }),
+  photoPlaylist: (playlistId: string, order: PhotoSelection['order'], widgetId?: string, signal?: AbortSignal) =>
+    apiV1(`/runtime/photo-playlists/${encodeURIComponent(playlistId)}?order=${order}${widgetId ? `&widget=${widgetId}` : ''}`, photoPlaylistSchema, { signal }),
   /** The address of a photo in one of those lists, at the size of this screen. */
   photoUrl: (photoId: string, size: { width: number; height: number }, blur = 0) =>
     `/api/v1/runtime/photos/${encodeURIComponent(photoId)}/renditions/${size.width}?height=${size.height}${blur > 0 ? `&blur=${blur}` : ''}`,

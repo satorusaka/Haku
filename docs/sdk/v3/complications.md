@@ -72,7 +72,7 @@ The reference face that takes complications is the [watch face](../../../example
 
 A page never draws a tile surface. Each page layout says what fills the screen behind its content with `background` (doc 35):
 
-- `page` (the default): the page's wallpaper, or the display's when the page has none. The content draws bare on it and reads `$background.tone` (`light` or `dark`, from the wallpaper) to pick ink, like a bare tile. Clocks and the weather pages use this.
+- `page` (the default): the page's wallpaper, or the display's when the page has none. The content draws bare on it and reads `$background.tone` (`light` or `dark`, from the wallpaper) to pick ink, like a bare tile. Clocks and the weather pages use this. Over a Photos background, `backgroundPhoto('image' | 'date' | 'place' | 'album')` reads the photo it shows now, for a caption, and `backgroundPhoto()` asks whether there is one. The Photo frame page does this when it has no photos of its own (HAK-548).
 - `theme`: the plain theme canvas, near-black in dark and near-white in light. For alarms, the doorbell and other covers that must read at a glance.
 - `own`: the layout's `backdrop` node fills the screen. Now playing draws its artwork shader this way.
 

@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { v1BackgroundSchema } from '@haku/contracts'
+import { photoSelectionSchema, v1BackgroundSchema } from '@haku/contracts'
 import type { DisplayPhotos, PhotoPick, PhotoPlaylist, PhotoSelection, PlaylistPhoto, SourcePhoto, V1Background, V1ExtensionManifest } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import type { ResolvedPhotos } from '@haku/extension-host/photos'
 import { V1Problem } from '../../problem.ts'
 import { offersPhotosSql } from '../integrations/providers.ts'
 
-// The photo lists behind Photos backgrounds (HAK-543). What a display shows decides which lists exist: saving display
+// The photo lists behind Photos backgrounds (HAK-543) and Photos widgets (HAK-548). What a display shows decides which lists exist: saving display
 // settings or publishing pages records them in the same transaction, and a list nobody shows goes at once.
 
 type Db = Pick<PoolClient, 'query'>
@@ -28,14 +28,25 @@ function picksOf({ source }: Pick<PhotoSelection, 'source'>): PhotoPick[] {
     .sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1)
 }
 
-/** What stops a background's photos from being listed: its connection is gone, or doesn't offer what it picks. */
-export async function photoSourceIssue(db: Db, background: V1Background | null, path: string) {
-  if (background?.type !== 'photos') return undefined
+/** The photos a background shows, if it shows any. */
+export const backgroundPhotos = (background: V1Background | null) => background?.type === 'photos' ? background : undefined
+
+/** The photos each widget shows, with the setting that chose them. A widget has one photos setting at most. */
+export function widgetPhotos(widgets: readonly { id: string; settings: Record<string, unknown> }[]) {
+  return widgets.flatMap(({ id, settings }, index) => Object.entries(settings).flatMap(([key, value]) => {
+    const { data } = photoSelectionSchema.safeParse(value)
+    return data ? [{ widgetId: id, index, key, photos: data }] : []
+  }).slice(0, 1))
+}
+
+/** What stops photos from being listed: their connection is gone, or doesn't offer what is picked. */
+export async function photoSourceIssue(db: Db, photos: Pick<PhotoSelection, 'source'> | undefined, path: string) {
+  if (!photos) return undefined
   const { rows: [source] } = await db.query<{ picks: string[] }>(`
     SELECT release.manifest #> '{runtime,photos,picks}' AS picks ${photoSourcesSql} AND integration.id = $1
-  `, [background.source.integrationId])
+  `, [photos.source.integrationId])
   if (!source) return { path: path + '/source', code: 'PHOTO_SOURCE_MISSING', message: 'Choose a connection that offers photos.' }
-  if (background.source.picks.some(({ kind }) => !source.picks.includes(kind))) {
+  if (photos.source.picks.some(({ kind }) => !source.picks.includes(kind))) {
     return { path: path + '/source/picks', code: 'PHOTO_PICK_UNKNOWN', message: 'Choose something the connection still offers.' }
   }
   return undefined
@@ -64,19 +75,30 @@ export async function recordDisplayPhotos(db: Db, displayId: string) {
     CROSS JOIN LATERAL jsonb_array_elements(revision.document -> 'pages') AS page
     WHERE display.id = $1 AND NOT display.archived AND page #>> '{background,type}' = 'photos'
   `, [displayId])
+  const { rows: widgets } = await db.query<{ id: string; settings: Record<string, unknown> }>(`
+    SELECT widget ->> 'id' AS id, widget -> 'settings' AS settings
+    FROM haku_v1.displays AS display
+    JOIN haku_v1.display_revisions AS revision ON revision.display_id = display.id AND revision.id = display.active_revision_id
+    CROSS JOIN LATERAL jsonb_path_query(revision.document, '$.pages[*].widgets[*] ? (exists(@.settings.*.source.integrationId))') AS widget
+    WHERE display.id = $1 AND NOT display.archived
+  `, [displayId])
+  const shown = [
+    ...rows.map(({ pageId, background }) => ({ pageId, widgetId: null, source: (v1BackgroundSchema.parse(background) as PhotosBackground).source })),
+    ...widgetPhotos(widgets).map(({ widgetId, photos }) => ({ pageId: null, widgetId, source: photos.source })),
+  ]
   const { rowCount: had } = await db.query('SELECT FROM haku_v1.display_photo_playlists WHERE display_id = $1 LIMIT 1', [displayId])
-  if (!rows.length && !had) return
+  if (!shown.length && !had) return
   // One change at a time, so a list isn't dropped while another display starts showing it.
   await db.query('SELECT pg_advisory_xact_lock(68426717::bigint)')
   await db.query('DELETE FROM haku_v1.display_photo_playlists WHERE display_id = $1', [displayId])
-  for (const { pageId, background } of rows) {
-    const { source } = v1BackgroundSchema.parse(background) as PhotosBackground
+  for (const { pageId, widgetId, source } of shown) {
     const picks = picksOf({ source })
     const { rows: [playlist] } = await db.query<{ id: string }>(`
       INSERT INTO haku_v1.photo_playlists (id, integration_id, digest, picks, live) VALUES ($1, $2, $3, $4, $5)
       ON CONFLICT (integration_id, digest) DO UPDATE SET digest = EXCLUDED.digest RETURNING id
     `, [randomUUID(), source.integrationId, hash(picks).toString('hex'), JSON.stringify(picks), source.show === 'collections'])
-    await db.query('INSERT INTO haku_v1.display_photo_playlists (display_id, page_id, playlist_id) VALUES ($1, $2, $3)', [displayId, pageId, playlist!.id])
+    await db.query('INSERT INTO haku_v1.display_photo_playlists (display_id, page_id, widget_id, playlist_id) VALUES ($1, $2, $3, $4)',
+      [displayId, pageId, widgetId, playlist!.id])
   }
   const { rows: dropped } = await db.query<{ integrationId: string }>(`
     DELETE FROM haku_v1.photo_playlists AS playlist
@@ -92,9 +114,13 @@ async function dropUnlistedPhotos(db: Db, integrationIds: string[]) {
   `, [integrationIds])
 }
 
-/** Changes with the lists themselves and with which backgrounds use them. Undefined without Photos backgrounds. */
-const versionSql = `md5(string_agg(COALESCE(shown.page_id::text, '') || playlist.id || ':' || playlist.version, ',' ORDER BY shown.page_id NULLS FIRST))`
+/** Changes with the lists themselves and with what shows them. Undefined when nothing does. */
+const versionSql = `md5(string_agg(COALESCE(shown.page_id::text, '') || COALESCE('w' || shown.widget_id, '') || playlist.id || ':' || playlist.version, ','
+  ORDER BY shown.page_id NULLS FIRST, shown.widget_id NULLS FIRST))`
 const shownSql = `FROM haku_v1.display_photo_playlists AS shown JOIN haku_v1.photo_playlists AS playlist ON playlist.id = shown.playlist_id WHERE shown.display_id = $1`
+
+const listedSql = `'playlistId', playlist.id, 'version', playlist.version,
+  'count', (SELECT count(*) FROM haku_v1.photo_playlist_photos WHERE playlist_id = playlist.id)`
 
 /** Cheap enough for every display refresh. */
 export async function readDisplayPhotosVersion(db: Db, displayId: string) {
@@ -103,19 +129,20 @@ export async function readDisplayPhotosVersion(db: Db, displayId: string) {
 }
 
 export async function readDisplayPhotos(db: Db, displayId: string): Promise<DisplayPhotos | undefined> {
-  const { rows: [row] } = await db.query<{ version: string | null; backgrounds: DisplayPhotos['backgrounds'] }>(`
-    SELECT ${versionSql} AS version, json_agg(json_build_object('pageId', shown.page_id, 'playlistId', playlist.id, 'version', playlist.version,
-      'count', (SELECT count(*) FROM haku_v1.photo_playlist_photos WHERE playlist_id = playlist.id)) ORDER BY shown.page_id NULLS FIRST) AS backgrounds
+  const { rows: [row] } = await db.query<DisplayPhotos | { version: null }>(`
+    SELECT ${versionSql} AS version,
+      COALESCE(json_agg(json_build_object('pageId', shown.page_id, ${listedSql}) ORDER BY shown.page_id NULLS FIRST) FILTER (WHERE shown.widget_id IS NULL), '[]') AS backgrounds,
+      COALESCE(json_agg(json_build_object('widgetId', shown.widget_id, ${listedSql}) ORDER BY shown.widget_id) FILTER (WHERE shown.widget_id IS NOT NULL), '[]') AS widgets
     ${shownSql}
   `, [displayId])
-  return row?.version ? { version: row.version, backgrounds: row.backgrounds } : undefined
+  return row?.version ? row : undefined
 }
 
 /**
- * One of a display's lists, in the order it plays. A shuffle is the display's own and holds still: a photo that joins
+ * One of a display's lists, in the order it plays. A shuffle is the display's own, or its widget's, and holds still: a photo that joins
  * takes a place without moving the rest. Photos without a date come last.
  */
-export async function readDisplayPlaylist(db: Db, displayId: string, playlistId: string, order: PhotoSelection['order']): Promise<PhotoPlaylist> {
+export async function readDisplayPlaylist(db: Db, displayId: string, playlistId: string, order: PhotoSelection['order'], widgetId = ''): Promise<PhotoPlaylist> {
   const { rows: [playlist] } = await db.query<{ version: number }>(
     `SELECT playlist.version ${shownSql} AND playlist.id = $2 LIMIT 1`, [displayId, playlistId])
   if (!playlist) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
@@ -123,7 +150,7 @@ export async function readDisplayPlaylist(db: Db, displayId: string, playlistId:
     SELECT photo.id, photo.width, photo.height, item.details
     FROM haku_v1.photo_playlist_photos AS item JOIN haku_v1.photos AS photo ON photo.id = item.photo_id
     WHERE item.playlist_id = $1 ORDER BY md5($2::text || photo.id::text)
-  `, [playlistId, displayId])
+  `, [playlistId, displayId + widgetId])
   const photos = rows.map(({ details, ...photo }) => ({ ...photo, ...details }))
   if (order !== 'shuffle') {
     const at = (photo: PlaylistPhoto) => photo.takenAt ? Date.parse(photo.takenAt) : undefined
