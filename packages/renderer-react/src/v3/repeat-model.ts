@@ -1,5 +1,5 @@
 import { conditionMatches, type V3Node } from '@haku/contracts/v3'
-import { localDay, read, type Scope, type V3Environment } from './model.ts'
+import { localDay, read, zoned, type Scope, type V3Environment } from './model.ts'
 
 type RepeatNode = Extract<V3Node,{type:'repeat'}>
 
@@ -7,7 +7,8 @@ type RepeatNode = Extract<V3Node,{type:'repeat'}>
  * The items a repeat shows: the days ahead when it asks for them, then its first `limit`; with the scale of the first
  * `shown` of them, the ones a fitting list has room for (HAK-454).
  */
-export function repeatedItems(node: RepeatNode, scope: Scope, env: V3Environment, shown = node.limit) {
+export function repeatedItems(node: RepeatNode, scope: Scope, host: V3Environment, shown = node.limit) {
+  const env = zoned(node.source, scope, host)
   const values = read(node.source, scope)
   if (!Array.isArray(values)) return undefined
   const today = localDay(env.now, env)

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { environment, formatValue, tilePaint } from '../src/v3/model.ts'
+import { environment, formatValue, itemScope, tilePaint } from '../src/v3/model.ts'
 import { repeatedItems } from '../src/v3/repeat-model.ts'
 
 const ref = name => ({ ref: name })
@@ -38,4 +38,30 @@ test('tinted appearance keeps a condition-tinted tile on the theme surface, so i
   assert.equal(tilePaint({ artwork: {}, tinted: false }), 'brand')
   assert.equal(tilePaint({ artwork: { image: 'a.jpg' }, tinted: true }), 'artwork')
   assert.equal(tilePaint({ tinted: false }), undefined)
+})
+
+test('times in a report that names its time zone read as clocks there', () => {
+  // 2:20 PM on Tuesday in Singapore is 1:20 AM on Tuesday in New York.
+  const here = { ...env, now: Date.parse('2026-12-22T06:20:00Z') }
+  const away = { weather: {
+    timeZone: 'America/New_York', rainAt: '2026-12-22T08:00:00Z',
+    // Each at midday in New York, which is the next day in Singapore.
+    daily: ['2026-12-22T17:00:00Z', '2026-12-23T17:00:00Z'].map(time => ({ time })),
+  } }
+  const text = (format, value, scope) => formatValue({ type: 'value', format, value: ref(value) }, scope, here)
+  assert.equal(text('hourOfDay', 'weather.rainAt', away), '03:00')
+  const days = repeatedItems({ type: 'repeat', source: ref('weather.daily'), limit: 9, ahead: true, item: { type: 'rule' } }, away, here)
+  assert.deepEqual(days.items.map(item => item.time), ['2026-12-23T17:00:00Z'])
+  assert.equal(text('weekday', '$item.time', { ...itemScope(ref('weather.daily'), away), $item: days.items[0] }), 'Wed')
+  // A zone the browser doesn't know, or none, keeps the household's.
+  assert.equal(text('hourOfDay', 'weather.rainAt', { weather: { ...away.weather, timeZone: 'Mars/Base' } }), '16:00')
+  assert.equal(text('hourOfDay', 'weather.rainAt', { weather: { ...away.weather, timeZone: undefined } }), '16:00')
+})
+
+test('a value that rounds to zero has no minus sign', () => {
+  const text = (value, digits) => formatValue({ type: 'value', value: ref('$item.low'), unit: '°', ...(digits === undefined ? {} : { digits }) }, { $item: { low: value } }, env)
+  assert.equal(text(-0.4, 0), '0°')
+  assert.equal(text(-0.04, 1), '0.0°')
+  assert.equal(text(-0.6, 0), '-1°')
+  assert.equal(text(-0.4), '-0.4°')
 })

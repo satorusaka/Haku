@@ -31,6 +31,8 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "This version of Studio doesn’t match the server. Reload the page to update it."
     case "IMAGE_STORAGE_FULL":
       return "Background images have used the household’s 1 GB. Delete images you no longer use, then try again."
+    case "INTEGRATION_NOT_CONNECTED":
+      return "This integration isn’t connected. Try again once it is."
     case "IMAGE_IN_USE":
       return "A draft or a published display shows this image. Choose another background there first."
     case "INVALID_IMAGE":

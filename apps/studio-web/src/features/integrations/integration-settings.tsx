@@ -3,6 +3,7 @@
 // a dialog. Every change is a draft until Save, which applies plain changes to the running module without a reconnect.
 import { DragHandle } from "@/components/haku/drag-handle"
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { RequestError } from "@haku/browser"
 import { useQuery } from "@tanstack/react-query"
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
@@ -336,7 +337,9 @@ function ListSettingCard({ integration, setting, value, onChange, search, resour
     enabled: open && !full,
     staleTime: 30_000,
     placeholderData: previous => previous,
-    retry: false,
+    // Just connected or saved, the integration takes a moment before it can search.
+    retry: (count, error) => error instanceof RequestError && error.problem.code === "INTEGRATION_NOT_CONNECTED" && count < 5,
+    retryDelay: 1000,
   })
   const added = new Set(items.map(item => item.value))
   const groups = optionGroups((options.data?.options ?? []).filter(option => !added.has(option.value)))
