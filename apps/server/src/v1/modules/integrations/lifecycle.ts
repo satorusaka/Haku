@@ -1,3 +1,4 @@
+import { hakuRepository } from '@haku/extension-host/release'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { runtimeOAuthHost, runtimeWidening, v1ExtensionRuntimeSchema } from '@haku/contracts'
@@ -206,12 +207,13 @@ export function createIntegrationLifecycle(
       await recordIntegrationStatus(pool, id, generation, 'incompatible')
       return { status: 'incompatible', reachedBaseline: false } as const
     }
-    observations.begin(id, generation)
     const provider = providerOf(stored.kind)
     const capabilities = provider.capabilities === 'extension' ? await connectionCapabilities(pool, stored.extensionId) : standardRegistry
     const context = provider.settings === 'extension'
       ? await connectionContext(pool, await readConnectionDeclaration(pool, stored.extensionId), stored.settings) : undefined
-    const runtimeModule = provider.execution === 'sandbox' ? await readRuntimeModule(pool, stored.endpoint, stored.extensionId) : undefined
+    const runtimeModule = provider.execution === 'sandbox' ? await readRuntimeModule(pool, stored.endpoint, stored.extensionId)
+      ?? socketOptions?.runtimeModules?.get(URL.parse(stored.endpoint)?.hostname ?? '') : undefined
+    observations.begin(id, generation, runtimeModule && runtimeModule.runtime.refreshSeconds * 1000)
     // A provider that doesn't answer calendar ranges itself gets them derived from the events its calendars report.
     const derivedRanges = provider.features.calendarRanges === 'derived'
     const onRejected = (count: number) => { rejected.set(id, Math.min((rejected.get(id) ?? 0) + count, Number.MAX_SAFE_INTEGER)) }
@@ -581,6 +583,8 @@ export function createIntegrationLifecycle(
       const approximate = (await this.runtimeLocation(id))?.approximate
       const items = runtimeWidening(nothing, grant.runtime, labels).map(item =>
         item.kind === 'location' && approximate ? { ...item, text: 'Uses the household’s approximate location' } : item)
+      // Code that comes with Haku has no publisher of its own to name.
+      if (grant.publisher === hakuRepository) return { publisher: null, approvedVersion: null, approvedAt: grant.approvedAt, items }
       return { publisher: grant.publisher, approvedVersion: grant.approvedVersion, approvedAt: grant.approvedAt, items }
     },
     /**

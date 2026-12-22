@@ -1,7 +1,7 @@
 import { chart, clock, columns, fit, frame, itemsTime, level, modify, overlay, padding, paint, plot, preview, rule, text, value, verticalFade, widget } from 'haku-sdk/v3'
 import type { V3Node } from 'haku-sdk/v3'
 import { forecast, moment } from './samples.ts'
-import { column, conditionText, degrees, field, glyph, hourly, pageLayouts, row, scaler, settings, weather } from './weather-pages.ts'
+import { column, conditionText, credit, degrees, field, glyph, hourly, pageLayouts, row, scaler, settings, weather } from './weather-pages.ts'
 
 // Weather 2 (HAK-460): the weather said in large serif words, over a faded curve of the next twelve hours that runs from
 // edge to edge, the hours in equal columns under it. The chart pads half a step at each end, so each point sits over its
@@ -13,7 +13,9 @@ function page(k: number, portrait: boolean) {
   const lead = 52, rest = 30
   const side = (node: V3Node) => modify(node, padding({ horizontal: r(32), vertical: 0 }))
   const header = row({ justify: 'between', align: 'center' },
-    level(text(field('location'), 'caption', { lines: 1, size: r(11), family: 'mono', transform: 'uppercase', tracking: 'wide' }), 'tertiary'),
+    row({ gap: r(12), align: 'center', justify: 'start' },
+      level(text(field('location'), 'caption', { lines: 1, size: r(11), family: 'mono', transform: 'uppercase', tracking: 'wide' }), 'tertiary'),
+      credit({ size: r(11), family: 'mono', transform: 'uppercase', tracking: 'wide' })),
     level(text(clock.shortTime, 'caption', { size: r(11), family: 'mono' }), 'tertiary'))
   const words = column({ gap: r(3), align: 'start' },
     // Portrait screens are narrow: the condition takes its own line under the temperature.

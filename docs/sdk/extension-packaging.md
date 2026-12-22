@@ -8,4 +8,8 @@ The preferred separation is between declarative packages, which can use already 
 
 Candidate package responsibilities include schema and validation, authoring builders, compiler, trusted renderer, test fixtures and previews, and integration contracts. Authors install one public package, `haku-sdk`; Haku's own `@haku/*` packages stay internal. The schema should have its own compatibility version. Developers should use public exports and declare required versions or capabilities.
 
-First-party extensions can live in the monorepo and still release independently. Community extensions can live in independent repositories and use compatible packages. Package discovery and a marketplace are future work.
+Extensions that come with Haku live in [`extensions/`](../../extensions), built with the same SDK. Their built files are committed and ship in the server image, and the server makes them its active build at every start, so they update with Haku. Studio offers them as built in, and only Haku's repository may use an id that starts with `haku.`. After changing one, run `npm run haku -- build extensions/<name>`.
+
+An extension whose data must be credited names the service in `credit: { label, url }`, which Studio links on the connection's page. A `weather.forecast.v1` report's `credit` shows the name on weather widgets.
+
+Community extensions can live in independent repositories and use compatible packages. Package discovery and a marketplace are future work.

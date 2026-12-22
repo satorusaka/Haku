@@ -10,6 +10,7 @@ on:
       - 'compose.yaml'
       - 'apps/**'
       - 'deploy/**'
+      - 'extensions/**'
       - 'packages/**'
       - 'package*.json'
       - 'tsconfig.json'

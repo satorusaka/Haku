@@ -1,7 +1,7 @@
 import { background, cell, clip, clock, flex, frame, grid, icon, level, modify, padding, preview, repeatList, rule, span, text, value, when, widget } from 'haku-sdk/v3'
 import type { V3Node, V3Ref } from 'haku-sdk/v3'
 import { forecast, moment } from './samples.ts'
-import { column, conditionText, daily, degrees, field, glyph, hourly, pageLayouts, row, scaler, settings, weather } from './weather-pages.ts'
+import { column, conditionText, credit, daily, degrees, field, glyph, hourly, pageLayouts, row, scaler, settings, weather } from './weather-pages.ts'
 import type { Typography } from './weather-pages.ts'
 
 // Weather 3 (HAK-460): a bold now tile on the condition wash, with the next few hours beside the place; feels-like and today's
@@ -24,7 +24,8 @@ function page(k: number, portrait: boolean) {
     row({ gap: r(3), align: 'center', justify: 'start' },
       level(text(clock.weekdayLong, 'body', small(11, 'medium')), 'secondary'), level(text('·', 'body', small(11)), 'secondary'),
       value(clock.day, { level: 'secondary', typography: { ...small(11, 'medium'), numerals: 'proportional' } }),
-      level(text(clock.monthLong, 'body', small(11, 'medium')), 'secondary')))
+      level(text(clock.monthLong, 'body', small(11, 'medium')), 'secondary')),
+    credit({ size: r(9) }))
   const nextHours = repeatList(hourly, {
     limit: 5, fit: true, axis: 'horizontal', justify: 'end', gap: r(16),
     item: item => column({ align: 'center', gap: r(4) },

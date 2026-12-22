@@ -4,15 +4,14 @@ import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import type { Integration, IntegrationResource } from "@/api/client"
 import { Button } from "@/components/ui/button"
+import { useProviders } from "./data"
 import { StatusBadge } from "@/shell/status-badge"
 
-export const kindLabel: Record<Integration["kind"], string> = {
-  "home-assistant": "Built-in",
-  extension: "Extension",
-}
-
+/** "Built-in" for what comes with Haku, "Extension" for what the Owner installed. */
 export function useKindLabel() {
-  return (integration: Pick<Integration, "kind">) => kindLabel[integration.kind]
+  const providers = useProviders().data
+  return ({ kind, extensionId }: Pick<Integration, "kind" | "extensionId">) =>
+    kind !== "extension" || providers?.some(provider => provider.extensionId === extensionId && provider.builtIn) ? "Built-in" : "Extension"
 }
 
 export const statusLabel: Record<Integration["status"], string> = {

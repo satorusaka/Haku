@@ -28,6 +28,9 @@ export const conditionText = (typography: Typography, tone?: 'secondary') => con
 
 export const row = (options: Omit<Stack, 'axis'>, ...children: V3Node[]) => stack({ axis: 'horizontal', ...options }, ...children)
 export const column = (options: Omit<Stack, 'axis'>, ...children: V3Node[]) => stack({ axis: 'vertical', ...options }, ...children)
+/** Who the forecast must be credited to, when its licence asks for it. */
+export const credit = (typography: Typography, tone: 'secondary' | 'tertiary' = 'tertiary') =>
+  when(level(text(field('credit'), 'caption', { lines: 1, ...typography }), tone), { field: field('credit'), present: true })
 /** A filled condition glyph; icons stop at 96. */
 export const glyph = (condition: V3Ref, size: number) => icon(weatherCondition(condition), undefined, Math.min(96, Math.round(size)), true)
 /** Whole degrees, a dash while unknown. */

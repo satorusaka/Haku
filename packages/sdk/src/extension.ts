@@ -10,7 +10,7 @@ export type ExtensionSetting = NonNullable<NonNullable<ManifestInput['connection
 /** A report shape the extension adds, named `<extension id>.<name>.v<number>`. */
 export type CapabilityDefinition = V2CapabilityDefinition
 
-export type ExtensionConfig = Pick<ManifestInput, 'id' | 'title' | 'description' | 'icon' | 'repository' | 'version'> & {
+export type ExtensionConfig = Pick<ManifestInput, 'id' | 'title' | 'description' | 'icon' | 'credit' | 'repository' | 'version'> & {
   /** Widgets built with `haku-sdk/v3`. */
   widgets?: V3Manifest[]
   capabilities?: CapabilityDefinition[]

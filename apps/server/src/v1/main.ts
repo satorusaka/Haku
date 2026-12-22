@@ -5,6 +5,7 @@ import { databaseConnection, serverOptions } from '../config.ts'
 import { acquireV1Database, V1StartupError, verifyV1Lock } from './database.ts'
 import { checkV1Schema, checkV1ServingPrivileges, migrateV1Schema, readV1Migrations } from './schema.ts'
 import { parseRepositoryUrl } from './modules/extensions/github.ts'
+import { syncBundledExtensions } from './modules/extensions/bundled.ts'
 import { createV1App } from './app.ts'
 import { createDisplayEvents, resolveEventResource } from './modules/display-events/engine.ts'
 import type { RaisedEvent } from '@haku/extension-host/events'
@@ -136,6 +137,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     pool = new pg.Pool({ ...config, max: 8, connectionTimeoutMillis: 5000, statement_timeout: 4000 })
     pool.on('error', () => app?.log.warn('An idle Haku v1 database connection closed'))
     await seedV3Builtins(pool)
+    await syncBundledExtensions(pool, (id, error) => console.warn(`Haku v1 could not update ${id}, so its earlier version keeps running.`, error))
     // Modules' ctx.events go to the display events engine, which starts once the integrations' reports exist.
     const runtimeEvents = (integrationId: string) => ({
       raise: (event: RaisedEvent) => displayEvents ? displayEvents.sink(integrationId).raise(event) : 'Displays aren’t ready for events yet.',

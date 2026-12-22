@@ -208,6 +208,9 @@ const artifact = z.strictObject({
   path: z.string().max(180).regex(/^(?:[a-z0-9][a-z0-9_-]*\/)*[a-z0-9][a-z0-9_.-]*\.json$/),
   sha256: extensionDigestSchema,
 })
+export const extensionCreditSchema = z.strictObject({
+  label: extensionLabelSchema.max(40), url: z.url({ protocol: /^https$/ }).max(200),
+})
 export const v1ExtensionManifestSchema = z.strictObject({
   formatVersion: z.literal(1),
   id: extensionIdSchema,
@@ -216,6 +219,8 @@ export const v1ExtensionManifestSchema = z.strictObject({
   description: extensionLabelSchema.max(160).optional(),
   /** The card's icon: a Material Symbols Rounded name, such as `directions_bus`. */
   icon: iconNameSchema.optional(),
+  /** A service whose terms ask to be credited, linked on the connection's page. */
+  credit: extensionCreditSchema.optional(),
   repository: extensionRepositorySchema,
   version: extensionVersionSchema,
   compatibility: z.strictObject({ serverMajor: z.literal(1) }),
