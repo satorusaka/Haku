@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type MouseEvent } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { keyRamp, paintedWidth, shaderFallback } from "@haku/renderer-react"
-import { v1ImageBlurSigma, type V1Background } from "@haku/contracts"
+import { keyRamp, shaderFallback } from "@haku/renderer-react"
+import type { V1Background } from "@haku/contracts"
 import { Delete02Icon, Image02Icon, Upload01Icon } from "@hugeicons/core-free-icons"
 import { backgroundImageUrl, studioApi, type BackgroundImage } from "@/api/client"
 import { problemMessage } from "@/api/errors"
@@ -15,9 +15,11 @@ import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { RadioGroup, RadioPrimitive } from "@/components/ui/radio-group"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Slider } from "@/components/ui/slider"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
+import { BackdropImage } from "./backdrop-image"
+import { Level } from "./level"
+import { PhotoOptions } from "./photo-options"
 import {
   backgroundOf, focusFromPoint, labelFromFile, shaderPresets, solidColors, uploadProblem, uploadTypes, usageLabel, type BackgroundKind,
 } from "./backgrounds"
@@ -34,7 +36,8 @@ const shaderPictures = Object.fromEntries(Object.entries(import.meta.glob<string
   .map(([path, url]) => [path.slice("./shaders/".length, -".webp".length), url]))
 
 /**
- * Chooses a background: none (or the display default, for a page), a colour, an uploaded image or a shader. Every
+ * Chooses a background: none (or the display default, for a page), a colour, an uploaded image, photos from a
+ * connection or a shader. Every
  * change goes to the draft at once, so the canvas shows it and undo takes it back. The settings variant draws its parts
  * as rows of a settings card (ADR-030), for the display settings sheet.
  */
@@ -51,13 +54,13 @@ export function BackgroundPicker({ value, onChange, noneLabel, keyColor, appeara
   const labelId = useId()
   const [kind, setKind] = useState<BackgroundKind>(value?.type ?? "none")
   useEffect(() => setKind(value?.type ?? "none"), [value?.type])
-  const kinds: [BackgroundKind, string][] = [["none", noneLabel], ["solid", "Colour"], ["image", "Image"], ["shader", "Shader"]]
+  const kinds: [BackgroundKind, string][] = [["none", noneLabel], ["solid", "Colour"], ["image", "Image"], ["photos", "Photos"], ["shader", "Shader"]]
 
   function choose(next: BackgroundKind) {
     setKind(next)
     if (next === "none") onChange(null)
     else if (next === "solid" || next === "shader") onChange(backgroundOf(next))
-    // An image waits until one is picked.
+    // An image or photos wait until something is picked.
   }
 
   const kindSelect = (props: { "aria-labelledby"?: string; "aria-label"?: string; className?: string }) =>
@@ -75,6 +78,7 @@ export function BackgroundPicker({ value, onChange, noneLabel, keyColor, appeara
     </SettingsBlock>}
     {kind === "image" && <SettingsBlock><ImageOptions value={value?.type === "image" ? value : null} readOnly={readOnly} onChange={onChange} /></SettingsBlock>}
     {kind === "shader" && value?.type === "shader" && <ShaderOptions value={value} keyColor={keyColor} appearance={appearance} readOnly={readOnly} onChange={onChange} rows />}
+    {kind === "photos" && <PhotoOptions value={value?.type === "photos" ? value : null} readOnly={readOnly} onChange={onChange} rows />}
   </>
 
   return <div className="grid gap-4">
@@ -85,6 +89,7 @@ export function BackgroundPicker({ value, onChange, noneLabel, keyColor, appeara
     {kind === "solid" && value?.type === "solid" && <SolidOptions value={value.color} readOnly={readOnly} onChange={color => onChange({ type: "solid", color })} />}
     {kind === "image" && <ImageOptions value={value?.type === "image" ? value : null} readOnly={readOnly} onChange={onChange} />}
     {kind === "shader" && value?.type === "shader" && <ShaderOptions value={value} keyColor={keyColor} appearance={appearance} readOnly={readOnly} onChange={onChange} />}
+    {kind === "photos" && <PhotoOptions value={value?.type === "photos" ? value : null} readOnly={readOnly} onChange={onChange} />}
   </div>
 }
 
@@ -174,10 +179,6 @@ function ImageOptions({ value, readOnly, onChange }: { value: Image | null; read
 function ImageFocus({ value, shown, readOnly, onChange }: {
   value: Image; shown: Image; readOnly?: boolean; onChange: (value: V1Background) => void
 }) {
-  const [box, setBox] = useState<{ width: number; height: number }>({ width: 0, height: 0 })
-  const [natural, setNatural] = useState<{ width: number; height: number } | null>(null)
-  // The same blur as the display's, scaled to the image as drawn here.
-  const sigma = shown.blur > 0 && natural && box.width ? v1ImageBlurSigma(shown.blur, paintedWidth(box, natural, shown.fit)) : 0
   function place(event: MouseEvent<HTMLButtonElement>) {
     const box = event.currentTarget.getBoundingClientRect()
     onChange({ ...value, focus: focusFromPoint(event.clientX - box.left, event.clientY - box.top, box.width, box.height) })
@@ -185,14 +186,7 @@ function ImageFocus({ value, shown, readOnly, onChange }: {
   return <div className="grid gap-1.5">
     <button type="button" disabled={readOnly} onClick={place} aria-label="Set the focus point"
       className="relative block aspect-video w-full cursor-crosshair overflow-hidden rounded-md border border-haku-divider bg-black">
-      <img alt="" src={backgroundImageUrl(value.imageId, { width: 1280, height: 0 })} className="size-full"
-        ref={image => { if (image) setBox(current => current.width === image.clientWidth && current.height === image.clientHeight ? current : { width: image.clientWidth, height: image.clientHeight }) }}
-        onLoad={event => setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
-        style={{
-          objectFit: value.fit === "fill" ? "cover" : "contain", objectPosition: `${value.focus.x * 100}% ${value.focus.y * 100}%`,
-          filter: sigma > 0 ? `blur(${sigma}px)` : undefined, transform: sigma > 0 ? `scale(${1 + (4 * sigma) / Math.max(1, box.height)})` : undefined,
-        }} />
-      {shown.dim > 0 && <span className="absolute inset-0 bg-black" style={{ opacity: shown.dim / 100 }} />}
+      <BackdropImage src={backgroundImageUrl(value.imageId, { width: 1280, height: 0 })} fit={value.fit} focus={value.focus} dim={shown.dim} blur={shown.blur} />
       <span aria-hidden className="absolute size-4 -translate-1/2 rounded-full border-2 border-white shadow-[0_0_0_1px_#0008]"
         style={{ left: `${value.focus.x * 100}%`, top: `${value.focus.y * 100}%` }} />
     </button>
@@ -251,29 +245,5 @@ function ShaderOptions({ value, keyColor, appearance, readOnly, onChange, rows }
     {customColours}
     {speed()}
     <p className="text-xs text-haku-secondary">Shaders hold still in Low power and when the display asks for reduced motion.</p>
-  </div>
-}
-
-function Level({ label, min, max, step, value, readOnly, inline, format, onCommit, onDraft }: {
-  label: string; min: number; max: number; step: number; value: number; readOnly?: boolean; inline?: boolean
-  format: (value: number) => string; onCommit: (value: number) => void
-  /** The value while dragging, for a live preview, and null once it is committed. */
-  onDraft?: (value: number | null) => void
-}) {
-  const [draft, setLocalDraft] = useState<number | null>(null)
-  const setDraft = (next: number | null) => { setLocalDraft(next); onDraft?.(next) }
-  const shown = draft ?? value
-  const first = (next: number | readonly number[]) => typeof next === "number" ? next : next[0]!
-  if (inline) return <div className="flex w-56 items-center gap-3">
-    <Slider getAriaLabel={() => label} min={min} max={max} step={step} value={shown} disabled={readOnly} className="flex-1"
-      onValueChange={next => setDraft(first(next))}
-      onValueCommitted={next => { const committed = first(next); setDraft(null); if (committed !== value) onCommit(committed) }} />
-    <span className="w-9 text-end font-mono text-xs tabular-nums">{format(shown)}</span>
-  </div>
-  return <div className="grid gap-2">
-    <div className="flex items-center justify-between text-sm"><span>{label}</span><span className="font-mono text-xs tabular-nums">{format(shown)}</span></div>
-    <Slider getAriaLabel={() => label} min={min} max={max} step={step} value={shown} disabled={readOnly}
-      onValueChange={next => setDraft(first(next))}
-      onValueCommitted={next => { const committed = first(next); setDraft(null); if (committed !== value) onCommit(committed) }} />
   </div>
 }

@@ -36,10 +36,12 @@ export const usesOf = (resource: Resource) => [
   resource.widgetCount ? plural(resource.widgetCount, "widget") : "", resource.householdDefault ? "Household default" : "",
 ].filter(Boolean).join(" · ")
 
-/** "11 widgets on 3 displays", or null when nothing uses the connection. */
+/** "11 widgets on 3 displays", "Photos on 2 displays", or null when nothing uses the connection. */
 export function usedBy(plan: Plan) {
   const widgets = plan.displays.reduce((total, display) => total + display.widgets.length, 0)
-  if (widgets) return `${plural(widgets, "widget")} on ${plural(plan.displays.length, "display")}`
+  const photos = plan.photoDisplays ? `photos on ${plural(plan.photoDisplays, "display")}` : ""
+  if (widgets) return `${plural(widgets, "widget")} on ${plural(plan.displays.length, "display")}${photos && `, ${photos}`}`
+  if (photos) return photos[0]!.toUpperCase() + photos.slice(1)
   return plan.resources.some(resource => resource.householdDefault) ? "Household defaults" : null
 }
 

@@ -3,6 +3,7 @@ import { formatDisplayRequestCode, gridPitch, referenceProfile, type GridProfile
 import { DisplayGrid, DisplaySurface, defaultDisplayStyle, type DisplayStyle } from "@haku/renderer-react"
 import "@haku/renderer-react/style.css"
 import { backgroundImageUrl, kioskUrl } from "@/api/client"
+import { useBackgroundPhoto } from "@/features/backgrounds/photo-data"
 import { DisplayBezel } from "@/components/haku/display-bezel"
 import { WidgetPreview } from "@/features/editor/catalog"
 import type { BindableLight } from "@/features/editor/widget-inspector"
@@ -39,6 +40,7 @@ export function Wall({ profile = referenceProfile, tiles = [], resources = [], l
   children?: ReactNode
 }) {
   const orientation = profile.widthCssPx >= profile.heightCssPx ? "landscape" as const : "portrait" as const
+  const photo = useBackgroundPhoto(look.background, profile)
   const shown = children ? [] : tiles.filter(({ at: [col, row, cols, rows] }) => col + cols <= profile.cols && row + rows <= profile.rows)
   const placements = shown.map(({ id, at: [col, row, cols, rows] }) => ({ instanceId: id, col, row, cols, rows }))
   const layout = { type: "grid" as const, placements }
@@ -51,7 +53,7 @@ export function Wall({ profile = referenceProfile, tiles = [], resources = [], l
       <div inert style={{ width: profile.widthCssPx, height: profile.heightCssPx, transform: `scale(${scale})`, transformOrigin: "top left" }}
         className="absolute top-0 left-0 [&>[data-haku-display-theme]]:size-full">
         <DisplaySurface style={{ ...look.style, cellPitch: gridPitch(profile) }}>
-          <DisplayGrid page={page} layout={layout} profile={profile} background={look.background} imageUrl={backgroundImageUrl} backgroundPaused
+          <DisplayGrid page={page} layout={layout} profile={profile} background={look.background} imageUrl={backgroundImageUrl} photo={photo} backgroundPaused
             renderWidget={(placed, rows, cols) => {
               const tile = shown.find(item => item.id === placed.id)
               if (!tile?.entry || !tile.widget) return tile ? <Outline label={tile.title} /> : null
