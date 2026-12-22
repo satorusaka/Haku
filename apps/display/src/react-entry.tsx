@@ -23,6 +23,7 @@ import { Pager, useMoving, usePaging, type Motion } from './pager.tsx'
 import { DisplayToolbar } from './toolbar.tsx'
 import { useToolbar } from './toolbar-state.ts'
 import { blends } from './background-fade.ts'
+import { clearPhotos, useDisplayPhotos } from './photos.ts'
 // The settings page and its coss controls load when first opened; the service worker keeps the chunk for offline use.
 // Memoised: a page change re-renders the app, and the Settings page beside it shouldn't redraw for that.
 const SettingsPage = lazy(() => import('./settings-page.tsx').then(module => ({ default: memo(module.SettingsPage) })))
@@ -148,6 +149,14 @@ function ReactDisplay({ displayId, onUnpaired }: {
       if (next !== page?.id) controller.navigate(next)
     },
   })
+  // Photos backgrounds play while they are on screen and the pages rest (HAK-546).
+  const photoFor = useDisplayPhotos({
+    displayId, background: settings.background, pages: config?.pages, sources: runtime?.photos, motion: paging.motion,
+    look: { screen: { width: screenWidth, height: screenHeight }, pixelRatio: window.devicePixelRatio || 1, lowPower: settings.lowPower, smallImages: lowPower },
+    current: !live ? undefined : !onSettings && page?.background ? page.id : null,
+  })
+  /** The photo behind a page: its own background's, or the display's. */
+  const pagePhoto = (shown: NonNullable<typeof page>) => photoFor(shown.background ? shown.id : null)
   // Every page change, however it came (a swipe, a key, Smart rotate, idle return), shows the dots, as does a drag.
   const shownPosition = useRef(position)
   useEffect(() => {
@@ -185,6 +194,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
       store.clear()
       // Retiring clears the background images saved for offline use, with the pages.
       if ('caches' in window) void caches.delete('haku-display-images').catch(() => undefined)
+      void clearPhotos()
     }
     // Unpaired or retired, the browser goes back to the pairing screen to be added again.
     onUnpaired(state.unpaired)
@@ -214,6 +224,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
     store.clear()
     await clearV1Display().catch(() => undefined)
     if ('caches' in window) await caches.delete('haku-display-images').catch(() => undefined)
+    await clearPhotos()
     location.reload()
   }, [store])
   const calibrate = useCallback(() => setCalibrating(true), [])
@@ -343,7 +354,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
       <Viewport profile={shownProfile} bounds={bounds} mismatch={false}>
         <div style={{ position: 'relative', overflow: 'hidden', width: shownProfile.widthCssPx, height: shownProfile.heightCssPx, background: 'var(--hd-canvas)' }}>
           <HeldBackground motion={paging.motion} background={shown.background} screenCssPx={{ width: shownProfile.widthCssPx, height: shownProfile.heightCssPx }}
-            imageUrl={displayV1.imageUrl} paused={!current} />
+            imageUrl={displayV1.imageUrl} photo={photoFor(shown.id)} paused={!current} />
         </div>
       </Viewport>
     </DisplaySurface>
@@ -371,7 +382,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
     const behind = !(shown.background && !blends(shown.background))
     return <Viewport profile={profile!} bounds={bounds} mismatch={mismatch}>
           <DisplayGrid page={shown} layout={shownLayout} profile={profileFor(shown)} background={behind ? null : pageBackground(settings, shown)} backdrop={pageBackground(settings, shown)}
-            transparent={behind} imageUrl={displayV1.imageUrl} backgroundPaused={!animated} renderWidget={(widget, rows, cols) => {
+            transparent={behind} imageUrl={displayV1.imageUrl} photo={pagePhoto(shown)} backgroundPaused={!animated} renderWidget={(widget, rows, cols) => {
             const live = frames.get(widget.id)
             const data = live && !state.ready ? {
               ...live, availableActions: [],
@@ -397,7 +408,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
       {live && fixedBackground && <div className="react-display-fixed-background" aria-hidden>
         <Viewport profile={profile!} bounds={bounds} mismatch={false}>
           <div style={{ position: 'relative', width: profile!.widthCssPx, height: profile!.heightCssPx }}>
-            <HeldBackground motion={paging.motion} background={settings.background} screenCssPx={{ width: profile!.widthCssPx, height: profile!.heightCssPx }} imageUrl={displayV1.imageUrl} />
+            <HeldBackground motion={paging.motion} background={settings.background} screenCssPx={{ width: profile!.widthCssPx, height: profile!.heightCssPx }} imageUrl={displayV1.imageUrl} photo={photoFor(null)} />
           </div>
         </Viewport>
       </div>}
@@ -419,7 +430,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
         onClose={() => setCalibrating(false)} />}
       {config && profile && <CoverLayer id={pill ? undefined : coverEvent?.id} motion={coverMotion}
         cover={coverEvent && !pill ? <EventCover event={coverEvent} configuration={config} packages={versions} registry={registry} frames={frames}
-          profile={profile} host={host} returnTo={page?.name ?? 'Home'} background={settings.background} imageUrl={displayV1.imageUrl} resting={!inUse} onDismiss={() => minimiseCover(coverEvent.id)}
+          profile={profile} host={host} returnTo={page?.name ?? 'Home'} background={settings.background} photoFor={photoFor} imageUrl={displayV1.imageUrl} resting={!inUse} onDismiss={() => minimiseCover(coverEvent.id)}
           onIntent={state.ready ? (instanceId, intent) => controller.command({ instanceId, inputKey: intent.input, action: intent.action, args: intent.args, ...(intent.entry ? { resourceId: intent.entry } : {}) }) : undefined} /> : null} />}
       {pill && coverEvent && <CoverPill key={coverKey} kind={coverEvent.kind} title={coverEvent.title} source={coverEvent.source} motion={coverMotion}
         onOpen={() => setOpened(reopenCover(coverEvent.kind, coverEvent.resourceId)?.() ?? coverKey)} onDismiss={() => dismissCover(coverEvent.id)} />}

@@ -7,7 +7,7 @@ export function fade({ offsetPx, width }: { offsetPx: number; width: number }) {
   return 1 - Math.min(1, Math.abs(offsetPx) / Math.max(1, width))
 }
 
-/** Whether a page background fades: an image or a shader. A solid colour slides with its page. */
+/** Whether a page background fades: an image, photos or a shader. A solid colour slides with its page. */
 export function blends(background: { type: string } | null | undefined) {
-  return background?.type === 'image' || background?.type === 'shader'
+  return background != null && background.type !== 'solid'
 }

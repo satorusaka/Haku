@@ -3,6 +3,26 @@ import { retryImage } from './image-retry.ts'
 
 /** Colours sampled on this page, so a remount (a page swiped back into view) is tinted from its first render. */
 const sampledColors = new Map<string, string>()
+/** Enough for every image in use. Photos bring a new one every few minutes, so the oldest go. */
+const sampledColorsMax = 500
+
+/** The average colour of a loaded image, remembered for `url`. Throws when a cross-origin image can't be read. */
+export function sampleImageColor(url: string, image: HTMLImageElement) {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 8
+  const draw = canvas.getContext('2d')
+  if (!draw) return undefined
+  draw.drawImage(image, 0, 0, 8, 8)
+  const data = draw.getImageData(0, 0, 8, 8).data
+  let r = 0, g = 0, b = 0
+  for (let i = 0; i < data.length; i += 4) { r += data[i]!; g += data[i + 1]!; b += data[i + 2]! }
+  const n = data.length / 4
+  const hex = '#' + [r, g, b].map(v => Math.round(v / n).toString(16).padStart(2, '0')).join('')
+  sampledColors.delete(url)
+  sampledColors.set(url, hex)
+  if (sampledColors.size > sampledColorsMax) sampledColors.delete(sampledColors.keys().next().value!)
+  return hex
+}
 
 /**
  * The average colour of an image as #rrggbb, or undefined until one loads (or when it can't be read). A new url keeps
@@ -19,18 +39,8 @@ export function useImageColor(url: string | undefined) {
     let stopRetrying: (() => void) | undefined
     const sample = (image: HTMLImageElement) => {
       try {
-        const canvas = document.createElement('canvas')
-        canvas.width = canvas.height = 8
-        const draw = canvas.getContext('2d')
-        if (!draw) return
-        draw.drawImage(image, 0, 0, 8, 8)
-        const data = draw.getImageData(0, 0, 8, 8).data
-        let r = 0, g = 0, b = 0
-        for (let i = 0; i < data.length; i += 4) { r += data[i]!; g += data[i + 1]!; b += data[i + 2]! }
-        const n = data.length / 4
-        const hex = '#' + [r, g, b].map(v => Math.round(v / n).toString(16).padStart(2, '0')).join('')
-        sampledColors.set(url, hex)
-        if (live) { setColor(hex); setUnreadable(undefined) }
+        const hex = sampleImageColor(url, image)
+        if (hex && live) { setColor(hex); setUnreadable(undefined) }
       } catch {
         // A cross-origin image without CORS can't be read: the system surface.
         if (live) setUnreadable(url)

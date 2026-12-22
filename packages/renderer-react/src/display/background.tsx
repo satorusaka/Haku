@@ -11,7 +11,11 @@ import { useDisplayStyle } from './surface.tsx'
  */
 export type BackgroundImageUrl = (imageId: string, size: ImageSize, blur?: number) => string
 /** The photo a Photos background shows now, and the point of it to keep in view. */
-export type BackgroundPhoto = { src: string; focus?: { x: number; y: number } }
+export type BackgroundPhoto = {
+  src: string; focus?: { x: number; y: number }
+  /** A display playing its photos: the copy at `src` has its blur already, and a new photo fades in over the last. */
+  playing?: boolean
+}
 
 /**
  * A page background behind the widgets (ADR-005, HAK-127): a colour, an uploaded image or a Paper shader. Without a
@@ -35,10 +39,45 @@ export function DisplayBackground({ background, screenCssPx, imageUrl, photo, pa
   if (!background) return null
   if (background.type === 'solid') return <div className="hd-background" style={{ backgroundColor: background.color }} />
   if (background.type === 'image') return <ImageBackground background={background} screenCssPx={screenCssPx} imageUrl={imageUrl} blurInBrowser={blurInBrowser} />
-  if (background.type === 'photos') return photo
-    ? <Picture kind="photos" src={photo.src} fit="fill" focus={photo.focus ?? { x: 0.5, y: 0.5 }} dim={background.dim} blur={background.blur} screenCssPx={screenCssPx} />
+  if (background.type === 'photos') return photo?.playing
+    ? <PlayingPhotos photo={photo} dim={background.dim} />
+    : photo ? <Picture kind="photos" src={photo.src} fit="fill" focus={photo.focus ?? { x: 0.5, y: 0.5 }} dim={background.dim} blur={background.blur} screenCssPx={screenCssPx} />
     : <KeyColorBackground dim={background.dim} />
   return <ShaderLayer background={background} paused={paused} />
+}
+
+/** How long a photo's fade can take before the one under it goes anyway: the CSS transition's 1.2 s and some room. */
+const photoFadeMs = 1500
+
+/**
+ * A display's photos. A new one is laid over the last, decoded, and only then faded in on the compositor, so nothing
+ * flashes and a busy page doesn't stall it. Low power and reduced motion cut instead.
+ */
+function PlayingPhotos({ photo, dim }: { photo: BackgroundPhoto; dim: number }) {
+  const { lowPower } = useDisplayStyle()
+  const [layers, setLayers] = useState([photo])
+  const [ready, setReady] = useState<string>()
+  const top = layers.at(-1)!
+  if (top.src !== photo.src) setLayers([...layers.filter(layer => layer.src !== photo.src).slice(-1), photo])
+  const fading = layers.length > 1 && ready === top.src
+  const done = () => setLayers(current => current.slice(-1))
+  useEffect(() => {
+    if (!fading) return
+    if (lowPower) { done(); return }
+    const timer = setTimeout(done, photoFadeMs)
+    return () => clearTimeout(timer)
+  }, [fading, lowPower, top.src])
+  return <div className="hd-background" data-background="photos">
+    {layers.map((layer, index) => <img key={layer.src} alt="" src={layer.src} draggable={false}
+      data-entering={index > 0 ? (fading ? 'shown' : 'waiting') : undefined}
+      onLoad={event => {
+        const show = () => setReady(layer.src)
+        event.currentTarget.decode().then(show, show)
+      }}
+      onTransitionEnd={index > 0 ? done : undefined}
+      style={{ position: 'absolute', inset: 0, objectFit: 'cover', objectPosition: `${(layer.focus?.x ?? 0.5) * 100}% ${(layer.focus?.y ?? 0.5) * 100}%` }} />)}
+    {dim > 0 && <div className="hd-background-dim" style={{ opacity: dim / 100 }} />}
+  </div>
 }
 
 function KeyColorBackground({ dim }: { dim: number }) {
