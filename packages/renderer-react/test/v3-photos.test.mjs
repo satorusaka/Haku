@@ -48,3 +48,20 @@ test('a page draws its own photo over the wallpaper, or shades the wallpaper pho
 test('a preview shows a sample photo', () => {
   assert.match(renderToStaticMarkup(createElement(WidgetPreview, { manifest: tile, footprint: '4x4' })), /<img[^>]+src="data:image\/svg/)
 })
+
+test('a photo the tile may tap through has a button for the next one, while there is one (HAK-566)', () => {
+  const tapped = manifest([{ ...tile.layouts[0], artwork: { ...tile.layouts[0].artwork, tap: 'next' } }])
+  const nextPhoto = () => {}, active = { ...env, active: true }
+  const button = /<button[^>]+aria-label="Next photo"/
+  assert.match(draw(tapped, '4x4', { photo, nextPhoto, env: active }), button)
+  assert.doesNotMatch(draw(tapped, '4x4', { photo, env: active }), button, 'one photo')
+  assert.doesNotMatch(draw(tapped, '4x4', { nextPhoto, env: active }), button, 'nothing to show')
+  assert.doesNotMatch(draw(tapped, '4x4', { photo, nextPhoto, env: active, variant: 'ambient' }), button, 'resting')
+  assert.doesNotMatch(draw(tapped, '4x4', { photo, nextPhoto, env: { ...env, active: false } }), button, 'Studio')
+  assert.doesNotMatch(draw(tile, '4x4', { photo, nextPhoto, env: active }), button, 'not asked for')
+})
+
+test('a photo someone tapped for fades in quickly (HAK-566)', () => {
+  assert.match(draw(tile, '4x4', { photo: { ...photo, quick: true } }), /<img[^>]+data-quick/)
+  assert.doesNotMatch(draw(tile, '4x4', { photo }), /data-quick/)
+})

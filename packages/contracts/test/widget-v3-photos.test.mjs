@@ -57,3 +57,11 @@ test('a preview shows photos as chosen', () => {
   assert.ok(previewData(widget(text('Here')), '4x4', standardRegistry).settings.photos)
   assert.equal(previewData(widget(text('Here'), {}), '4x4', standardRegistry).settings.photos, undefined)
 })
+
+test('a tap shows the next photo only on a tile that draws one (HAK-566)', () => {
+  const artwork = { image: { ref: '$photo.image' }, fill: 'image', tap: 'next' }
+  assert.deepEqual(codes(widget(text('Here'), { photos }, { artwork })), [])
+  assert.deepEqual(codes(widget(text('Here'), { photos }, { artwork: { ...artwork, fill: 'tint' } })), ['ARTWORK_TAP /layouts/0/artwork/tap'])
+  const cover = { ...widget(text('Here'), {}, { artwork: { ...artwork, image: { ref: 'player.artwork' } } }), inputs: { player: { capability: 'media.playback.v1' } } }
+  assert.deepEqual(codes(cover), ['ARTWORK_TAP /layouts/0/artwork/tap'])
+})

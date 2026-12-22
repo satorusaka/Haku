@@ -10,7 +10,8 @@ const retryMs = 30_000
 /** Fetching ahead stops after this many photos in a row can't be had. */
 const failuresAhead = 3
 
-export type ShownPhoto = { photo: PlaylistPhoto; src: string }
+/** `asked` when someone tapped for this photo rather than its time having come. */
+export type ShownPhoto = { photo: PlaylistPhoto; src: string; asked?: true }
 export type PhotoPlay = {
   photos: PlaylistPhoto[]
   intervalMs: number
@@ -60,6 +61,8 @@ export function createPhotoPlayer({ key, storage, show, fetchAhead, keep, now = 
   let loading = false
   /** A photo that loaded while the pages moved; it shows once they rest. */
   let waiting: (() => void) | undefined
+  /** The photo a tap is loading, so another tap goes on from there. */
+  let heading: number | undefined
 
   function publish(next: ShownPhoto | undefined) {
     if (shown?.src === next?.src && shown?.photo === next?.photo) return
@@ -96,10 +99,11 @@ export function createPhotoPlayer({ key, storage, show, fetchAhead, keep, now = 
    * Shows the photo at `at` for `time`, or the first of the others that can be had: those saved here, then those after
    * it. `first` puts it on screen at once instead of waiting for the pages to rest.
    */
-  async function change(at: number, { first = false, time = play!.intervalMs } = {}) {
+  async function change(at: number, { first = false, time = play!.intervalMs, asked }: { first?: boolean; time?: number; asked?: true } = {}) {
     const list = play!, { photos } = list
     const mine = ++turn
     loading = true
+    heading = asked ? at : undefined
     waiting = undefined
     const start = at % photos.length
     const places = new Map(photos.map((photo, place) => [photo.id, place]))
@@ -116,9 +120,10 @@ export function createPhotoPlayer({ key, storage, show, fetchAhead, keep, now = 
       const put = () => {
         waiting = undefined
         loading = false
+        heading = undefined
         index = place
         left = place === start ? time : list.intervalMs
-        publish({ photo, src })
+        publish({ photo, src, ...(asked ? { asked } : {}) })
         remember(now() - (list.intervalMs - left))
         count()
         void fill(mine)
@@ -129,6 +134,7 @@ export function createPhotoPlayer({ key, storage, show, fetchAhead, keep, now = 
       return
     }
     loading = false
+    heading = undefined
     left = shown ? list.intervalMs : retryMs
     count()
   }
@@ -205,6 +211,16 @@ export function createPhotoPlayer({ key, storage, show, fetchAhead, keep, now = 
       running = next
       if (running && waiting) { waiting(); return }
       count()
+    },
+    hasNext: () => shown !== undefined && play !== undefined && play.photos.length > 1,
+    /** Goes on to the next photo now, for a tap. Each tap goes one further, also while a photo loads. */
+    next() {
+      if (!running || !shown || !play || play.photos.length < 2) return
+      const { length } = play.photos
+      const at = ((heading ?? index) + 1) % length
+      pause()
+      // Round past the photo on screen, so a tap always changes it.
+      void change(at === index ? (at + 1) % length : at, { asked: true })
     },
     stop() {
       turn++

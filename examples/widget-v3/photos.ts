@@ -4,6 +4,7 @@ import { pageInset, pageLayouts } from './clock-date.ts'
 // Photos (HAK-548): the Owner's photos from a connection such as Immich, played as a Photos background is. A tile is only
 // the photo, with its place and date along the bottom if the Owner wants them. Full Page is the Photo frame: the place and
 // date, and the time beside them, over the widget's own photos or, with none chosen, the photo the page's background shows.
+// Tapping one of the widget's own photos shows the next (HAK-566).
 
 const settings = {
   label: textSetting('Name', 'Photos'),
@@ -29,7 +30,7 @@ const tile = artwork(stack({ axis: 'vertical', align: 'stretch', justify: 'end',
   // Chosen, but nothing to show yet, or nothing left in the album.
   when(centred(level(picture(28), 'tertiary')), chosen(true), { field: photo('image'), present: false }),
   when(words(photo, 15, 13, 600), ...captioned)),
-{ image: photo('image'), fill: 'image', scrim: captioned })
+{ image: photo('image'), fill: 'image', scrim: captioned, tap: 'next' })
 
 const frame = (k: number, portrait: boolean) => {
   const [place, date, time] = portrait ? [22, 15, 64] : [26, 16, 72]
@@ -43,7 +44,7 @@ const frame = (k: number, portrait: boolean) => {
           caption(photo, chosen(true)), caption(backgroundPhoto, chosen(false)),
           when(level(text('Choose photos', 'body', { size: Math.round(date * k) }), 'secondary'), chosen(false), { field: backgroundPhoto(), present: false })),
         text(clock.shortTime, 'title', { size: Math.round(time * k), weight: 300, numerals: 'proportional', trim: 'cap', lines: 1 }))),
-    { image: photo('image'), fill: 'image', scrim: [{ any: [{ field: photo('image'), present: true }, { field: backgroundPhoto(), present: true }] }] }),
+    { image: photo('image'), fill: 'image', scrim: [{ any: [{ field: photo('image'), present: true }, { field: backgroundPhoto(), present: true }] }], tap: 'next' }),
   }
 }
 
