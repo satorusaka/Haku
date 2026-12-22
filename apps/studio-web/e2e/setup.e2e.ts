@@ -40,19 +40,26 @@ test("takes a new Owner from an empty server to a page on a screen", async ({ pa
   await expect(page.getByRole("switch", { name: "Weather" })).not.toBeChecked()
   await page.getByRole("switch", { name: "Weather" }).click()
   await expect(page.getByText("28° and partly cloudy · Open-Meteo")).toBeVisible()
-  // The first link connects the Calendar extension; a second joins it.
-  for (const [button, service, field, link, found, now] of [
-    ["Add a calendar", "Google", "Secret address", "https://calendar.google.com/calendar/ical/family/private-0/basic.ics", "Found Family, 5 events", "Family"],
-    ["Add another calendar", "Apple", "Calendar link", "webcal://p01-caldav.icloud.com/published/2/work", "Found Work, 3 events", "Family and Work"],
-  ] as const) {
-    await page.getByRole("button", { name: button }).click()
-    const add = page.getByRole("dialog", { name: "Add a calendar" })
-    await add.getByRole("radio", { name: service }).click()
-    await add.getByLabel(field).fill(link)
-    await expect(add.getByText(found)).toBeVisible()
-    await add.getByRole("button", { name: "Add calendar" }).click()
-    await expect(page.getByText(now, { exact: true })).toBeVisible()
-  }
+  // The first link connects the Calendar extension; calendars from an iCloud account join it.
+  await page.getByRole("button", { name: "Add a calendar" }).click()
+  const add = page.getByRole("dialog", { name: "Add a calendar" })
+  await add.getByLabel("Secret address").fill("https://calendar.google.com/calendar/ical/family/private-0/basic.ics")
+  await expect(add.getByText("Found Family, 5 events")).toBeVisible()
+  await add.getByRole("button", { name: "Add calendar" }).click()
+  await expect(page.getByText("Family", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Add another calendar" }).click()
+  await add.getByRole("radio", { name: "Apple" }).click()
+  await add.getByLabel("Apple Account email").fill("alex@example.com")
+  await add.getByLabel("App-specific password").fill("not-this-one")
+  await add.getByRole("button", { name: "Sign in" }).click()
+  await expect(add.getByText(/Apple didn’t accept this/)).toBeVisible()
+  await add.getByLabel("App-specific password").fill("abcd-efgh-ijkl-mnop")
+  await add.getByRole("button", { name: "Sign in" }).click()
+  const choose = page.getByRole("dialog", { name: "Choose calendars" })
+  await choose.getByRole("checkbox", { name: "Home" }).click()
+  await choose.getByRole("checkbox", { name: "Work" }).click()
+  await choose.getByRole("button", { name: "Add 2 calendars" }).click()
+  await expect(page.getByText("Family, Home and Work", { exact: true })).toBeVisible()
   if (homeAssistant.origin) {
     await page.getByRole("button", { name: "Connect Home Assistant" }).click()
     const connect = page.getByRole("dialog")

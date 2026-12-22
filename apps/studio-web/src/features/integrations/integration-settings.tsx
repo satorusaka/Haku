@@ -114,9 +114,8 @@ export function IntegrationSettings({ integration, declared, title, provider, sa
     {blocks.map(block => {
       if (block.list && !visible(block.list, declared, draft, saved)) return null
       if (block.list && connectionSettingType(block.list) === "addresses") {
-        const stored = saved?.[block.list.key]
         return <AddressListCard key={block.list.key} integration={integration} setting={block.list} provider={provider} phone={phone}
-          value={stored && "value" in stored ? stored.value : null} widgets={id => {
+          stored={saved?.[block.list.key]} color={id => resources?.find(resource => resource.key === id)?.color ?? undefined} widgets={id => {
             const count = resources?.find(resource => resource.key === id && resource.availability !== "retired")?.publishedWidgetCount ?? 0
             return count ? widgetCount(count) : undefined
           }} />

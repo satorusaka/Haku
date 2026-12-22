@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query"
 import { useId, type ReactNode } from "react"
 import { connectionSettingDefault, connectionSettingType, connectionSettingValueIssue } from "@haku/contracts"
-import type { V1ExtensionConnectionSetting, V1ExtensionConnectionSettingType, V1IntegrationAddressTest } from "@haku/contracts"
+import type { V1ExtensionConnectionSetting, V1ExtensionConnectionSettingType, V1IntegrationAddressTest, V1ShownAddressAccount } from "@haku/contracts"
 import { studioApi, type IntegrationProvider } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { Button } from "@/components/ui/button"
@@ -10,14 +10,17 @@ import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/ui/input-group"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { AddressEntry } from "./addresses"
+import { AddressEntry } from "./address-entry"
 import { CreateKeyLink } from "./api-key"
 
 /** A declared setting. Manifests stored before HAK-233 have no type, and mean text. */
 export type ConnectionSetting = Omit<V1ExtensionConnectionSetting, "type"> & { type?: V1ExtensionConnectionSettingType }
 
+/** A sign-in in an `addresses` setting, without its password. `refused`: the server no longer takes it. */
+export type SavedAddressAccount = V1ShownAddressAccount & { refused: boolean }
+
 /** What the server says is stored for each setting: a plain value, or only whether a secret one is set. */
-export type SavedConnectionSettings = Record<string, { set: boolean } | { value: string | null }>
+export type SavedConnectionSettings = Record<string, { set: boolean } | { value: string | null; accounts?: SavedAddressAccount[] }>
 
 /** What the field shows: what the Owner typed, or the manifest's default for a choice, number or toggle. */
 const shown = (setting: ConnectionSetting, values: Record<string, string>) => values[setting.key] ?? connectionSettingDefault(setting)
@@ -60,7 +63,7 @@ export function ConnectionSettingsFields({ declared, values, onChange, submitted
   return declared.map(setting => connectionSettingType(setting) === "addresses" && provider.extensionId
     ? <AddressEntry key={setting.key} setting={setting} extensionId={provider.extensionId} disabled={disabled}
       problem={invalid?.key === setting.key ? settingIssue(setting, values) : undefined}
-      onChange={found => onChange(setting.key, found ? JSON.stringify([found]) : "")} />
+      onChange={found => onChange(setting.key, found.length ? JSON.stringify(found) : "")} />
     : <SettingField key={setting.key} setting={setting} value={shown(setting, values)}
     onChange={value => onChange(setting.key, value)} disabled={disabled}
     problem={invalid?.key === setting.key ? settingIssue(setting, values) : setting.key === provider.apiKey?.setting ? keyRefused : undefined}

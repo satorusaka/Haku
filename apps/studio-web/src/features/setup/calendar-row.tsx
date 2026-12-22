@@ -4,7 +4,8 @@ import { useRef, useState } from "react"
 import { studioApi, type Integration, type IntegrationProvider } from "@/api/client"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
-import { addAddressTitle, AddressDialog, readShownAddresses, type NewAddress } from "@/features/integrations/addresses"
+import { addAddressTitle, AddressDialog, addressList, readSavedAddresses } from "@/features/integrations/addresses"
+import type { AddressItem } from "@/features/integrations/address-entry"
 import { integrationKeys, refreshIntegrations, useSaveIntegrationSettings } from "@/features/integrations/data"
 import { SetupRow } from "./setup-layout"
 
@@ -26,16 +27,15 @@ export function CalendarRow({ provider, connection, phone }: { provider: Integra
   })
   const change = useSaveIntegrationSettings(connection?.id ?? "")
   const connect = useMutation({
-    mutationFn: async (first: NewAddress) => {
+    mutationFn: async (first: AddressItem[]) => {
       await studioApi.createIntegration({
-        kind: provider.kind, extensionId: provider.extensionId!, endpoint: provider.endpoint!, allowDeviceControl: false, settings: { [setting!.key]: JSON.stringify([first]) },
+        kind: provider.kind, extensionId: provider.extensionId!, endpoint: provider.endpoint!, allowDeviceControl: false, settings: { [setting!.key]: JSON.stringify(first) },
       })
       await refreshIntegrations(client)
     },
   })
   if (!setting) return null
-  const stored = saved.data?.settings?.[setting.key]
-  const calendars = readShownAddresses(stored && "value" in stored ? stored.value : null)
+  const { items: calendars, accounts } = readSavedAddresses(saved.data?.settings?.[setting.key])
   // Until the saved list is read there is nothing to add to: saving would replace it.
   const known = !connection || saved.isSuccess
   const note = !connection ? "Google, Apple, Outlook and more"
@@ -49,6 +49,7 @@ export function CalendarRow({ provider, connection, phone }: { provider: Integra
     </SetupRow>
     {mounted && <AddressDialog setting={setting} extensionId={provider.extensionId ?? ""} phone={phone} open={open} onOpenChange={setOpen} finalFocus={() => button.current}
       onClosed={() => setMounted(false)}
-      save={address => connection ? change.mutateAsync({ [setting.key]: JSON.stringify([...calendars, address]) }) : connect.mutateAsync(address)} />}
+      accounts={accounts} room={(setting.maxItems ?? 20) - calendars.length}
+      save={added => connection ? change.mutateAsync({ [setting.key]: addressList(calendars, accounts, added) }) : connect.mutateAsync(added)} />}
   </>
 }
