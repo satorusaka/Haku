@@ -6,6 +6,7 @@ import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { connectionSettingType, parseConnectionSettingValue, readLocation } from '@haku/contracts'
 import { createBroker } from './broker.ts'
+import { createCalendars } from './calendar.ts'
 import { createConnections } from './connections.ts'
 import type { ConnectionEvent } from './connections.ts'
 import type { BrokerOptions } from './broker.ts'
@@ -75,6 +76,7 @@ export async function startRunner(options: {
     reservedHosts: options.reservedHosts, resolve: options.resolve, ca: options.ca, route: options.route, oauth: options.oauth,
     respond: options.respond, now: options.now,
   })
+  const calendars = createCalendars(broker, { zone: options.household?.timeZone ?? 'UTC', now: options.now })
   const connections = createConnections(broker, limits, event => options.onConnectionEvent?.(event))
   const store = options.store ?? new Map()
   const events = createEventGate({ declared: options.runtime.events, sink: options.events, now: options.now })
@@ -122,6 +124,7 @@ export async function startRunner(options: {
   child.on('message', (message: RunnerReply) => {
     void (async () => {
       if (message.type === 'fetch') send({ type: 'reply', id: message.id, payload: await broker.fetch(message.payload) })
+      else if (message.type === 'calendar') send({ type: 'reply', id: message.id, payload: await calendars.handle(message.payload) })
       else if (message.type === 'connection') send({ type: 'reply', id: message.id, payload: await connections.handle(message.payload) })
       else if (message.type === 'store') send({ type: 'reply', id: message.id, payload: await storeOperation(store, message.payload, options.runtime.storageBytes, options.persist) })
       else if (message.type === 'event') send({ type: 'reply', id: message.id, payload: await events.handle(message.payload) })

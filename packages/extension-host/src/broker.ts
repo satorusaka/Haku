@@ -108,7 +108,7 @@ export function createBroker(options: BrokerOptions) {
     }
   }
 
-  async function requestFor(raw: string, photo = false): Promise<RawResponse> {
+  async function requestFor(raw: string, photo = false, maxBytes = photo ? limits.photoBytes : limits.responseBytes): Promise<RawResponse> {
     const request = JSON.parse(raw) as { url?: unknown; method?: unknown; headers?: unknown; body?: unknown }
     stats.requests++
     const url = typeof request.url === 'string' ? URL.parse(request.url) : null
@@ -136,7 +136,7 @@ export function createBroker(options: BrokerOptions) {
       const body = typeof request.body === 'string' ? substitute(request.body, to.destination) : undefined
       const cookies = jar.get(url.origin)
       if (cookies?.size) headers.cookie = [...cookies].map(([key, value]) => `${key}=${value}`).join('; ')
-      return await send(url, to, method, path, headers, body, photo ? limits.photoBytes : limits.responseBytes)
+      return await send(url, to, method, path, headers, body, maxBytes)
     } finally { if (!photo) inFlight-- }
   }
 
@@ -267,6 +267,12 @@ export function createBroker(options: BrokerOptions) {
     if (Object.hasOwn(stats.refusedBy, host) || Object.keys(stats.refusedBy).length < 32) stats.refusedBy[host] = (stats.refusedBy[host] ?? 0) + 1
   }
 
+  /** What a module hears about a request that failed, counted when Haku refused it. */
+  function problem(raw: string, error: unknown) {
+    if (error instanceof Refused) refuse(raw)
+    return redact(error instanceof Error ? error.message : 'The request failed.')
+  }
+
   /** Removes secret values from a message the module will read. */
   function redact(message: string) {
     for (const { value } of secrets.values()) if (value) message = message.split(value).join('…')
@@ -340,10 +346,10 @@ export function createBroker(options: BrokerOptions) {
     /** Answers a module's request as JSON: the response, or `{ error }`. Never echoes a secret value back. */
     async fetch(raw: string) {
       try { return JSON.stringify(await fetchFor(raw)) }
-      catch (error) {
-        if (error instanceof Refused) refuse(raw)
-        return JSON.stringify({ error: redact(error instanceof Error ? error.message : 'The request failed.') })
-      }
+      catch (error) { return JSON.stringify({ error: problem(raw, error) }) }
     },
+    /** Fetches a calendar file for the module (HAK-551), under the same rules as `fetch` but up to `calendarBytes`. */
+    calendar: (raw: string) => requestFor(raw, false, limits.calendarBytes),
+    problem,
   }
 }

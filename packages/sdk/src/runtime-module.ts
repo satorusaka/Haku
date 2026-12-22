@@ -84,6 +84,39 @@ export type RuntimeResponse = {
   text(): Promise<string>
   json<T = unknown>(): Promise<T>
 }
+export type RuntimeCalendarQuery = {
+  /** Dates such as `2026-12-22`, midnight in `zone`, or times with an offset. The end is exclusive, at most 400 days on. */
+  start: string
+  end: string
+  /** An IANA time zone. The household's by default. */
+  zone?: string
+  /** 1 to 500, which is the default. */
+  maxItems?: number
+  headers?: Record<string, string>
+}
+export type RuntimeCalendarEvent = {
+  /** The same for the same event on the same date each time the file is read. */
+  id: string
+  /** "Busy" for an event without one. */
+  title: string
+  /** UTC times. An all-day event runs from midnight to midnight in `zone`, and has its dates too. Ends are exclusive. */
+  start: string
+  end: string
+  allDay: boolean
+  startDate?: string
+  endDate?: string
+  location: string | null
+}
+export type RuntimeCalendar = {
+  status: number
+  ok: boolean
+  headers: Record<string, string>
+  /** The calendar's own name, when the file has one. */
+  name: string | null
+  events: RuntimeCalendarEvent[]
+  /** Whether there were more than `maxItems`. */
+  truncated: boolean
+}
 /**
  * What happened on a connection the module opened. `open` comes after Haku reconnects. `dropped` has the connection
  * `*` and says how many messages were discarded while the module was busy.
@@ -112,6 +145,13 @@ export type RuntimeSettingOption = { value: string; label: string; detail?: stri
 export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> = Record<string, RuntimeSettingValue>> = {
   /** Requests a declared host or local device. Redirects come back to the module; they are never followed. */
   fetch(url: string | URL, init?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<RuntimeResponse>
+  /**
+   * Reads a calendar file (iCalendar, `.ics`) of up to 10 MiB, under the same rules as `fetch`, and returns its events
+   * between `start` and `end`, earliest first. Repeating events come as one event per date. Throws when the answer isn't
+   * a calendar; any other answer than success has `ok: false` and no events. Haku keeps the file for two minutes, so
+   * asking for other dates costs no second download.
+   */
+  readCalendar(url: string | URL, options: RuntimeCalendarQuery): Promise<RuntimeCalendar>
   /** A handle for a secret setting, or `oauth` for the sign-in's access token. Haku puts the value in only where it may go. */
   secret(key: string): string
   /**

@@ -127,6 +127,7 @@ A catalog resource takes `key`, `label`, `capabilities`, and optionally `icon` (
 `ctx` is the module's only way out:
 
 - `ctx.fetch(url, { method, headers, body })` returns `{ status, ok, headers, text(), json() }`. Redirects come back as responses; Haku doesn't follow them. Cookies are kept per origin inside Haku. Up to 4 requests in flight, 600 a minute with bursts of 300, 2 MiB and 10 s each.
+- `ctx.readCalendar(url, { start, end, zone, maxItems, headers })` reads a calendar file. See [Calendar files](#calendar-files).
 - `ctx.secret(key)` returns a handle. Put it anywhere in a request, and Haku substitutes the value only for that setting's `sendTo` destinations.
 - `ctx.keyRejected(reason)` is an error to throw when the service refuses the Owner's API key. See [Signing in with an API key](#signing-in-with-an-api-key).
 - `ctx.settings` (a `number` setting as a number, a `toggle` as a boolean, the rest as text), `ctx.household`, `ctx.oauth` (`{ signedIn }`, or null without a sign-in), `ctx.store` (`get`, `set`, `delete`), `ctx.log(level, message)` and `ctx.now()`.
@@ -289,6 +290,21 @@ export const { catalog, refresh, browse, search, resolve } = defineRuntimeModule
 - A release that stops declaring a kind of pick a display shows can't be installed as an update (`EXTENSION_UPDATE_BLOCKED`). Keep understanding old kinds.
 
 The server keeps photo lists and serves the photos ([Backgrounds](../architecture/visual-system.md)). Displays don't play them yet (HAK-546).
+
+### Calendar files
+
+`ctx.readCalendar` fetches an iCalendar (`.ics`) file and returns its events on some dates. Haku reads the file outside the sandbox, because a real calendar takes far more work than a handler's CPU budget. The same request rules apply as for `ctx.fetch`, and `ctx.secret` works in the address and the headers.
+
+```js
+const { ok, status, name, events } = await ctx.readCalendar(ctx.secret('address'), { start: '2026-12-22', end: '2026-12-29' })
+```
+
+- `start` and `end` are dates, meaning midnight in `zone`, or times with an offset. The end is exclusive and at most 400 days after the start. `zone` is the household's by default.
+- An event is `{ id, title, start, end, allDay, location }`, earliest first. `start` and `end` are UTC times, as `calendar.events.v1` takes them. An all-day event also has `startDate` and `endDate`, with the end exclusive.
+- A repeating event comes once for each date, with changed, moved and cancelled dates applied. `id` stays the same for the same event and date.
+- Up to `maxItems` events, 500 by default and at most. `truncated` says there were more.
+- An answer other than success has `ok: false` and no events. An answer that isn't a calendar throws.
+- Files are up to 10 MiB. Haku keeps one for two minutes, so asking for other dates costs no second download.
 
 ### Connections and exchanges
 
