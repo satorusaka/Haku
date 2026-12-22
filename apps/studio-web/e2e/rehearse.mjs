@@ -15,6 +15,7 @@ import { interactionPolicy, Provider } from 'oidc-provider'
 import { createV1App } from '../../../apps/server/src/v1/app.ts'
 import { acquireV1Database } from '../../../apps/server/src/v1/database.ts'
 import { createDisplayEvents } from '../../../apps/server/src/v1/modules/display-events/engine.ts'
+import { syncBundledExtensions } from '../../../apps/server/src/v1/modules/extensions/bundled.ts'
 import { newSetupCode, setupLink } from '../../../apps/server/src/v1/modules/identity/bootstrap.ts'
 import { opaqueToken } from '../../../apps/server/src/v1/modules/identity/sessions.ts'
 import { createIntegrationLifecycle } from '../../../apps/server/src/v1/modules/integrations/lifecycle.ts'
@@ -50,6 +51,7 @@ try {
   pool = new pg.Pool({ connectionString: database.href })
   // The built-in widgets, as the server installs them at startup (HAK-329).
   await seedV3Builtins(pool)
+  await syncBundledExtensions(pool, (id, error) => console.warn(id, error))
   pool.on('error', () => {})
 
   const [cert, key] = await Promise.all([readFile(root + '/tls.crt'), readFile(root + '/tls.key')])

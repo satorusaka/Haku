@@ -52,3 +52,17 @@ test('v1 observations are bounded by catalog identity, generation and receipt fr
   observations.forget(integration)
   assert.deepEqual(read('b', 'new-resource-id'), unavailable)
 })
+
+test('a report stays fresh until a minute after the next one is due', () => {
+  let now = 0
+  const observations = createObservationCache(() => now)
+  observations.begin('weather', 'a', 900_000)
+  observations.setCatalog('weather', 'a', [{ id: 'home', key: 'home', capabilities: ['weather.forecast.v1'] }])
+  observations.setConnected('weather', 'a', true)
+  observations.record('weather', 'a', [{ key: 'home', capability: 'weather.forecast.v1', availability: 'ready', reportedAt: '2026-01-01T00:00:00.000Z', value: { temperature: 28 } }])
+  const availability = () => observations.read('weather', 'a', 'home', 'weather.forecast.v1', true).availability
+  now = 959_999
+  assert.equal(availability(), 'ready')
+  now = 960_000
+  assert.equal(availability(), 'stale')
+})

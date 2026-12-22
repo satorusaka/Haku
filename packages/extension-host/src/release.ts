@@ -6,6 +6,8 @@ import type { FieldIssue, V1ExtensionManifest, V2CapabilityDefinition } from '@h
 import { developmentEnvelope, isWidget, parseManifest, standardRegistry } from '@haku/contracts/v3'
 import type { V3Diagnostic, V3Manifest } from '@haku/contracts/v3'
 
+/** Haku's own repository: the extensions that come with Haku are built there, and only it may name one `haku.<name>`. */
+export const hakuRepository = 'satorusaka/haku'
 export const manifestPath = 'haku-extension.json'
 export const manifestMaxBytes = 32 * 1024
 export const capabilityMaxBytes = 64 * 1024
@@ -73,7 +75,8 @@ function readManifest(bytes: Uint8Array, repository: string, version: string) {
     ...manifest.widgets.map(widget => widget.path), ...(manifest.capabilities ?? []).map(capability => capability.path),
     ...(manifest.runtime ? [manifest.runtime.module.path] : []),
   ]
-  if (!paths.length || new Set(paths).size !== paths.length || paths.includes(manifestPath) || /^haku[.-]/.test(manifest.id)) {
+  if (!paths.length || new Set(paths).size !== paths.length || paths.includes(manifestPath)
+    || /^haku[.-]/.test(manifest.id) && manifest.repository !== hakuRepository) {
     throw new ExtensionReleaseError('INVALID_EXTENSION_MANIFEST')
   }
   return manifest

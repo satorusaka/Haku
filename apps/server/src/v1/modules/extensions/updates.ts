@@ -8,7 +8,7 @@ import { recordAudit, systemAudit } from '../operations/audit.ts'
 import { noticeStudio } from '../studio/changes.ts'
 import { compareVersions, isNewerVersion } from './github.ts'
 import type { createGitHubExtensions, StagedExtension } from './github.ts'
-import { getExtension, getExtensionRelease, lockExtensions, rollbackExtension, updateExtension } from './store.ts'
+import { getInstalledExtension, getExtensionRelease, lockExtensions, rollbackExtension, updateExtension } from './store.ts'
 
 // Automatic extension updates (HAK-393, doc 13 in P-HAK-8). The server checks each installed extension once a day.
 // With the household's (or the extension's) policy at 'automatic', an update applies on its own between 3 and 5 AM
@@ -31,7 +31,7 @@ export const watchGraceMs = 10 * 60_000
 const quietFrom = 3
 const quietUntil = 5
 
-type Extension = Awaited<ReturnType<typeof getExtension>>
+type Extension = Awaited<ReturnType<typeof getInstalledExtension>>
 type Activation = Awaited<ReturnType<typeof updateExtension>>
 type Github = ReturnType<typeof createGitHubExtensions>
 
@@ -176,7 +176,7 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
 
   /** Looks for an update now and records what it found. Throws only for a missing extension. */
   async function check(id: string) {
-    const extension = await getExtension(pool, id)
+    const extension = await getInstalledExtension(pool, id)
     const state = await row(id)
     if (!state) return
     const at = now()
@@ -232,7 +232,7 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
   async function apply(id: string) {
     const state = await row(id)
     if (!state?.candidateVersion) return false
-    const extension = await getExtension(pool, id)
+    const extension = await getInstalledExtension(pool, id)
     const wait = async (waiting: UpdateWaiting) => {
       await saveCandidate(id, { version: state.candidateVersion!, commit: state.candidateCommit!, digest: state.candidateDigest!, seenAt: state.candidateSeenAt! }, waiting)
       changed(id)
@@ -341,7 +341,7 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
     running = (async () => {
       const at = new Date(now())
       const { rows: [due] } = await pool.query<{ id: string }>(`
-        SELECT id FROM haku_v1.extensions WHERE active_version IS NOT NULL AND (next_check_at IS NULL OR next_check_at <= $1)
+        SELECT id FROM haku_v1.extensions WHERE active_version IS NOT NULL AND NOT bundled AND (next_check_at IS NULL OR next_check_at <= $1)
         ORDER BY next_check_at NULLS FIRST LIMIT 1
       `, [at])
       if (due) await check(due.id)

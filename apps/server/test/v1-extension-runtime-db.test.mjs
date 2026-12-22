@@ -191,6 +191,11 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
     return lifecycle.observations.read(created.id, row.generation, row.resource, arrivals.name, true)
   }
   assert.deepEqual((await waitFor(async () => { const state = await report(); return state.value && state })).value, { stop: '59009', starts: 1, lat: 1.35214 })
+  // It refreshes every 15 seconds, so its report is fresh for a minute after the next one was due.
+  const { performance } = globalThis, elapsed = performance.now.bind(performance)
+  const late = t.mock.method(performance, 'now', () => elapsed() + 70_000)
+  assert.equal((await report()).availability, 'ready')
+  late.mock.restore()
 
   // The Owner's status page reads the live module's counters and its own log lines.
   const status = await owner('GET', `/integrations/${created.id}/runtime`)
