@@ -1,6 +1,6 @@
-import { QueryClient } from "@tanstack/react-query"
-import { describe, expect, it } from "vitest"
-import { applyValues, queriesFor, spaceValuesKey } from "./studio-stream"
+import { QueryClient, QueryObserver } from "@tanstack/react-query"
+import { describe, expect, it, vi } from "vitest"
+import { applyValues, queriesFor, refreshQueries, spaceValuesKey } from "./studio-stream"
 
 const touched = (change: Parameters<typeof queriesFor>[0], key: readonly unknown[]) => queriesFor(change).some(matches => matches(key))
 
@@ -69,6 +69,22 @@ describe("Studio stream topics", () => {
     const space = { topic: "space" as const, ids: ["s"] }
     expect(touched(space, ["spaces"])).toBe(true)
     expect(touched(space, ["spaces", "s", "resources", "values"])).toBe(false)
+  })
+})
+
+describe("a change during a query's first read", () => {
+  it("reads again once that read is done, since it may have missed the change", async () => {
+    const client = new QueryClient()
+    const answers: ((value: string[]) => void)[] = []
+    const observer = new QueryObserver(client, { queryKey: ["display-requests"], queryFn: () => new Promise<string[]>(resolve => { answers.push(resolve) }) })
+    const stop = observer.subscribe(() => {})
+    refreshQueries(client, key => key[0] === "display-requests")
+    answers[0]!([])
+    await vi.waitFor(() => expect(answers).toHaveLength(2))
+    answers[1]!(["a screen"])
+    await vi.waitFor(() => expect(observer.getCurrentResult().data).toEqual(["a screen"]))
+    expect(answers).toHaveLength(2)
+    stop()
   })
 })
 
