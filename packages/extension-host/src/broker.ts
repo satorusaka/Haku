@@ -137,11 +137,13 @@ export function createBroker(options: BrokerOptions) {
     tokens -= 1
   }
 
+  /** An image, or an answer that doesn't say what it is (HAK-537): whoever shows it decodes it first. */
+  const maybeImage = /^(image\/.*|application\/octet-stream.*|)$/i
   async function fetchImage(raw: string, signal: AbortSignal, photo = false) {
     if (signal.aborted) return undefined
     try {
       const response = await requestFor(raw, photo)
-      return response.status === 200 && /^image\//i.test(response.headers['content-type'] ?? '') ? response.body : undefined
+      return response.status === 200 && maybeImage.test(response.headers['content-type'] ?? '') ? response.body : undefined
     } catch (error) {
       if (error instanceof Refused) refuse(raw)
       return undefined
