@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import sharp from 'sharp'
+import { HttpReadError } from '../integrations/bounded-http.ts'
 
 // Media artwork for paired displays (HAK-132). A media report's artwork is the provider's own reference. Displays get
 // a server path instead, versioned by that reference, and the server fetches the picture through the connection,
@@ -51,16 +52,32 @@ export async function renderArtwork(input: Buffer) {
   }
 }
 
+/** Why a fetch failed, for the log. Never the error's own message, which could carry an address. */
+function failureReason(error: unknown) {
+  if (!(error instanceof HttpReadError)) return 'fetch failed'
+  return error.code === 'httpStatus' ? 'HTTP ' + error.status : error.code
+}
+
 type Fetch = (reference: string, signal: AbortSignal) => Promise<Buffer | undefined>
 
 /**
  * Rendered artwork by resource and reference: at most 64 pictures and 16 MB, each kept for an hour after its last use.
- * Requests for a picture already being fetched share that fetch.
+ * Requests for a picture already being fetched share that fetch. A failure isn't kept, so the next request fetches again;
+ * `onFailure` hears of each picture's failure once per reason, however often displays ask.
  */
-export function createArtworkCache(now = () => performance.now()) {
+export function createArtworkCache(now = () => performance.now(), onFailure?: (resourceId: string, reason: string) => void) {
   const entries = new Map<string, { data: Buffer; usedAt: number }>()
   const loading = new Map<string, Promise<Buffer | undefined>>()
+  const failures = new Map<string, string>()
   let bytes = 0
+
+  /** A resource's last failure is remembered until another of its pictures or reasons fails, or one loads. */
+  function failed(resourceId: string, reference: string, reason: string) {
+    const failure = reference + '\n' + reason
+    if (failures.get(resourceId) === failure) return
+    failures.set(resourceId, failure)
+    onFailure?.(resourceId, reason)
+  }
 
   function drop(key: string) {
     const entry = entries.get(key)
@@ -82,9 +99,23 @@ export function createArtworkCache(now = () => performance.now()) {
       let pending = loading.get(key)
       if (!pending) {
         pending = (async () => {
-          const original = await fetch(reference, signal).catch(() => undefined)
-          const data = original && await renderArtwork(original)
-          if (!data) return undefined
+          let original
+          try {
+            original = await fetch(reference, signal)
+          } catch (error) {
+            failed(resourceId, reference, failureReason(error))
+            return undefined
+          }
+          if (!original) {
+            failed(resourceId, reference, 'not available from the connection')
+            return undefined
+          }
+          const data = await renderArtwork(original)
+          if (!data) {
+            failed(resourceId, reference, `not a readable image (${original.length} bytes)`)
+            return undefined
+          }
+          failures.delete(resourceId)
           for (const [old, entry] of entries) {
             if (entries.size < maximumEntries && bytes + data.length <= maximumBytes && now() - entry.usedAt < retentionMs) break
             drop(old)

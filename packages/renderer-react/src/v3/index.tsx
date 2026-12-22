@@ -23,6 +23,7 @@ import { NamedIconSvg } from '../display/haku-icon.tsx'
 import { DisplayBackground } from '../display/background.tsx'
 import { keyRamp } from '../display/background.ts'
 import { tuneForWhite, useImagePalette } from '../display/image-color.ts'
+import { retryImage } from '../display/image-retry.ts'
 import { themedKey } from '../oklch.ts'
 import { AppearContext, FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon, useMotionHost } from './motion.tsx'
 import { warmthColor } from './warmth.ts'
@@ -95,7 +96,6 @@ class Boundary extends Component<{ children: ReactNode },{ failed:boolean }> {
   render() { return this.state.failed ? <span className="hv3-fallback" data-render-failed="true" role="status">Unavailable</span> : this.props.children }
 }
 
-/** An image's picture, or its fallback while there is no source or the source fails to load (a broken artwork URL). */
 /**
  * Doc 35 (HAK-382): a page's own shader background. Colours come from the node, the artwork's palette, or the key
  * colour's ramp, all tuned for white text. A new palette (the next song) blends from the old one on the same canvas, so
@@ -148,6 +148,10 @@ function useColorBlend(target: string[], ms: number) {
   return shown
 }
 
+/**
+ * An image's picture, or its fallback while there is no source or the source fails to load. A picture that failed is asked
+ * for again a few times while it is the one to show, and afresh when it comes back (HAK-537).
+ */
 function ImageOrFallback({ src, alt, fallback }: { src: string | undefined; alt: string; fallback: ReactNode }) {
   const [failed, setFailed] = useState<string>()
   // A new picture, such as the next song's artwork, fades in over the old one as it settles from a slight zoom.
@@ -163,13 +167,16 @@ function ImageOrFallback({ src, alt, fallback }: { src: string | undefined; alt:
     const shown = loaded === last.current ? last.current : leaving
     setLeaving(level !== 'off' && shown && src && failed !== shown && shown !== src ? shown : undefined)
     last.current = src
+    setFailed(undefined)
   }
   // A cached picture is complete before React sees its load event.
   useLayoutEffect(() => {
     const element = image.current
     if (src && element?.complete && element.naturalWidth > 0) setLoaded(src)
   }, [src])
-  if (!src || failed === src) return <>{fallback}</>
+  const missing = !!src && failed === src
+  useEffect(() => missing ? retryImage(src, () => setFailed(undefined)) : undefined, [missing, src])
+  if (!src || missing) return <>{fallback}</>
   const crossing = leaving !== undefined && leaving !== src
   const ready = loaded === src
   return <>
