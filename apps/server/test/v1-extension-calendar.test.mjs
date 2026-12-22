@@ -44,6 +44,12 @@ test('a module reads a calendar’s events on some dates, with its secret filled
   assert.equal(requests[0].headers.accept, 'text/calendar')
 })
 
+test('dates are in the household’s time zone even for a module that may not know where it is', async () => {
+  const holiday = file(event('UID:h', 'DTSTART;VALUE=DATE:20261222'))
+  const { read } = await start(() => ({ body: Buffer.from(holiday) }), { household: null, timeZone: 'Asia/Singapore' })
+  assert.equal((await read()).value.events[0].start, '2026-12-21T16:00:00.000Z')
+})
+
 test('one download serves several reads, for a short while', async () => {
   const { read, runner, requests, advance } = await start(() => ({ body: Buffer.from(dinner) }))
   const { value } = await runner.call('many', ['https://calendar.example.com/a.ics', { start: '2026-12-22', end: '2026-12-23' }])

@@ -47,6 +47,8 @@ export async function startRunner(options: {
   runtime: RuntimeDeclaration
   values: Record<string, string>
   household: { latitude: number; longitude: number; timeZone: string } | null
+  /** The household's time zone, for the dates of calendar files. The household's place needs a permission; this doesn't. */
+  timeZone?: string
   trustedCertificates?: Record<string, string>
   reservedHosts?: ReadonlySet<string>
   /** The module's stored entries, kept by the caller so they survive a restart of its runner. */
@@ -76,7 +78,7 @@ export async function startRunner(options: {
     reservedHosts: options.reservedHosts, resolve: options.resolve, ca: options.ca, route: options.route, oauth: options.oauth,
     respond: options.respond, now: options.now,
   })
-  const calendars = createCalendars(broker, { zone: options.household?.timeZone ?? 'UTC', now: options.now })
+  const calendars = createCalendars(broker, { zone: options.timeZone ?? options.household?.timeZone ?? 'UTC', now: options.now })
   const connections = createConnections(broker, limits, event => options.onConnectionEvent?.(event))
   const store = options.store ?? new Map()
   const events = createEventGate({ declared: options.runtime.events, sink: options.events, now: options.now })

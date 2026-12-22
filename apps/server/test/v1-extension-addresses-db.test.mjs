@@ -47,7 +47,7 @@ function githubFixture(repository) {
     widgets: [], capabilities: [{ path: 'capabilities/0.json', sha256: sha256(bytes) }],
     connection: { settings: [{ key: 'pages', label: 'Pages', type: 'addresses', maxItems: 5, addresses: { item: 'page', guides: [{ title: 'Any', steps: ['Copy the link'] }] } }] },
     runtime: { module: { path: 'runtime/module.js', sha256: sha256(moduleBytes) }, refreshSeconds: 15,
-      addresses: [{ setting: 'pages', purpose: 'Reads your pages.' }] },
+      addresses: [{ setting: 'pages', purpose: 'Reads your pages.' }], calendar: true },
   }
   files.set(`/repos/${repository}/contents/runtime/module.js?ref=${sha}`, fromFile(moduleBytes))
   files.set(`/repos/${repository}/contents/capabilities/0.json?ref=${sha}`, fromFile(bytes))
@@ -159,6 +159,11 @@ test('a pasted link is named, saved encrypted, read by the module and never sent
   assert.ok(asked.includes('/secret-work'))
   assert.deepEqual((await shown()).map(item => item.label), ['Home', 'Work'])
   assert.equal((await shown())[0].id, family.id)
+
+  // Calendars follow the household's days, so another time zone starts the module again.
+  const zoned = await generation()
+  await owner('PUT', '/household/time-zone', { timeZone: 'Asia/Tokyo' })
+  await waitFor(async () => (await ready()) && await generation() !== zoned)
 
   const refused = await inject('PUT', `/integrations/${created.id}/settings`, { settings: { pages: JSON.stringify([{ url: 'ftp://pages.example.com/secret-ftp' }]) } }, ownerCookie)
   assert.equal(refused.statusCode, 422)

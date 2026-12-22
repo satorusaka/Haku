@@ -13,7 +13,7 @@ export type AddressCheckResult =
   /** It answered with a certificate only the Owner can vouch for, once the link is saved. */
   | { result: 'untrustedCertificate'; fingerprint: string }
 
-type Options = Pick<Parameters<typeof startRunner>[0], 'household' | 'reservedHosts' | 'resolve' | 'ca' | 'route' | 'limits'>
+type Options = Pick<Parameters<typeof startRunner>[0], 'household' | 'timeZone' | 'reservedHosts' | 'resolve' | 'ca' | 'route' | 'limits'>
 
 export async function checkPastedAddress(module: RuntimeModuleDefinition, setting: V1ExtensionConnectionSetting, pasted: string, options: Options): Promise<AddressCheckResult> {
   const url = readSecretAddress(pasted)

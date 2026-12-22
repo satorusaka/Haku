@@ -11,7 +11,7 @@ import type { AuditActor } from '../operations/audit.ts'
 import { connectionCapabilities } from '../extensions/capabilities.ts'
 import { getExtension, getExtensionRelease, lockExtensions } from '../extensions/store.ts'
 import { readGrant, recordGrant } from '../extensions/grants.ts'
-import { connectionContext, readActiveManifest, readConnectionDeclaration, readHouseholdLocation, readRuntimeModule, readSettingsDeclaration, resolveConnectionSettings } from './connection-context.ts'
+import { connectionContext, readActiveManifest, readConnectionDeclaration, readHouseholdLocation, readHouseholdTimeZone, readRuntimeModule, readSettingsDeclaration, resolveConnectionSettings } from './connection-context.ts'
 import type { ConnectionContext } from './connection-context.ts'
 import { ProviderProtocolError } from './provider-ingress.ts'
 import { EndpointError, resolveHomeAssistantSocket } from './endpoint-policy.ts'
@@ -148,7 +148,9 @@ export function createIntegrationLifecycle(
   /** Why each extension's API key was refused, in the extension's words (HAK-540). Kept until its next session. */
   const keyProblems = new Map<string, string>()
   // The household location modules last heard about, to reconnect them only when it changes.
-  let lastHousehold: string | undefined
+  /** The household's place and its time zone, as the running modules started with them. */
+  let lastHousehold: [place: string, zone: string] | undefined
+  const currentHousehold = async (): Promise<[string, string]> => [JSON.stringify(await readHouseholdLocation(pool)), await readHouseholdTimeZone(pool)]
   // Sign-ins started in Studio and not yet finished (HAK-510). In memory: a restart just means signing in again.
   const signIns = createSignInCoordinator({ signal: closing.signal, devicePollMs: socketOptions?.runtimeTesting?.devicePollMs })
   // Setting searches running per connection (doc 12).
@@ -810,7 +812,7 @@ export function createIntegrationLifecycle(
       return () => { listeners.delete(listener) }
     },
     async start() {
-      lastHousehold = JSON.stringify(await readHouseholdLocation(pool))
+      lastHousehold = await currentHousehold()
       for (const id of await resetIntegrations(pool)) wake(id)
     },
     async close() {
@@ -929,7 +931,7 @@ export function createIntegrationLifecycle(
       addressTests += 1
       try {
         return await checkPastedAddress(module, setting, url, {
-          household: await readHouseholdLocation(pool), reservedHosts: socketOptions?.runtimeReservedHosts, ...socketOptions?.runtimeTesting,
+          household: null, timeZone: await readHouseholdTimeZone(pool), reservedHosts: socketOptions?.runtimeReservedHosts, ...socketOptions?.runtimeTesting,
         })
       } finally { addressTests -= 1 }
     },
@@ -945,22 +947,23 @@ export function createIntegrationLifecycle(
       return { result: probe.result, capabilities: probe.capabilities, ...('message' in probe && probe.message ? { message: probe.message } : {}) }
     },
     /**
-     * The household's location or time zone may have changed: reconnect the modules whose extensions ask for it, so
-     * they start with the new one. Other household changes, such as formats, leave them connected.
+     * The household's location or time zone may have changed: reconnect the modules whose extensions ask for it, or
+     * read calendars by its days, so they start with the new one. Other household changes, such as formats, leave them connected.
      */
     async householdChanged() {
-      const household = JSON.stringify(await readHouseholdLocation(pool))
-      if (household === lastHousehold) return
-      const first = lastHousehold === undefined
-      lastHousehold = household
-      if (first) return
+      const before = lastHousehold
+      const household = lastHousehold = await currentHousehold()
+      if (!before) return
+      const moved = household[0] !== before[0], rezoned = household[1] !== before[1]
+      if (!moved && !rezoned) return
       const { rows } = await pool.query<{ id: string }>(`
         SELECT integration.id FROM haku_v1.integrations AS integration
         JOIN haku_v1.extensions AS extension ON extension.id = integration.extension_id
         JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
         WHERE integration.kind = 'extension' AND integration.enabled AND integration.retired_at IS NULL
-          AND (release.manifest -> 'connection' ->> 'household')::boolean IS TRUE
-      `)
+          AND (($1 AND (release.manifest -> 'connection' ->> 'household')::boolean IS TRUE)
+            OR ($2 AND (release.manifest -> 'runtime' ->> 'calendar')::boolean IS TRUE))
+      `, [moved, rezoned])
       for (const { id } of rows) wake(id)
     },
     /** Connections start with device control on (ADR-025) unless the Owner turns it off. */

@@ -35,6 +35,7 @@ import { StatusBadge } from "@/shell/status-badge"
 import { parseCoordinates } from "@/features/displays/display-settings"
 import { cn } from "@/lib/utils"
 import { SettingField, testableBy, type ConnectionSetting, type SavedConnectionSettings } from "./connection-settings"
+import { AddressListCard } from "./addresses"
 import { ApiKeyDialog } from "./api-key"
 import { integrationKeys, useSaveIntegrationSettings } from "./data"
 
@@ -62,7 +63,7 @@ type Block = { title: string; settings: ConnectionSetting[]; list?: ConnectionSe
 export function settingBlocks(declared: readonly ConnectionSetting[], fallback: string): Block[] {
   const blocks: Block[] = []
   for (const setting of declared) {
-    if (connectionSettingType(setting) === "choices") { blocks.push({ title: setting.label, settings: [], list: setting }); continue }
+    if (["choices", "addresses"].includes(connectionSettingType(setting))) { blocks.push({ title: setting.label, settings: [], list: setting }); continue }
     const title = setting.section ?? fallback
     const last = blocks.at(-1)
     if (last && !last.list && last.title === title) last.settings.push(setting)
@@ -112,6 +113,14 @@ export function IntegrationSettings({ integration, declared, title, provider, sa
   return <div className="grid max-w-3xl gap-6 px-4 pt-4 pb-8 sm:px-6 lg:px-10">
     {blocks.map(block => {
       if (block.list && !visible(block.list, declared, draft, saved)) return null
+      if (block.list && connectionSettingType(block.list) === "addresses") {
+        const stored = saved?.[block.list.key]
+        return <AddressListCard key={block.list.key} integration={integration} setting={block.list} provider={provider} phone={phone}
+          value={stored && "value" in stored ? stored.value : null} widgets={id => {
+            const count = resources?.find(resource => resource.key === id && resource.availability !== "retired")?.publishedWidgetCount ?? 0
+            return count ? widgetCount(count) : undefined
+          }} />
+      }
       // An extension's items lead with their code, such as a bus stop's; a built-in provider's IDs stay out of sight.
       if (block.list) return <ListSettingCard key={block.list.key} integration={integration} setting={block.list} phone={phone} codes={!provider.builtIn}
         value={currentValue(block.list, draft, saved)} onChange={value => set(block.list!.key, value)}

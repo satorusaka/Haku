@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/ui/input-group"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { AddressEntry } from "./addresses"
 import { CreateKeyLink } from "./api-key"
 
 /** A declared setting. Manifests stored before HAK-233 have no type, and mean text. */
@@ -56,7 +57,11 @@ export function ConnectionSettingsFields({ declared, values, onChange, submitted
   keyRefused?: string
 }) {
   const invalid = submitted ? invalidConnectionSetting(declared, values) : undefined
-  return declared.map(setting => <SettingField key={setting.key} setting={setting} value={shown(setting, values)}
+  return declared.map(setting => connectionSettingType(setting) === "addresses" && provider.extensionId
+    ? <AddressEntry key={setting.key} setting={setting} extensionId={provider.extensionId} disabled={disabled}
+      problem={invalid?.key === setting.key ? settingIssue(setting, values) : undefined}
+      onChange={found => onChange(setting.key, found ? JSON.stringify([found]) : "")} />
+    : <SettingField key={setting.key} setting={setting} value={shown(setting, values)}
     onChange={value => onChange(setting.key, value)} disabled={disabled}
     problem={invalid?.key === setting.key ? settingIssue(setting, values) : setting.key === provider.apiKey?.setting ? keyRefused : undefined}
     after={setting.key === provider.apiKey?.setting && <CreateKeyLink provider={provider} values={values} />}
