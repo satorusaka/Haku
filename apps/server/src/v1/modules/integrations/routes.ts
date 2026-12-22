@@ -9,8 +9,8 @@ import type { RuntimeChanges } from '../runtime/changes.ts'
 import { createReplacements } from '../displays/replacement.ts'
 import { listProviders } from './provider-list.ts'
 import { listIntegrationWriteImpact, setIntegrationWritePolicy } from './write-policy.ts'
-import { adapterSettingsInputSchema, addressSuitsProvider, integrationConfigurationFields, integrationCredentialSchema, integrationUpdateSchema } from './catalog.ts'
-import { readSettingsDeclaration } from './adapter-context.ts'
+import { connectionSettingsInputSchema, addressSuitsProvider, integrationConfigurationFields, integrationCredentialSchema, integrationUpdateSchema } from './catalog.ts'
+import { readSettingsDeclaration } from './connection-context.ts'
 import type { createIntegrationLifecycle } from './lifecycle.ts'
 import { listIntegrations, readIntegration, readIntegrationConfiguration, readIntegrationImpact } from './lifecycle-store.ts'
 
@@ -19,9 +19,9 @@ const writePolicyInput = z.strictObject({ allowDeviceControl: z.boolean() })
 const enabledInput = z.strictObject({ enabled: z.boolean() })
 const runtimeLocationInput = z.strictObject({ approximate: z.boolean() })
 // The integration's Settings tab (doc 12): settings to save, and a search for a list setting with the unsaved plain values.
-const settingsInput = z.strictObject({ settings: adapterSettingsInputSchema })
+const settingsInput = z.strictObject({ settings: connectionSettingsInputSchema })
 const settingParams = params.extend({ key: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/) })
-const settingSearchInput = z.strictObject({ query: z.string().max(100), settings: adapterSettingsInputSchema.default({}) })
+const settingSearchInput = z.strictObject({ query: z.string().max(100), settings: connectionSettingsInputSchema.default({}) })
 // An origin is https://host:port exactly, as Studio shows it for a refused certificate.
 const runtimeCertificateInput = z.strictObject({
   origin: z.string().max(300).refine(value => {
@@ -67,7 +67,7 @@ const undoParams = z.strictObject({ replacementId: z.uuid().toLowerCase() })
 const credentialInput = z.strictObject({ credential: integrationCredentialSchema })
 // An extension connection provides the capabilities of one installed extension, fixed for its life (ADR-031).
 const testFields = integrationConfigurationFields.extend({
-  extensionId: z.uuid().toLowerCase().nullable().optional(), settings: adapterSettingsInputSchema.optional(),
+  extensionId: z.uuid().toLowerCase().nullable().optional(), settings: connectionSettingsInputSchema.optional(),
 })
 const addressCheck = { path: ['endpoint'], message: 'This address does not suit the integration kind.' }
 const testInput = testFields.refine(addressSuitsProvider, addressCheck)

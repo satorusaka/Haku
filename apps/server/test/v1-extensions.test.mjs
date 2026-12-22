@@ -78,7 +78,7 @@ async function githubFixture() {
       files.set(repository + '/runtime.js?ref=' + sha, fromFile(module))
     } else {
       delete manifest.runtime
-      delete manifest.adapter
+      delete manifest.connection
     }
     if (connector) manifest.connector = { path: 'metrics.connector.json', sha256: '0'.repeat(64) }
     files.set(repository + '/haku-extension.json?ref=' + sha, fromFile(jsonBytes(manifest)))

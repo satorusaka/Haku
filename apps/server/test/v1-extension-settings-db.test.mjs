@@ -51,7 +51,7 @@ function githubFixture(repository) {
   const manifest = {
     formatVersion: 1, id: 'example.buses', title: 'Buses', repository, version: '1.0.0', compatibility: { serverMajor: 1 },
     widgets: [], capabilities: [{ path: 'capabilities/0.json', sha256: sha256(bytes) }],
-    adapter: { household: true, settings: [
+    connection: { household: true, settings: [
       { key: 'accountKey', label: 'Account key', secret: true, section: 'LTA DataMall' },
       { key: 'place', label: 'Location', type: 'location', default: 'none', required: false, section: 'Location' },
       { key: 'stops', label: 'Bus stops', type: 'choices', maxItems: 30, required: false, section: 'Bus stops' },

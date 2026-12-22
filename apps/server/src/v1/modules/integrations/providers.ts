@@ -4,7 +4,7 @@
 // Execution (native code in the server or a sandboxed runtime module) is the server's concern; Studio,
 // publication and displays only see features and capabilities.
 import { homeAssistantSettings } from '@haku/contracts'
-import type { IconName, V1ExtensionAdapterSetting } from '@haku/contracts'
+import type { IconName, V1ExtensionConnectionSetting } from '@haku/contracts'
 
 export const providerKinds = ['home-assistant', 'extension'] as const
 export type ProviderKind = typeof providerKinds[number]
@@ -26,8 +26,8 @@ export type ProviderDescriptor = {
   token: { label: string; help: string } | null
   /** Capabilities: Haku's standard set, or the linked extension's declared ones on top. */
   capabilities: 'standard' | 'extension'
-  /** Settings for the connection's Settings tab: built in, or the linked extension's `adapter.settings`. */
-  settings: 'extension' | V1ExtensionAdapterSetting[] | null
+  /** Settings for the connection's Settings tab: built in, or the linked extension's `connection.settings`. */
+  settings: 'extension' | V1ExtensionConnectionSetting[] | null
   features: {
     /** Serves media artwork through its session (HAK-504). */
     artwork: boolean

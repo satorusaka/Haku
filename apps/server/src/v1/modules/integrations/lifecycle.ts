@@ -10,8 +10,8 @@ import type { AuditActor } from '../operations/audit.ts'
 import { connectionCapabilities } from '../extensions/capabilities.ts'
 import { getExtension, getExtensionRelease, lockExtensions } from '../extensions/store.ts'
 import { readGrant, recordGrant } from '../extensions/grants.ts'
-import { adapterContext, readActiveManifest, readAdapterDeclaration, readHouseholdLocation, readRuntimeModule, readSettingsDeclaration, resolveAdapterSettings } from './adapter-context.ts'
-import type { AdapterContext } from './adapter-context.ts'
+import { connectionContext, readActiveManifest, readConnectionDeclaration, readHouseholdLocation, readRuntimeModule, readSettingsDeclaration, resolveConnectionSettings } from './connection-context.ts'
+import type { ConnectionContext } from './connection-context.ts'
 import { ProviderProtocolError } from './provider-ingress.ts'
 import { EndpointError, resolveHomeAssistantSocket } from './endpoint-policy.ts'
 import { activeCatalogIdentities, applyResourceChanges, beginCatalogConnection, replaceResourceCatalog } from './catalog.ts'
@@ -200,7 +200,7 @@ export function createIntegrationLifecycle(
     const provider = providerOf(stored.kind)
     const capabilities = provider.capabilities === 'extension' ? await connectionCapabilities(pool, stored.extensionId) : standardRegistry
     const context = provider.settings === 'extension'
-      ? await adapterContext(pool, await readAdapterDeclaration(pool, stored.extensionId), stored.settings) : undefined
+      ? await connectionContext(pool, await readConnectionDeclaration(pool, stored.extensionId), stored.settings) : undefined
     const runtimeModule = provider.execution === 'sandbox' ? await readRuntimeModule(pool, stored.endpoint, stored.extensionId) : undefined
     // A provider that doesn't answer calendar ranges itself gets them derived from the events its calendars report.
     const derivedRanges = provider.features.calendarRanges === 'derived'
@@ -310,7 +310,7 @@ export function createIntegrationLifecycle(
   }
 
   async function testConnection(
-    input: IntegrationConfiguration, capabilities: V2CapabilityRegistry, context?: AdapterContext, runtimeModule?: RuntimeModuleDefinition,
+    input: IntegrationConfiguration, capabilities: V2CapabilityRegistry, context?: ConnectionContext, runtimeModule?: RuntimeModuleDefinition,
   ): Promise<Probe> {
     const { kind, endpoint, credential } = input
     let capabilityIds: string[] = []
@@ -379,7 +379,7 @@ export function createIntegrationLifecycle(
   async function enrollmentSettings(input: ExternalEnrollment, stored?: Record<string, string>) {
     const declaration = await readSettingsDeclaration(pool, input.kind, input.extensionId)
     if (!declaration?.settings?.length && !input.settings) return { declaration, settings: undefined }
-    return { declaration, settings: resolveAdapterSettings(declaration, input.settings, stored) }
+    return { declaration, settings: resolveConnectionSettings(declaration, input.settings, stored) }
   }
 
   /**
@@ -400,7 +400,7 @@ export function createIntegrationLifecycle(
     if (probes.size >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
     const capabilities = await enrollmentCapabilities(input)
     const { declaration, settings } = await enrollmentSettings(input, stored)
-    const context = await adapterContext(pool, declaration, settings)
+    const context = await connectionContext(pool, declaration, settings)
     const runtimeModule = providerOf(input.kind).execution === 'sandbox' ? await readRuntimeModule(pool, input.endpoint, input.extensionId) : undefined
     if (probes.size >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
     const probe = testConnection(input, capabilities, context, runtimeModule).finally(() => { probes.delete(probe) })
@@ -562,7 +562,7 @@ export function createIntegrationLifecycle(
       const grant = await readGrant(pool, id)
       if (!grant) return { publisher: null, approvedVersion: null, approvedAt: null, items: [] }
       const release = current.extensionId ? await getExtensionRelease(pool, current.extensionId, grant.approvedVersion) : undefined
-      const labels = Object.fromEntries((release?.manifest.adapter?.settings ?? []).map(setting => [setting.key, setting.label]))
+      const labels = Object.fromEntries((release?.manifest.connection?.settings ?? []).map(setting => [setting.key, setting.label]))
       // Everything the grant allows, as the consent worded it: what it adds over code that may do nothing.
       const nothing = { ...v1ExtensionRuntimeSchema.parse({ module: grant.runtime.module }), storageBytes: 0 }
       const approximate = (await this.runtimeLocation(id))?.approximate
@@ -815,7 +815,7 @@ export function createIntegrationLifecycle(
       const declaration = await readSettingsDeclaration(pool, current.kind, current.extensionId)
       if (!declaration?.settings?.length) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
       const stored = current.settingsEnvelope ? JSON.parse(cipher.open(id, current.settingsEnvelope, 'settings')) as Record<string, string> : {}
-      const settings = resolveAdapterSettings(declaration, input, stored)
+      const settings = resolveConnectionSettings(declaration, input, stored)
       const secretChanged = declaration.settings.some(setting => setting.secret && (settings[setting.key] ?? '') !== (stored[setting.key] ?? ''))
       const settingsEnvelope = Object.keys(settings).length ? cipher.seal(id, JSON.stringify(settings), 'settings') : null
       const updated = await auditedChange(pool, audit, 'integration.update', [id], db => replaceIntegrationSettings(db, id, current.version, settingsEnvelope))
@@ -838,7 +838,7 @@ export function createIntegrationLifecycle(
       const stored = current.settingsEnvelope ? JSON.parse(cipher.open(id, current.settingsEnvelope, 'settings')) as Record<string, string> : {}
       const plain = Object.fromEntries(Object.entries(draft).filter(([name]) => declaration!.settings!.some(entry => entry.key === name && !entry.secret)))
       let values: Record<string, string>
-      try { values = resolveAdapterSettings({ ...declaration!, settings: declaration!.settings!.map(entry => ({ ...entry, required: false })) }, plain, stored) }
+      try { values = resolveConnectionSettings({ ...declaration!, settings: declaration!.settings!.map(entry => ({ ...entry, required: false })) }, plain, stored) }
       catch { values = stored }
       const session = connected.get(id)?.session
       if (!session?.options) throw new V1Problem(409, 'INTEGRATION_NOT_CONNECTED', 'Conflict')
@@ -911,7 +911,7 @@ export function createIntegrationLifecycle(
         JOIN haku_v1.extensions AS extension ON extension.id = integration.extension_id
         JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
         WHERE integration.kind = 'extension' AND integration.enabled AND integration.retired_at IS NULL
-          AND (release.manifest -> 'adapter' ->> 'household')::boolean IS TRUE
+          AND (release.manifest -> 'connection' ->> 'household')::boolean IS TRUE
       `)
       for (const { id } of rows) wake(id)
     },

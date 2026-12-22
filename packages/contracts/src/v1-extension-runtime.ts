@@ -140,7 +140,7 @@ export function runtimeIssues(
 
 /**
  * The manifest's `runtime` block: the extension ships a module that Haku runs in its sandbox. Settings come from
- * `adapter.settings`; `sendTo` names where each secret setting may go, and `location` asks for the household location.
+ * `connection.settings`; `sendTo` names where each secret setting may go, and `location` asks for the household location.
  */
 export const v1ExtensionRuntimeSchema = z.strictObject({
   module: z.strictObject({

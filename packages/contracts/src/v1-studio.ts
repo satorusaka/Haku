@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { gridProfileSchema } from './display.ts'
 import { v2ActionNameSchema } from './v2-capabilities.ts'
 import { providerCapabilityNameSchema } from './v1-provider.ts'
-import { adapterSettingsMax, v1ExtensionAdapterSettingSchema } from './v1-extensions.ts'
+import { connectionSettingsMax, v1ExtensionConnectionSettingSchema } from './v1-extensions.ts'
 import { iconNameSchema } from './icons.ts'
 import { calendarColors } from './v3/calendar-range.ts'
 import { v1ConfigurationSchema, v1DraftParkingSchema } from './v1-publication.ts'
@@ -105,9 +105,9 @@ export const v1IntegrationProviderSchema = z.object({
   /** A token the provider takes, instead of that sign-in when it has one. */
   token: z.object({ label: name, help: z.string().max(200) }).nullable(),
   /** The connection's settings. The connect form asks for the required ones. */
-  settings: z.array(v1ExtensionAdapterSettingSchema()).max(adapterSettingsMax),
+  settings: z.array(v1ExtensionConnectionSettingSchema()).max(connectionSettingsMax),
   /** The address settings Haku can test before they are saved, by key. */
-  testableSettings: z.array(z.string().max(32)).max(adapterSettingsMax),
+  testableSettings: z.array(z.string().max(32)).max(connectionSettingsMax),
   /** Whether its resources can be controlled, and so whether device control applies. */
   controls: z.boolean(),
   /** Whether it reads the household location. */

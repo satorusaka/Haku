@@ -10,13 +10,13 @@ export const extensionDigestSchema = z.string().regex(/^[a-f0-9]{64}$/)
 export const extensionIdSchema = z.string().max(80).regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/)
 export const extensionLabelSchema = z.string().min(1).max(120).refine(text => !/[\p{Cc}\p{Cs}]/u.test(text))
 /** What a setting holds, and so how Studio asks for it and the server checks it (HAK-233). */
-export const v1ExtensionAdapterSettingTypes = ['text', 'choice', 'number', 'toggle', 'address', 'choices', 'location'] as const
-export type V1ExtensionAdapterSettingType = typeof v1ExtensionAdapterSettingTypes[number]
+export const v1ExtensionConnectionSettingTypes = ['text', 'choice', 'number', 'toggle', 'address', 'choices', 'location'] as const
+export type V1ExtensionConnectionSettingType = typeof v1ExtensionConnectionSettingTypes[number]
 const settingOptionSchema = z.strictObject({
   value: z.string().min(1).max(64).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value) && value.trim() === value),
   label: extensionLabelSchema.max(64),
 })
-export function v1ExtensionAdapterSettingSchema() {
+export function v1ExtensionConnectionSettingSchema() {
   return z.strictObject({
     key: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/),
     label: extensionLabelSchema.max(64),
@@ -24,7 +24,7 @@ export function v1ExtensionAdapterSettingSchema() {
      * `text` by default. `choice` picks one of `options`; `number` is a number from `min` to `max` in steps of `step`,
      * shown with `unit`; `toggle` is on or off; `address` is a URL or `host:port` on the Owner's network.
      */
-    type: z.enum(v1ExtensionAdapterSettingTypes).default('text'),
+    type: z.enum(v1ExtensionConnectionSettingTypes).default('text'),
     /** The row's icon on the Settings tab: a Material Symbols Rounded name, such as `lightbulb`. Studio picks one by type without it. */
     icon: iconNameSchema.optional(),
     /** One line under the field, such as where to find the value. */
@@ -75,11 +75,11 @@ export function v1ExtensionAdapterSettingSchema() {
   })
 }
 type SettingRules = {
-  type?: V1ExtensionAdapterSettingType; label: string; maxLength?: number; options?: { value: string }[]; min?: number; max?: number; step?: number
+  type?: V1ExtensionConnectionSettingType; label: string; maxLength?: number; options?: { value: string }[]; min?: number; max?: number; step?: number
   default?: string | number | boolean; maxItems?: number; allowNone?: boolean
 }
 /** A setting's type. Manifests stored before HAK-233 have none, and mean `text`. */
-export const adapterSettingType = (setting: { type?: V1ExtensionAdapterSettingType }): V1ExtensionAdapterSettingType => setting.type ?? 'text'
+export const connectionSettingType = (setting: { type?: V1ExtensionConnectionSettingType }): V1ExtensionConnectionSettingType => setting.type ?? 'text'
 function numberIssue(setting: SettingRules, value: number) {
   if (setting.min !== undefined && value < setting.min) return `${setting.label} is at least ${setting.min}.`
   if (setting.max !== undefined && value > setting.max) return `${setting.label} is at most ${setting.max}.`
@@ -98,19 +98,19 @@ export function readSettingAddress(value: string) {
   return { url, scheme: typed.includes('://') ? url.protocol.slice(0, -1) : undefined }
 }
 /** The value Studio starts a setting with, as text, or an empty string. */
-export function adapterSettingDefault(setting: SettingRules) {
-  if (adapterSettingType(setting) === 'toggle') return String(setting.default ?? false)
-  if (adapterSettingType(setting) === 'location') return JSON.stringify({ mode: setting.default ?? (setting.allowNone === false ? 'household' : 'none') })
+export function connectionSettingDefault(setting: SettingRules) {
+  if (connectionSettingType(setting) === 'toggle') return String(setting.default ?? false)
+  if (connectionSettingType(setting) === 'location') return JSON.stringify({ mode: setting.default ?? (setting.allowNone === false ? 'household' : 'none') })
   return setting.default === undefined ? '' : String(setting.default)
 }
 /**
  * Checks one non-empty value against its setting's type. Returns why it's wrong, or undefined. Values travel as
  * text: a number as decimal digits, a toggle as `true` or `false`.
  */
-export function adapterSettingValueIssue(setting: SettingRules, value: string) {
-  const type = adapterSettingType(setting)
+export function connectionSettingValueIssue(setting: SettingRules, value: string) {
+  const type = connectionSettingType(setting)
   const longest = type === 'choices' ? choicesValueBytes : type === 'location' ? 128 : setting.maxLength ?? 256
-  if (value.length > longest || !v1ExtensionAdapterSettingValueSchema.safeParse(value).success) {
+  if (value.length > longest || !v1ExtensionConnectionSettingValueSchema.safeParse(value).success) {
     return `${setting.label} is too long or has characters Haku can’t store.`
   }
   switch (type) {
@@ -137,8 +137,8 @@ export function adapterSettingValueIssue(setting: SettingRules, value: string) {
  * A checked value as a runtime module sees it: a number for `number`, a boolean for `toggle`, a list of items for
  * `choices`, and text otherwise. A `location` is read with `readLocation`, because the host applies the location grant.
  */
-export function parseAdapterSettingValue(setting: { type?: V1ExtensionAdapterSettingType }, value: string) {
-  const type = adapterSettingType(setting)
+export function parseConnectionSettingValue(setting: { type?: V1ExtensionConnectionSettingType }, value: string) {
+  const type = connectionSettingType(setting)
   return type === 'number' ? Number(value) : type === 'toggle' ? value === 'true' : type === 'choices' ? readChoices(value) ?? [] : value
 }
 /** The most items a `choices` setting holds, and the most characters its stored value takes. */
@@ -167,11 +167,11 @@ export function readLocation(value: string): V1LocationSettingValue | undefined 
   try { return locationValueSchema.safeParse(JSON.parse(value)).data } catch { return undefined }
 }
 /** The most settings an extension declares. */
-export const adapterSettingsMax = 24
+export const connectionSettingsMax = 24
 const distinctKeys = (settings: { key: string }[]) => new Set(settings.map(setting => setting.key)).size === settings.length
-/** One value an Owner enters for an extension, as the manifest's `adapter.settings` declares it. */
-export const v1ExtensionAdapterSettingValueSchema = z.string().max(choicesValueBytes).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
-export type V1ExtensionAdapterSetting = z.infer<ReturnType<typeof v1ExtensionAdapterSettingSchema>>
+/** One value an Owner enters for an extension, as the manifest's `connection.settings` declares it. */
+export const v1ExtensionConnectionSettingValueSchema = z.string().max(choicesValueBytes).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
+export type V1ExtensionConnectionSetting = z.infer<ReturnType<typeof v1ExtensionConnectionSettingSchema>>
 const artifact = z.strictObject({
   path: z.string().max(180).regex(/^(?:[a-z0-9][a-z0-9_-]*\/)*[a-z0-9][a-z0-9_.-]*\.json$/),
   sha256: extensionDigestSchema,
@@ -191,21 +191,21 @@ export const v1ExtensionManifestSchema = z.strictObject({
   /** Capability definitions (ADR-031) the extension adds; each name starts with the extension id. */
   capabilities: z.array(artifact).max(8).optional(),
   /**
-   * What this extension's module receives: the household location, and the values of
+   * What a connection to this extension gives its module: the household location, and the values of
    * the settings the Owner fills in when adding the connection, such as a service's API key. Secret values are stored
    * encrypted, like a connection's token, and never shown again.
    */
-  adapter: z.strictObject({
+  connection: z.strictObject({
     household: z.boolean().optional(),
-    settings: z.array(v1ExtensionAdapterSettingSchema()).max(adapterSettingsMax).optional(),
-  }).refine(adapter => distinctKeys(adapter.settings ?? []), { path: ['settings'], message: 'Give each setting a distinct key.' }).optional(),
+    settings: z.array(v1ExtensionConnectionSettingSchema()).max(connectionSettingsMax).optional(),
+  }).refine(connection => distinctKeys(connection.settings ?? []), { path: ['settings'], message: 'Give each setting a distinct key.' }).optional(),
   /** A module Haku runs in its sandbox (ADR-041), and what it may reach. */
   runtime: v1ExtensionRuntimeSchema.optional(),
 }).superRefine((manifest, context) => {
   const { runtime } = manifest
-  const declaredSettings = manifest.adapter?.settings ?? []
+  const declaredSettings = manifest.connection?.settings ?? []
   declaredSettings.forEach((setting, index) => {
-    const path = ['adapter', 'settings', index]
+    const path = ['connection', 'settings', index]
     if (setting.visibleWhen && !declaredSettings.some(other => other.key === setting.visibleWhen!.key && other !== setting)) {
       context.addIssue({ code: 'custom', path: [...path, 'visibleWhen'], message: `Declare ${setting.visibleWhen.key} to show this field only for its value.` })
     }
@@ -214,26 +214,26 @@ export const v1ExtensionManifestSchema = z.strictObject({
       context.addIssue({ code: 'custom', path: [...path, 'type'], message: `A ${setting.type} setting needs a runtime module.` })
     }
     if (setting.type === 'location' && runtime && !runtime.location) {
-      context.addIssue({ code: 'custom', path: [...path, 'type'], message: 'A location setting is location data: declare runtime.location and adapter.household.' })
+      context.addIssue({ code: 'custom', path: [...path, 'type'], message: 'A location setting is location data: declare runtime.location and connection.household.' })
     }
   })
   if (!runtime) return
-  const settings = new Map((manifest.adapter?.settings ?? []).map(setting => [setting.key, setting]))
+  const settings = new Map((manifest.connection?.settings ?? []).map(setting => [setting.key, setting]))
   const issue = (path: (string | number)[], message: string) => context.addIssue({ code: 'custom', path: ['runtime', ...path], message })
   runtime.local.forEach((device, index) => {
     const setting = settings.get(device.setting)
-    if (!setting) issue(['local', index, 'setting'], `Declare ${device.setting} in adapter.settings, where the Owner types the address.`)
+    if (!setting) issue(['local', index, 'setting'], `Declare ${device.setting} in connection.settings, where the Owner types the address.`)
     else if (setting.secret) issue(['local', index, 'setting'], `${device.setting} holds an address, so it can't be secret.`)
-    else if (!['text', 'address'].includes(adapterSettingType(setting))) issue(['local', index, 'setting'], `${device.setting} holds an address, so make it an address setting.`)
+    else if (!['text', 'address'].includes(connectionSettingType(setting))) issue(['local', index, 'setting'], `${device.setting} holds an address, so make it an address setting.`)
   })
   for (const key of Object.keys(runtime.sendTo)) {
-    if (!settings.get(key)?.secret) issue(['sendTo', key], `${key} is not a secret setting in adapter.settings.`)
+    if (!settings.get(key)?.secret) issue(['sendTo', key], `${key} is not a secret setting in connection.settings.`)
   }
-  if (runtime.location && !manifest.adapter?.household) issue(['location'], 'Set adapter.household to ask for the household location.')
-  if (!runtime.location && manifest.adapter?.household) issue(['location'], 'Say how precise the household location must be, and why.')
+  if (runtime.location && !manifest.connection?.household) issue(['location'], 'Set connection.household to ask for the household location.')
+  if (!runtime.location && manifest.connection?.household) issue(['location'], 'Say how precise the household location must be, and why.')
   const sendTo = Object.entries(runtime.sendTo).map(([key, list]) => [key, list, ['sendTo', key]] as [string, string[], (string | number)[]])
   for (const found of runtimeIssues(runtime.network, runtime.local, sendTo)) issue(found.path, found.message)
-  const declared = (manifest.adapter?.settings ?? []).map(setting => ({ key: setting.key, secret: setting.secret, sendTo: runtime.sendTo[setting.key] }))
+  const declared = (manifest.connection?.settings ?? []).map(setting => ({ key: setting.key, secret: setting.secret, sendTo: runtime.sendTo[setting.key] }))
   for (const found of runtimeOAuthIssues(runtime.oauth, runtime.network, declared)) issue(found.path, found.message)
 })
 export const v1ExtensionCatalogSchema = z.strictObject({

@@ -35,16 +35,16 @@ To serve live data and actions for its capabilities, ship a [runtime module](run
 
 ### Settings and the household location
 
-An extension can ask Studio for what its module needs, so each household enters its own API key. Add `adapter` to `haku-extension.json`:
+An extension can ask Studio for what its module needs, so each household enters its own API key. Add `connection` to `haku-extension.json`:
 
 ```json
-"adapter": {
+"connection": {
   "household": true,
   "settings": [{ "key": "accountKey", "label": "LTA account key", "secret": true }]
 }
 ```
 
-- `settings` lists up to 8 fields. Each has a `key` (a lowercase letter, then letters and digits, up to 32), a `label` (up to 64 characters), and optional `secret` (default false), `required` (default true) and `maxLength` (1 to 512, default 256). When the Owner adds the extension as an integration, Studio shows each one, a secret one as a password field. Haku stores the values encrypted and returns only whether a secret one is set. An edit may leave a setting out to keep its stored value. Values that don't fit the declaration are refused with `INVALID_ADAPTER_SETTINGS` (422), whose `issues` name each setting.
+- `settings` lists up to 8 fields. Each has a `key` (a lowercase letter, then letters and digits, up to 32), a `label` (up to 64 characters), and optional `secret` (default false), `required` (default true) and `maxLength` (1 to 512, default 256). When the Owner adds the extension as an integration, Studio shows each one, a secret one as a password field. Haku stores the values encrypted and returns only whether a secret one is set. An edit may leave a setting out to keep its stored value. Values that don't fit the declaration are refused with `INVALID_CONNECTION_SETTINGS` (422), whose `issues` name each setting.
 - A setting's `type` (HAK-233) decides how Studio asks for it and how the server checks it. Every type can have a `help` line shown under the field.
 
   | `type` | Studio shows | Extra fields | Value sent |
@@ -70,7 +70,7 @@ A module may also give each resource an `order` so Studio's pickers list them in
 | `EXTENSION_CAPABILITY_IN_USE` (409) | The change would remove a capability that widgets or displays still use. |
 | `EXTENSION_LINK_UNSUPPORTED` (422) | The connection's kind can't be linked to an extension. |
 | `RUNTIME_CONSENT_REQUIRED` (422) | The release runs code on the server, and the install, or an update that widens its permissions, didn't allow it. |
-| `INVALID_ADAPTER_SETTINGS` (422) | A required setting is missing, or a value is too long, unknown or not storable. `issues` names each setting. |
+| `INVALID_CONNECTION_SETTINGS` (422) | A required setting is missing, or a value is too long, unknown or not storable. `issues` names each setting. |
 
 ## Owner API
 

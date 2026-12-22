@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import {
-  runtimeEventsSchema, runtimeHistorySchema, runtimeIssues, runtimeLocalSchema, v1ExtensionAdapterSettingTypes, adapterSettingsMax, runtimeOAuthIssues, runtimeOAuthSchema, runtimeNetworkSchema, runtimeRefreshSecondsSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema,
+  runtimeEventsSchema, runtimeHistorySchema, runtimeIssues, runtimeLocalSchema, v1ExtensionConnectionSettingTypes, connectionSettingsMax, runtimeOAuthIssues, runtimeOAuthSchema, runtimeNetworkSchema, runtimeRefreshSecondsSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema,
 } from '@haku/contracts'
 import type { V1ExtensionManifest } from '@haku/contracts'
 import { z } from 'zod'
@@ -18,11 +18,11 @@ export const runtimeDeclarationSchema = z.strictObject({
   settings: z.array(z.strictObject({
     key: runtimeSettingKeySchema,
     /** A number reaches the module as a number, a toggle as a boolean, everything else as text (HAK-233). */
-    type: z.enum(v1ExtensionAdapterSettingTypes).default('text'),
+    type: z.enum(v1ExtensionConnectionSettingTypes).default('text'),
     secret: z.boolean().default(false),
     /** Public hosts from `network`, or `local:<setting>` for a local device, that may receive this secret. */
     sendTo: z.array(z.string().min(1).max(253)).max(8).default([]),
-  })).max(adapterSettingsMax).default([]),
+  })).max(connectionSettingsMax).default([]),
   storageBytes: runtimeStorageBytesSchema.default(1024 * 1024),
   actions: z.boolean().default(false),
   /** OAuth 2 sign-in (HAK-212). The client settings are among `settings`. */
@@ -54,14 +54,14 @@ const registrySchema = z.strictObject({
 export type RuntimeModuleDefinition = { name: string; code: string; runtime: RuntimeDeclaration; trustedCertificates: Record<string, string> }
 export type RuntimeModuleRegistry = ReadonlyMap<string, RuntimeModuleDefinition>
 
-/** The declaration an installed extension's manifest makes, with its settings taken from `adapter.settings`. */
+/** The declaration an installed extension's manifest makes, with its settings taken from `connection.settings`. */
 export function runtimeDeclarationFromManifest(manifest: V1ExtensionManifest): RuntimeDeclaration | undefined {
   const { runtime } = manifest
   if (!runtime) return undefined
   return runtimeDeclarationSchema.parse({
     refreshSeconds: runtime.refreshSeconds, network: runtime.network, local: runtime.local,
     household: runtime.location?.precision ?? 'none',
-    settings: (manifest.adapter?.settings ?? []).map(setting => ({ key: setting.key, type: setting.type ?? 'text', secret: setting.secret, sendTo: runtime.sendTo[setting.key] ?? [] })),
+    settings: (manifest.connection?.settings ?? []).map(setting => ({ key: setting.key, type: setting.type ?? 'text', secret: setting.secret, sendTo: runtime.sendTo[setting.key] ?? [] })),
     storageBytes: runtime.storageBytes, actions: runtime.actions, oauth: runtime.oauth, history: runtime.history, events: runtime.events,
   })
 }

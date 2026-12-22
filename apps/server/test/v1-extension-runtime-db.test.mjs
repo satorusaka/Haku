@@ -60,7 +60,7 @@ function githubFixture(repository, installed) {
     const manifest = {
       formatVersion: 1, id: 'example.buses', title: 'Buses', repository, version, compatibility: { serverMajor: 1 },
       widgets: [], capabilities: [{ path: 'capabilities/0.json', sha256: sha256(bytes) }],
-      adapter: { household: true, settings: [{ key: 'accountKey', label: 'Account key', secret: true }] },
+      connection: { household: true, settings: [{ key: 'accountKey', label: 'Account key', secret: true }] },
       ...(installed ? { runtime: {
         module: { path: 'runtime/module.js', sha256: sha256(moduleBytes) }, refreshSeconds: 15,
         location: { precision: 'precise', purpose: 'Finds the bus stops near home.' }, ...extra,

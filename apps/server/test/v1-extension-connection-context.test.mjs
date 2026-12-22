@@ -10,14 +10,14 @@ import { sha256 } from '../src/v1/modules/extensions/release.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
-import { resolveAdapterSettings } from '../src/v1/modules/integrations/adapter-context.ts'
+import { resolveConnectionSettings } from '../src/v1/modules/integrations/connection-context.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
 import { githubExtensions } from '../test-support/fake-github-extensions.mjs'
 
 const origin = 'https://haku.test'
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
-const password = 'test-only-adapter-context-password'
+const password = 'test-only-connection-context-password'
 const jsonBytes = value => Buffer.from(JSON.stringify(value))
 const fromFile = bytes => ({ type: 'file', size: bytes.length, encoding: 'base64', content: bytes.toString('base64') })
 
@@ -26,7 +26,7 @@ const arrivals = {
   report: { type: 'object', required: ['stop'], properties: { stop: { type: 'string', maxLength: 64 }, context: { type: 'string', maxLength: 1000 } } },
   actions: {},
 }
-const adapter = {
+const connection = {
   household: true,
   settings: [
     { key: 'accountKey', label: 'Account key', secret: true },
@@ -37,10 +37,10 @@ const adapter = {
 test('manifests declare settings with distinct keys', () => {
   const base = { formatVersion: 1, id: 'example.buses', title: 'Buses', repository: 'example/buses', version: '1.0.0',
     compatibility: { serverMajor: 1 }, widgets: [] }
-  const parsed = v1ExtensionManifestSchema.parse({ ...base, adapter })
-  assert.deepEqual(parsed.adapter.settings[0], { key: 'accountKey', label: 'Account key', type: 'text', secret: true, required: true, maxLength: 256 })
-  assert.equal(v1ExtensionManifestSchema.safeParse({ ...base, adapter: { settings: [adapter.settings[0], adapter.settings[0]] } }).success, false)
-  assert.equal(v1ExtensionManifestSchema.safeParse({ ...base, adapter: { settings: [{ key: 'Bad key', label: 'x' }] } }).success, false)
+  const parsed = v1ExtensionManifestSchema.parse({ ...base, connection })
+  assert.deepEqual(parsed.connection.settings[0], { key: 'accountKey', label: 'Account key', type: 'text', secret: true, required: true, maxLength: 256 })
+  assert.equal(v1ExtensionManifestSchema.safeParse({ ...base, connection: { settings: [connection.settings[0], connection.settings[0]] } }).success, false)
+  assert.equal(v1ExtensionManifestSchema.safeParse({ ...base, connection: { settings: [{ key: 'Bad key', label: 'x' }] } }).success, false)
 })
 
 test('typed settings take their defaults, are checked and stored as text', () => {
@@ -50,13 +50,13 @@ test('typed settings take their defaults, are checked and stored as text', () =>
     { key: 'history', label: 'History', type: 'toggle', required: true, maxLength: 256 },
     { key: 'host', label: 'Address', type: 'address', required: false, maxLength: 256 },
   ] }
-  assert.deepEqual(resolveAdapterSettings(declaration, { every: '05' }), { units: 'c', every: '5', history: 'false' })
-  assert.deepEqual(resolveAdapterSettings(declaration, { every: '7', history: 'true', units: 'f', host: 'nas.lan:80' }, { every: '5' }),
+  assert.deepEqual(resolveConnectionSettings(declaration, { every: '05' }), { units: 'c', every: '5', history: 'false' })
+  assert.deepEqual(resolveConnectionSettings(declaration, { every: '7', history: 'true', units: 'f', host: 'nas.lan:80' }, { every: '5' }),
     { units: 'f', every: '7', history: 'true', host: 'nas.lan:80' })
-  const problem = (() => { try { resolveAdapterSettings(declaration, { every: '99', units: 'k', history: 'yes', host: 'a b' }) } catch (error) { return error } })()
-  assert.equal(problem.code, 'INVALID_ADAPTER_SETTINGS')
+  const problem = (() => { try { resolveConnectionSettings(declaration, { every: '99', units: 'k', history: 'yes', host: 'a b' }) } catch (error) { return error } })()
+  assert.equal(problem.code, 'INVALID_CONNECTION_SETTINGS')
   assert.deepEqual(problem.details.issues.map(issue => issue.path), ['/settings/units', '/settings/every', '/settings/history', '/settings/host'])
-  assert.throws(() => resolveAdapterSettings(declaration, {}), { code: 'INVALID_ADAPTER_SETTINGS' }, 'a number without a default is required')
+  assert.throws(() => resolveConnectionSettings(declaration, {}), { code: 'INVALID_CONNECTION_SETTINGS' }, 'a number without a default is required')
 })
 
 /** Lists three stops, the nearer one first by order, and reports what Haku gave it. */
@@ -77,7 +77,7 @@ function githubFixture(repository) {
   const bytes = jsonBytes(arrivals)
   const manifest = {
     formatVersion: 1, id: 'example.buses', title: 'Buses', repository, version: '1.0.0', compatibility: { serverMajor: 1 },
-    widgets: [], capabilities: [{ path: 'capabilities/0.json', sha256: sha256(bytes) }], adapter,
+    widgets: [], capabilities: [{ path: 'capabilities/0.json', sha256: sha256(bytes) }], connection,
     runtime: { module: { path: 'runtime/module.js', sha256: sha256(Buffer.from(code)) }, refreshSeconds: 15,
       location: { precision: 'precise', purpose: 'Finds the bus stops near home.' } },
   }
@@ -95,8 +95,8 @@ function githubFixture(repository) {
 
 test('modules get the household location and the Owner’s plain settings, and secrets stay sealed', { skip: !database, timeout: 30000 }, async t => {
   const suffix = randomBytes(8).toString('hex')
-  const name = 'haku_adapter_context_' + suffix
-  const role = 'haku_adapter_context_' + suffix
+  const name = 'haku_connection_context_' + suffix
+  const role = 'haku_connection_context_' + suffix
   const rolePassword = randomBytes(24).toString('hex')
   const admin = new pg.Client({ connectionString: database })
   await admin.connect()
@@ -155,7 +155,7 @@ test('modules get the household location and the Owner’s plain settings, and s
 
   // A required setting must be filled in, and only declared settings are taken.
   const missing = await owner('POST', '/integrations/test', config, 422)
-  assert.equal(missing.code, 'INVALID_ADAPTER_SETTINGS')
+  assert.equal(missing.code, 'INVALID_CONNECTION_SETTINGS')
   assert.deepEqual(missing.issues.map(issue => issue.path), ['/settings/accountKey'])
   const unknown = await owner('POST', '/integrations/test', { ...config, settings: { accountKey: 'test-account-key-k1', other: 'x' } }, 422)
   assert.deepEqual(unknown.issues.map(issue => issue.path), ['/settings/other'])

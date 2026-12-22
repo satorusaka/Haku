@@ -11,7 +11,7 @@ import { CSS } from "@dnd-kit/utilities"
 import {
   Key01Icon, Location01Icon, MinusSignCircleIcon, Search01Icon, Settings02Icon, ToggleOnIcon,
 } from "@hugeicons/core-free-icons"
-import { adapterSettingDefault, adapterSettingType, adapterSettingValueIssue, readChoices, readLocation } from "@haku/contracts"
+import { connectionSettingDefault, connectionSettingType, connectionSettingValueIssue, readChoices, readLocation } from "@haku/contracts"
 import type { V1IntegrationSettingOption, V1LocationSettingValue, V1SettingChoice } from "@haku/contracts"
 import { studioApi, type Integration, type IntegrationProvider, type IntegrationResource } from "@/api/client"
 import { problemMessage } from "@/api/errors"
@@ -33,21 +33,21 @@ import { Switch } from "@/components/ui/switch"
 import { StatusBadge } from "@/shell/status-badge"
 import { parseCoordinates } from "@/features/displays/display-settings"
 import { cn } from "@/lib/utils"
-import { SettingField, testableBy, type AdapterSetting, type SavedAdapterSettings } from "./adapter-settings"
+import { SettingField, testableBy, type ConnectionSetting, type SavedConnectionSettings } from "./connection-settings"
 import { integrationKeys, refreshIntegrations } from "./data"
 
 type Draft = Record<string, string>
 
 /** The value a setting has now: the Owner's unsaved edit, the stored value, or the manifest's default. */
-function currentValue(setting: AdapterSetting, draft: Draft, saved: SavedAdapterSettings | undefined) {
+function currentValue(setting: ConnectionSetting, draft: Draft, saved: SavedConnectionSettings | undefined) {
   if (setting.key in draft) return draft[setting.key]!
   const stored = saved?.[setting.key]
   if (stored && "value" in stored && stored.value !== null) return stored.value
-  return adapterSettingDefault(setting)
+  return connectionSettingDefault(setting)
 }
 
 /** Whether a setting shows, by its `visibleWhen`. */
-function visible(setting: AdapterSetting, declared: readonly AdapterSetting[], draft: Draft, saved: SavedAdapterSettings | undefined) {
+function visible(setting: ConnectionSetting, declared: readonly ConnectionSetting[], draft: Draft, saved: SavedConnectionSettings | undefined) {
   if (!setting.visibleWhen) return true
   const other = declared.find(item => item.key === setting.visibleWhen!.key)
   if (!other || !visible(other, declared, draft, saved)) return false
@@ -55,12 +55,12 @@ function visible(setting: AdapterSetting, declared: readonly AdapterSetting[], d
 }
 
 /** Settings drawn together: a run of plain settings in one section, or one list setting on its own card. */
-type Block = { title: string; settings: AdapterSetting[]; list?: AdapterSetting }
+type Block = { title: string; settings: ConnectionSetting[]; list?: ConnectionSetting }
 
-export function settingBlocks(declared: readonly AdapterSetting[], fallback: string): Block[] {
+export function settingBlocks(declared: readonly ConnectionSetting[], fallback: string): Block[] {
   const blocks: Block[] = []
   for (const setting of declared) {
-    if (adapterSettingType(setting) === "choices") { blocks.push({ title: setting.label, settings: [], list: setting }); continue }
+    if (connectionSettingType(setting) === "choices") { blocks.push({ title: setting.label, settings: [], list: setting }); continue }
     const title = setting.section ?? fallback
     const last = blocks.at(-1)
     if (last && !last.list && last.title === title) last.settings.push(setting)
@@ -74,18 +74,18 @@ export function settingBlocks(declared: readonly AdapterSetting[], fallback: str
 }
 
 /** The plain values a search can use: the draft over what's stored, without secrets. */
-function plainDraft(declared: readonly AdapterSetting[], draft: Draft) {
+function plainDraft(declared: readonly ConnectionSetting[], draft: Draft) {
   return Object.fromEntries(declared.filter(setting => !setting.secret && setting.key in draft).map(setting => [setting.key, draft[setting.key]!]))
 }
 
 export function IntegrationSettings({ integration, declared, title, provider, saved, resources, phone, children }: {
   integration: Integration
   /** What the provider declares. */
-  declared: readonly AdapterSetting[]
+  declared: readonly ConnectionSetting[]
   /** The card title for settings without a section. */
   title: string
   provider: IntegrationProvider
-  saved: SavedAdapterSettings | undefined
+  saved: SavedConnectionSettings | undefined
   resources: IntegrationResource[] | undefined
   phone: boolean
   /** Cards after the settings, such as device control. */
@@ -100,7 +100,7 @@ export function IntegrationSettings({ integration, declared, title, provider, sa
   const dirty = Object.keys(draft).length > 0
   const set = (key: string, value: string) => { setDraft(current => ({ ...current, [key]: value })); setDone(false); save.reset() }
   const issue = declared.find(setting => setting.key in draft && visible(setting, declared, draft, saved) && draft[setting.key]!.trim()
-    && adapterSettingValueIssue(setting, draft[setting.key]!.trim()))
+    && connectionSettingValueIssue(setting, draft[setting.key]!.trim()))
   const save = useMutation({
     gcTime: 0,
     mutationFn: () => studioApi.updateIntegrationSettings(integration.id,
@@ -133,7 +133,7 @@ export function IntegrationSettings({ integration, declared, title, provider, sa
     })}
     {children}
     {save.isError && <Alert variant="error" role="alert"><AlertTitle>{problemMessage(save.error)}</AlertTitle></Alert>}
-    {issue && <Alert variant="error" role="alert"><AlertTitle>{issue.label}: {adapterSettingValueIssue(issue, draft[issue.key]!.trim())}</AlertTitle></Alert>}
+    {issue && <Alert variant="error" role="alert"><AlertTitle>{issue.label}: {connectionSettingValueIssue(issue, draft[issue.key]!.trim())}</AlertTitle></Alert>}
     {(dirty || done) && <div className="flex items-center justify-end gap-2">
       {done && !dirty && <p role="status" className="me-auto text-sm text-haku-secondary">Saved</p>}
       {dirty && <>
@@ -145,15 +145,15 @@ export function IntegrationSettings({ integration, declared, title, provider, sa
 }
 
 function SettingRow({ setting, value, edited, stored, provider, phone, onChange }: {
-  setting: AdapterSetting
+  setting: ConnectionSetting
   value: string
   edited: boolean
-  stored: SavedAdapterSettings[string] | undefined
+  stored: SavedConnectionSettings[string] | undefined
   provider: IntegrationProvider
   phone: boolean
   onChange: (value: string) => void
 }) {
-  const type = adapterSettingType(setting)
+  const type = connectionSettingType(setting)
   if (setting.secret) return <SecretRow setting={setting} isSet={Boolean(stored && "set" in stored && stored.set)} replaced={edited}
     phone={phone} onChange={onChange} />
   if (type === "location") return <LocationRow setting={setting} value={value} phone={phone} onChange={onChange} />
@@ -165,19 +165,19 @@ function SettingRow({ setting, value, edited, stored, provider, phone, onChange 
   // Text, numbers and addresses keep the add dialog's field, with its address test.
   return <SettingsBlock>
     <SettingField setting={setting} value={value} onChange={onChange} disabled={false}
-      problem={value.trim() ? adapterSettingValueIssue(setting, value.trim()) : undefined}
+      problem={value.trim() ? connectionSettingValueIssue(setting, value.trim()) : undefined}
       extensionId={testableBy(provider, setting)} />
   </SettingsBlock>
 }
 
 /** A secret shows only whether it's set; Replace asks for a new one, which reconnects on Save. */
 function SecretRow({ setting, isSet, replaced, phone, onChange }: {
-  setting: AdapterSetting; isSet: boolean; replaced: boolean; phone: boolean; onChange: (value: string) => void
+  setting: ConnectionSetting; isSet: boolean; replaced: boolean; phone: boolean; onChange: (value: string) => void
 }) {
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState("")
   const button = useRef<HTMLButtonElement>(null)
-  const problem = typed.trim() ? adapterSettingValueIssue(setting, typed.trim()) : undefined
+  const problem = typed.trim() ? connectionSettingValueIssue(setting, typed.trim()) : undefined
   return <SettingsRow icon={setting.icon ?? Key01Icon} label={setting.label} note={setting.help}>
     <div className="flex items-center gap-2">
       <StatusBadge tone={isSet || replaced ? "positive" : "neutral"}>{replaced ? "New" : isSet ? "Set" : "Not set"}</StatusBadge>
@@ -201,7 +201,7 @@ function SecretRow({ setting, isSet, replaced, phone, onChange }: {
 const coordinates = (latitude: number, longitude: number) => `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`
 
 function LocationRow({ setting, value, phone, onChange }: {
-  setting: AdapterSetting; value: string; phone: boolean; onChange: (value: string) => void
+  setting: ConnectionSetting; value: string; phone: boolean; onChange: (value: string) => void
 }) {
   const household = useHousehold().data?.location ?? null
   const place = readLocation(value) ?? { mode: "none" as const }
@@ -220,7 +220,7 @@ function LocationRow({ setting, value, phone, onChange }: {
 }
 
 function LocationDialog({ setting, place, household, phone, open, onOpenChange, finalFocus, onSave }: {
-  setting: AdapterSetting
+  setting: ConnectionSetting
   place: V1LocationSettingValue
   household: { latitude: number; longitude: number } | null
   phone: boolean
@@ -302,7 +302,7 @@ const widgetCount = (count: number) => count === 1 ? "Used by 1 widget" : `Used 
 function ListSettingCard({ integration, setting, value, onChange, search, resources, phone, codes }: {
   integration: Integration
   codes: boolean
-  setting: AdapterSetting
+  setting: ConnectionSetting
   value: string
   onChange: (value: string) => void
   search: Record<string, string>

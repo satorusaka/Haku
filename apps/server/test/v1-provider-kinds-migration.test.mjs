@@ -10,7 +10,7 @@ const database = process.env.HAKU_V1_TEST_DATABASE_URL
 
 // HAK-508: 'external' connections become 'extension' (a runtime module) or 'adapter' (a WebSocket adapter), and HAK-522
 // retires the adapters.
-test('migrations 0114 and 0118 keep runtime connections and retire external adapters', { skip: !database }, async t => {
+test('migrations 0114, 0118 and 0119 keep runtime connections and their settings, and retire external adapters', { skip: !database }, async t => {
   const suffix = randomBytes(8).toString('hex')
   const databaseName = 'haku_kinds_' + suffix
   const role = 'haku_kinds_serve_' + suffix
@@ -34,7 +34,18 @@ test('migrations 0114 and 0118 keep runtime connections and retire external adap
     await client.query(insert, [adapter, 'Sensors', 'wss://adapter.test/ws'])
     await client.query(`INSERT INTO haku_v1.resources (integration_id, external_key, label, capabilities)
       SELECT id, 'value', 'Reading', ARRAY['sensor.number.v1'] FROM haku_v1.integrations`)
+    // An installed release whose manifest still says `adapter` (HAK-519).
+    const extension = randomUUID()
+    const settings = [{ key: 'accountKey', label: 'Account key', type: 'text', secret: true, required: true, maxLength: 64 }]
+    const manifest = { id: 'example.buses', version: '1.0.0', adapter: { household: true, settings } }
+    await client.query(`WITH extension AS (
+        INSERT INTO haku_v1.extensions (id, github_id, repository, package_key, curated) VALUES ($1, '1', 'example/buses', 'example.buses', false))
+      INSERT INTO haku_v1.extension_releases (extension_id, version, commit_sha, manifest_digest, manifest) VALUES ($1, '1.0.0', $2, $3, $4)`,
+    [extension, 'a'.repeat(40), 'b'.repeat(64), manifest])
     await migrateV1Schema(client, migrations, role)
+    const release = await client.query('SELECT manifest, manifest_digest AS digest FROM haku_v1.extension_releases')
+    assert.deepEqual(release.rows, [{ manifest: { id: 'example.buses', version: '1.0.0', connection: { household: true, settings } }, digest: 'b'.repeat(64) }],
+      '0119 renames the key and keeps the published digest')
     const { rows } = await client.query(`SELECT id, kind, retired_at IS NOT NULL AS retired,
       (SELECT bool_and(resource.retired_at IS NOT NULL) FROM haku_v1.resources AS resource WHERE resource.integration_id = integration.id) AS "resourcesRetired"
       FROM haku_v1.integrations AS integration ORDER BY name`)

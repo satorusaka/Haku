@@ -3,7 +3,7 @@ import { fork } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { adapterSettingType, parseAdapterSettingValue, readLocation } from '@haku/contracts'
+import { connectionSettingType, parseConnectionSettingValue, readLocation } from '@haku/contracts'
 import { createBroker } from './broker.ts'
 import { createConnections } from './connections.ts'
 import type { ConnectionEvent } from './connections.ts'
@@ -67,8 +67,8 @@ export async function startRunner(options: {
   const readSettings = (values: Record<string, string>) => Object.fromEntries(options.runtime.settings.filter(setting => !setting.secret).map(setting => {
     const value = values[setting.key]
     if (value === undefined) return [setting.key, null]
-    if (adapterSettingType(setting) === 'location') return [setting.key, grantedPlace(options.runtime.household, readLocation(value), household)]
-    return [setting.key, parseAdapterSettingValue(setting, value)]
+    if (connectionSettingType(setting) === 'location') return [setting.key, grantedPlace(options.runtime.household, readLocation(value), household)]
+    return [setting.key, parseConnectionSettingValue(setting, value)]
   }))
   let settings = readSettings(options.values)
   const child = fork(`${here}/runner.ts`, [], {

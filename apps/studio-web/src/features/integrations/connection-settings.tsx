@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query"
 import { useId } from "react"
-import { adapterSettingDefault, adapterSettingType, adapterSettingValueIssue } from "@haku/contracts"
-import type { V1ExtensionAdapterSetting, V1ExtensionAdapterSettingType, V1IntegrationAddressTest } from "@haku/contracts"
+import { connectionSettingDefault, connectionSettingType, connectionSettingValueIssue } from "@haku/contracts"
+import type { V1ExtensionConnectionSetting, V1ExtensionConnectionSettingType, V1IntegrationAddressTest } from "@haku/contracts"
 import { studioApi, type IntegrationProvider } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { Button } from "@/components/ui/button"
@@ -12,39 +12,39 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/c
 import { Switch } from "@/components/ui/switch"
 
 /** A declared setting. Manifests stored before HAK-233 have no type, and mean text. */
-export type AdapterSetting = Omit<V1ExtensionAdapterSetting, "type"> & { type?: V1ExtensionAdapterSettingType }
+export type ConnectionSetting = Omit<V1ExtensionConnectionSetting, "type"> & { type?: V1ExtensionConnectionSettingType }
 
 /** What the server says is stored for each setting: a plain value, or only whether a secret one is set. */
-export type SavedAdapterSettings = Record<string, { set: boolean } | { value: string | null }>
+export type SavedConnectionSettings = Record<string, { set: boolean } | { value: string | null }>
 
 /** What the field shows: what the Owner typed, or the manifest's default for a choice, number or toggle. */
-const shown = (setting: AdapterSetting, values: Record<string, string>) => values[setting.key] ?? adapterSettingDefault(setting)
+const shown = (setting: ConnectionSetting, values: Record<string, string>) => values[setting.key] ?? connectionSettingDefault(setting)
 
 /** Why the setting's value can't be sent, or undefined when it can. */
-function settingIssue(setting: AdapterSetting, values: Record<string, string>) {
+function settingIssue(setting: ConnectionSetting, values: Record<string, string>) {
   const value = shown(setting, values).trim()
   if (!value) return setting.required ? `Enter ${setting.label}.` : undefined
-  return adapterSettingValueIssue(setting, value)
+  return connectionSettingValueIssue(setting, value)
 }
 
 /** The first setting the Owner still has to fix, or undefined when every value can be sent. */
-export function invalidAdapterSetting(declared: readonly AdapterSetting[], values: Record<string, string>) {
+export function invalidConnectionSetting(declared: readonly ConnectionSetting[], values: Record<string, string>) {
   return declared.find(setting => settingIssue(setting, values))
 }
 
 /** Only the values the Owner typed: the server keeps stored ones, or the defaults, for the rest. */
-export function adapterSettingsInput(declared: readonly AdapterSetting[], values: Record<string, string>) {
+export function connectionSettingsInput(declared: readonly ConnectionSetting[], values: Record<string, string>) {
   const entries = declared.map(setting => [setting.key, (values[setting.key] ?? "").trim()] as const).filter(([, value]) => value)
   return entries.length ? Object.fromEntries(entries) : undefined
 }
 
 /** The extension to test this setting's address with, when its own code reaches it as a device. */
-export const testableBy = (provider: Pick<IntegrationProvider, "extensionId" | "testableSettings"> | undefined, setting: AdapterSetting) =>
-  adapterSettingType(setting) === "address" && provider?.testableSettings.includes(setting.key) ? provider.extensionId ?? undefined : undefined
+export const testableBy = (provider: Pick<IntegrationProvider, "extensionId" | "testableSettings"> | undefined, setting: ConnectionSetting) =>
+  connectionSettingType(setting) === "address" && provider?.testableSettings.includes(setting.key) ? provider.extensionId ?? undefined : undefined
 
 /** The fields an extension declares for its connection (HAK-233), such as a service's API key. */
-export function AdapterSettingsFields({ declared, values, onChange, submitted, disabled, provider }: {
-  declared: readonly AdapterSetting[]
+export function ConnectionSettingsFields({ declared, values, onChange, submitted, disabled, provider }: {
+  declared: readonly ConnectionSetting[]
   values: Record<string, string>
   onChange: (key: string, value: string) => void
   submitted: boolean
@@ -52,7 +52,7 @@ export function AdapterSettingsFields({ declared, values, onChange, submitted, d
   /** The provider, so an address its code reaches can be tested. */
   provider: Pick<IntegrationProvider, "extensionId" | "testableSettings">
 }) {
-  const invalid = submitted ? invalidAdapterSetting(declared, values) : undefined
+  const invalid = submitted ? invalidConnectionSetting(declared, values) : undefined
   return declared.map(setting => <SettingField key={setting.key} setting={setting} value={shown(setting, values)}
     onChange={value => onChange(setting.key, value)} disabled={disabled}
     problem={invalid?.key === setting.key ? settingIssue(setting, values) : undefined}
@@ -60,7 +60,7 @@ export function AdapterSettingsFields({ declared, values, onChange, submitted, d
 }
 
 export function SettingField({ setting, value, onChange, disabled, problem, extensionId }: {
-  setting: AdapterSetting
+  setting: ConnectionSetting
   value: string
   onChange: (value: string) => void
   disabled: boolean
@@ -68,9 +68,9 @@ export function SettingField({ setting, value, onChange, disabled, problem, exte
   extensionId: string | undefined
 }) {
   const labelId = useId()
-  const type = adapterSettingType(setting)
+  const type = connectionSettingType(setting)
   const optional = !setting.required
-  const name = `adapter-setting-${setting.key}`
+  const name = `connection-setting-${setting.key}`
   const label = <FieldLabel id={labelId}>{setting.label}{optional && type !== "toggle" && <span className="text-haku-secondary"> (optional)</span>}</FieldLabel>
   const note = setting.secret ? "Haku stores this encrypted on the server." : undefined
   const description = [setting.help, note].filter(Boolean).join(" ")
@@ -126,7 +126,7 @@ export function SettingField({ setting, value, onChange, disabled, problem, exte
 }
 
 /** "From 1 to 60." for a number with limits, so the Owner knows the range before typing. */
-function range(setting: AdapterSetting) {
+function range(setting: ConnectionSetting) {
   if (setting.min !== undefined && setting.max !== undefined) return `From ${setting.min} to ${setting.max}.`
   if (setting.min !== undefined) return `At least ${setting.min}.`
   if (setting.max !== undefined) return `At most ${setting.max}.`
