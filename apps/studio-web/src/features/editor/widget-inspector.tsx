@@ -3,6 +3,7 @@ import { Input } from "@/components/ui/input"
 import { RadioGroup, RadioPrimitive } from "@/components/ui/radio-group"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { LockIcon } from "@hugeicons/core-free-icons"
+import { capabilityLabel } from "@/features/integrations/capability-label"
 import { StudioIcon } from "@/components/haku/icon"
 import { targetFloor, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1HouseholdBindingFor, v1HouseholdFollows, type GridProfile, type V1Binding } from "@haku/contracts"
 import { ChoiceSegments } from "@/components/haku/choice-segments"
@@ -29,7 +30,7 @@ import { pickerLimit, prunedEntries, resourceGroups, ResourceList, type EntryOve
 
 export type BindableLight = {
   id: string; label: string; availability: string; allowDeviceControl: boolean; capabilities: readonly string[]; integrationName?: string
-  /** Where the adapter places it, lowest first, such as bus stops nearest first. Unordered ones follow by label. */
+  /** Where the provider places it, lowest first, such as bus stops nearest first. Unordered ones follow by label. */
   order?: number
   /** The icon the integration suggests, from the Haku icon set. Icon settings start with it. */
   icon?: string | null
@@ -54,11 +55,6 @@ export function widgetName(widget: DraftWidget, from?: WidgetCatalog | CatalogEn
   return entry?.title ?? "Widget"
 }
 
-
-const capabilityLabel: Record<string, string> = {
-  "control.power.v1": "switch", "control.level.v1": "dimmer or level", "control.number.v1": "number", "control.press.v1": "button or scene",
-  "control.mode.v1": "mode list", "cover.position.v1": "cover", "fan.control.v1": "fan", "light.control.v1": "light", "light.power.v1": "light", "light.warmth.v1": "light with warmth", "sensor.number.v1": "sensor", "sensor.state.v1": "state sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar", "calendar.range.v1": "calendar", "climate.control.v1": "climate", "weather.forecast.v1": "weather",
-}
 
 /**
  * Whether a Full Page widget has anything of its own to set: complications, a resource or settings. Its size, label and
@@ -204,7 +200,7 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
       if (key === presented && page.cover) return <Field key={key} className="items-stretch gap-1 wrap-anywhere">
         <FieldLabel className={fieldLabel}>{inputs.length > 1 ? `Resource · ${key}` : "Resource"}</FieldLabel>
         <p className="text-sm">Filled by the event</p>
-        <p className="text-xs text-haku-secondary" role="note">Shows the {capabilityLabel[capability] ?? "resource"} that {v3EventKinds[page.cover].title.toLowerCase()} came from.</p>
+        <p className="text-xs text-haku-secondary" role="note">Shows the {capabilityLabel(capability) ?? "resource"} that {v3EventKinds[page.cover].title.toLowerCase()} came from.</p>
       </Field>
       const multiple = declaredInputs[key]?.multiple
       // Calendars, weather and media can follow the household's defaults (P-HAK-17): Household, or resources chosen here.
@@ -243,10 +239,10 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
           {source}
           <ResourceList labelId={labelId} items={items} bound={bound} list={list} max={max} entries={widget.inputEntries?.[key] ?? {}}
             mixedUnits={list && mixedUnitsOf(capability, bound, resources)}
-            placeholder={`Add a ${capabilityLabel[capability] ?? "resource"}`} suggested={presetSuggests(entry, widget, key, capability)}
+            placeholder={`Add a ${capabilityLabel(capability) ?? "resource"}`} suggested={presetSuggests(entry, widget, key, capability)}
             onChange={({ ids, entries }) => onEdit(withEntries(bindResource(widget, started, resources, key, ids.length ? ids : null, iconSettings), key, entries))} />
           {!items.length && <p className="text-xs text-haku-secondary" role="note">
-            No enabled {capabilityLabel[capability] ?? "matching"} resources yet. Add an integration, or ask the Owner to enable one.
+            No enabled {capabilityLabel(capability) ?? "matching"} resources yet. Add an integration, or ask the Owner to enable one.
           </p>}
         </Field>
       }
@@ -256,11 +252,11 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
         {source}
         <ResourcePicker labelId={labelId} items={items} bound={typeof widget.bindings[key] === "string" ? widget.bindings[key] : null}
           suggested={presetSuggests(entry, widget, key, capability)}
-          placeholder={optional ? "None" : `Choose a ${capabilityLabel[capability] ?? "resource"}`}
+          placeholder={optional ? "None" : `Choose a ${capabilityLabel(capability) ?? "resource"}`}
           onChange={id => onEdit(bindResource(widget, started, resources, key, id, iconSettings))} />
         {suggestion(key) && <p className="text-xs text-haku-secondary" role="note">{suggestion(key)}</p>}
         {!items.length && <p className="text-xs text-haku-secondary" role="note">
-          No enabled {capabilityLabel[capability] ?? "matching"} resources yet. Add an integration, or ask the Owner to enable one.
+          No enabled {capabilityLabel(capability) ?? "matching"} resources yet. Add an integration, or ask the Owner to enable one.
         </p>}
       </Field>
     })}
@@ -334,7 +330,7 @@ function SlotsSection({ widget, slots, resources, onEdit }: {
           return <Field key={key} className="items-stretch gap-1">
             <FieldLabel id={labelId} className={fieldLabel}>{`${slotLabel(slot)} · ${key}`}</FieldLabel>
             <ResourcePicker labelId={labelId} items={items} bound={typeof bound === "string" ? bound : null}
-              placeholder={input.optional ? "None" : `Choose a ${capabilityLabel[input.capability] ?? "resource"}`} onChange={id => bind(slot, key, id)} />
+              placeholder={input.optional ? "None" : `Choose a ${capabilityLabel(input.capability) ?? "resource"}`} onChange={id => bind(slot, key, id)} />
           </Field>
         })}
       </div>

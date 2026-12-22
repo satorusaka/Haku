@@ -41,7 +41,7 @@ type Binding = {
   capability: string | null
   actions: string[]
   allowsControl: boolean
-  /** Home Assistant and extension code fetch media artwork for displays; other adapters can't (HAK-132, HAK-210). */
+  /** Home Assistant and extension code fetch media artwork for displays (HAK-132, HAK-210). */
   servesArtwork: boolean
   /** The integration's kind, for its command interval (HAK-349). */
   integrationKind: string

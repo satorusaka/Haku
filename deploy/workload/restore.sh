@@ -49,10 +49,10 @@ measure_restore() {
   recovery_compose run --rm --no-deps -T migrate invalidate-restored-access-v1
   recovery_compose up -d --wait --wait-timeout 90 haku
   docker network connect "$network" "$(recovery_compose ps -q haku)"
-  HAKU_SMOKE_RESTORE_FIXTURE="$restore_fixture" HAKU_SMOKE_ADAPTER_ID="$integration_id" \
-    HAKU_SMOKE_RESOURCE_ID="$resource_id" HAKU_SMOKE_ADAPTER_TOKEN="$HAKU_WORKLOAD_TOKEN" \
+  HAKU_SMOKE_RESTORE_FIXTURE="$restore_fixture" HAKU_SMOKE_PROVIDER_ID="$integration_id" \
+    HAKU_SMOKE_RESOURCE_ID="$resource_id" HAKU_SMOKE_PROVIDER_TOKEN="$HAKU_WORKLOAD_TOKEN" \
     recovery_compose exec -T -e HAKU_SMOKE_OWNER_USER -e HAKU_SMOKE_OWNER_PASSWORD -e HAKU_SMOKE_RESTORE_FIXTURE \
-    -e HAKU_SMOKE_ADAPTER_ID -e HAKU_SMOKE_RESOURCE_ID -e HAKU_SMOKE_ADAPTER_TOKEN \
+    -e HAKU_SMOKE_PROVIDER_ID -e HAKU_SMOKE_RESOURCE_ID -e HAKU_SMOKE_PROVIDER_TOKEN \
     haku node --input-type=module - verify < deploy/smoke-v1-restore.mjs
   node --input-type=module - "$output.restore.json" "$begin" "$archived_bytes" "$archive_sha256" <<'NODE'
 import { writeFile } from 'node:fs/promises'

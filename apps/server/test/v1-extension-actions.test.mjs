@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { once } from 'node:events'
-import { networkInterfaces } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { test } from 'node:test'
 import pg from 'pg'
-import { WebSocketServer } from 'ws'
 import { v1RuntimeSnapshotSchema } from '@haku/contracts'
 import { createV1App } from '../src/v1/app.ts'
 import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
@@ -14,6 +11,7 @@ import { sha256 } from '../src/v1/modules/extensions/release.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
+import { runtimeDeclarationSchema } from '../src/v1/modules/integrations/runtime/registry.ts'
 import { createRuntimeCommands } from '../src/v1/modules/runtime/commands.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
@@ -23,8 +21,6 @@ import { pairDisplay } from '../test-support/pairing.mjs'
 const origin = 'https://haku.test'
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
 const password = 'test-only-extension-actions-password'
-const adapterAddress = Object.values(networkInterfaces()).flat().find(item =>
-  item?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(item.address))?.address
 const jsonBytes = value => Buffer.from(JSON.stringify(value))
 const fromFile = bytes => ({ type: 'file', size: bytes.length, encoding: 'base64', content: bytes.toString('base64') })
 
@@ -52,13 +48,38 @@ const widget = {
   }],
 }
 
+/**
+ * A module that serves the extension's capability, plus one it doesn't define and one standard sensor. Its first report
+ * is outside the schema. It logs each invocation, so the test can read them back.
+ */
+const code = `let reported = false
+globalThis.__module = {
+  catalog: async () => [
+    { key: 'octocat', label: 'octocat', capabilities: ['${graph.name}', 'sensor.number.v1'] },
+    { key: 'feed', label: 'Feed', capabilities: ['example.other.feed.v1'] },
+  ],
+  refresh: async () => {
+    const first = reported ? [] : [{ key: 'octocat', capability: '${graph.name}', value: { total: -5 } }]
+    reported = true
+    return [...first,
+      { key: 'octocat', capability: '${graph.name}', value: { total: 12, login: 'octocat' } },
+      { key: 'octocat', capability: 'sensor.number.v1', value: { value: 12 } }]
+  },
+  invoke: async (ctx, request) => {
+    ctx.log('info', JSON.stringify(request))
+    return request.action === 'refresh' ? 'accepted' : 'declined'
+  },
+}`
+
 function githubFixture(repository) {
   const sha = randomBytes(20).toString('hex')
   const files = new Map()
   const manifest = {
     formatVersion: 1, id: 'example.contrib', title: 'Contributions', repository, version: '1.0.0',
     compatibility: { serverMajor: 1 }, widgets: [], capabilities: [],
+    runtime: { module: { path: 'runtime/module.js', sha256: sha256(Buffer.from(code)) }, refreshSeconds: 15, actions: true },
   }
+  files.set(`/repos/${repository}/contents/runtime/module.js?ref=${sha}`, fromFile(Buffer.from(code)))
   for (const [kind, item] of [['widgets', widget], ['capabilities', graph]]) {
     const bytes = jsonBytes(item)
     manifest[kind].push({ path: kind + '/0.json', sha256: sha256(bytes) })
@@ -74,50 +95,7 @@ function githubFixture(repository) {
   }
 }
 
-/** An adapter that serves the extension's capability, plus one it doesn't define and one standard sensor. */
-async function fakeAdapter(t) {
-  const invocations = []
-  const peer = new WebSocketServer({ host: adapterAddress, port: 0 })
-  t.after(async () => {
-    for (const socket of peer.clients) socket.terminate()
-    await new Promise(resolve => peer.close(resolve))
-  })
-  await once(peer, 'listening')
-  peer.on('connection', (socket, incoming) => {
-    const token = incoming.headers.authorization?.slice(7)
-    let seq = 0
-    let generation
-    const send = body => socket.send(JSON.stringify({ ...body, v: 1, generation, seq: ++seq }))
-    socket.on('message', data => {
-      const frame = JSON.parse(data.toString())
-      if (frame.type === 'hello') {
-        generation = frame.generation
-        const snapshotId = randomUUID()
-        const at = new Date().toISOString()
-        send({ type: 'ready', major: 1, adapterName: 'Contributions', adapterVersion: '1.0', providerInstanceId: token,
-          capabilities: [graph.name, 'example.other.feed.v1', 'sensor.number.v1'] })
-        send({ type: 'catalog', snapshotId, batch: 0, final: true, resources: [
-          { key: 'octocat', label: 'octocat', capabilities: [graph.name, 'sensor.number.v1'] },
-          { key: 'feed', label: 'Feed', capabilities: ['example.other.feed.v1'] },
-        ] })
-        send({ type: 'observations', observations: [
-          { key: 'octocat', capability: graph.name, reportedAt: at, availability: 'ready', value: { total: -5 } },
-          { key: 'octocat', capability: graph.name, reportedAt: at, availability: 'ready', value: { total: 12, login: 'octocat' } },
-          { key: 'octocat', capability: 'sensor.number.v1', reportedAt: at, availability: 'ready', value: { value: 12 } },
-        ] })
-        send({ type: 'baseline.end', snapshotId })
-      } else if (frame.type === 'invoke') {
-        invocations.push(frame)
-        send({ type: 'result', invocationId: frame.invocationId, outcome: frame.action === 'refresh' ? 'accepted' : 'declined' })
-      } else if (frame.type === 'ping') {
-        send({ type: 'pong', nonce: frame.nonce })
-      }
-    })
-  })
-  return { invocations, port: peer.address().port }
-}
-
-test('external adapters serve extension capabilities and actions for linked connections', { skip: !database || !adapterAddress, timeout: 30000 }, async t => {
+test('extension modules serve their own capabilities and actions for linked connections', { skip: !database, timeout: 30000 }, async t => {
   const suffix = randomBytes(8).toString('hex')
   const name = 'haku_extension_actions_' + suffix
   const role = 'haku_extension_actions_' + suffix
@@ -149,24 +127,20 @@ test('external adapters serve extension capabilities and actions for linked conn
   pool = new pg.Pool({ connectionString: url.href })
   await seedV3Builtins(pool)
 
-  const adapter = await fakeAdapter(t)
-  const hostname = 'contributions-adapter.test'
-  const socketOptions = { privateDockerHosts: new Set([hostname]), lookupAll: async host => {
-    if (host !== hostname) throw new Error('Unknown fixture hostname')
-    return [{ address: adapterAddress, family: 4 }]
-  } }
+  // The same code as a development module, whose connection isn't linked to the extension.
+  const runtimeModules = new Map([['plain', { name: 'plain', code, trustedCertificates: {}, runtime: runtimeDeclarationSchema.parse({ refreshSeconds: 15 }) }]])
   const repository = 'example-public/contributions'
-  lifecycle = createIntegrationLifecycle(pool, randomBytes(32), socketOptions)
+  lifecycle = createIntegrationLifecycle(pool, randomBytes(32), { runtimeModules })
   commands = createRuntimeCommands(pool, lifecycle, () => assert.fail('Command worker failed.'))
-  const code = opaqueToken()
+  const setupCode = opaqueToken()
   app = createV1App(() => true, false, {
     pool, origin, cursorKey: randomBytes(32), integrations: lifecycle, commands,
-    setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 }, extensions: githubExtensions(githubFixture(repository)),
+    setup: { digest: digestToken(setupCode), expiresAt: Date.now() + 600_000 }, extensions: githubExtensions(githubFixture(repository)),
   })
   await lifecycle.start()
   await commands.start()
   const inject = (method, path, payload, cookie) => app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '3', ...(cookie ? { cookie } : {}) } })
-  const login = await inject('POST', '/auth/bootstrap', { code, username: 'Owner', password })
+  const login = await inject('POST', '/auth/bootstrap', { code: setupCode, username: 'Owner', password })
   const ownerCookie = login.headers['set-cookie'].split(';')[0]
   async function owner(method, path, payload, status = 200) {
     const response = await inject(method, path, payload, ownerCookie)
@@ -185,21 +159,24 @@ test('external adapters serve extension capabilities and actions for linked conn
   await owner('POST', '/extensions/sources', { url: 'https://github.com/' + repository }, 201)
   const preview = await owner('GET', '/extensions/catalog/release?repository=' + repository + '&version=1.0.0')
   const { version, manifestDigest, githubId, commit } = preview
-  const extension = (await owner('POST', '/extensions/installed', { repository, version, manifestDigest, githubId, commit }, 201)).extension
+  const extension = (await owner('POST', '/extensions/installed', { repository, version, manifestDigest, githubId, commit, allowRuntime: true }, 201)).extension
 
   // A link adds the extension's capabilities; a capability the extension doesn't define stays unsupported.
-  const endpoint = 'ws://' + hostname + ':' + adapter.port
-  const config = { name: 'Contributions', kind: 'adapter', endpoint, credential: randomUUID() }
-  assert.deepEqual(await owner('POST', '/integrations/test', config), { result: 'ready', capabilities: ['sensor.number.v1'] })
-  assert.deepEqual(await owner('POST', '/integrations/test', { ...config, extensionId: extension.id }),
-    { result: 'ready', capabilities: [graph.name, 'sensor.number.v1'] })
-  assert.equal((await owner('POST', '/integrations/test', { ...config, kind: 'home-assistant', endpoint: 'https://' + hostname,
-    extensionId: extension.id }, 422)).code, 'EXTENSION_LINK_UNSUPPORTED')
+  const plainConfig = { name: 'Contributions', kind: 'extension', endpoint: 'haku-runtime://plain' }
+  const config = { ...plainConfig, endpoint: 'haku-runtime://example.contrib', extensionId: extension.id }
+  const tested = async body => {
+    const { result, capabilities } = await owner('POST', '/integrations/test', body)
+    return [result, ...[graph.name, 'example.other.feed.v1', 'sensor.number.v1'].filter(name => capabilities.includes(name))]
+  }
+  assert.deepEqual(await tested(plainConfig), ['ready', 'sensor.number.v1'])
+  assert.deepEqual(await tested(config), ['ready', graph.name, 'sensor.number.v1'])
+  assert.equal((await owner('POST', '/integrations/test', { ...config, kind: 'home-assistant', endpoint: 'https://ha.test',
+    credential: 'test-only-token' }, 422)).code, 'EXTENSION_LINK_UNSUPPORTED')
   assert.equal((await owner('POST', '/integrations/test', { ...config, extensionId: randomUUID() }, 404)).code, 'NOT_FOUND')
 
-  const linked = await owner('POST', '/integrations', { ...config, extensionId: extension.id }, 201)
+  const linked = await owner('POST', '/integrations', config, 201)
   assert.equal(linked.extensionId, extension.id)
-  const unlinked = await owner('POST', '/integrations', { ...config, name: 'Unlinked', credential: randomUUID() }, 201)
+  const unlinked = await owner('POST', '/integrations', { ...plainConfig, name: 'Unlinked' }, 201)
   assert.equal(unlinked.extensionId, null)
   const resources = id => owner('GET', `/integrations/${id}/resources`).then(page => page.items)
   const [resource] = await waitFor(async () => {
@@ -245,7 +222,7 @@ test('external adapters serve extension capabilities and actions for linked conn
   assert.deepEqual(snapshot.widgets[0].inputs.contrib.value, { total: 12, login: 'octocat' })
   assert.deepEqual(snapshot.widgets[0].availableActions, [{ inputKey: 'contrib', action: 'refresh' }, { inputKey: 'contrib', action: 'setRange' }])
 
-  // Extension actions run through the adapter: accepted confirms, declined fails, bad arguments never dispatch.
+  // Extension actions run through the module: accepted confirms, declined fails, bad arguments never dispatch.
   async function command(action, args) {
     const commandId = randomUUID()
     const sent = await inject('POST', '/runtime/commands', { commandId, revisionId, instanceId, inputKey: 'contrib', action, args }, device)
@@ -258,7 +235,8 @@ test('external adapters serve extension capabilities and actions for linked conn
   assert.equal((await command('setRange', { weeks: 99 })).code, 'INVALID_ARGUMENTS')
   assert.equal(await command('refresh', {}), 'confirmed')
   assert.equal(await command('setRange', { weeks: 4 }), 'failed')
-  assert.deepEqual(adapter.invocations.map(item => [item.key, item.capability, item.action, item.args]), [
+  const { logs } = await owner('GET', `/integrations/${linked.id}/runtime`)
+  assert.deepEqual(logs.map(line => JSON.parse(line.message)).map(item => [item.key, item.capability, item.action, item.args]), [
     ['octocat', graph.name, 'refresh', {}], ['octocat', graph.name, 'setRange', { weeks: 4 }],
   ])
 })

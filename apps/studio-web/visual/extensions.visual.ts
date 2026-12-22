@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { expect, test, type Page, type TestInfo } from "@playwright/test"
+import { integrationProviders } from "./integration-providers"
 
 // Studio Extensions (Haku Flows K1–K34) against a mocked Server v1, so the screens are covered without GitHub.
 const uuid = (suffix: string) => `00000000-0000-4000-8000-0000000000${suffix}`
@@ -12,7 +13,7 @@ const readout = (JSON.parse(readFileSync(new URL("../../server/src/v1/modules/wi
   { key: string; layouts: { footprint: string }[] }[]).find(item => item.key === "haku.readout")!
 const widget = {
   ...readout, key: "example.temperature.readout", release: "1.0.0", title: "Temperature",
-  layouts: readout.layouts.filter(layout => layout.footprint === "2x2" || layout.footprint === "2x1"),
+  layouts: readout.layouts.filter(layout => layout.footprint !== "1x1"),
 }
 const manifest = (version: string) => ({
   formatVersion: 1, id: "example.temperature", title: "Sample temperature readout", repository, version, compatibility: { serverMajor: 1 },
@@ -36,7 +37,7 @@ const installed = {
   activeVersion: "1.0.0", previousVersion: null, manifest: manifest("1.0.0"), commit: pin.commit, manifestDigest: pin.manifestDigest,
   update: updateState(),
 }
-const integration = { id: uuid("31"), name: "Living room thermometer", kind: "adapter", status: "ready", enabled: true,
+const integration = { id: uuid("31"), name: "Living room thermometer", kind: "extension", status: "ready", enabled: true,
   allowDeviceControl: false, lastGoodAt: date }
 const display = { id: uuid("21"), spaceId: uuid("11"), name: "Climate panel", archived: false, lastSeenAt: date,
   activeRevisionId: uuid("22"), publishedAt: date, publishedControlCount: 0,
@@ -139,6 +140,7 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
     if (path === `/widgets/${uuid("81")}/versions/${uuid("82")}`) {
       return route.fulfill({ json: { id: uuid("82"), definitionId: uuid("81"), digest: "e".repeat(64), package: widget, createdAt: date } })
     }
+    if (path === "/integration-providers") return route.fulfill({ json: integrationProviders(isInstalled ? [installed] : []) })
     if (path === "/integrations") return route.fulfill({ json: list([integration]) })
     if (path === `/integrations/${integration.id}`) return route.fulfill({ json: integration })
     if (path === `/integrations/${integration.id}/resources`) return route.fulfill({ json: list([{ id: uuid("41"), integrationId: integration.id,
@@ -178,7 +180,7 @@ test("Browse lists curated and custom extensions and keeps the saved catalog whe
 test("an extension's detail previews its widget and states what installing changes", async ({ page }, info) => {
   await mockExtensions(page)
   await page.goto(`extensions/${repository}`)
-  await expect(page.getByRole("list", { name: "Widget previews" }).getByRole("article", { name: "Temperature" })).toBeVisible()
+  await expect(page.getByRole("list", { name: "Widget previews" }).getByRole("article", { name: "Living room" })).toBeVisible()
   await expect(page.getByText("Runs on your Haku server · refreshes every 30 s")).toBeVisible()
   await shot(page, info, "K7-extension-detail.png")
   await page.getByRole("button", { name: "Install 1.0.0" }).click()
@@ -236,9 +238,9 @@ test("Installed shows updates and the update, rollback and removal previews", as
 test("Add integration lists an installed extension beside the built-ins", async ({ page }, info) => {
   await mockExtensions(page, { installed: true })
   await page.goto("integrations/new")
-  const kinds = page.getByRole("list", { name: "Integration kinds" })
+  const kinds = page.getByRole("list", { name: "Integrations to add" })
   await expect(kinds.getByRole("button", { name: "Add Sample temperature readout" })).toBeVisible()
-  await expect(kinds).toContainText("From the Sample temperature readout extension, 1.0.0. Runs on your Haku server.")
+  await expect(kinds).toContainText("Extension")
   await shot(page, info, "I2-add-integration.png")
 })
 
@@ -363,6 +365,25 @@ test("an extension's page shows its update rule, the waiting update and skipped 
   await capture(page, info, "K29c-extension-updates")
   await updates.getByRole("button", { name: "Update to 1.1.0" }).click()
   await expect(page.getByRole("dialog", { name: "Update Sample temperature readout to 1.1.0?" })).toBeVisible()
+})
+
+test("an extension's page shows the memory and CPU its connections use (HAK-516)", async ({ page }, info) => {
+  await mockExtensions(page, { busWidening: [] })
+  const connection = (id: string, name: string) => ({ ...integration, id, name, kind: "extension", extensionId: busInstalled.id })
+  const home = connection(uuid("a1"), "Bus arrivals"), office = connection(uuid("a2"), "Office bus arrivals")
+  await page.route("**/api/v1/integrations", route => route.fulfill({ json: { items: [integration, home, office], nextCursor: null } }))
+  const usage = (rss: number, cpuPercent: number) => ({ running: true, restarts: 0, location: { asked: "none", approximate: false },
+    trustedCertificates: [], untrustedCertificates: [], module: "example.bus", startedAt: date, lastRefreshAt: date,
+    calls: { catalog: 1, refresh: 9, invoke: 0, message: 0 }, failedCalls: 0, budgetHits: 0, requests: 9, refused: 0, refusedBy: {},
+    bytesIn: 0, openConnections: 0, droppedMessages: 0, usage: { rss, engineBytes: 1, cpuPercent }, logs: [] })
+  await page.route(`**/api/v1/integrations/${home.id}/runtime`, route => route.fulfill({ json: usage(61_865_984, 0.4) }))
+  await page.route(`**/api/v1/integrations/${office.id}/runtime`, route => route.fulfill({ json: usage(58_720_256, 0.2) }))
+  await page.goto(`extensions/${busRepository}`)
+  const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "Usage", exact: true }) })
+  await expect(section.getByText("59 MB RAM · 0.4% CPU")).toBeVisible()
+  await expect(section.getByText("115 MB RAM · 0.6% CPU")).toBeVisible()
+  await expect(section.getByRole("link", { name: "Office bus arrivals" })).toBeVisible()
+  await capture(page, info, "K30-extension-usage")
 })
 
 test("the tray says what Haku did with updates, and why one waits (HAK-400)", async ({ page }, info) => {

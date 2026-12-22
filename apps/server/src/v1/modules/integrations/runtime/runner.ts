@@ -315,11 +315,23 @@ async function call(id: string, handler: string, args: unknown[], data: unknown,
   return finish({ value: JSON.parse(text) })
 }
 
+// Share of one core over the last 10 to 20 seconds (HAK-516): the older of two marks is what a reading compares with.
+const cpuWindowMs = 10_000
+const cpuMark = () => ({ at: performance.now(), cpu: process.cpuUsage() })
+let cpuMarks = [cpuMark(), cpuMark()] as const
+setInterval(() => { cpuMarks = [cpuMarks[1], cpuMark()] }, cpuWindowMs).unref()
+
+function cpuPercent() {
+  const [{ at, cpu }] = cpuMarks
+  const { user, system } = process.cpuUsage(cpu)
+  return Math.round((user + system) / 10 / Math.max(performance.now() - at, 1) * 10) / 10
+}
+
 function memory(): RunnerReply {
   const handle = runtime.computeMemoryUsage()
   const usage = vm.dump(handle) as { memory_used_size: number }
   handle.dispose()
-  return { type: 'memory', rss: process.memoryUsage().rss, engineBytes: usage.memory_used_size }
+  return { type: 'memory', rss: process.memoryUsage().rss, engineBytes: usage.memory_used_size, cpuPercent: cpuPercent() }
 }
 
 process.on('message', (message: RunnerRequest) => {

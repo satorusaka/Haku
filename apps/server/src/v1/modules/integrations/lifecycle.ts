@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { runtimeOAuthHost, runtimeWidening, v1ExtensionRuntimeSchema } from '@haku/contracts'
-import type { AdapterV1Invocation, V1IntegrationAccess, V1IntegrationDeviceSignIn, V1IntegrationSignIn, V2CapabilityRegistry } from '@haku/contracts'
+import type { ProviderInvocation, V1IntegrationAccess, V1IntegrationDeviceSignIn, V1IntegrationSignIn, V2CapabilityRegistry } from '@haku/contracts'
 import type { Pool } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
@@ -10,21 +10,20 @@ import type { AuditActor } from '../operations/audit.ts'
 import { connectionCapabilities } from '../extensions/capabilities.ts'
 import { getExtension, getExtensionRelease, lockExtensions } from '../extensions/store.ts'
 import { readGrant, recordGrant } from '../extensions/grants.ts'
-import { adapterContext, readActiveManifest, readAdapterDeclaration, readHouseholdForAdapters, readRuntimeModule, readSettingsDeclaration, resolveAdapterSettings } from './adapter-context.ts'
-import type { AdapterContext } from './external-session.ts'
-import { AdapterProtocolError } from './adapter-ingress.ts'
-import { AdapterEndpointError, resolveAdapterEndpoint } from './adapter-socket.ts'
+import { adapterContext, readActiveManifest, readAdapterDeclaration, readHouseholdLocation, readRuntimeModule, readSettingsDeclaration, resolveAdapterSettings } from './adapter-context.ts'
+import type { AdapterContext } from './adapter-context.ts'
+import { ProviderProtocolError } from './provider-ingress.ts'
+import { EndpointError, resolveHomeAssistantSocket } from './endpoint-policy.ts'
 import { activeCatalogIdentities, applyResourceChanges, beginCatalogConnection, replaceResourceCatalog } from './catalog.ts'
 import type { ExternalEnrollment, IntegrationConfiguration, IntegrationUpdate } from './catalog.ts'
 import { integrationCredentialCipher } from './credentials.ts'
-import { connectExternalAdapter } from './external-session.ts'
 import type { RuntimeModuleDefinition } from './runtime/registry.ts'
-import type { ProviderEvent } from './provider-events.ts'
-import { connectHomeAssistant } from './home-assistant-session.ts'
+import type { ProviderEvent, ProviderSessionOutcome } from './provider-events.ts'
+import { connectHomeAssistant } from './providers/home-assistant/session.ts'
 import {
   HomeAssistantSignInRejected, homeAssistantAuthorizeUrl, homeAssistantClientId, homeAssistantOAuthCredential,
   readHomeAssistantCredential, requestHomeAssistantTokens, revokeHomeAssistantSignIn,
-} from './home-assistant-oauth.ts'
+} from './providers/home-assistant/oauth.ts'
 import { providerOf } from './providers.ts'
 import { createSignInCoordinator, providerCode, signInRedirectUri } from './sign-in.ts'
 import { connectRuntimeModule, moduleProblem } from './runtime/session.ts'
@@ -47,9 +46,12 @@ import { calendarEvents, rangeFromEvents, withCalendarRange } from './calendar-e
 import { setIntegrationWritePolicy } from './write-policy.ts'
 import type { CatalogResourceIdentity } from './observations.ts'
 
-type SocketOptions = Parameters<typeof connectExternalAdapter>[2] & RuntimeOptions
+type SocketOptions = Parameters<typeof connectHomeAssistant>[2] & RuntimeOptions
 /** A connection's session. Home Assistant also fetches media artwork (HAK-132). */
-type Session = Awaited<ReturnType<typeof connectExternalAdapter>> & {
+type Session = {
+  closed: Promise<ProviderSessionOutcome>
+  invoke: (invocation: ProviderInvocation) => boolean
+  close: () => void
   fetchArtwork?: (key: string, reference: string, signal: AbortSignal) => Promise<Buffer | undefined>
   /** Live diagnostics for an extension runtime module (HAK-207). */
   status?: () => Promise<RuntimeStatus>
@@ -99,14 +101,7 @@ const runtimeProbeDeadlineMs = 45_000
 function failure(error: unknown): 'offline' | 'incompatible' | 'invalidCredentials' {
   // A Home Assistant sign-in that was revoked or expired needs the Owner to sign in again.
   if (error instanceof HomeAssistantSignInRejected) return 'invalidCredentials'
-  return error instanceof AdapterEndpointError && error.reason !== 'unreachable' ? 'incompatible' : 'offline'
-}
-
-/** An extension connection runs its runtime module in the sandbox (ADR-041); an adapter connection dials its adapter. */
-function connectExtension(
-  connection: Parameters<typeof connectExternalAdapter>[0], onUpdate: Parameters<typeof connectExternalAdapter>[1], options?: SocketOptions,
-) {
-  return connectRuntimeModule(connection, onUpdate, options)
+  return error instanceof EndpointError && error.reason !== 'unreachable' ? 'incompatible' : 'offline'
 }
 
 /**
@@ -116,10 +111,10 @@ function connectExtension(
 export type IntegrationChange = { kind: 'state' } | { kind: 'values'; resourceIds: string[] }
 const stateChanged: IntegrationChange = { kind: 'state' }
 
-function adapterFor(kind: IntegrationConfiguration['kind']) {
+function connectorFor(kind: IntegrationConfiguration['kind']) {
   // Execution decides how a connection runs; nothing else in Haku needs to know (HAK-507).
   const execution = providerOf(kind).execution
-  return execution === 'sandbox' ? connectExtension : execution === 'remote' ? connectExternalAdapter : connectHomeAssistant
+  return execution === 'sandbox' ? connectRuntimeModule : connectHomeAssistant
 }
 
 export function createIntegrationLifecycle(
@@ -136,8 +131,10 @@ export function createIntegrationLifecycle(
   const closing = new AbortController()
   // Reports and events dropped for not matching their capability's schema, per connection, since the server started.
   const rejected = new Map<string, number>()
-  const omittedSensors = new Map<string, number>()
-  // The household location adapters last heard about, to reconnect them only when it changes.
+  /** Times a connection stopped by itself and was started again, since the server started (HAK-516). */
+  const restarts = new Map<string, number>()
+  const omittedResources = new Map<string, number>()
+  // The household location modules last heard about, to reconnect them only when it changes.
   let lastHousehold: string | undefined
   // Sign-ins started in Studio and not yet finished (HAK-510). In memory: a restart just means signing in again.
   const signIns = createSignInCoordinator({ signal: closing.signal, devicePollMs: socketOptions?.runtimeTesting?.devicePollMs })
@@ -219,14 +216,14 @@ export function createIntegrationLifecycle(
         if (update.type === 'ready') {
           // The ingress keeps only the capabilities this connection may serve.
           if (update.providerInstanceId !== providerInstanceId || !update.capabilities.length) {
-            throw new AdapterProtocolError('Adapter identity or capabilities do not match this integration.')
+            throw new ProviderProtocolError('Provider identity or capabilities do not match this integration.')
           }
         } else if (update.type === 'catalog.complete') {
           const resources = derivedRanges ? update.resources.map(withCalendarRange) : update.resources
           identities = await inV1Transaction(pool, async db =>
             (await replaceResourceCatalog(db, id, generation, update.seq, resources)) ? activeCatalogIdentities(db, id) : null)
         } else if (update.type === 'resources.changed') {
-          // An adapter's calendar reports its events; Haku answers its date ranges from them for v3 calendar widgets.
+          // A module's calendar reports its events; Haku answers its date ranges from them for v3 calendar widgets.
           const upserts = derivedRanges ? update.upserts.map(withCalendarRange) : update.upserts
           const { retiredKeys } = update
           identities = await inV1Transaction(pool, async db =>
@@ -244,16 +241,16 @@ export function createIntegrationLifecycle(
         }
         if (!current || identities === null) throw new Error('Integration generation was replaced.')
         if (identities && !signal.aborted && !sessionSignal.aborted) {
-          if ((update.type === 'catalog.complete' || update.type === 'resources.changed') && update.sensorsOmitted !== undefined) {
-            if (update.sensorsOmitted) omittedSensors.set(id, update.sensorsOmitted)
-            else omittedSensors.delete(id)
+          if ((update.type === 'catalog.complete' || update.type === 'resources.changed') && update.resourcesOmitted !== undefined) {
+            if (update.resourcesOmitted) omittedResources.set(id, update.resourcesOmitted)
+            else omittedResources.delete(id)
           }
           observations.setCatalog(id, generation, identities)
           changed(id)
         }
       }
       const connection = { integrationId: id, ...stored, capabilities, onRejected, context, runtimeModule, persistent: true }
-      const session: Session = await adapterFor(stored.kind)(connection, onUpdate, { ...socketOptions, runtimeStore })
+      const session: Session = await connectorFor(stored.kind)(connection, onUpdate, { ...socketOptions, runtimeStore })
       connected.set(id, { generation, session, pending })
       if (signal.aborted) session.close()
       else signal.addEventListener('abort', session.close, { once: true })
@@ -292,6 +289,7 @@ export function createIntegrationLifecycle(
       if (result.reachedBaseline) retryMs = 1000
       await sleep(retryMs / 2 + Math.random() * retryMs / 2, undefined, { signal }).catch(() => undefined)
       retryMs = Math.min(retryMs * 2, 30000)
+      if (!worker.interrupted) restarts.set(id, (restarts.get(id) ?? 0) + 1)
     }
   }
 
@@ -334,7 +332,7 @@ export function createIntegrationLifecycle(
       closing.signal.addEventListener('abort', shut, { once: true })
       timer = setTimeout(late, deadline)
       const connection = { endpoint, credential, integrationId: randomUUID(), generation: randomUUID(), capabilities, context, runtimeModule }
-      session = await adapterFor(kind)(connection, async update => {
+      session = await connectorFor(kind)(connection, async update => {
         if (update.type === 'ready') {
           providerInstanceId = update.providerInstanceId
           providerName = update.providerName
@@ -377,7 +375,7 @@ export function createIntegrationLifecycle(
     return connectionCapabilities(pool, input.extensionId)
   }
 
-  /** The linked extension's adapter settings with the Owner's values checked, stored ones filling in what's left out. */
+  /** The linked extension's settings with the Owner's values checked, stored ones filling in what's left out. */
   async function enrollmentSettings(input: ExternalEnrollment, stored?: Record<string, string>) {
     const declaration = await readSettingsDeclaration(pool, input.kind, input.extensionId)
     if (!declaration?.settings?.length && !input.settings) return { declaration, settings: undefined }
@@ -427,7 +425,7 @@ export function createIntegrationLifecycle(
     audit: AuditActor, action: 'integration.update' | 'integration.credential',
   ) {
     if (!current.providerInstanceId || input.kind !== current.kind) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
-    // Stored adapter settings, secrets included, only go back to the same endpoint, like the stored credential.
+    // Stored settings, secrets included, only go back to the same endpoint, like the stored credential.
     // Home Assistant's settings hold no secrets, so they move with the connection to a new address (HAK-390).
     const stored = current.settingsEnvelope && (input.endpoint === current.endpoint || current.kind === 'home-assistant')
       ? JSON.parse(cipher.open(id, current.settingsEnvelope, 'settings')) as Record<string, string> : undefined
@@ -446,7 +444,7 @@ export function createIntegrationLifecycle(
     return updated
   }
 
-  /** Home Assistant and external adapters start with device control on (ADR-025) unless the Owner turns it off. */
+  /** Connections start with device control on (ADR-025) unless the Owner turns it off. */
   async function createConnection(input: Omit<ExternalEnrollment, 'name'> & { name?: string }, audit: AuditActor, allowDeviceControl = true) {
     const { providerInstanceId, providerName, settings } = await requireTestedProvider({ ...input, name: input.name ?? '' })
     const name = input.name || await defaultConnectionName(input, providerName)
@@ -493,7 +491,7 @@ export function createIntegrationLifecycle(
       const connection = connected.get(id)
       if (!connection || connection.generation !== generation || closing.signal.aborted) return undefined
       if (connection.session.calendarRange) return connection.session.calendarRange(key, range, maxItems, zone)
-      // An adapter or extension calendar: its latest events report, by date.
+      // An extension calendar: its latest events report, by date.
       const events = observations.latest(id, generation, key, calendarEvents)
       if (events === undefined) return { issue: { code: 'CALENDAR_UNAVAILABLE', path: '', message: 'The calendar is not connected.' } }
       const { rows: [resource] } = await pool.query<{ label: string }>(
@@ -648,9 +646,9 @@ export function createIntegrationLifecycle(
      * login page, where the Owner's browser goes. Haku's origin is the client ID, so nothing is registered there.
      */
     async startHomeAssistantSignIn(input: HomeAssistantSignIn, ownerId: string, origin: string) {
-      try { await resolveAdapterEndpoint('home-assistant', input.endpoint, socketOptions) }
+      try { await resolveHomeAssistantSocket(input.endpoint, socketOptions) }
       catch (error) {
-        const testResult = error instanceof AdapterEndpointError && error.reason !== 'unreachable' ? 'restrictedEndpoint' : 'unreachable'
+        const testResult = error instanceof EndpointError && error.reason !== 'unreachable' ? 'restrictedEndpoint' : 'unreachable'
         throw new V1Problem(422, 'INTEGRATION_TEST_FAILED', 'Unprocessable Content', undefined, { testResult })
       }
       if (input.integrationId) {
@@ -767,7 +765,7 @@ export function createIntegrationLifecycle(
     async runtimeStatus(id: string): Promise<RuntimeStatus | undefined> {
       return connected.get(id)?.session.status?.()
     },
-    invoke(id: string, generation: string, invocation: AdapterV1Invocation, signal: AbortSignal): Promise<InvocationOutcome> {
+    invoke(id: string, generation: string, invocation: ProviderInvocation, signal: AbortSignal): Promise<InvocationOutcome> {
       const connection = connected.get(id)
       const remaining = Date.parse(invocation.expiresAt) - Date.now()
       if (!connection || connection.generation !== generation || connection.pending.size >= 8
@@ -793,7 +791,7 @@ export function createIntegrationLifecycle(
       return () => { listeners.delete(listener) }
     },
     async start() {
-      lastHousehold = JSON.stringify(await readHouseholdForAdapters(pool))
+      lastHousehold = JSON.stringify(await readHouseholdLocation(pool))
       for (const id of await resetIntegrations(pool)) wake(id)
     },
     async close() {
@@ -860,7 +858,7 @@ export function createIntegrationLifecycle(
         else searches.delete(id)
       }
     },
-    /** A connection's stored adapter settings, for the Owner's edit form. */
+    /** A connection's stored settings, for the Owner's edit form. */
     openSettings(id: string, envelope: string) {
       return JSON.parse(cipher.open(id, envelope, 'settings')) as Record<string, string>
     },
@@ -868,8 +866,11 @@ export function createIntegrationLifecycle(
     rejectedReports(id: string) {
       return rejected.get(id) ?? 0
     },
-    sensorsOmitted(id: string) {
-      return omittedSensors.get(id)
+    restarts(id: string) {
+      return restarts.get(id) ?? 0
+    },
+    resourcesOmitted(id: string) {
+      return omittedResources.get(id)
     },
     /** Tests an address the Owner typed for an extension's local device, before saving it (HAK-233). */
     async testAddress(extensionId: string, key: string, value: string) {
@@ -884,11 +885,11 @@ export function createIntegrationLifecycle(
         })
       } finally { addressTests -= 1 }
     },
-    /** Tests a Home Assistant or adapter address before the Owner enters its token. */
-    async testEndpoint(kind: 'home-assistant' | 'adapter', endpoint: string) {
+    /** Tests a Home Assistant address before the Owner enters its token. */
+    async testEndpoint(endpoint: string) {
       if (addressTests >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
       addressTests += 1
-      try { return await testEndpoint(kind, endpoint, socketOptions) }
+      try { return await testEndpoint(endpoint, socketOptions) }
       finally { addressTests -= 1 }
     },
     async test(input: ExternalEnrollment) {
@@ -896,11 +897,11 @@ export function createIntegrationLifecycle(
       return { result: probe.result, capabilities: probe.capabilities, ...('message' in probe && probe.message ? { message: probe.message } : {}) }
     },
     /**
-     * The household's location or time zone may have changed: reconnect the adapters whose extensions ask for it, so
-     * their next `hello` carries the new one. Other household changes, such as formats, leave them connected.
+     * The household's location or time zone may have changed: reconnect the modules whose extensions ask for it, so
+     * they start with the new one. Other household changes, such as formats, leave them connected.
      */
     async householdChanged() {
-      const household = JSON.stringify(await readHouseholdForAdapters(pool))
+      const household = JSON.stringify(await readHouseholdLocation(pool))
       if (household === lastHousehold) return
       const first = lastHousehold === undefined
       lastHousehold = household
@@ -909,12 +910,12 @@ export function createIntegrationLifecycle(
         SELECT integration.id FROM haku_v1.integrations AS integration
         JOIN haku_v1.extensions AS extension ON extension.id = integration.extension_id
         JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
-        WHERE integration.kind IN ('extension', 'adapter') AND integration.enabled AND integration.retired_at IS NULL
+        WHERE integration.kind = 'extension' AND integration.enabled AND integration.retired_at IS NULL
           AND (release.manifest -> 'adapter' ->> 'household')::boolean IS TRUE
       `)
       for (const { id } of rows) wake(id)
     },
-    /** Home Assistant and external adapters start with device control on (ADR-025) unless the Owner turns it off. */
+    /** Connections start with device control on (ADR-025) unless the Owner turns it off. */
     async create(input: Omit<ExternalEnrollment, 'name'> & { name?: string }, audit: AuditActor, allowDeviceControl = true) {
       typedCredential(input.kind, input.credential)
       return createConnection(input, audit, allowDeviceControl)
@@ -927,7 +928,7 @@ export function createIntegrationLifecycle(
       if (input.kind !== current.kind) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
       // The stored credential is never sent to a new endpoint: a new address needs the credential again.
       if (input.endpoint !== current.endpoint) throw new V1Problem(409, 'INTEGRATION_CREDENTIAL_REQUIRED', 'Conflict')
-      // New adapter settings at the same endpoint reconnect with the stored credential.
+      // New settings at the same endpoint reconnect with the stored credential.
       if (input.settings && current.secretEnvelope) {
         return reconfigure(id, current, { ...input, credential: cipher.open(id, current.secretEnvelope) }, audit, 'integration.update')
       }
@@ -958,7 +959,8 @@ export function createIntegrationLifecycle(
       observations.forget(id)
       signIns.forget(id)
       rejected.delete(id)
-      omittedSensors.delete(id)
+      restarts.delete(id)
+      omittedResources.delete(id)
       if (current) revokeReplaced(current.kind, id, current.endpoint, current.secretEnvelope)
       changed(id)
       wake(id)

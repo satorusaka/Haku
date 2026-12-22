@@ -8,10 +8,10 @@ export type { FieldIssue } from './messages.ts'
 export { builtInCoverId, isBuiltInCover, withBuiltInCovers, withoutBuiltInCovers, withoutRemovedWidgets, v1BackgroundSchema, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1ImageBlurSigma, v1ConfigurationSchema, v1DraftParkingSchema, v1InputEntriesSchema, v1PublicationIssues, v1ShaderPresets } from './v1-publication.ts'
 export type { V1Background, V1Binding, V1Configuration, V1DraftParking, V1InputEntries } from './v1-publication.ts'
 export {
-  adapterV1ArgumentsSchema, adapterV1BatchSize, adapterV1CapabilityNameSchema, adapterV1CapabilitySchema, adapterV1EventSchema, adapterV1FrameBytes, adapterV1FromAdapterSchema, adapterV1FromHakuSchema,
-  adapterV1HouseholdSchema, adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema, adapterV1Subprotocol,
-} from './v1-adapter.ts'
-export type { AdapterV1FromAdapter, AdapterV1FromHaku, AdapterV1Invocation, AdapterV1Resource } from './v1-adapter.ts'
+  providerArgumentsSchema, providerBatchSize, providerCapabilityNameSchema, providerCapabilitySchema, providerEventSchema, providerFrameBytes, providerFrameSchema,
+  providerHouseholdSchema, providerInvocationSchema, providerMaxResources, providerResourceKeySchema, providerResourceSchema,
+} from './v1-provider.ts'
+export type { ProviderFrame, ProviderInvocation, ProviderResource } from './v1-provider.ts'
 export { v2SettingDeclaration, v2SettingDefaults, v2SettingValueIssue } from './v2-settings.ts'
 export type { V2Choices, V2FixedChoice, V2SettingDeclaration, V2SettingValue } from './v2-settings.ts'
 export { iconNames, iconNameSchema, isIconName } from './icons.ts'
@@ -42,11 +42,11 @@ export {
 } from './v1-http.ts'
 export {
   v1DisplayDraftSchema, v1DisplayPageSchema, v1DisplayRevisionPageSchema, v1DisplayRevisionSchema, v1DisplaySummarySchema,
-  v1InstalledWidgetPageSchema, v1IntegrationConnectionSchema, v1IntegrationSettingOptionsSchema, v1IntegrationRuntimeSchema, v1IntegrationRuntimeLocationSchema, v1IntegrationAccessSchema, v1IntegrationSignInSchema, v1IntegrationSignInResponseSchema, v1IntegrationSignInStartSchema, v1IntegrationDeviceSignInSchema, v1IntegrationAddressTestSchema, v1IntegrationRuntimeCertificatePageSchema, v1IntegrationImpactSchema, v1IntegrationPageSchema, v1IntegrationSchema, v1IntegrationTestSchema, v1IntegrationWriteImpactPageSchema, v1PairingPageSchema, v1ResourcePageSchema,
+  v1InstalledWidgetPageSchema, v1IntegrationConnectionSchema, v1IntegrationSettingOptionsSchema, v1IntegrationRuntimeSchema, v1IntegrationRuntimeLocationSchema, v1IntegrationAccessSchema, v1IntegrationSignInSchema, v1IntegrationSignInResponseSchema, v1IntegrationSignInStartSchema, v1IntegrationDeviceSignInSchema, v1IntegrationAddressTestSchema, v1IntegrationRuntimeCertificatePageSchema, v1IntegrationImpactSchema, v1IntegrationProviderSchema, v1IntegrationProviderListSchema, v1IntegrationReplacementPlanSchema, v1IntegrationReplacementSchema, v1IntegrationReplacementUndoSchema, v1IntegrationPageSchema, v1IntegrationSchema, v1IntegrationTestSchema, v1IntegrationWriteImpactPageSchema, v1PairingPageSchema, v1ResourcePageSchema,
   v1BackgroundImagePageSchema, v1BackgroundImageSchema, v1BackgroundImageUsageSchema,
   v1OwnerAuditPageSchema, v1OwnerDiagnosticsSchema, v1SpaceResourcePageSchema, v1ResourceEnablementSchema, v1ResourceColorSchema, v1OwnerOverviewSchema, v1OwnerDisplayLiveSchema,
 } from './v1-studio.ts'
-export type { V1OwnerOverview, V1IntegrationAddressTest, V1IntegrationAccess, V1IntegrationDeviceSignIn, V1IntegrationSignIn, V1IntegrationSettingOption } from './v1-studio.ts'
+export type { V1OwnerOverview, V1IntegrationProvider, V1IntegrationReplacement, V1IntegrationReplacementPlan, V1IntegrationAddressTest, V1IntegrationAccess, V1IntegrationDeviceSignIn, V1IntegrationSignIn, V1IntegrationSettingOption } from './v1-studio.ts'
 
 export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8, zoom: 100 as const }
 

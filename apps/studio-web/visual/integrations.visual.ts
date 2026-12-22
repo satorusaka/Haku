@@ -1,4 +1,6 @@
+import { homeAssistantSettings } from "@haku/contracts"
 import { expect, test, type Page, type TestInfo } from "@playwright/test"
+import { integrationProviders } from "./integration-providers"
 
 const owner = { id: "00000000-0000-4000-8000-00000000000a", username: "kai", role: "owner", active: true, oidcLinked: false }
 const home = { id: "5b0c6a8e-1f2d-4c3b-9a7e-000000000001", name: "Home", archived: false }
@@ -17,9 +19,9 @@ async function mockIntegrations(page: Page) {
   const list = [
     active,
     { ...active, id: cabin, name: "Home Assistant · Cabin", status: "offline" },
-    { ...active, id: weather, name: "Weather station", kind: "adapter" },
-    { ...active, id: garage, name: "Garage sensors", kind: "adapter", status: "incompatible" },
-    { ...active, id: storage, name: "Storage metrics", kind: "adapter", enabled: false, status: "disabled" },
+    { ...active, id: weather, name: "Weather station", kind: "extension" },
+    { ...active, id: garage, name: "Garage sensors", kind: "extension", status: "incompatible" },
+    { ...active, id: storage, name: "Storage metrics", kind: "extension", enabled: false, status: "disabled" },
   ]
   // Reachable by its address only, so the list baselines stay as they are.
   const hidden = [{ ...active, id: buses, name: "Bus arrivals", kind: "extension" }]
@@ -43,7 +45,7 @@ async function mockIntegrations(page: Page) {
     untrustedCertificates: [{ origin: "https://192.168.1.40:5001", fingerprint: nasFingerprint, at: "2026-12-15T00:40:02Z" }], startedAt: "2026-12-15T00:05:12Z", lastRefreshAt: "2026-12-15T00:41:30Z",
     calls: { catalog: 1, refresh: 146, invoke: 0, message: 0 }, failedCalls: 2, budgetHits: 0, requests: 149, refused: 3,
     refusedBy: { "tracker.example.net": 3 }, bytesIn: 1_843_200, openConnections: 0, droppedMessages: 0,
-    memory: { rss: 61_865_984, engineBytes: 4_194_304 },
+    usage: { rss: 61_865_984, engineBytes: 4_194_304, cpuPercent: 0.4 }, restarts: 2,
     logs: [
       { at: "2026-12-15T00:05:13Z", level: "info", message: "Listed 20 stops near home" },
       { at: "2026-12-15T00:21:04Z", level: "warn", message: "Analytics beacon refused: tracker.example.net is not a declared host" },
@@ -56,8 +58,8 @@ async function mockIntegrations(page: Page) {
     signIn: null as Record<string, unknown> | null, access: null as Record<string, unknown> | null, deviceStarts: 0 }
   // Cabin signed in with Home Assistant; Home uses a long-lived access token.
   const signedIn: Record<string, boolean> = { [incumbent]: false, [cabin]: true }
-  const endpoints: Record<string, string> = { [incumbent]: "http://192.168.1.20:8123", [cabin]: "https://cabin.example", [weather]: "wss://weather.example/haku",
-    [garage]: "wss://garage.example/haku", [storage]: "haku-runtime://example.metrics",
+  const endpoints: Record<string, string> = { [incumbent]: "http://192.168.1.20:8123", [cabin]: "https://cabin.example", [weather]: "haku-runtime://example.weather",
+    [garage]: "haku-runtime://example.garage", [storage]: "haku-runtime://example.metrics",
     [buses]: "haku-runtime://satorusaka.sgbus" }
   const paged = (items: unknown[]) => ({ items, nextCursor: null })
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
@@ -72,6 +74,9 @@ async function mockIntegrations(page: Page) {
     if (path === "/auth/state") return ok({ bootstrapRequired: false, account: owner, oidcAvailable: false })
     if (path === "/spaces") return ok(paged([home]))
     if (path === "/extensions/installed") return ok(paged(state.installed))
+    if (path === "/integration-providers") {
+      return ok(integrationProviders(state.installed, list.filter(item => item.kind === "home-assistant").length, homeAssistantSettings))
+    }
     if (path === "/integrations/test") {
       state.tests.push(route.request().postDataJSON())
       if (String(state.tests.at(-1)?.endpoint).startsWith("haku-runtime://")) return ok({ result: "ready", capabilities: ["example.bus.arrivals.v1"] })
@@ -99,12 +104,12 @@ async function mockIntegrations(page: Page) {
     if (path === "/integrations" && method === "POST") {
       const body = route.request().postDataJSON()
       state.tests.push(body)
-      // Adding tests first: the first adapter added is unreachable, the next one passes.
+      // Adding tests first: the first Home Assistant added is unreachable, the next one passes.
       if (!String(body.endpoint).startsWith("haku-runtime://") && ++state.addRequests === 1) {
         return route.fulfill({ status: 422, contentType: "application/problem+json", body: JSON.stringify({ type: "about:blank", title: "Unprocessable Content",
           status: 422, code: "INTEGRATION_TEST_FAILED", testResult: "unreachable", requestId: "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e99" }) })
       }
-      const added = { ...active, id: "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e15", name: body.name ?? "Weather station adapter", kind: body.kind }
+      const added = { ...active, id: "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e15", name: body.name ?? "Home Assistant · Lake", kind: body.kind }
       list.push(added)
       return ok(added, 201)
     }
@@ -123,6 +128,12 @@ async function mockIntegrations(page: Page) {
       item.name = body.name
       endpoints[item.id] = body.endpoint
       return ok({ ...item, status: body.credential ? "connecting" : item.status })
+    }
+    if (path.endsWith("/replacement")) {
+      const front = { id: resourceId, label: "Front light", needs: ["light.power.v1"], widgetCount: 1, householdDefault: false, match: null }
+      return ok(item.id === incumbent ? { resources: [front], candidates: [],
+        displays: [{ id: "67cadc45-e21b-4288-bec2-5b00b3a32d21", name: "Hallway clock", published: true, unpublishedEdits: false, widgets: [[resourceId]] }] }
+        : { resources: [], candidates: [], displays: [] })
     }
     if (path.endsWith("/runtime/certificates")) {
       const { origin, fingerprint } = route.request().postDataJSON()
@@ -218,7 +229,7 @@ test("device parts sit under their device by their own name (ADR-036)", async ({
   const catalog = page.getByRole(info.project.name === "phone-390" ? "list" : "table", { name: "Resources", exact: true })
   const rows = catalog.getByRole(info.project.name === "phone-390" ? "listitem" : "row")
   await expect(rows.filter({ hasText: "Fan mode" })).toHaveAttribute("data-part", "true")
-  const names = await rows.evaluateAll(items => items.map(item => item.querySelector("td, p")?.textContent ?? ""))
+  const names = await rows.evaluateAll(items => items.map(item => item.querySelector("td, div > div")?.textContent ?? ""))
   expect(names.filter(Boolean)).toEqual(["Bedroom AC", "Fan mode", "Target temperature", "Front light", "Porch light"])
   await expect(catalog.getByRole("switch", { name: "Enable Bedroom AC · Fan mode" })).toBeChecked()
   await expect(page).toHaveScreenshot("I7-parts.png", { scale: "css" })
@@ -245,31 +256,32 @@ test("integration filters use the URL and list errors can retry", async ({ page 
   await expect(list.getByText("Home Assistant · Home", { exact: true })).toBeVisible()
 })
 
-test("adding an external adapter tests it in one step and only stops when the test fails", async ({ page }, info) => {
+test("adding Home Assistant with a token tests it in one step and only stops when the test fails", async ({ page }, info) => {
   const state = await mockIntegrations(page)
   await page.goto("integrations/new")
-  await page.getByRole("button", { name: "Add External adapter" }).click()
-  const dialog = page.getByRole("dialog", { name: "Connect external adapter" })
-  const endpoint = dialog.getByRole("textbox", { name: "Adapter endpoint" })
-  await endpoint.fill("https://adapter.example/haku")
-  await dialog.getByLabel("Adapter token").fill("fixture-credential")
+  await page.getByRole("button", { name: "Add Home Assistant" }).click()
+  const dialog = page.getByRole("dialog", { name: "Connect Home Assistant" })
+  const endpoint = dialog.getByRole("textbox", { name: "Address" })
+  await endpoint.fill("wss://lake.example")
+  await dialog.getByRole("button", { name: "Use an access token instead" }).click()
+  await dialog.getByLabel("Long-lived access token").fill("fixture-credential")
   const add = dialog.getByRole("button", { name: "Add integration" })
   await add.click()
-  await expect(dialog.getByText("Enter a WS or WSS endpoint.")).toBeVisible()
+  await expect(dialog.getByText("Enter an address that starts with http:// or https://.")).toBeVisible()
   expect(state.addRequests).toBe(0)
-  await endpoint.fill("wss://adapter.example/haku")
-  await dialog.getByRole("button", { name: "Test Adapter endpoint" }).click()
-  await expect(dialog.getByText("Haku reached adapter.example.")).toBeVisible()
+  await endpoint.fill("https://lake.example")
+  await dialog.getByRole("button", { name: "Test Address" }).click()
+  await expect(dialog.getByText("Haku reached Home Assistant 2026.12.1 at lake.example.")).toBeVisible()
   await add.click()
-  await expect(dialog.getByRole("alert")).toContainText("Couldn’t reach the provider")
+  await expect(dialog.getByRole("alert")).toContainText("Couldn’t reach Home Assistant")
   await add.click()
   const success = page.getByRole("dialog", { name: "Integration added" })
-  await expect(success.getByText("Weather station adapter is available in Integrations.")).toBeVisible()
+  await expect(success.getByText("Home Assistant · Lake is available in Integrations.")).toBeVisible()
   await expect(success.getByRole("link", { name: "Open integration" })).toHaveAttribute("href", /integrations\/0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e15$/)
   await capture(page, info, "K13b-integration-added")
   await expect(success.getByRole("button", { name: "Close", exact: true })).toBeFocused()
   await success.getByRole("button", { name: "Close", exact: true }).click()
-  await expect(page.getByRole("button", { name: "Add External adapter" })).toBeFocused()
+  await expect(page.getByRole("button", { name: "Add Home Assistant" })).toBeFocused()
   expect(state.addRequests).toBe(2)
   expect(state.tests.at(-1)).not.toHaveProperty("name")
 })
@@ -279,12 +291,11 @@ test("a Home Assistant address can be tested before the token, and the name can 
   await page.goto("integrations/new")
   await page.getByRole("button", { name: "Add Home Assistant" }).click()
   const dialog = page.getByRole("dialog", { name: "Connect Home Assistant" })
-  await expect(dialog.getByText("Leave this empty to use your Home Assistant’s location name.")).toBeVisible()
-  await dialog.getByRole("textbox", { name: "Base URL" }).fill("https://offline.example")
-  await dialog.getByRole("button", { name: "Test Base URL" }).click()
+  await dialog.getByRole("textbox", { name: "Address" }).fill("https://offline.example")
+  await dialog.getByRole("button", { name: "Test Address" }).click()
   await expect(dialog.getByText("Nothing answered at this address.")).toBeVisible()
-  await dialog.getByRole("textbox", { name: "Base URL" }).fill("https://homeassistant.local:8123")
-  await dialog.getByRole("button", { name: "Test Base URL" }).click()
+  await dialog.getByRole("textbox", { name: "Address" }).fill("https://homeassistant.local:8123")
+  await dialog.getByRole("button", { name: "Test Address" }).click()
   await expect(dialog.getByText("Haku reached Home Assistant 2026.12.1 at homeassistant.local:8123.")).toBeVisible()
   expect(state.addressTests.at(-1)).toEqual({ kind: "home-assistant", endpoint: "https://homeassistant.local:8123" })
   await capture(page, info, "K13a-home-assistant-address-test")
@@ -298,7 +309,7 @@ test("Home Assistant connections can be renamed and moved to a new address", asy
   await edit.click()
   const dialog = page.getByRole("dialog", { name: "Edit connection" })
   await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("Home Assistant · Home")
-  await expect(dialog.getByRole("textbox", { name: "Base URL" })).toHaveValue("http://192.168.1.20:8123")
+  await expect(dialog.getByRole("textbox", { name: "Address" })).toHaveValue("http://192.168.1.20:8123")
 
   // A name-only change keeps the saved token.
   await dialog.getByLabel("Name", { exact: true }).fill("Home Assistant · Flat")
@@ -311,7 +322,7 @@ test("Home Assistant connections can be renamed and moved to a new address", asy
 
   // A new address needs the token again, and must reach the same Home Assistant.
   await edit.click()
-  await dialog.getByRole("textbox", { name: "Base URL" }).fill("https://ha.flat.example")
+  await dialog.getByRole("textbox", { name: "Address" }).fill("https://ha.flat.example")
   await expect(dialog.getByText("Haku never sends a saved token to a different address")).toBeVisible()
   const save = dialog.getByRole("button", { name: "Test and save" })
   await save.click()
@@ -342,13 +353,13 @@ test("Home Assistant signs in on its own login page by default, with a long-live
   const dialog = page.getByRole("dialog", { name: "Connect Home Assistant" })
   await expect(dialog.getByLabel("Long-lived access token")).toHaveCount(0)
   await expect(dialog.getByText("You’ll sign in on your Home Assistant, then come back here.")).toBeVisible()
-  await dialog.getByRole("textbox", { name: "Base URL" }).fill("https://homeassistant.local:8123")
-  await dialog.getByRole("button", { name: "Test Base URL" }).click()
+  await dialog.getByRole("textbox", { name: "Address" }).fill("https://homeassistant.local:8123")
+  await dialog.getByRole("button", { name: "Test Address" }).click()
   await expect(dialog.getByText("Haku reached Home Assistant 2026.12.1 at homeassistant.local:8123.")).toBeVisible()
   await capture(page, info, "K15a-home-assistant-sign-in")
 
   // The token stays one click away.
-  await dialog.getByRole("button", { name: "Use a long-lived access token instead" }).click()
+  await dialog.getByRole("button", { name: "Use an access token instead" }).click()
   await expect(dialog.getByLabel("Long-lived access token")).toBeVisible()
   await expect(dialog.getByRole("button", { name: "Add integration" })).toBeVisible()
   await capture(page, info, "K15b-home-assistant-token-fallback")
@@ -364,7 +375,7 @@ test("Home Assistant signs in on its own login page by default, with a long-live
   await page.goto("integrations/new?signIn=OAUTH_DENIED&providerError=access_denied")
   const back = page.getByRole("dialog", { name: "Connect Home Assistant" })
   await expect(back.getByRole("alert")).toContainText("Home Assistant didn’t sign you in (access_denied). Try again.")
-  await expect(back.getByRole("textbox", { name: "Base URL" })).toHaveValue("https://homeassistant.local:8123")
+  await expect(back.getByRole("textbox", { name: "Address" })).toHaveValue("https://homeassistant.local:8123")
   await expect(back.getByRole("textbox", { name: /^Name/ })).toHaveValue("Home Assistant · Loft")
   await expect(page).toHaveURL(/integrations\/new$/)
   await capture(page, info, "K15c-home-assistant-sign-in-denied")
@@ -374,7 +385,7 @@ test("a signed-in Home Assistant connection says so, and signs in again instead 
   const state = await mockIntegrations(page)
   await page.route(/^https:\/\/cabin\.example(:8123)?\/auth\//, route => route.fulfill({ status: 200, contentType: "text/html", body: "<title>Login</title>" }))
   await page.goto(`integrations/${cabin}?signIn=signed-in`)
-  await expect(page.getByText("Signed in with Home Assistant. Haku keeps the sign-in until you revoke it in your Home Assistant profile.")).toBeVisible()
+  await expect(page.getByText("Signed in with Home Assistant.", { exact: true })).toBeVisible()
   await expect(page.getByText("Signed in with Home Assistant", { exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "Rotate token" })).toHaveCount(0)
   await capture(page, info, "K15d-home-assistant-signed-in")
@@ -383,7 +394,7 @@ test("a signed-in Home Assistant connection says so, and signs in again instead 
   await page.getByRole("button", { name: "Edit connection" }).click()
   const dialog = page.getByRole("dialog", { name: "Edit connection" })
   await expect(dialog.getByLabel("Long-lived access token")).toHaveCount(0)
-  await dialog.getByRole("textbox", { name: "Base URL" }).fill("https://cabin.example:8123")
+  await dialog.getByRole("textbox", { name: "Address" }).fill("https://cabin.example:8123")
   await expect(dialog.getByRole("button", { name: "Sign in with Home Assistant" })).toBeVisible()
   await capture(page, info, "K15e-home-assistant-edit-sign-in")
   await dialog.getByRole("button", { name: "Sign in with Home Assistant" }).click()
@@ -439,14 +450,14 @@ test("a connection that runs extension code shows its status and recent log (HAK
   await expect(section.getByText("Device certificates")).toHaveCount(0)
 
   // Not running: the connection is offline or the runtime is turned off.
-  state.runtime = { running: false, location: { asked: "coarse", approximate: false }, trustedCertificates: [], oauth: null }
+  state.runtime = { running: false, restarts: 0, location: { asked: "coarse", approximate: false }, trustedCertificates: [], oauth: null }
   await page.reload()
   await expect(section.getByText("Not running", { exact: true })).toBeVisible()
   await expect(section.getByRole("list", { name: "Recent log, newest first" })).toHaveCount(0)
 
   // Connections that don't run code here have no such section.
-  await page.goto(`integrations/${weather}`)
-  await expect(page.getByText("wss://weather.example/haku")).toBeVisible()
+  await page.goto(`integrations/${incumbent}`)
+  await expect(page.getByRole("heading", { name: "Home Assistant · Home" })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Extension code" })).toHaveCount(0)
 })
 
@@ -454,8 +465,9 @@ test("a connection that runs extension code shows its status and recent log (HAK
 const busExtension = {
   id: "61e0b3a2-5c1d-4f7e-8a90-000000000061", packageKey: "example.bus", repository: "example-public/haku-bus-arrivals", curated: false,
   githubId: "9002", activeVersion: "1.0.1", previousVersion: null, commit: "a".repeat(40), manifestDigest: "9".repeat(64),
+  update: { policy: "automatic", override: null, checkedAt: lastGoodAt, problem: null, skipped: [], candidate: null, watchUntil: null, lastEvent: null },
   manifest: {
-    formatVersion: 1, id: "example.bus", title: "Bus arrivals", repository: "example-public/haku-bus-arrivals", version: "1.0.1",
+    formatVersion: 1, id: "example.bus", title: "Bus arrivals", description: "Next buses at the stops you choose, from LTA DataMall.", icon: "directions_bus", repository: "example-public/haku-bus-arrivals", version: "1.0.1",
     compatibility: { serverMajor: 1 }, widgets: [{ path: "arrivals.widget.json", sha256: "c".repeat(64) }],
     capabilities: [{ path: "capabilities/0.json", sha256: "b".repeat(64) }],
     adapter: { household: true, settings: [{ key: "accountKey", label: "LTA account key", secret: true, required: true, maxLength: 256 }] },
@@ -560,14 +572,20 @@ test("an extension that runs on the server is added from Add integration, with n
   const state = await mockIntegrations(page)
   state.installed = [busExtension]
   await page.goto("integrations/new")
-  const kinds = page.getByRole("list", { name: "Integration kinds" })
-  await expect(kinds.getByText("From the Bus arrivals extension, 1.0.1. Runs on your Haku server.")).toBeVisible()
+  const kinds = page.getByRole("list", { name: "Integrations to add" })
+  // Every provider is the same card: what it is, what it does and how many are connected (HAK-517).
+  const card = (title: string) => kinds.getByRole("listitem").filter({ has: page.getByRole("heading", { name: title }) })
+  await expect(card("Bus arrivals").getByText("Next buses at the stops you choose, from LTA DataMall.")).toBeVisible()
+  await expect(card("Bus arrivals").getByText("Extension", { exact: true })).toBeVisible()
+  await expect(card("Home Assistant").getByText("Built-in", { exact: true })).toBeVisible()
+  await expect(card("Home Assistant").getByText("2 connected")).toBeVisible()
+  await expect(kinds.getByRole("link", { name: "Browse extensions" })).toBeVisible()
   await capture(page, info, "K10a-add-integration-list")
   await kinds.getByRole("button", { name: "Add Bus arrivals" }).click()
   const dialog = page.getByRole("dialog", { name: "Connect Bus arrivals" })
   await expect(dialog.getByRole("textbox", { name: "Name (optional)" })).toHaveAttribute("placeholder", "Bus arrivals")
-  await expect(dialog.getByLabel("Adapter endpoint")).toHaveCount(0)
-  await expect(dialog.getByLabel("Adapter token")).toHaveCount(0)
+  await expect(dialog.getByLabel("Address")).toHaveCount(0)
+  await expect(dialog.getByLabel("Long-lived access token")).toHaveCount(0)
   await expect(dialog.getByText("Allow device control")).toHaveCount(0)
   await dialog.getByLabel("LTA account key").fill("fixture-account-key")
   await capture(page, info, "K10b-connect-runtime-extension")
@@ -593,15 +611,15 @@ test("a runtime connection reads as its extension and edits only its name and se
   const dialog = page.getByRole("dialog", { name: "Edit connection" })
   await expect(dialog.getByText("Rename this connection.")).toBeVisible()
   await expect(dialog.getByLabel("LTA account key")).toHaveCount(0)
-  await expect(dialog.getByLabel("Adapter endpoint")).toHaveCount(0)
-  await expect(dialog.getByLabel(/Adapter token/)).toHaveCount(0)
+  await expect(dialog.getByLabel("Address")).toHaveCount(0)
+  await expect(dialog.getByLabel(/access token/)).toHaveCount(0)
 })
 
 test("extension settings ask for a choice, a number, a toggle and a testable address (HAK-233)", async ({ page }, info) => {
   const state = await mockIntegrations(page)
   const nas = structuredClone(busExtension)
   Object.assign(nas, { id: "61e0b3a2-5c1d-4f7e-8a90-000000000062", packageKey: "example.nas" })
-  Object.assign(nas.manifest, { id: "example.nas", title: "NAS stats" })
+  Object.assign(nas.manifest, { id: "example.nas", title: "NAS stats", description: "Disk space and load from your NAS.", icon: "storage" })
   nas.manifest.adapter = { household: false, settings: [
     { key: "address", label: "NAS address", type: "address", help: "The address you open the NAS at.", secret: false, required: true, maxLength: 256 },
     { key: "apiKey", label: "API key", secret: true, required: true, maxLength: 256 },
@@ -621,7 +639,7 @@ test("extension settings ask for a choice, a number, a toggle and a testable add
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(result) })
   })
   await page.goto("integrations/new")
-  await page.getByRole("list", { name: "Integration kinds" }).getByRole("button", { name: "Add NAS stats" }).click()
+  await page.getByRole("list", { name: "Integrations to add" }).getByRole("button", { name: "Add NAS stats" }).click()
   const dialog = page.getByRole("dialog", { name: "Connect NAS stats" })
   await expect(dialog.getByRole("spinbutton", { name: "Check every" })).toHaveValue("60")
   await expect(dialog.getByRole("switch")).toBeChecked()
@@ -845,4 +863,123 @@ test("Home Assistant's Settings tab chooses what comes in, names and read ahead,
   // The Overview keeps the connection; device control lives on Settings.
   await page.getByRole("tab", { name: "Overview" }).click()
   await expect(page.getByRole("switch", { name: "Device control" })).toHaveCount(0)
+})
+
+// Replace one connection with another (HAK-518): suggested matches, the Owner's choices, then one step across displays.
+const id = (prefix: string, index: number) => `${prefix}ffb968-75ff-40f1-ad0f-6219840${String(index).padStart(5, "0")}`
+const kitchenTemp = id("c1", 5)
+const balconyFan = id("c1", 7)
+function replacementPlan(matched: boolean) {
+  const rows: [string, string, number, number | null, string | null][] = [
+    ["Living room lights", "light.control.v1", 3, 1, null], ["Bedroom AC", "climate.control.v1", 1, 2, null],
+    ["Front door", "sensor.state.v1", 2, 3, "several"], ["Family", "calendar.events.v1", 2, 4, null],
+    ["Kitchen temp", "sensor.number.v1", 1, 5, "name"], ["Home", "weather.forecast.v1", 0, 6, null], ["Balcony fan", "fan.control.v1", 1, null, null],
+  ]
+  const uses = (...indexes: number[]) => indexes.map(index => [id("c1", index)])
+  return {
+    resources: rows.map(([label, capability, widgetCount, to, doubt], index) => ({ id: id("c1", index + 1), label, needs: [capability], widgetCount,
+      householdDefault: label === "Home", match: matched && to ? { resourceId: id("c2", to), doubt } : null })),
+    candidates: matched ? [
+      { id: id("c2", 1), label: "Living room lights", capabilities: ["light.control.v1"] }, { id: id("c2", 2), label: "Bedroom AC", capabilities: ["climate.control.v1"] },
+      { id: id("c2", 3), label: "Front door", capabilities: ["sensor.state.v1"] }, { id: id("c2", 4), label: "Family", capabilities: ["calendar.events.v1"] },
+      { id: id("c2", 5), label: "Kitchen temperature", capabilities: ["sensor.number.v1"] }, { id: id("c2", 8), label: "Oven temperature", capabilities: ["sensor.number.v1"] },
+      { id: id("c2", 6), label: "Home", capabilities: ["weather.forecast.v1"] }, { id: id("c2", 7), label: "Ceiling fan", capabilities: ["fan.control.v1"] },
+    ] : [],
+    displays: [
+      { id: "67cadc45-e21b-4288-bec2-5b00b3a32d21", name: "Hallway", published: true, unpublishedEdits: false, widgets: uses(1, 1, 3, 4) },
+      { id: "67cadc45-e21b-4288-bec2-5b00b3a32d22", name: "Kitchen", published: true, unpublishedEdits: false, widgets: uses(1, 5, 4) },
+      { id: "67cadc45-e21b-4288-bec2-5b00b3a32d23", name: "Bedroom", published: true, unpublishedEdits: true, widgets: uses(2, 3, 7) },
+    ],
+  }
+}
+
+test("one connection replaces another across displays, and can be undone (HAK-518)", async ({ page }, info) => {
+  await mockIntegrations(page)
+  const sent: unknown[] = []
+  let retired = 0
+  let undone = 0
+  await page.route(`**/api/v1/integrations/${cabin}/replacement**`, route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: replacementPlan(new URL(route.request().url()).searchParams.get("with") === incumbent) })
+    sent.push(route.request().postDataJSON())
+    return route.fulfill({ json: { id: id("c3", 1), displays: replacementPlan(true).displays.map(({ id, name, widgets }) => ({ id, name, widgetCount: widgets.length })),
+      keptDisplays: [], householdDefaults: true } })
+  })
+  await page.route(`**/api/v1/integrations/${cabin}`, route => {
+    if (route.request().method() !== "DELETE") return route.fallback()
+    retired++
+    return route.fulfill({ status: 204 })
+  })
+  await page.route("**/api/v1/integration-replacements/*/undo", route => { undone++; return route.fulfill({ json: { keptDisplays: [] } }) })
+
+  await page.goto(`integrations/${cabin}`)
+  await expect(page.getByText("10 widgets on 3 displays")).toBeVisible()
+  await page.getByRole("button", { name: "Integration actions" }).click()
+  await capture(page, info, "M4a-detail-menu")
+  await page.getByRole("menuitem", { name: "Replace with another…" }).click()
+  await expect(page.getByRole("heading", { name: "Replace Home Assistant · Cabin", level: 1 })).toBeFocused()
+  const review = page.getByRole("button", { name: "Review" })
+  await expect(review).toBeDisabled()
+  await capture(page, info, "M4b-replace-start")
+  await page.getByRole("combobox", { name: "Integration", exact: true }).click()
+  await page.getByRole("option", { name: "Home Assistant · Home" }).click()
+
+  const picker = (name: string) => page.getByRole("combobox", { name: `Replacement for ${name}` })
+  await expect(picker("Living room lights")).toHaveValue("Living room lights")
+  await expect(picker("Kitchen temp")).toHaveValue("Kitchen temperature")
+  await expect(picker("Kitchen temp")).toHaveAccessibleDescription("The name is different.")
+  await expect(page.getByText("No match", { exact: true })).toBeVisible()
+  await expect(page.getByText("unpublished edits")).toBeVisible()
+  await capture(page, info, "M4c-replace-matches")
+
+  // Balcony fan has no match, so the old connection can't be retired yet.
+  await review.click()
+  const confirm = page.getByRole("dialog", { name: "Replace on 3 displays?" })
+  await expect(confirm.getByRole("listitem").filter({ hasText: "Bedroom" })).toContainText("2 widgets, 1 kept")
+  await expect(confirm.getByRole("switch")).toBeDisabled()
+  await expect(confirm.getByText("Balcony fan still uses it.", { exact: false })).toBeVisible()
+  await capture(page, info, "M4d-replace-confirm")
+  await confirm.getByRole("button", { name: "Back" }).click()
+  await expect(review).toBeFocused()
+
+  // The Owner picks one, keeps another, and replaces.
+  await picker("Balcony fan").click()
+  await page.getByRole("option", { name: "Ceiling fan" }).click()
+  await expect(page.getByText("Chosen", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Keep Kitchen temp" }).click()
+  await expect(page.getByText("Kept", { exact: true })).toBeVisible()
+  await review.click()
+  await confirm.getByRole("button", { name: "Replace", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "Home Assistant · Home", level: 1 })).toBeVisible()
+  await expect(page.getByText("10 widgets moved.")).toBeVisible()
+  const body = sent.at(-1) as { with: string; resources: { from: string; to: string }[] }
+  expect(body.with).toBe(incumbent)
+  expect(body.resources).toHaveLength(6)
+  expect(body.resources).toContainEqual({ from: balconyFan, to: id("c2", 7) })
+  expect(body.resources.some(item => item.from === kitchenTemp)).toBe(false)
+  await capture(page, info, "M4e-replaced")
+  await page.getByRole("button", { name: "Undo" }).click()
+  await expect(page.getByText("Undone. Home Assistant · Cabin is back in use.")).toBeVisible()
+  expect([undone, retired]).toEqual([1, 0])
+  // It says so once: a reload is an ordinary visit.
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Home Assistant · Home", level: 1 })).toBeVisible()
+  await expect(page.getByText("widgets moved")).toHaveCount(0)
+
+  // With everything replaced, the old connection can go in the same step.
+  await page.goto(`integrations/${cabin}/replace?with=${incumbent}`)
+  await picker("Balcony fan").click()
+  await page.getByRole("option", { name: "Ceiling fan" }).click()
+  await review.click()
+  await confirm.getByRole("switch", { name: "Retire Home Assistant · Cabin" }).click()
+  await confirm.getByRole("button", { name: "Replace and retire" }).click()
+  await expect(page.getByText("10 widgets moved, and Home Assistant · Cabin is retired.")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0)
+  expect(retired).toBe(1)
+})
+
+test("a connection nothing uses has nothing to replace", async ({ page }) => {
+  await mockIntegrations(page)
+  await page.goto(`integrations/${weather}/replace`)
+  await expect(page.getByRole("heading", { name: "Nothing uses this integration" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Review" })).toHaveCount(0)
 })

@@ -2,27 +2,27 @@ import { z } from 'zod'
 import { v2ActionNameSchema, v2CapabilityNameSchema } from './v2-capabilities.ts'
 import { iconNameSchema } from './icons.ts'
 
-export const adapterV1Subprotocol = 'haku.adapter.v1'
-export const adapterV1FrameBytes = 256 * 1024
-export const adapterV1BatchSize = 100
-export const adapterV1MaxResources = 2000
+/** The most JSON one frame may hold, whatever produced it. */
+export const providerFrameBytes = 256 * 1024
+export const providerBatchSize = 100
+export const providerMaxResources = 2000
 
 const text = (maximum: number) => z.string().min(1).max(maximum).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
 const encoder = new TextEncoder()
-export const adapterV1ResourceKeySchema = text(128).refine(value => encoder.encode(value).length <= 128)
+export const providerResourceKeySchema = text(128).refine(value => encoder.encode(value).length <= 128)
 const capabilityId = z.string().regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)*\.v[1-9][0-9]*$/).max(100)
 /** The standard capabilities every Haku server supports. */
-export const adapterV1CapabilitySchema = z.enum(['light.power.v1', 'light.control.v1', 'light.warmth.v1', 'fan.control.v1', 'control.power.v1', 'control.level.v1', 'control.number.v1', 'control.press.v1', 'control.mode.v1', 'cover.position.v1', 'sensor.number.v1', 'sensor.state.v1', 'media.playback.v1', 'calendar.events.v1', 'climate.control.v1', 'weather.forecast.v1'])
+export const providerCapabilitySchema = z.enum(['light.power.v1', 'light.control.v1', 'light.warmth.v1', 'fan.control.v1', 'control.power.v1', 'control.level.v1', 'control.number.v1', 'control.press.v1', 'control.mode.v1', 'cover.position.v1', 'sensor.number.v1', 'sensor.state.v1', 'media.playback.v1', 'calendar.events.v1', 'climate.control.v1', 'weather.forecast.v1'])
 /**
  * Any capability name: a standard one or one an installed extension defines (ADR-031). The server checks resources,
  * reports and arguments against the capabilities it supports for the connection.
  */
-export const adapterV1CapabilityNameSchema = v2CapabilityNameSchema
+export const providerCapabilityNameSchema = v2CapabilityNameSchema
 const distinct = (ids: string[]) => new Set(ids).size === ids.length
-export const adapterV1ResourceSchema = z.strictObject({
-  key: adapterV1ResourceKeySchema,
+export const providerResourceSchema = z.strictObject({
+  key: providerResourceKeySchema,
   label: text(120),
-  capabilities: z.array(adapterV1CapabilityNameSchema).min(1).max(16).refine(distinct),
+  capabilities: z.array(providerCapabilityNameSchema).min(1).max(16).refine(distinct),
   /** The icon the integration suggests for the resource, from the Haku icon set. Widgets with an icon setting start with it. */
   icon: iconNameSchema.optional(),
   /**
@@ -41,24 +41,24 @@ export const adapterV1ResourceSchema = z.strictObject({
    */
   deviceClass: z.string().regex(/^[a-z0-9_]{1,32}$/).optional(),
   /** The device this resource is a part of, by the device's key: a climate unit's fan mode, a player's volume (ADR-036). */
-  partOf: adapterV1ResourceKeySchema.optional(),
+  partOf: providerResourceKeySchema.optional(),
   /**
-   * Where the resource sits in pickers, lowest first, when the adapter's order means something, such as bus stops
+   * Where the resource sits in pickers, lowest first, when the provider's order means something, such as bus stops
    * nearest first. Resources without one follow, by label.
    */
-  order: z.int().min(0).max(adapterV1MaxResources - 1).optional(),
+  order: z.int().min(0).max(providerMaxResources - 1).optional(),
 }).refine(resource => resource.partOf !== resource.key, { path: ['partOf'], message: 'A resource is not a part of itself.' })
-const resourceBatch = z.array(adapterV1ResourceSchema).max(adapterV1BatchSize)
+const resourceBatch = z.array(providerResourceSchema).max(providerBatchSize)
 
-const frame = z.strictObject({ v: z.literal(1), generation: z.uuid().toLowerCase(), seq: z.int().positive() })
-const heartbeat = frame.extend({ type: z.enum(['ping', 'pong']), nonce: z.uuid() })
+/** Haku numbers a session's frames, so catalog writes apply in order. */
+const frame = z.strictObject({ seq: z.int().positive() })
 /** An action's arguments: up to 8 scalars, checked against the capability's argument schema by the server. */
-export const adapterV1ArgumentsSchema = z.record(
+export const providerArgumentsSchema = z.record(
   z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/), z.union([z.string().max(4096), z.number(), z.boolean(), z.null()]),
 ).refine(args => Object.keys(args).length <= 8, 'An action takes at most 8 arguments.')
-export const adapterV1InvocationSchema = z.strictObject({
-  invocationId: z.uuid(), key: adapterV1ResourceKeySchema, capability: adapterV1CapabilityNameSchema,
-  action: v2ActionNameSchema, args: adapterV1ArgumentsSchema, expiresAt: z.iso.datetime(),
+export const providerInvocationSchema = z.strictObject({
+  invocationId: z.uuid(), key: providerResourceKeySchema, capability: providerCapabilityNameSchema,
+  action: v2ActionNameSchema, args: providerArgumentsSchema, expiresAt: z.iso.datetime(),
 })
 /**
  * A report is a JSON object. Its shape follows the capability's report schema, which the server checks with the
@@ -67,55 +67,38 @@ export const adapterV1InvocationSchema = z.strictObject({
  * power, mode, temperatures, fan and swing, and weather.forecast.v1 the weather now and hours ahead.
  */
 const report = z.record(z.string().max(64), z.json())
-const key = z.strictObject({ key: adapterV1ResourceKeySchema })
+const key = z.strictObject({ key: providerResourceKeySchema })
 const observation = key.extend({
-  reportedAt: z.iso.datetime(), availability: z.enum(['ready', 'unavailable']), capability: adapterV1CapabilityNameSchema,
+  reportedAt: z.iso.datetime(), availability: z.enum(['ready', 'unavailable']), capability: providerCapabilityNameSchema,
   value: report.nullable(),
 }).refine(item => (item.availability === 'unavailable') === (item.value === null))
-export const adapterV1EventSchema = frame.extend({
-  type: z.literal('event'), key: adapterV1ResourceKeySchema, eventId: z.uuid(), occurredAt: z.iso.datetime(), name: z.literal('changed'),
-  capability: adapterV1CapabilityNameSchema, value: report,
+export const providerEventSchema = frame.extend({
+  type: z.literal('event'), key: providerResourceKeySchema, eventId: z.uuid(), occurredAt: z.iso.datetime(), name: z.literal('changed'),
+  capability: providerCapabilityNameSchema, value: report,
 })
 
-export const adapterV1FromAdapterSchema = z.discriminatedUnion('type', [
+/** What a provider's session tells Haku, whether it runs in the server or in the extension sandbox. */
+export const providerFrameSchema = z.discriminatedUnion('type', [
   frame.extend({
-    type: z.literal('ready'), major: z.literal(1), adapterName: text(120), adapterVersion: text(64),
-    providerInstanceId: z.uuid().toLowerCase(),
+    type: z.literal('ready'), providerInstanceId: z.uuid().toLowerCase(),
     capabilities: z.array(capabilityId).max(64).refine(distinct),
     /** What the provider calls itself, such as a Home Assistant location's name. Studio names a new connection after it. */
     providerName: text(80).optional(),
   }),
   frame.extend({ type: z.literal('catalog'), snapshotId: z.uuid(), batch: z.int().nonnegative(), final: z.boolean(), resources: resourceBatch }),
   frame.extend({
-    type: z.literal('resources.changed'), upserts: resourceBatch, retiredKeys: z.array(adapterV1ResourceKeySchema).max(adapterV1BatchSize),
-  }).refine(delta => delta.upserts.length + delta.retiredKeys.length <= adapterV1BatchSize),
-  frame.extend({ type: z.literal('observations'), observations: z.array(observation).max(adapterV1BatchSize) }),
+    type: z.literal('resources.changed'), upserts: resourceBatch, retiredKeys: z.array(providerResourceKeySchema).max(providerBatchSize),
+  }).refine(delta => delta.upserts.length + delta.retiredKeys.length <= providerBatchSize),
+  frame.extend({ type: z.literal('observations'), observations: z.array(observation).max(providerBatchSize) }),
   frame.extend({ type: z.literal('baseline.end'), snapshotId: z.uuid() }),
-  adapterV1EventSchema,
+  providerEventSchema,
   frame.extend({ type: z.literal('result'), invocationId: z.uuid(), outcome: z.enum(['accepted', 'declined', 'unknown']) }),
-  heartbeat,
 ])
 
-/** The household's location, sent to an adapter whose extension asks for it; null while the Owner hasn't set one. */
-export const adapterV1HouseholdSchema = z.strictObject({
+/** The household's location, given to a module whose extension asks for it; null while the Owner hasn't set one. */
+export const providerHouseholdSchema = z.strictObject({
   latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180), timeZone: z.string().min(1).max(64),
 }).nullable()
-export const adapterV1FromHakuSchema = z.discriminatedUnion('type', [
-  frame.extend({
-    type: z.literal('hello'), integrationId: z.uuid(), supportedMajors: z.tuple([z.literal(1)]),
-    /** Only for a connection linked to an extension whose manifest asks for the household location. */
-    household: adapterV1HouseholdSchema.optional(),
-    /** Only for a connection linked to an extension that declares adapter settings: the Owner's values, by key. */
-    settings: z.record(z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/), z.string().max(512))
-      .refine(values => Object.keys(values).length <= 8).optional(),
-  }),
-  frame.extend({
-    type: z.literal('invoke'), ...adapterV1InvocationSchema.shape,
-  }),
-  heartbeat,
-])
-
-export type AdapterV1FromAdapter = z.infer<typeof adapterV1FromAdapterSchema>
-export type AdapterV1FromHaku = z.infer<typeof adapterV1FromHakuSchema>
-export type AdapterV1Resource = z.infer<typeof adapterV1ResourceSchema>
-export type AdapterV1Invocation = z.infer<typeof adapterV1InvocationSchema>
+export type ProviderFrame = z.infer<typeof providerFrameSchema>
+export type ProviderResource = z.infer<typeof providerResourceSchema>
+export type ProviderInvocation = z.infer<typeof providerInvocationSchema>

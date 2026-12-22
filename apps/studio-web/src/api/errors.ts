@@ -61,12 +61,16 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "This Editor’s account has been disabled."
     case "INTEGRATION_TEST_FAILED":
       return "The connection couldn’t be verified again. Check the provider and try again."
+    case "SAME_INTEGRATION":
+      return "Choose a different integration to replace it with."
+    case "INVALID_REPLACEMENT":
+      return "Something changed while you were choosing. Check the replacements and try again."
     case "INTEGRATION_READ_ONLY":
       return "This connection supplies read-only measurements."
     case "INTEGRATION_IN_USE":
       return "Remove this connection’s widgets from published displays before retiring it."
     case "INVALID_ADAPTER_SETTINGS":
-      return "Check the extension’s settings. A secret needs entering again when the address changes."
+      return "Check the extension’s settings."
     case "INTEGRATION_CREDENTIAL_REQUIRED":
       return "Enter the token again to use a new address. Haku never sends a saved token to a different address."
     case "INTEGRATION_CHANGED":
@@ -129,7 +133,7 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
     case "EXTENSION_SECRET_REDEFINED":
       return "This release would send a secret you entered somewhere new. Haku won’t update it; the publisher must ask for a new setting instead."
     case "SIGN_IN_NOT_REVOCABLE":
-      return "Home Assistant can’t be signed out. Remove the connection to end its sign-in."
+      return "This provider can’t be signed out. Remove the connection to end its sign-in."
     case "EXTENSION_UPDATE_BLOCKED":
       return "Some published displays can’t take this release’s widgets, and it changes the extension’s code. Fix and publish those displays, then update."
     case "EXTENSION_CAPABILITY_IN_USE":

@@ -4,8 +4,8 @@
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { z } from 'zod'
-import { AdapterEndpointError, resolveHomeAssistantHttp } from './adapter-socket.ts'
-import type { SocketOptions } from './adapter-socket.ts'
+import { EndpointError, resolveHomeAssistantHttp } from '../../endpoint-policy.ts'
+import type { SocketOptions } from '../../endpoint-policy.ts'
 
 const credentialPrefix = 'haku-ha-oauth.v1:'
 const responseLimitBytes = 16 * 1024
@@ -61,7 +61,7 @@ export const homeAssistantClientId = (origin: string) => new URL('/', origin).hr
 export function homeAssistantAuthorizeUrl(endpoint: string, query: Record<string, string>) {
   const base = URL.parse(endpoint)
   if (!base || !['http:', 'https:'].includes(base.protocol) || base.username || base.password || base.search || base.hash) {
-    throw new AdapterEndpointError('invalidEndpoint')
+    throw new EndpointError('invalidEndpoint')
   }
   const url = new URL(base)
   url.pathname = base.pathname.replace(/\/?$/, '/auth/authorize')
@@ -83,17 +83,17 @@ async function postForm(endpoint: string, path: string, form: Record<string, str
       const status = response.statusCode ?? 0
       if (Number(response.headers['content-length']) > responseLimitBytes) {
         response.destroy()
-        reject(new AdapterEndpointError('unreachable'))
+        reject(new EndpointError('unreachable'))
         return
       }
       const chunks: Buffer[] = []
       let bytes = 0
-      response.on('error', () => reject(new AdapterEndpointError('unreachable')))
+      response.on('error', () => reject(new EndpointError('unreachable')))
       response.on('data', (chunk: Buffer) => {
         bytes += chunk.length
         if (bytes > responseLimitBytes) {
           response.destroy()
-          reject(new AdapterEndpointError('unreachable'))
+          reject(new EndpointError('unreachable'))
         } else chunks.push(chunk)
       })
       response.on('end', () => {
@@ -102,7 +102,7 @@ async function postForm(endpoint: string, path: string, form: Record<string, str
         resolve({ status, json })
       })
     })
-    req.on('error', () => reject(new AdapterEndpointError('unreachable')))
+    req.on('error', () => reject(new EndpointError('unreachable')))
     req.end(body)
   })
 }
@@ -120,7 +120,7 @@ export async function requestHomeAssistantTokens(endpoint: string, form: Record<
   const { status, json } = await postForm(endpoint, '/auth/token', form, options, signal)
   if (status === 400 || status === 401 || status === 403) throw new HomeAssistantSignInRejected(oauthErrorOf(json))
   const parsed = tokenResponse.safeParse(json)
-  if (status !== 200 || !parsed.success) throw new AdapterEndpointError('unreachable')
+  if (status !== 200 || !parsed.success) throw new EndpointError('unreachable')
   return { accessToken: parsed.data.access_token, expiresIn: parsed.data.expires_in, refreshToken: parsed.data.refresh_token }
 }
 

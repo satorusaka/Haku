@@ -1,4 +1,4 @@
-import { adapterV1InvocationSchema } from '@haku/contracts'
+import { providerInvocationSchema } from '@haku/contracts'
 import type { V1CommandRequest } from '@haku/contracts'
 import type { Pool } from 'pg'
 import { V1Problem } from '../../problem.ts'
@@ -92,10 +92,10 @@ export function createRuntimeCommands(pool: Pool, integrations: Integrations, re
       notify(await store.finish(command.id, 'confirmed'))
       return
     }
-    const invocation = adapterV1InvocationSchema.safeParse({
+    const invocation = providerInvocationSchema.safeParse({
       invocationId: command.id, key: resourceKey, capability, action, args, expiresAt: command.expiresAt.toISOString(),
     })
-    // The adapter protocol only carries actions it defines; anything else fails without dispatch.
+    // A capability carries only the actions it defines; anything else fails without dispatch.
     if (!invocation.success) {
       notify(await store.finish(command.id, 'failed'))
       return

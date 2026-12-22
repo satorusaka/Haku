@@ -4,7 +4,8 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { WebSocketServer } from 'ws'
 
-export async function fakeHomeAssistant(t, address) {
+/** A Home Assistant server at `address`, for as long as `t` runs. `port` defaults to a free one. */
+export async function fakeHomeAssistant(t, address, port = 0) {
   const http = createServer((request, response) => {
     const url = new URL(request.url, 'http://fake')
     if (request.method === 'POST' && (url.pathname === '/auth/token' || url.pathname === '/auth/revoke')) {
@@ -18,13 +19,13 @@ export async function fakeHomeAssistant(t, address) {
     if (!image || request.headers.authorization !== 'Bearer ' + fixture.credential) return response.writeHead(image ? 401 : 404).end()
     response.writeHead(200, { 'content-type': image.type }).end(image.body)
   })
-  const server = new WebSocketServer({ server: http })
+  const server = new WebSocketServer({ server: http, verifyClient: (_info, done) => done(!fixture.offline, 503) })
   t.after(async () => {
     for (const socket of server.clients) socket.terminate()
     await new Promise(resolve => server.close(resolve))
     await new Promise(resolve => http.close(resolve))
   })
-  http.listen(0, address)
+  http.listen(port, address)
   await once(http, 'listening')
   const credential = 'disposable-home-assistant-key'
   const accountId = randomUUID().replaceAll('-', '')
@@ -50,6 +51,11 @@ export async function fakeHomeAssistant(t, address) {
     bulkRegistry: true,
     beforeRegistryReply: async () => {},
     serviceReply: () => ({ success: true, result: {} }),
+    /** Whether a token signs in, and what to wait for before answering it. */
+    accepts: token => token === fixture.credential,
+    beforeAuth: async () => {},
+    /** Refuses connections while true. Disconnect the open ones too. */
+    offline: false,
   }
   // Home Assistant's own sign-in (auth API): codes from /auth/authorize, refresh tokens traded for access tokens that
   // the WebSocket accepts, and revocation. A code is single-use and checked against its client ID and PKCE challenge.
@@ -97,7 +103,9 @@ export async function fakeHomeAssistant(t, address) {
       const message = JSON.parse(raw.toString())
       if (!authenticated) {
         assert.equal(message.type, 'auth')
-        authenticated = message.access_token === fixture.credential
+        await fixture.beforeAuth(message.access_token)
+        if (socket.readyState !== socket.OPEN) return
+        authenticated = fixture.accepts(message.access_token)
         send({ type: authenticated ? 'auth_ok' : 'auth_invalid', ha_version: '2026.10.0' })
         return
       }
@@ -155,6 +163,8 @@ export async function fakeHomeAssistant(t, address) {
     }
   }
   return Object.assign(fixture, {
+    /** How many sessions listen for state changes now. */
+    connections: () => subscribers.size,
     disconnect() {
       for (const socket of server.clients) socket.terminate()
     },

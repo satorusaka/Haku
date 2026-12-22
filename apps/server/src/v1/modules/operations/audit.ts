@@ -20,7 +20,7 @@ type Action =
   | 'pairing.claim' | 'pairing.revoke' | 'pairing.unpair' | 'control.grant' | 'control.revoke'
   | 'integration.create' | 'integration.update' | 'integration.credential' | 'integration.enable'
   | 'integration.write.enable' | 'integration.write.disable'
-  | 'integration.disable' | 'integration.runtime-location' | 'integration.certificate-trust' | 'integration.certificate-forget' | 'integration.oauth-sign-in' | 'integration.oauth-sign-out' | 'integration.reconnect' | 'integration.retire'
+  | 'integration.disable' | 'integration.runtime-location' | 'integration.certificate-trust' | 'integration.certificate-forget' | 'integration.oauth-sign-in' | 'integration.oauth-sign-out' | 'integration.reconnect' | 'integration.replace' | 'integration.retire'
   | 'extension.source.add' | 'extension.source.remove' | 'extension.github.connect' | 'extension.github.disconnect' | 'extension.install' | 'extension.update' | 'extension.rollback' | 'extension.remove'
   | 'extension.update-policy' | 'extension.skip'
   | 'widget.stage' | 'widget.activate' | 'widget.retire'

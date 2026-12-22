@@ -10,7 +10,6 @@ on:
       - 'compose.yaml'
       - 'apps/**'
       - 'deploy/**'
-      - 'examples/external-sensor/**'
       - 'packages/**'
       - 'package*.json'
       - 'tsconfig.json'

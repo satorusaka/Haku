@@ -4,9 +4,9 @@ import { randomUUID } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { adapterV1ResourceSchema, isIconName, materialForMdi, mdiCuratedIcons } from '@haku/contracts'
-import { modeIcons, partReport } from '../src/v1/modules/integrations/home-assistant-parts.ts'
-import { connectHomeAssistant } from '../src/v1/modules/integrations/home-assistant-session.ts'
+import { providerResourceSchema, isIconName, materialForMdi, mdiCuratedIcons } from '@haku/contracts'
+import { modeIcons, partReport } from '../src/v1/modules/integrations/providers/home-assistant/parts.ts'
+import { connectHomeAssistant } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const address = Object.values(networkInterfaces()).flat().find(item =>
@@ -49,11 +49,11 @@ test("Home Assistant's mode icons fill in options Haku's tables don't know", () 
 
 test('the adapter schema takes a requested provider icon only in provider:name form', () => {
   const base = { key: 'a', label: 'A', capabilities: ['light.power.v1'] }
-  assert.equal(adapterV1ResourceSchema.safeParse({ ...base, deviceClass: 'battery' }).success, true)
-  for (const bad of ['Battery', 'carbon monoxide', '', 'x'.repeat(33)]) assert.equal(adapterV1ResourceSchema.safeParse({ ...base, deviceClass: bad }).success, false, bad)
-  assert.equal(adapterV1ResourceSchema.safeParse({ ...base, requestedIcon: 'mdi:ray-vertex' }).success, true)
+  assert.equal(providerResourceSchema.safeParse({ ...base, deviceClass: 'battery' }).success, true)
+  for (const bad of ['Battery', 'carbon monoxide', '', 'x'.repeat(33)]) assert.equal(providerResourceSchema.safeParse({ ...base, deviceClass: bad }).success, false, bad)
+  assert.equal(providerResourceSchema.safeParse({ ...base, requestedIcon: 'mdi:ray-vertex' }).success, true)
   for (const bad of ['ray-vertex', 'mdi:Ray', 'mdi:ray vertex', 'mdi:' + 'a'.repeat(130)]) {
-    assert.equal(adapterV1ResourceSchema.safeParse({ ...base, requestedIcon: bad }).success, false, bad)
+    assert.equal(providerResourceSchema.safeParse({ ...base, requestedIcon: bad }).success, false, bad)
   }
 })
 

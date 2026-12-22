@@ -3,7 +3,6 @@ import { lookup } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
 import type { LookupFunction } from 'node:net'
 import { WebSocket } from 'ws'
-import { adapterV1FrameBytes, adapterV1Subprotocol } from '@haku/contracts'
 
 const connectDeadlineMs = 5000
 const lan = new BlockList()
@@ -29,35 +28,30 @@ const blockedV6 = new BlockList()
 blockedV6.addSubnet('2002::', 16, 'ipv6')
 blockedV6.addSubnet('2001::', 32, 'ipv6')
 
-type AdapterKind = 'home-assistant' | 'adapter'
 export type SocketOptions = {
-  privateDockerHosts?: ReadonlySet<string>
   lookupAll?: (hostname: string) => Promise<LookupAddress[]>
 }
 
-export class AdapterEndpointError extends Error {
+export class EndpointError extends Error {
   readonly reason: 'invalidEndpoint' | 'restrictedEndpoint' | 'unreachable'
 
-  constructor(reason: AdapterEndpointError['reason']) {
+  constructor(reason: EndpointError['reason']) {
     const messages = {
-      invalidEndpoint: 'Adapter endpoint is invalid.',
-      restrictedEndpoint: 'Adapter endpoint does not meet the connection policy.',
-      unreachable: 'Adapter endpoint could not be reached.',
+      invalidEndpoint: 'The address is invalid.',
+      restrictedEndpoint: 'The address does not meet the connection policy.',
+      unreachable: 'The address could not be reached.',
     }
     super(messages[reason])
     this.reason = reason
   }
 }
 
-function endpointUrl(kind: AdapterKind, endpoint: string) {
-  if (endpoint.length > 2048 || /[\p{Cc}\s]/u.test(endpoint)) throw new AdapterEndpointError('invalidEndpoint')
+/** The WebSocket address of a Home Assistant at `endpoint`. */
+function socketUrl(endpoint: string) {
+  if (endpoint.length > 2048 || /[\p{Cc}\s]/u.test(endpoint)) throw new EndpointError('invalidEndpoint')
   const url = URL.parse(endpoint)
-  if (!url?.hostname || url.username || url.password || url.search || url.hash) throw new AdapterEndpointError('invalidEndpoint')
-  if (kind === 'adapter') {
-    if (!['ws:', 'wss:'].includes(url.protocol)) throw new AdapterEndpointError('invalidEndpoint')
-    return url
-  }
-  if (!['http:', 'https:'].includes(url.protocol)) throw new AdapterEndpointError('invalidEndpoint')
+  if (!url?.hostname || url.username || url.password || url.search || url.hash) throw new EndpointError('invalidEndpoint')
+  if (!['http:', 'https:'].includes(url.protocol)) throw new EndpointError('invalidEndpoint')
   url.pathname = url.pathname.replace(/\/?$/, '/api/websocket')
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
   return url
@@ -79,36 +73,33 @@ async function resolveAll(hostname: string, resolver: NonNullable<SocketOptions[
     return await Promise.race([
       resolver(hostname),
       new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new AdapterEndpointError('unreachable')), connectDeadlineMs)
+        timer = setTimeout(() => reject(new EndpointError('unreachable')), connectDeadlineMs)
       }),
     ])
   } catch {
-    throw new AdapterEndpointError('unreachable')
+    throw new EndpointError('unreachable')
   } finally {
     clearTimeout(timer)
   }
 }
 
-export async function resolveAdapterEndpoint(kind: AdapterKind, endpoint: string, options: SocketOptions = {}) {
-  const url = endpointUrl(kind, endpoint)
+export async function resolveHomeAssistantSocket(endpoint: string, options: SocketOptions = {}) {
+  const url = socketUrl(endpoint)
   const hostname = url.hostname.replace(/^\[|\]$/g, '')
   const privateOnly = url.protocol === 'ws:'
-  if (privateOnly && kind === 'adapter' && (isIP(hostname) || !options.privateDockerHosts?.has(hostname))) {
-    throw new AdapterEndpointError('restrictedEndpoint')
-  }
   const addresses = await resolveAll(hostname, options.lookupAll ?? (name => lookup(name, { all: true })))
-  if (!addresses.length) throw new AdapterEndpointError('unreachable')
-  if (addresses.some(address => !allowedAddress(address, privateOnly))) throw new AdapterEndpointError('restrictedEndpoint')
+  if (!addresses.length) throw new EndpointError('unreachable')
+  if (addresses.some(address => !allowedAddress(address, privateOnly))) throw new EndpointError('restrictedEndpoint')
   return { url, hostname, address: addresses[0] }
 }
 
 export async function resolveHttpDestination(url: URL, privateEndpoint: boolean, options: SocketOptions = {}) {
   const hostname = url.hostname.replace(/^\[|\]$/g, '')
   if (privateEndpoint ? !isIP(hostname) || !['http:', 'https:'].includes(url.protocol) : url.protocol !== 'https:') {
-    throw new AdapterEndpointError('restrictedEndpoint')
+    throw new EndpointError('restrictedEndpoint')
   }
   const addresses = await resolveAll(hostname, options.lookupAll ?? (name => lookup(name, { all: true })))
-  if (!addresses.length) throw new AdapterEndpointError('unreachable')
+  if (!addresses.length) throw new EndpointError('unreachable')
   const allowed = (address: LookupAddress) => {
     if (!allowedAddress(address, privateEndpoint)) return false
     if (privateEndpoint) return true
@@ -116,7 +107,7 @@ export async function resolveHttpDestination(url: URL, privateEndpoint: boolean,
       ? !lan.check(address.address) && !nonPublicV4.check(address.address)
       : !lan.check(address.address, 'ipv6')
   }
-  if (!addresses.every(allowed)) throw new AdapterEndpointError('restrictedEndpoint')
+  if (!addresses.every(allowed)) throw new EndpointError('restrictedEndpoint')
   return pinnedLookup(hostname, addresses[0])
 }
 
@@ -125,7 +116,7 @@ export async function resolveHttpDestination(url: URL, privateEndpoint: boolean,
  * the checked address. `path` is joined to the endpoint's own path.
  */
 export async function resolveHomeAssistantHttp(endpoint: string, path: string, search: string, options: SocketOptions = {}) {
-  const { url: socket, hostname, address } = await resolveAdapterEndpoint('home-assistant', endpoint, options)
+  const { url: socket, hostname, address } = await resolveHomeAssistantSocket(endpoint, options)
   const url = new URL(socket)
   url.protocol = socket.protocol === 'wss:' ? 'https:' : 'http:'
   url.pathname = socket.pathname.replace(/\/api\/websocket$/, '') + path
@@ -136,7 +127,7 @@ export async function resolveHomeAssistantHttp(endpoint: string, path: string, s
 function pinnedLookup(hostname: string, address: LookupAddress): LookupFunction {
   return (host, request, done) => {
     if (host !== hostname) {
-      done(new AdapterEndpointError('restrictedEndpoint'), '', 0)
+      done(new EndpointError('restrictedEndpoint'), '', 0)
       return
     }
     if (request.all) done(null, [address])
@@ -146,11 +137,11 @@ function pinnedLookup(hostname: string, address: LookupAddress): LookupFunction 
 
 // Construct the socket after checking its resolved addresses. Attach transport listeners
 // immediately after awaiting this function. The socket has not completed its handshake yet.
-export async function dialAdapterSocket(kind: AdapterKind, endpoint: string, credential: string, options: SocketOptions = {}) {
+export async function dialHomeAssistantSocket(endpoint: string, options: SocketOptions = {}) {
   const deadline = performance.now() + connectDeadlineMs
-  const { url, hostname, address } = await resolveAdapterEndpoint(kind, endpoint, options)
+  const { url, hostname, address } = await resolveHomeAssistantSocket(endpoint, options)
   const remaining = Math.floor(deadline - performance.now())
-  if (remaining <= 0) throw new AdapterEndpointError('unreachable')
+  if (remaining <= 0) throw new EndpointError('unreachable')
   // Use a fresh direct connection and keep the configured hostname for Host and TLS verification.
   const socketOptions = {
     agent: false as const,
@@ -160,11 +151,9 @@ export async function dialAdapterSocket(kind: AdapterKind, endpoint: string, cre
     rejectUnauthorized: true,
     handshakeTimeout: remaining,
     perMessageDeflate: false,
-    maxPayload: kind === 'adapter' ? adapterV1FrameBytes : 8 * 1024 * 1024,
+    maxPayload: 8 * 1024 * 1024,
   }
-  const socket = kind === 'adapter'
-    ? new WebSocket(url, adapterV1Subprotocol, { ...socketOptions, headers: { Authorization: 'Bearer ' + credential } })
-    : new WebSocket(url, socketOptions)
+  const socket = new WebSocket(url, socketOptions)
   const timer = setTimeout(() => socket.terminate(), remaining)
   timer.unref()
   socket.once('open', () => clearTimeout(timer))

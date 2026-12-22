@@ -1,7 +1,7 @@
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
-import { AdapterEndpointError, resolveHttpDestination } from './adapter-socket.ts'
-import type { SocketOptions } from './adapter-socket.ts'
+import { EndpointError, resolveHttpDestination } from './endpoint-policy.ts'
+import type { SocketOptions } from './endpoint-policy.ts'
 
 export class HttpReadError extends Error {
   readonly code: 'unreachable' | 'incompatible' | 'restrictedEndpoint' | 'httpStatus'
@@ -88,7 +88,7 @@ export async function readHttpJson(url: URL, options: {
   try {
     lookup = await resolveHttpDestination(url, options.privateEndpoint ?? false, options.socketOptions)
   } catch (error) {
-    if (error instanceof AdapterEndpointError && error.reason !== 'unreachable') throw new HttpReadError('restrictedEndpoint')
+    if (error instanceof EndpointError && error.reason !== 'unreachable') throw new HttpReadError('restrictedEndpoint')
     throw new HttpReadError('unreachable')
   }
   const signal = AbortSignal.any([options.signal, AbortSignal.timeout(5000)])
@@ -138,7 +138,7 @@ export async function readHttpBytes(url: URL, options: { limit: number; headers?
   try {
     lookup = await resolveHttpDestination(url, false)
   } catch (error) {
-    if (error instanceof AdapterEndpointError && error.reason !== 'unreachable') throw new HttpReadError('restrictedEndpoint')
+    if (error instanceof EndpointError && error.reason !== 'unreachable') throw new HttpReadError('restrictedEndpoint')
     throw new HttpReadError('unreachable')
   }
   const signal = AbortSignal.any([options.signal, AbortSignal.timeout(5000)])

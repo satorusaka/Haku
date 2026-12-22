@@ -3,7 +3,7 @@
   "info": {
     "title": "Haku production server",
     "version": "1.0.0-draft.1",
-    "description": "Proposed household server contract for architecture review. Same-origin HTTPS. All state-changing browser operations and the WebSocket handshake require the configured Origin. Explicit revocation uses 410 for recognized device credentials. API body responses are no-store. Error responses use RFC 9457. Lists use opaque cursors scoped by actor and query. Check realtime.md for the WebSocket and external adapter contracts."
+    "description": "Proposed household server contract for architecture review. Same-origin HTTPS. All state-changing browser operations and the WebSocket handshake require the configured Origin. Explicit revocation uses 410 for recognized device credentials. API body responses are no-store. Error responses use RFC 9457. Lists use opaque cursors scoped by actor and query. Check realtime.md for the WebSocket and provider contracts."
   },
   "servers": [
     {
@@ -2164,6 +2164,59 @@
         }
       }
     },
+    "/api/v1/integration-providers": {
+      "get": {
+        "operationId": "listIntegrationProviders",
+        "summary": "List everything that can be connected: built-in providers, then installed extensions",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/IntegrationProvider"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
     "/api/v1/integrations/test": {
       "post": {
         "operationId": "testIntegration",
@@ -2284,7 +2337,7 @@
             "$ref": "#/components/responses/Problem422"
           }
         },
-        "description": "Owner only. Nothing is saved. With extensionId, key and value: checks an address typed for an address setting that the extension’s runtime module reaches as a local device, under the same rules as the module’s requests, then opens a connection to it (422 ADDRESS_NOT_TESTABLE for any other setting). With kind and endpoint: checks a Home Assistant or external adapter address under the connection policy and opens its WebSocket without a token; Home Assistant reports its version in detail.",
+        "description": "Owner only. Nothing is saved. With extensionId, key and value: checks an address typed for an address setting that the extension’s runtime module reaches as a local device, under the same rules as the module’s requests, then opens a connection to it (422 ADDRESS_NOT_TESTABLE for any other setting). With kind and endpoint: checks a Home Assistant address under the connection policy and opens its WebSocket without a token; detail carries its version.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2325,8 +2378,7 @@
                     "properties": {
                       "kind": {
                         "enum": [
-                          "home-assistant",
-                          "adapter"
+                          "home-assistant"
                         ]
                       },
                       "endpoint": {
@@ -2459,7 +2511,7 @@
             "$ref": "#/components/responses/Problem503"
           }
         },
-        "description": "Owner-only. Home Assistant and external adapter connections start with Allow device control on unless allowDeviceControl is false (ADR-025). Creating with writes on records integration.write.enable."
+        "description": "Owner-only. New connections start with Allow device control on unless allowDeviceControl is false (ADR-025). Creating with writes on records integration.write.enable."
       }
     },
     "/api/v1/integrations/{integrationId}": {
@@ -2639,7 +2691,7 @@
     "/api/v1/integrations/{integrationId}/connection": {
       "get": {
         "operationId": "getIntegrationConnection",
-        "summary": "Read the editable connection details of a Home Assistant or external adapter integration",
+        "summary": "Read an integration's editable connection details",
         "tags": [
           "integrations"
         ],
@@ -3153,6 +3205,255 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/IntegrationImpact"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/integrations/{integrationId}/replacement": {
+      "get": {
+        "operationId": "planIntegrationReplacement",
+        "summary": "List what uses a connection and, with a replacement chosen, the suggested matches",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PathIntegrationId"
+          },
+          {
+            "name": "with",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationReplacementPlan"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      },
+      "post": {
+        "operationId": "replaceIntegration",
+        "summary": "Move published widgets, drafts and household defaults to another connection's resources",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PathIntegrationId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "with",
+                  "resources"
+                ],
+                "properties": {
+                  "with": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "resources": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "from",
+                        "to"
+                      ],
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "to": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 2000
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationReplacement"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/integration-replacements/{replacementId}/undo": {
+      "post": {
+        "operationId": "undoIntegrationReplacement",
+        "summary": "Put back what a replacement changed, for 15 minutes; displays changed since are kept",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "name": "replacementId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "keptDisplays"
+                  ],
+                  "properties": {
+                    "keptDisplays": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -8729,7 +9030,7 @@
                       "type": "string",
                       "maxLength": 16384
                     },
-                    "description": "Values for the adapter settings the linked extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted and sends them to the adapter in hello. On update, a setting left out keeps its stored value while the endpoint stays the same."
+                    "description": "Values for the settings the extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
                   }
                 }
               }
@@ -8836,7 +9137,7 @@
                       "type": "string",
                       "maxLength": 16384
                     },
-                    "description": "Values for the adapter settings the linked extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted and sends them to the adapter in hello. On update, a setting left out keeps its stored value while the endpoint stays the same."
+                    "description": "Values for the settings the extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
                   }
                 }
               }
@@ -10665,7 +10966,7 @@
           },
           "allowDeviceControl": {
             "type": "boolean",
-            "description": "The Owner has allowed device control for this integration. On by default for new Home Assistant and external adapter connections; off after restore."
+            "description": "The Owner has allowed device control for this integration. On by default for new connections; off after restore."
           },
           "integrationName": {
             "type": "string",
@@ -10722,7 +11023,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1999,
-            "description": "The resource's place in pickers when its adapter gives one, lowest first. Resources without one follow by label."
+            "description": "The resource's place in pickers when its provider gives one, lowest first. Resources without one follow by label."
           },
           "color": {
             "$ref": "#/components/schemas/CalendarColor",
@@ -11595,8 +11896,7 @@
               },
               "kind": {
                 "enum": [
-                  "extension",
-                  "adapter"
+                  "extension"
                 ]
               },
               "endpoint": {
@@ -11608,7 +11908,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 4096,
-                "description": "The adapter token. Leave it out for a haku-runtime:// endpoint, which runs an installed extension's code on the server and has no token (ADR-041)."
+                "description": "The token Home Assistant asks for. Leave it out for a haku-runtime:// endpoint, which runs an installed extension's code on the server and has no token (ADR-041)."
               },
               "extensionId": {
                 "anyOf": [
@@ -11620,7 +11920,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Link the adapter to an installed extension so it can provide that extension's capabilities. Fixed for the connection's life."
+                "description": "The installed extension this connection runs, whose capabilities it can provide. Fixed for the connection's life."
               },
               "settings": {
                 "type": "object",
@@ -11632,7 +11932,7 @@
                   "type": "string",
                   "maxLength": 16384
                 },
-                "description": "Values for the adapter settings the linked extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted and sends them to the adapter in hello. On update, a setting left out keeps its stored value while the endpoint stays the same."
+                "description": "Values for the settings the extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
               }
             },
             "required": [
@@ -11686,8 +11986,7 @@
               },
               "kind": {
                 "enum": [
-                  "extension",
-                  "adapter"
+                  "extension"
                 ]
               },
               "endpoint": {
@@ -11727,8 +12026,7 @@
             "type": "string",
             "enum": [
               "home-assistant",
-              "extension",
-              "adapter"
+              "extension"
             ]
           },
           "enabled": {
@@ -11770,17 +12068,17 @@
                 "type": "null"
               }
             ],
-            "description": "The installed extension whose capabilities an external adapter provides (ADR-031). Null when not linked."
+            "description": "The installed extension this connection runs (ADR-031). Null for Home Assistant."
           },
           "rejectedReports": {
             "type": "integer",
             "minimum": 0,
             "description": "Reports and events dropped since the server started because they didn't match their capability's schema. Present on reads and diagnostics."
           },
-          "sensorsOmitted": {
+          "resourcesOmitted": {
             "type": "integer",
             "minimum": 0,
-            "description": "Eligible Home Assistant sensors omitted at the 2,000-resource limit. Present on integration details after discovery."
+            "description": "Resources left out at the 2,000-resource limit, such as Home Assistant sensors. Present on integration details after discovery."
           }
         },
         "required": [
@@ -13085,7 +13383,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 120,
-                "description": "Optional. Left out, the connection is named after its provider: \"Home Assistant · <location name>\", the adapter’s providerName, or the linked extension’s title."
+                "description": "Optional. Left out, the connection is named after its provider: \"Home Assistant · <location name>\", the name an extension’s module gives, or the extension’s title."
               },
               "kind": {
                 "const": "home-assistant"
@@ -13120,12 +13418,11 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 120,
-                "description": "Optional. Left out, the connection is named after its provider: \"Home Assistant · <location name>\", the adapter’s providerName, or the linked extension’s title."
+                "description": "Optional. Left out, the connection is named after its provider: \"Home Assistant · <location name>\", the name an extension’s module gives, or the extension’s title."
               },
               "kind": {
                 "enum": [
-                  "extension",
-                  "adapter"
+                  "extension"
                 ]
               },
               "endpoint": {
@@ -13137,7 +13434,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 4096,
-                "description": "The adapter token. Leave it out for a haku-runtime:// endpoint, which runs an installed extension's code on the server and has no token (ADR-041)."
+                "description": "The token Home Assistant asks for. Leave it out for a haku-runtime:// endpoint, which runs an installed extension's code on the server and has no token (ADR-041)."
               },
               "allowDeviceControl": {
                 "type": "boolean",
@@ -13154,7 +13451,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Link the adapter to an installed extension so it can provide that extension's capabilities. Fixed for the connection's life."
+                "description": "The installed extension this connection runs, whose capabilities it can provide. Fixed for the connection's life."
               },
               "settings": {
                 "type": "object",
@@ -13166,7 +13463,7 @@
                   "type": "string",
                   "maxLength": 16384
                 },
-                "description": "Values for the adapter settings the linked extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted and sends them to the adapter in hello. On update, a setting left out keeps its stored value while the endpoint stays the same."
+                "description": "Values for the settings the extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
               }
             },
             "required": [
@@ -15586,8 +15883,7 @@
               },
               "kind": {
                 "enum": [
-                  "extension",
-                  "adapter"
+                  "extension"
                 ]
               },
               "endpoint": {
@@ -15611,7 +15907,7 @@
                   "type": "string",
                   "maxLength": 16384
                 },
-                "description": "Values for the adapter settings the linked extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted and sends them to the adapter in hello. On update, a setting left out keeps its stored value while the endpoint stays the same."
+                "description": "Values for the settings the extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
               }
             },
             "required": [
@@ -15639,8 +15935,7 @@
           "kind": {
             "enum": [
               "home-assistant",
-              "extension",
-              "adapter"
+              "extension"
             ]
           },
           "endpoint": {
@@ -15650,7 +15945,7 @@
           },
           "settings": {
             "type": "object",
-            "description": "The linked extension's adapter settings: a plain setting's stored value, and only whether a secret one is set. Absent when the extension declares none.",
+            "description": "The extension's settings: a plain setting's stored value, and only whether a secret one is set. Absent when the extension declares none.",
             "additionalProperties": {
               "oneOf": [
                 {
@@ -15741,9 +16036,9 @@
             "additionalProperties": false,
             "required": [
               "running",
+              "restarts",
               "location",
-              "trustedCertificates",
-              "oauth"
+              "trustedCertificates"
             ],
             "properties": {
               "running": {
@@ -15759,8 +16054,9 @@
                   "$ref": "#/components/schemas/IntegrationRuntimeCertificate"
                 }
               },
-              "oauth": {
-                "$ref": "#/components/schemas/IntegrationRuntimeOAuth"
+              "restarts": {
+                "type": "integer",
+                "minimum": 0
               }
             }
           },
@@ -15781,16 +16077,21 @@
               "bytesIn",
               "openConnections",
               "droppedMessages",
-              "memory",
+              "usage",
+              "restarts",
               "logs",
               "location",
               "trustedCertificates",
-              "untrustedCertificates",
-              "oauth"
+              "untrustedCertificates"
             ],
             "properties": {
               "running": {
                 "const": true
+              },
+              "restarts": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Times the connection stopped by itself and was started again, since the server started."
               },
               "module": {
                 "type": "string",
@@ -15875,14 +16176,15 @@
                 "type": "integer",
                 "minimum": 0
               },
-              "memory": {
+              "usage": {
                 "oneOf": [
                   {
                     "type": "object",
                     "additionalProperties": false,
                     "required": [
                       "rss",
-                      "engineBytes"
+                      "engineBytes",
+                      "cpuPercent"
                     ],
                     "properties": {
                       "rss": {
@@ -15892,6 +16194,11 @@
                       "engineBytes": {
                         "type": "integer",
                         "minimum": 0
+                      },
+                      "cpuPercent": {
+                        "type": "number",
+                        "minimum": 0,
+                        "description": "Share of one CPU core over the last 10 to 20 seconds."
                       }
                     }
                   },
@@ -15963,68 +16270,8 @@
                     }
                   }
                 }
-              },
-              "oauth": {
-                "$ref": "#/components/schemas/IntegrationRuntimeOAuth"
               }
             }
-          }
-        ]
-      },
-      "IntegrationRuntimeOAuth": {
-        "oneOf": [
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "provider",
-              "host",
-              "scopes",
-              "redirectUri",
-              "signedIn",
-              "problem"
-            ],
-            "properties": {
-              "provider": {
-                "type": "string",
-                "maxLength": 40
-              },
-              "host": {
-                "type": "string",
-                "maxLength": 253
-              },
-              "scopes": {
-                "type": "array",
-                "maxItems": 32,
-                "items": {
-                  "type": "string",
-                  "maxLength": 200
-                }
-              },
-              "redirectUri": {
-                "type": "string",
-                "format": "uri",
-                "maxLength": 500
-              },
-              "signedIn": {
-                "type": "boolean"
-              },
-              "problem": {
-                "oneOf": [
-                  {
-                    "type": "string",
-                    "maxLength": 200
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              }
-            },
-            "description": "The OAuth 2 sign-in the connection's module declares (HAK-212). redirectUri is what the Owner registers with the provider. Tokens never appear here."
-          },
-          {
-            "type": "null"
           }
         ]
       },
@@ -18242,6 +18489,361 @@
           "sources"
         ],
         "additionalProperties": false
+      },
+      "IntegrationProvider": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "extensionId",
+          "title",
+          "description",
+          "icon",
+          "builtIn",
+          "connections",
+          "endpoint",
+          "address",
+          "signsInAtAddress",
+          "token",
+          "settings",
+          "testableSettings",
+          "controls",
+          "household"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "home-assistant",
+              "extension"
+            ]
+          },
+          "extensionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "builtIn": {
+            "type": "boolean"
+          },
+          "connections": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "endpoint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "placeholder"
+                ],
+                "properties": {
+                  "placeholder": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "signsInAtAddress": {
+            "type": "boolean"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "label",
+                  "help"
+                ],
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "help": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "settings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A setting as the extension manifest declares it."
+            }
+          },
+          "testableSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "controls": {
+            "type": "boolean"
+          },
+          "household": {
+            "type": "boolean"
+          }
+        },
+        "description": "What the Owner can connect: how it looks, where it connects, how it signs in and what it asks for."
+      },
+      "IntegrationReplacementPlan": {
+        "type": "object",
+        "required": [
+          "resources",
+          "candidates",
+          "displays"
+        ],
+        "properties": {
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "label",
+                "needs",
+                "widgetCount",
+                "householdDefault",
+                "match"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "needs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "widgetCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "householdDefault": {
+                  "type": "boolean"
+                },
+                "match": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "resourceId",
+                        "doubt"
+                      ],
+                      "properties": {
+                        "resourceId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "doubt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "name",
+                                "kind",
+                                "several"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "label",
+                "capabilities"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "capabilities": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "displays": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "published",
+                "unpublishedEdits",
+                "widgets"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "published": {
+                  "type": "boolean"
+                },
+                "unpublishedEdits": {
+                  "type": "boolean"
+                },
+                "widgets": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "What uses a connection. With a replacement chosen, each resource's best match and every candidate."
+      },
+      "IntegrationReplacement": {
+        "type": "object",
+        "required": [
+          "id",
+          "displays",
+          "keptDisplays",
+          "householdDefaults"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displays": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "widgetCount"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "widgetCount": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "keptDisplays": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "householdDefaults": {
+            "type": "boolean"
+          }
+        },
+        "description": "What a replacement changed. keptDisplays couldn't be published with the new resources, so they weren't changed."
       }
     },
     "parameters": {

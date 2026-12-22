@@ -8,7 +8,7 @@ const purpose = 'haku:v1:integration-credential'
 export function integrationCredentialCipher(primaryKey: Buffer) {
   if (primaryKey.length !== 32) throw new Error('The Haku encryption key must be 32 bytes.')
   const key = Buffer.from(hkdfSync('sha256', primaryKey, Buffer.alloc(0), purpose, 32))
-  // A connection's extension adapter settings are sealed apart from its token, so one envelope can't stand in for the other.
+  // A connection's extension settings are sealed apart from its token, so one envelope can't stand in for the other.
   const associatedData = (integrationId: string, scope?: 'settings') => Buffer.from(`${purpose}:${integrationId}${scope ? ':' + scope : ''}:v1`)
   return {
     seal(integrationId: string, credential: string, scope?: 'settings') {

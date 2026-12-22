@@ -1,111 +1,65 @@
-import { randomUUID } from 'node:crypto'
+// Five stand-in Home Assistant servers with 100 lights each, on ports 8081 to 8085, and the controls the workload
+// drives them with on 8080.
 import { createServer } from 'node:http'
-import { WebSocket, WebSocketServer } from 'ws'
+import { fakeHomeAssistant } from '../../apps/server/test-support/fake-ha-v1.mjs'
 
 const token = process.env.HAKU_WORKLOAD_TOKEN
 if (!/^[a-f0-9]{64}$/.test(token ?? '')) throw new Error('Set the disposable provider token.')
-const capability = 'light.power.v1'
-const protocol = 'haku.adapter.v1'
-const keyFor = index => `light.fixture-${String(index).padStart(3, '0')}`
-const providers = Array.from({ length: 5 }, (_, index) => ({
-  id: `00000000-0000-4000-8000-00000000000${index + 1}`,
-  sockets: new Set(), values: Array(100).fill(false), cursor: 0, sent: 0, offline: false,
-}))
-const resources = Array.from({ length: 100 }, (_, index) => ({
-  key: keyFor(index), label: `Fixture light ${String(index).padStart(3, '0')}`, capabilities: [capability],
-}))
-const report = (provider, index, reportedAt) => ({
-  key: keyFor(index), capability, reportedAt, availability: 'ready', value: { isOn: provider.values[index] },
-})
-const server = createServer((request, response) => {
-  if (request.headers.authorization !== `Bearer ${token}`) return response.writeHead(401).end()
-  if (request.method === 'PUT' && (request.url === '/fixture/offline' || request.url === '/fixture/online')) {
-    const provider = providers[0]
-    provider.offline = request.url === '/fixture/offline'
-    if (provider.offline) for (const connection of provider.sockets) connection.socket.terminate()
-    return response.writeHead(204).end()
-  }
-  if (request.method === 'GET' && request.url === '/fixture/stats') {
-    return response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(providers.map(provider => ({
-      sent: provider.sent, offline: provider.offline, connected: provider.sockets.size,
-    }))))
-  }
-  if (request.method === 'GET' && request.url === '/fixture/clock') {
-    return response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ now: Date.now() }))
-  }
-  response.writeHead(404).end()
-})
-const websocket = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024, perMessageDeflate: false })
-server.on('upgrade', (request, socket, head) => {
-  const index = /^\/adapter\/([0-4])$/.exec(request.url)?.[1]
-  const provider = providers[index]
-  if (!provider || request.headers.authorization !== `Bearer ${token}` || request.headers['sec-websocket-protocol'] !== protocol) {
-    return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
-  }
-  if (provider.offline) return socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n')
-  websocket.handleUpgrade(request, socket, head, active => connect(active, provider))
-})
+const lights = 100
+const hex = (provider, light) => `${provider}${String(light).padStart(3, '0')}`.padStart(32, '0')
+const entity = index => `light.fixture_${String(index).padStart(3, '0')}`
+let clock = 0
+/** Later than every earlier report, even within one millisecond: Haku drops a state no newer than the last. */
+const now = () => {
+  clock = Math.max(Date.now() * 1000, clock + 1)
+  return new Date(Math.floor(clock / 1000)).toISOString().replace('Z', String(clock % 1000).padStart(3, '0') + '+00:00')
+}
 
-function connect(socket, provider) {
-  let generation
-  let incoming = 0
-  let outgoing = 0
-  const deadline = setTimeout(() => socket.terminate(), 5000)
-  const connection = {
-    socket,
-    send(body) {
-      if (socket.readyState !== WebSocket.OPEN) return
-      if (socket.bufferedAmount > 256 * 1024) return socket.terminate()
-      socket.send(JSON.stringify({ v: 1, generation, seq: ++outgoing, ...body }))
-    },
+const providers = await Promise.all(Array.from({ length: 5 }, async (_, id) => {
+  const server = await fakeHomeAssistant({ after: () => {} }, '0.0.0.0', 8081 + id)
+  const provider = { server, cursor: 0, sent: 0 }
+  server.credential = token
+  server.accountId = '2b9e1f7ac3d84e55b6a0d1c2e3f4a5b' + id
+  server.states = Array.from({ length: lights }, (_, index) => ({
+    entity_id: entity(index), state: 'off', last_updated: now(), attributes: { friendly_name: `Fixture light ${String(index).padStart(3, '0')}` },
+  }))
+  server.registry = server.states.map(({ entity_id }, index) => ({ id: hex(id + 1, index), entity_id, disabled_by: null }))
+  server.serviceReply = call => {
+    const index = server.states.findIndex(state => state.entity_id === call.target?.entity_id)
+    if (index < 0 || !['turn_on', 'turn_off'].includes(call.service)) return { success: false, error: { code: 'not_found' } }
+    set(provider, index, call.service === 'turn_on')
+    return { success: true, result: {} }
   }
-  const { send } = connection
-  socket.on('error', () => socket.terminate())
-  socket.once('close', () => { clearTimeout(deadline); provider.sockets.delete(connection) })
-  socket.on('message', raw => {
-    let frame
-    try { frame = JSON.parse(raw.toString()) } catch { return socket.close(1008) }
-    if (frame.v !== 1 || frame.seq !== ++incoming) return socket.close(1008)
-    if (!generation) {
-      if (frame.type !== 'hello') return socket.close(1008)
-      generation = frame.generation
-      clearTimeout(deadline)
-      const snapshotId = randomUUID()
-      send({ type: 'ready', major: 1, adapterName: 'Haku load fixture', adapterVersion: '1.0.0',
-        providerInstanceId: provider.id, capabilities: [capability] })
-      send({ type: 'catalog', snapshotId, batch: 0, final: true, resources })
-      const time = new Date().toISOString()
-      send({ type: 'observations', observations: resources.map((_, index) => report(provider, index, time)) })
-      send({ type: 'baseline.end', snapshotId })
-      provider.sockets.add(connection)
-      return
-    }
-    if (frame.generation !== generation) return socket.close(1008)
-    if (frame.type === 'ping') return send({ type: 'pong', nonce: frame.nonce })
-    if (frame.type === 'invoke') {
-      const index = resources.findIndex(resource => resource.key === frame.key)
-      if (index < 0 || frame.action !== 'setPower' || typeof frame.args?.isOn !== 'boolean') {
-        return send({ type: 'result', invocationId: frame.invocationId, outcome: 'declined' })
-      }
-      provider.values[index] = frame.args.isOn
-      const observations = [report(provider, index, new Date().toISOString())]
-      for (const connection of provider.sockets) connection.send({ type: 'observations', observations })
-      send({ type: 'result', invocationId: frame.invocationId, outcome: 'accepted' })
-      return
-    }
-    socket.close(1008)
-  })
+  return provider
+}))
+
+function set({ server }, index, isOn) {
+  const previous = server.states[index]
+  server.states[index] = { ...previous, state: isOn ? 'on' : 'off', last_updated: now() }
+  server.stateChange(previous.entity_id, server.states[index], previous)
 }
 
 let next = 0
 setInterval(() => {
   const provider = providers[next++ % providers.length]
-  if (provider.offline || !provider.sockets.size) return
+  if (provider.server.offline || !provider.server.connections()) return
   const index = provider.cursor++ % 20
-  provider.values[index] = !provider.values[index]
-  const observations = [report(provider, index, new Date().toISOString())]
-  for (const socket of provider.sockets) socket.send({ type: 'observations', observations })
+  set(provider, index, provider.server.states[index].state === 'off')
   provider.sent++
 }, 100)
 
-server.listen(8080, '0.0.0.0')
+createServer((request, response) => {
+  if (request.headers.authorization !== `Bearer ${token}`) return response.writeHead(401).end()
+  const json = value => response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(value))
+  if (request.method === 'PUT' && (request.url === '/fixture/offline' || request.url === '/fixture/online')) {
+    const { server } = providers[0]
+    server.offline = request.url === '/fixture/offline'
+    if (server.offline) server.disconnect()
+    return response.writeHead(204).end()
+  }
+  if (request.method === 'GET' && request.url === '/fixture/stats') {
+    return json(providers.map(({ server, sent }) => ({ sent, offline: server.offline, connected: server.connections() })))
+  }
+  if (request.method === 'GET' && request.url === '/fixture/clock') return json({ now: Date.now() })
+  response.writeHead(404).end()
+}).listen(8080, '0.0.0.0')

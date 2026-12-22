@@ -1,7 +1,7 @@
 import { refreshHouseholdFollowersLater } from '../displays/household-followers.ts'
 import { randomUUID } from 'node:crypto'
-import { adapterV1BatchSize, adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema, adapterSettingsMax } from '@haku/contracts'
-import type { AdapterV1Resource } from '@haku/contracts'
+import { providerBatchSize, providerMaxResources, providerResourceKeySchema, providerResourceSchema, adapterSettingsMax } from '@haku/contracts'
+import type { ProviderResource } from '@haku/contracts'
 import { nearestCalendarColor } from '@haku/contracts/v3'
 import type { PoolClient } from 'pg'
 import { z } from 'zod'
@@ -12,11 +12,11 @@ import { providerKinds, providerOf } from './providers.ts'
 const displayText = z.string().min(1).max(120).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
 const generationSchema = z.uuid()
 const sequenceSchema = z.int().positive()
-const snapshotSchema = z.array(adapterV1ResourceSchema).max(adapterV1MaxResources)
+const snapshotSchema = z.array(providerResourceSchema).max(providerMaxResources)
 const deltaSchema = z.strictObject({
-  upserts: z.array(adapterV1ResourceSchema).max(adapterV1BatchSize),
-  retiredKeys: z.array(adapterV1ResourceKeySchema).max(adapterV1BatchSize),
-}).refine(delta => delta.upserts.length + delta.retiredKeys.length <= adapterV1BatchSize)
+  upserts: z.array(providerResourceSchema).max(providerBatchSize),
+  retiredKeys: z.array(providerResourceKeySchema).max(providerBatchSize),
+}).refine(delta => delta.upserts.length + delta.retiredKeys.length <= providerBatchSize)
 export const integrationCredentialSchema = z.string().min(1).max(4096).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
 /** The fields of a connection's configuration; parse with integrationConfigurationSchema, which checks them together. */
 export const integrationConfigurationFields = z.strictObject({
@@ -25,7 +25,7 @@ export const integrationConfigurationFields = z.strictObject({
   endpoint: z.string().max(2048).pipe(z.url()).refine(value => {
     const url = new URL(value)
     // haku-runtime://<module> names the runtime module an extension connection runs (ADR-041).
-    return ['http:', 'https:', 'ws:', 'wss:', 'haku-runtime:'].includes(url.protocol)
+    return ['http:', 'https:', 'haku-runtime:'].includes(url.protocol)
       && !url.username && !url.password && !url.search && !url.hash
   }),
   credential: integrationCredentialSchema,
@@ -39,11 +39,11 @@ export function addressSuitsProvider(input: { kind: z.infer<typeof integrationCo
 const addressCheck = { path: ['endpoint'], message: 'This address does not suit the integration kind.' }
 export const integrationConfigurationSchema = integrationConfigurationFields.refine(addressSuitsProvider, addressCheck)
 
-/** The Owner's values for the adapter settings a linked extension declares, by key (ADR-016 amendment, 14 December 2026). */
+/** The Owner's values for the settings a linked extension declares, by key (ADR-016 amendment, 14 December 2026). */
 export const adapterSettingsInputSchema = z.record(z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/), z.string().max(16_384))
   .refine(values => Object.keys(values).length <= adapterSettingsMax, `An extension declares at most ${adapterSettingsMax} adapter settings.`)
 /**
- * An update may leave out the credential to keep the stored one, but only while the endpoint stays the same. Adapter
+ * An update may leave out the credential to keep the stored one, but only while the endpoint stays the same. Extension
  * settings left out keep their stored values on the same terms.
  */
 export const integrationUpdateSchema = integrationConfigurationFields.extend({
@@ -54,7 +54,7 @@ type CredentialCipher = ReturnType<typeof integrationCredentialCipher>
 type Delta = z.infer<typeof deltaSchema>
 export type IntegrationConfiguration = z.infer<typeof integrationConfigurationSchema>
 export type IntegrationUpdate = z.infer<typeof integrationUpdateSchema>
-/** An extension connection, or an external adapter, provides the capabilities of one installed extension (ADR-031). */
+/** An extension connection provides the capabilities of one installed extension (ADR-031). */
 export type ExternalEnrollment = IntegrationConfiguration & { extensionId?: string | null; settings?: Record<string, string> }
 export type IntegrationEnrollment = ExternalEnrollment
 export type IntegrationKind = IntegrationEnrollment['kind']
@@ -112,8 +112,8 @@ function verifyDistinctKeys(keys: string[]) {
   if (new Set(keys).size !== keys.length) throw new Error('Catalog update contains repeated resource keys.')
 }
 
-async function upsertResources(db: PoolClient, integrationId: string, resources: AdapterV1Resource[]) {
-  // The picker order (0089) is only written by adapters that send one, so catalogs without it work on any schema.
+async function upsertResources(db: PoolClient, integrationId: string, resources: ProviderResource[]) {
+  // The picker order (0089) is only written by providers that send one, so catalogs without it work on any schema.
   const ordered = resources.some(resource => resource.order !== undefined)
   // Requested icons (0100) are written whenever the schema has them, so one that now translates is cleared.
   const requested = (await db.query(`SELECT 1 FROM information_schema.columns
@@ -150,7 +150,7 @@ export async function activeCatalogIdentities(db: PoolClient, integrationId: str
 }
 
 // Call within a transaction after assembling a complete snapshot for this connection.
-export async function replaceResourceCatalog(db: PoolClient, integrationId: string, generation: string, sequence: number, input: AdapterV1Resource[]) {
+export async function replaceResourceCatalog(db: PoolClient, integrationId: string, generation: string, sequence: number, input: ProviderResource[]) {
   if (await lockCatalog(db, integrationId, generation, sequence) !== 0) return false
   const resources = snapshotSchema.parse(input)
   const keys = resources.map(resource => resource.key)
@@ -165,7 +165,7 @@ export async function replaceResourceCatalog(db: PoolClient, integrationId: stri
   return true
 }
 
-// The adapter owns wire sequencing and baseline completion. The catalog additionally
+// The provider ingress owns sequencing and baseline completion. The catalog additionally
 // fences writes from older connections and serializes them with a replacement snapshot.
 export async function applyResourceChanges(db: PoolClient, integrationId: string, generation: string, sequence: number, input: Delta) {
   const previous = await lockCatalog(db, integrationId, generation, sequence)
@@ -177,7 +177,7 @@ export async function applyResourceChanges(db: PoolClient, integrationId: string
     SELECT count(*)::int AS count FROM haku_v1.resources
     WHERE integration_id = $1 AND retired_at IS NULL AND NOT (external_key = ANY($2::text[]))
   `, [integrationId, keys])
-  if (remaining.count + upserts.length > adapterV1MaxResources) throw new Error('Integration resource limit exceeded.')
+  if (remaining.count + upserts.length > providerMaxResources) throw new Error('Integration resource limit exceeded.')
   await db.query(`
     UPDATE haku_v1.resources SET retired_at = statement_timestamp()
     WHERE integration_id = $1 AND retired_at IS NULL AND external_key = ANY($2::text[])

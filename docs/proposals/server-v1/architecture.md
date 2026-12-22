@@ -9,12 +9,12 @@ flowchart LR
     Proxy --> Server[Haku Fastify server]
     Server --> DB[(Private PostgreSQL)]
     Server --> HA[Home Assistant]
-    Server --> Adapter[Operator-managed adapter service]
-    Adapter --> Upstream[Provider]
+    Server --> Runner[Sandboxed extension modules]
+    Server --> Upstream[Services those extensions may reach]
     Migrator[One-shot migration and maintenance commands] --> DB
 ```
 
-Run a single Node.js LTS/TypeScript process with Fastify and `pg`, a separate PostgreSQL 18 service, and one published Haku HTTP port behind the operator's trusted HTTPS reverse proxy. Use the existing Compose model as a starting point. Allow optional external adapters and an optional OIDC provider. No Redis or separate worker service is required in the reference install. A lifetime advisory lock on a dedicated DB connection fences the active process. On lost lock connectivity, stop admissions and dispatch, close realtime sessions, and exit. For migrations and restore, stop serving, acquire the same lock, verify its ownership and the schema version, and run the maintenance operation before restarting. [Node.js LTS](https://nodejs.org/en/about/previous-releases) · [PostgreSQL locks](https://www.postgresql.org/docs/18/explicit-locking.html)
+Run a single Node.js LTS/TypeScript process with Fastify and `pg`, a separate PostgreSQL 18 service, and one published Haku HTTP port behind the operator's trusted HTTPS reverse proxy. Use the existing Compose model as a starting point. Allow an optional OIDC provider. No Redis or separate worker service is required in the reference install. A lifetime advisory lock on a dedicated DB connection fences the active process. On lost lock connectivity, stop admissions and dispatch, close realtime sessions, and exit. For migrations and restore, stop serving, acquire the same lock, verify its ownership and the schema version, and run the maintenance operation before restarting. [Node.js LTS](https://nodejs.org/en/about/previous-releases) · [PostgreSQL locks](https://www.postgresql.org/docs/18/explicit-locking.html)
 
 ```text
 apps/server/src/
@@ -26,15 +26,15 @@ apps/server/src/
     displays/                  Display, profile, pairing and device credentials
     publications/              Drafts, activation, immutable revisions
     integrations/
-      adapters/home-assistant/ Provider translation
-      adapters/external/       Versioned external transport
+      providers/home-assistant/ Provider translation
+      runtime/                 Sandboxed extension modules and their broker
     widgets/                   Catalog, artifact validation and revision history
     runtime/                   Authorized projections, sockets and commands
     context/                   Navigation rules and bounded execution
     audit/                     Consequential change records
   platform/                    Config, database, HTTP, secrets and diagnostics
 apps/server/migrations/         One ordered migration history
-packages/contracts/            Shared HTTP, display and adapter wire schemas
+packages/contracts/            Shared HTTP, display and provider schemas
 ```
 
 Fastify validates transport inputs and emits consistent HTTP responses. Use trusted application schemas, strict body objects and bounded recursive validation. Keep package-defined documents as data validated by the server. Domain operations accept an actor, enforce rules and own their SQL. The app wires dependencies through narrow typed functions. Cross-module writes happen through those operations in a shared transaction. Integrations never update publications, attach display sockets, or handle human sessions. Keep direct SQL for explicit constraints and contention. Use PostgreSQL row-level locks for short contested operations, uniqueness constraints as backstops, and a general transaction helper with explicit lock ordering. Prefer generated contract artifacts or a CI comparison to maintain parity with runtime validation. [Fastify validation](https://fastify.dev/docs/latest/Reference/Validation-and-Serialization/)
@@ -79,6 +79,6 @@ Use UUIDs for server-created entities and stable IDs inside documents. Keep sett
 - **Publication.** A draft save supplies its expected version. Publish supplies expected draft version and currently active revision. Acquire the Space guard then display row, recheck editor access, resource enablement, current definitions and references, insert the complete revision and typed binding index, commit, then wake targeted subscribers. Widget activation locks the candidate definition first, then affected Spaces and displays in sorted order. Publication takes shared locks on the definitions it uses before the Space lock. Recheck affected bindings in the transaction. Pairing revocation uses the same Space guard. Integration policy and resource enablement updates serialize on the integration row. Atomic changes and immutable reads preserve a coherent runtime.
 - **External side effects.** A command transaction validates pairing, active revision, published binding, resource enablement, write policy, provider generation, typed capability and fresh availability before durable acceptance. The dispatcher takes the same policy locks, rechecks, commits a transition to dispatching, and sends under a bounded per-resource slot. Dispatch authorization is linearized at that committed transition. A revocation blocks later dispatch transitions. An already admitted provider operation can still finish. Never hold a DB transaction open waiting for a remote provider. If a crash or timeout leaves the outcome uncertain, return `unknown` and wait for a fresh report. Restart does not replay an uncertain command.
 - **Realtime and jobs.** State projections are coalesced in memory and published only to affected displays. A complete authenticated snapshot is the recovery source. Durable Context work is bounded and claimed in short transactions, with a unique rule/version/event effect key, source connection generation and deadline. Retry only idempotent database effects. Use the database queue for local business work and wake the same process after commit. Startup reconciles incomplete work and records invalid or expired navigation work as skipped. An obsolete generation cannot generate a new navigation effect. [PostgreSQL queue locking](https://www.postgresql.org/docs/18/sql-select.html)
-- **Lifecycle.** Disable readiness before draining. Reject new commands and jobs, allow bounded completion, then close sockets, stop adapters, and release the DB pool and singleton lock. Restart marks provider state stale until refreshed, expires undeliverable navigation intents, and reconciles orphaned dispatches as unknown. A provider failure stays local to that integration.
+- **Lifecycle.** Disable readiness before draining. Reject new commands and jobs, allow bounded completion, then close sockets, stop provider sessions, and release the DB pool and singleton lock. Restart marks provider state stale until refreshed, expires undeliverable navigation intents, and reconciles orphaned dispatches as unknown. A provider failure stays local to that integration.
 
 [Rationale and rejected alternatives](../../decisions/ADR-014-v1-server-architecture.md) · [Realtime protocol](realtime.md) · [Security model](security.md)

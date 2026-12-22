@@ -628,20 +628,20 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
   await capture(page, info, "I3-home-assistant-setup")
   const name = "Rehearsal connection"
   await setup.getByRole("textbox", { name: "Name (optional)" }).fill(name)
-  await setup.getByRole("textbox", { name: "Base URL" }).fill(endpoint)
+  await setup.getByRole("textbox", { name: "Address" }).fill(endpoint)
   // Home Assistant sign-in (HAK-330) is the default; this rehearsal uses the long-lived token fallback.
-  await setup.getByRole("button", { name: "Use a long-lived access token instead" }).click()
+  await setup.getByRole("button", { name: "Use an access token instead" }).click()
   await setup.getByLabel("Long-lived access token").fill("incorrect-fixture-token")
   // ADR-025: device control starts on. This rehearsal turns it off to review the published controls later.
   const deviceControl = setup.getByRole("switch", { name: "Allow device control" })
   await expect(deviceControl).toBeChecked()
-  await expect(setup.getByText("Anyone using a paired display can operate the controls", { exact: false })).toBeVisible()
+  await expect(setup.getByText("People can use published controls on paired displays", { exact: false })).toBeVisible()
   await capture(page, info, "I3-device-control-default")
   await deviceControl.click()
   await expect(deviceControl).not.toBeChecked()
   // Adding tests the connection first; a rejected token adds nothing.
   await setup.getByRole("button", { name: "Add integration", exact: true }).click()
-  await expect(setup.getByText("The provider rejected the token.", { exact: false })).toBeVisible()
+  await expect(setup.getByText("Home Assistant rejected the token.", { exact: false })).toBeVisible()
   const list = await page.request.get(`${api}/integrations`)
   expect(list.ok()).toBe(true)
   expect((await list.json()).items).toHaveLength(existing)
@@ -688,7 +688,7 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
   const { items: spaces } = await send("GET", "/spaces", 200)
   const home = spaces.find((space: { name: string }) => space.name === "Home")
   expect(home).toBeDefined()
-  const { items: widgets } = await send("GET", "/widgets", 200)
+  const { items: widgets } = await send("GET", "/widgets?limit=100", 200)
   const light = widgets.find((widget: { key: string }) => widget.key === "haku.light")
   const display = await send("POST", `/spaces/${home.id}/displays`, 201, { name: "Control rehearsal", screen: { widthCssPx: 800, heightCssPx: 480 } })
   const displayPath = `/displays/${display.id}`

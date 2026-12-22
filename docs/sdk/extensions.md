@@ -1,6 +1,6 @@
 # Server v1 extension packages
 
-An extension release contains widgets, capability definitions, extension code that Haku runs in its sandbox, or a combination of these. The Owner manages source and release lifecycle. Editors can publish compatible widgets with any enabled resource in their assigned Spaces. Installation records the source, commit, manifest hash and artifact hashes. [Widget and adapter contracts](../decisions/ADR-016-v1-extensions.md) · [Extensions delivery plan](https://github.com/satorusaka/Haku/pull/91)
+An extension release contains widgets, capability definitions, extension code that Haku runs in its sandbox, or a combination of these. The Owner manages source and release lifecycle. Editors can publish compatible widgets with any enabled resource in their assigned Spaces. Installation records the source, commit, manifest hash and artifact hashes. [Widget and extension contracts](../decisions/ADR-016-v1-extensions.md) · [Extensions delivery plan](https://github.com/satorusaka/Haku/pull/91)
 
 ## GitHub layout and verification
 
@@ -22,11 +22,20 @@ Haku checks the extension's widgets against the standard capabilities and the re
 
 A capability name belongs to the extension that first installs it and keeps the schema it was installed with, whether or not anything else reads it (HAK-505). A later release must ship the same definition, or a new name with a higher version, such as `.v2`; it may ship both while widgets move over. Haku records the name even after a release drops it, so the name can't come back with a different schema. Haku refuses an update, rollback or removal that would remove a capability that an active widget or a published display still uses. It responds with `EXTENSION_CAPABILITY_IN_USE` and lists those widgets and displays.
 
-To serve live data and actions for its capabilities, run an adapter that speaks the [Haku adapter protocol](../proposals/server-v1/realtime.md#extension-capabilities). Add it in Studio as an external adapter and choose the extension it provides. Only that connection's resources can be bound to inputs with the extension's capabilities. Haku checks each report against the capability's schema and drops one that doesn't match. The integration page shows how many it dropped.
+To serve live data and actions for its capabilities, ship a [runtime module](runtime-modules.md) that Haku runs in its sandbox. Once the extension is installed, the Owner adds it from **Add integration**. Only that connection's resources can be bound to inputs with the extension's capabilities. Haku checks each report against the capability's schema and drops one that doesn't match. The integration page shows how many it dropped.
 
-### Adapter settings and the household location
+### Description and icon
 
-An extension can ask Studio for what its adapter needs, so each household enters its own API key instead of baking one into the adapter. Add `adapter` to `haku-extension.json`:
+`description` (up to 160 characters) and `icon` (a [Material Symbols](https://fonts.google.com/icons) name) are optional. Studio shows them on the extension's card in **Add integration**, beside the built-in providers:
+
+```json
+"description": "Next buses at the stops you choose, from LTA DataMall.",
+"icon": "directions_bus"
+```
+
+### Settings and the household location
+
+An extension can ask Studio for what its module needs, so each household enters its own API key. Add `adapter` to `haku-extension.json`:
 
 ```json
 "adapter": {
@@ -35,7 +44,7 @@ An extension can ask Studio for what its adapter needs, so each household enters
 }
 ```
 
-- `settings` lists up to 8 fields. Each has a `key` (a lowercase letter, then letters and digits, up to 32), a `label` (up to 64 characters), and optional `secret` (default false), `required` (default true) and `maxLength` (1 to 512, default 256). When the Owner adds an external adapter and links it to the extension, Studio shows each one, a secret one as a password field. Haku stores the values encrypted, like the connection's token, and returns only whether a secret one is set. An edit may leave a setting out to keep its stored value, but only at the same endpoint: a new address needs secrets again. Values that don't fit the declaration are refused with `INVALID_ADAPTER_SETTINGS` (422), whose `issues` name each setting.
+- `settings` lists up to 8 fields. Each has a `key` (a lowercase letter, then letters and digits, up to 32), a `label` (up to 64 characters), and optional `secret` (default false), `required` (default true) and `maxLength` (1 to 512, default 256). When the Owner adds the extension as an integration, Studio shows each one, a secret one as a password field. Haku stores the values encrypted and returns only whether a secret one is set. An edit may leave a setting out to keep its stored value. Values that don't fit the declaration are refused with `INVALID_ADAPTER_SETTINGS` (422), whose `issues` name each setting.
 - A setting's `type` (HAK-233) decides how Studio asks for it and how the server checks it. Every type can have a `help` line shown under the field.
 
   | `type` | Studio shows | Extra fields | Value sent |
@@ -46,13 +55,11 @@ An extension can ask Studio for what its adapter needs, so each household enters
   | `toggle` | a switch | `default` (true or false; off without one) | `true` or `false` |
   | `address` | a text field for a URL or `host:port`, with a Test button when the runtime module reaches it as a `local` device | none | the address |
 
-  Only `text` can be `secret`. A choice, number or toggle the Owner leaves alone takes its `default`. A runtime module reads a `number` as a number and a `toggle` as a boolean in `ctx.settings`; an external adapter gets every value as text in `hello`. A `local` device in the `runtime` block must name a `text` or `address` setting. The Test button calls `POST /api/v1/integrations/address-test`, which checks the address under the same rules as the module's requests, then opens a connection to it, without saving anything.
+  Only `text` can be `secret`. A choice, number or toggle the Owner leaves alone takes its `default`. A runtime module reads a `number` as a number and a `toggle` as a boolean in `ctx.settings`. A `local` device in the `runtime` block must name a `text` or `address` setting. The Test button calls `POST /api/v1/integrations/address-test`, which checks the address under the same rules as the module's requests, then opens a connection to it, without saving anything.
 - `household: true` sends the household's location and time zone, as set in Studio's Settings page, or null while unset.
-- Haku sends both in `hello` ([adapter protocol](../proposals/server-v1/realtime.md#external-adapters)). An adapter whose extension asks for neither, or that isn't linked to one, gets neither. Haku reconnects linked adapters when the household location or time zone changes.
+- The module reads both from `ctx`. Haku restarts it when the household location or time zone changes.
 
-Instead of running its own adapter, an extension can ship a module that Haku runs in its sandbox: see [Runtime modules](runtime-modules.md).
-
-An adapter may also give each resource an `order` so Studio's pickers list them in its order, such as bus stops nearest the household first.
+A module may also give each resource an `order` so Studio's pickers list them in that order, such as bus stops nearest the household first.
 
 | Code | Meaning |
 | --- | --- |
@@ -61,9 +68,9 @@ An adapter may also give each resource an `order` so Studio's pickers list them 
 | `EXTENSION_CAPABILITY_CONFLICT` (409) | Another extension already owns a capability name in this release. |
 | `EXTENSION_CAPABILITY_CHANGED` (409) | The release changes the schema of an existing capability name. Give the changed schema a new name, such as `.v2`. |
 | `EXTENSION_CAPABILITY_IN_USE` (409) | The change would remove a capability that widgets or displays still use. |
-| `EXTENSION_LINK_UNSUPPORTED` (422) | Only an external adapter can be linked to an extension. |
+| `EXTENSION_LINK_UNSUPPORTED` (422) | The connection's kind can't be linked to an extension. |
 | `RUNTIME_CONSENT_REQUIRED` (422) | The release runs code on the server, and the install, or an update that widens its permissions, didn't allow it. |
-| `INVALID_ADAPTER_SETTINGS` (422) | A required adapter setting is missing, or a value is too long, unknown or not storable. `issues` names each setting. |
+| `INVALID_ADAPTER_SETTINGS` (422) | A required setting is missing, or a value is too long, unknown or not storable. `issues` names each setting. |
 
 ## Owner API
 
@@ -95,7 +102,7 @@ Under **Update automatically**, an update applies on its own only when all of th
 
 - It's a patch release: the same major and minor version (for a `0.x` version, a new third number). Feature releases wait for now (HAK-514).
 - It asks for nothing new: no runtime permission widening (see [extension code](runtime-modules.md)).
-- It doesn't add a required adapter setting, or remove or retype one.
+- It doesn't add a required setting, or remove or retype one.
 - Its tag still points at the commit, and its manifest has the digest, that Haku saw when it found the update; for a curated extension, they also match the catalog's pin.
 - Haku found it at least 24 hours ago, and it isn't a skipped version.
 

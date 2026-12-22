@@ -97,7 +97,7 @@ function GetStarted({ integrationCount, displayCount }: { integrationCount: numb
   const session = useSession()
   const steps = [
     { label: "Owner account", done: true, detail: session.account.username, to: null },
-    { label: "Integration", done: integrationCount > 0, detail: "Home Assistant, an adapter, or an extension", to: "/integrations/new", action: "Connect an integration" },
+    { label: "Integration", done: integrationCount > 0, detail: "What your widgets show and control", to: "/integrations/new", action: "Connect an integration" },
     { label: "Display", done: displayCount > 0, detail: "Create it, then pair with a link or QR code", to: "/displays", action: "Create a display" },
     { label: "First page", done: false, detail: "Place widgets in the editor, then publish", to: "/displays", action: "Open a display" },
   ]

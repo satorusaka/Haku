@@ -6,6 +6,8 @@ import { V1Problem } from '../../problem.ts'
 import { requireOwner } from '../identity/http.ts'
 import { auditedChange, humanAudit } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
+import { createReplacements } from '../displays/replacement.ts'
+import { listProviders } from './provider-list.ts'
 import { listIntegrationWriteImpact, setIntegrationWritePolicy } from './write-policy.ts'
 import { adapterSettingsInputSchema, addressSuitsProvider, integrationConfigurationFields, integrationCredentialSchema, integrationUpdateSchema } from './catalog.ts'
 import { readSettingsDeclaration } from './adapter-context.ts'
@@ -40,7 +42,7 @@ const addressTestInput = z.union([
     key: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/),
     value: z.string().min(1).max(512),
   }),
-  z.strictObject({ kind: z.enum(['home-assistant', 'adapter']), endpoint: z.string().min(1).max(2048) }),
+  z.strictObject({ kind: z.literal('home-assistant'), endpoint: z.string().min(1).max(2048) }),
 ])
 // Sign in with Home Assistant as a new connection at this address. Other providers sign in once their connection exists.
 const newSignInInput = z.strictObject({
@@ -54,8 +56,16 @@ const signInAgainInput = z.strictObject({
   endpoint: z.string().min(1).max(2048).optional(),
   name: integrationConfigurationFields.shape.name.optional(),
 })
+// Replacing a connection (HAK-518): which resource of the new connection takes the place of which old one.
+const replacementQuery = z.strictObject({ with: z.uuid().toLowerCase().optional() })
+const replacementInput = z.strictObject({
+  with: z.uuid().toLowerCase(),
+  resources: z.array(z.strictObject({ from: z.uuid().toLowerCase(), to: z.uuid().toLowerCase() })).min(1).max(2000)
+    .refine(items => new Set(items.map(item => item.from)).size === items.length, 'Replace each resource once.'),
+})
+const undoParams = z.strictObject({ replacementId: z.uuid().toLowerCase() })
 const credentialInput = z.strictObject({ credential: integrationCredentialSchema })
-// An extension or adapter connection provides the capabilities of one installed extension, fixed for its life (ADR-031).
+// An extension connection provides the capabilities of one installed extension, fixed for its life (ADR-031).
 const testFields = integrationConfigurationFields.extend({
   extensionId: z.uuid().toLowerCase().nullable().optional(), settings: adapterSettingsInputSchema.optional(),
 })
@@ -76,6 +86,7 @@ export function registerIntegrationRoutes(
   app: FastifyInstance, pool: Pool, cursorKey: Buffer, lifecycle: ReturnType<typeof createIntegrationLifecycle>, changes: RuntimeChanges, origin: string,
 ) {
   const { readPage, pageOf } = createPaging(cursorKey)
+  const replacements = createReplacements(pool, displayIds => { for (const id of displayIds) changes.emit('display', id) })
 
   app.post('/api/v1/integrations/test', { bodyLimit: 32768 }, async request => {
     await requireOwner(pool, request)
@@ -85,7 +96,13 @@ export function registerIntegrationRoutes(
   app.post('/api/v1/integrations/address-test', { bodyLimit: 4096 }, async request => {
     await requireOwner(pool, request)
     const input = validate(addressTestInput, request.body)
-    return 'kind' in input ? lifecycle.testEndpoint(input.kind, input.endpoint) : lifecycle.testAddress(input.extensionId, input.key, input.value)
+    return 'kind' in input ? lifecycle.testEndpoint(input.endpoint) : lifecycle.testAddress(input.extensionId, input.key, input.value)
+  })
+
+  // Everything the Owner can connect, for Add integration and the connection's pages (HAK-517).
+  app.get('/api/v1/integration-providers', async request => {
+    await requireOwner(pool, request)
+    return { items: await listProviders(pool) }
   })
 
   app.get('/api/v1/integrations', async request => {
@@ -108,7 +125,7 @@ export function registerIntegrationRoutes(
     return {
       ...await readIntegration(pool, integrationId),
       rejectedReports: lifecycle.rejectedReports(integrationId),
-      sensorsOmitted: lifecycle.sensorsOmitted(integrationId),
+      resourcesOmitted: lifecycle.resourcesOmitted(integrationId),
     }
   })
 
@@ -123,7 +140,7 @@ export function registerIntegrationRoutes(
     await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
     const current = await readIntegrationConfiguration(pool, integrationId)
-    // The linked extension's adapter settings: plain values to edit, and only whether each secret one is set.
+    // The linked extension's settings: plain values to edit, and only whether each secret one is set.
     const declared = (await readSettingsDeclaration(pool, current.kind, current.extensionId))?.settings ?? []
     const stored: Record<string, string> = current.settingsEnvelope ? lifecycle.openSettings(integrationId, current.settingsEnvelope) : {}
     const settings = declared.length ? Object.fromEntries(declared.map(setting =>
@@ -142,7 +159,8 @@ export function registerIntegrationRoutes(
     const [status, location] = await Promise.all([lifecycle.runtimeStatus(integrationId), lifecycle.runtimeLocation(integrationId)])
     if (!location) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     const trusted = Object.entries(await lifecycle.runtimeCertificates(integrationId)).map(([at, fingerprint]) => ({ origin: at, fingerprint }))
-    return status ? { running: true, ...status, location, trustedCertificates: trusted } : { running: false, location, trustedCertificates: trusted }
+    const restarts = lifecycle.restarts(integrationId)
+    return status ? { running: true, ...status, restarts, location, trustedCertificates: trusted } : { running: false, restarts, location, trustedCertificates: trusted }
   })
 
   // What the Owner approved for a connection (HAK-511).
@@ -276,10 +294,30 @@ export function registerIntegrationRoutes(
     return readIntegrationImpact(pool, integrationId)
   })
 
+  app.get('/api/v1/integrations/:integrationId/replacement', async request => {
+    await requireOwner(pool, request)
+    const { integrationId } = validate(params, request.params)
+    return replacements.plan(integrationId, validate(replacementQuery, request.query).with ?? null)
+  })
+
+  app.post('/api/v1/integrations/:integrationId/replacement', { bodyLimit: 262144 }, async request => {
+    const owner = await requireOwner(pool, request)
+    const { integrationId } = validate(params, request.params)
+    const input = validate(replacementInput, request.body)
+    return replacements.replace(integrationId, input.with, input.resources, owner.id, humanAudit(owner, request.id))
+  })
+
+  app.post('/api/v1/integration-replacements/:replacementId/undo', { bodyLimit: 1024 }, async request => {
+    const owner = await requireOwner(pool, request)
+    const { replacementId } = validate(undoParams, request.params)
+    return replacements.undo(replacementId, owner.id, humanAudit(owner, request.id))
+  })
+
   app.delete('/api/v1/integrations/:integrationId', async (request, reply) => {
     const owner = await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
     await lifecycle.retire(integrationId, humanAudit(owner, request.id))
+    replacements.forget(integrationId)
     return reply.code(204).send()
   })
 

@@ -302,11 +302,12 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   }
   const modern = open([v1DisplaySettingsSubprotocol, v1DisplaySubprotocol])
   const legacy = open([v1DisplaySubprotocol])
+  // Listen before waiting for either socket: the first frame can arrive while the other is still opening.
+  const modernFrames = frames(modern)
+  const legacyFrames = frames(legacy)
   await Promise.all([once(modern, 'open'), once(legacy, 'open')])
   assert.equal(modern.protocol, v1DisplaySettingsSubprotocol)
   assert.equal(legacy.protocol, v1DisplaySubprotocol)
-  const modernFrames = frames(modern)
-  const legacyFrames = frames(legacy)
   await until(() => modernFrames.some(frame => frame.type === 'settings') && legacyFrames.length > 0, 'first frames')
   assert.equal(modernFrames[0].type, 'sync')
   assert.deepEqual(modernFrames.find(frame => frame.type === 'settings'), { v: 1, seq: 2, type: 'settings', version: 3, householdVersion: household.version })

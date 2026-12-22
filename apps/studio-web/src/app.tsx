@@ -20,6 +20,7 @@ const DisplayFleet = lazy(() => import("@/features/displays/display-fleet").then
 const LiveDisplayOverview = lazy(() => import("@/features/displays/live-overview").then(module => ({ default: module.LiveDisplayOverview })))
 const Integrations = lazy(() => import("@/features/integrations/integration-list"))
 const IntegrationDetail = lazy(() => import("@/features/integrations/integration-detail"))
+const ReplaceIntegration = lazy(() => import("@/features/integrations/replace-integration"))
 const AddIntegration = lazy(() => import("@/features/integrations/add-integration"))
 const Overview = lazy(() => import("@/features/overview/overview"))
 const Extensions = lazy(() => import("@/features/extensions/extensions").then(module => ({ default: () => <module.default /> })))
@@ -97,6 +98,7 @@ export function App() {
         <Route path="/activity" element={<OwnerRoute screen={OwnerActivity} />} />
         <Route path="/integrations" element={<OwnerRoute screen={Integrations} />} />
         <Route path="/integrations/new" element={<OwnerRoute screen={AddIntegration} />} />
+        <Route path="/integrations/:integrationId/replace" element={<OwnerRoute screen={ReplaceIntegration} />} />
         <Route path="/integrations/:integrationId" element={<OwnerRoute screen={IntegrationDetail} />} />
         <Route path="/extensions" element={<OwnerRoute screen={Extensions} />} />
         <Route path="/extensions/installed" element={<OwnerRoute screen={InstalledExtensions} />} />

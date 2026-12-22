@@ -159,11 +159,11 @@ export async function startRunner(options: {
     setValues(values: Record<string, string>) {
       settings = readSettings(values)
     },
-    async memory() {
+    async usage() {
       const reply = next('memory')
       send({ type: 'memory' })
       const message = await reply
-      return message.type === 'memory' ? { rss: message.rss, engineBytes: message.engineBytes } : undefined
+      return message.type === 'memory' ? { rss: message.rss, engineBytes: message.engineBytes, cpuPercent: message.cpuPercent } : undefined
     },
     stop() {
       connections.closeAll()

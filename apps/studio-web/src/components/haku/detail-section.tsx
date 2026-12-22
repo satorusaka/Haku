@@ -33,7 +33,7 @@ export function DetailSection({ title, compact, children, footer }: {
 /** A label and its value. `stack` is for a value with several parts (a status, a note, buttons): they stack in the
  *  value column under the label, and on a phone under the label itself. */
 export function DetailRow({ label, children, meta, mono, stack }: {
-  label: string
+  label: ReactNode
   children: ReactNode
   meta?: string
   mono?: boolean

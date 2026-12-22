@@ -32,7 +32,7 @@ Studio is a precise, dense administration tool. Display Runtime is a tactile, gl
 
 - Each connection is its own integration (for example Home Assistant · Home and · Cabin).
 - **Extensions** is the single catalog for widget and integration bundles: Browse (Curated = Haku's index, Custom = a repository the Owner added), Installed and Sources. The design is on Flows page 13 (HAK-88); the shipped model is described in [Server v1 extension packages](../sdk/extensions.md).
-- **Add integration** shows built-in kinds (Home Assistant, external adapter) plus installed extensions that run code on the server, and links to Extensions.
+- **Add integration** shows Home Assistant plus installed extensions that run code on the server, and links to Extensions.
 
 ### Display editor
 

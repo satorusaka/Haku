@@ -9,7 +9,6 @@ import { StatusBadge } from "@/shell/status-badge"
 export const kindLabel: Record<Integration["kind"], string> = {
   "home-assistant": "Built-in",
   extension: "Extension",
-  adapter: "External adapter",
 }
 
 export function useKindLabel() {

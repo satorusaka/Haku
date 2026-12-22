@@ -8,10 +8,10 @@ import { Button } from "@/components/ui/button"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { DetailRow, DetailSection } from "@/components/haku/detail-section"
-import { bytes } from "@/features/extensions/runtime-permissions"
+import { bytes, cpu } from "@/features/extensions/runtime-permissions"
 import { StatusBadge } from "@/shell/status-badge"
 import { SignInRow } from "./sign-in-row"
-import { integrationKeys } from "./data"
+import { integrationKeys, runtimeQuery } from "./data"
 import { lastContact } from "./integration-state"
 
 
@@ -27,10 +27,8 @@ export function RuntimeStatusSection({ integration, compact }: { integration: In
   // An extension connection runs its code on this server (ADR-041).
   const runtime = integration.kind === "extension"
   const status = useQuery({
-    queryKey: integrationKeys.runtime(integration.id),
-    queryFn: ({ signal }) => studioApi.integrationRuntime(integration.id, signal),
+    ...runtimeQuery(integration.id),
     enabled: runtime,
-    refetchInterval: 10_000,
   })
   if (!runtime) return null
   return <DetailSection title="Extension code" compact={compact}>
@@ -46,9 +44,12 @@ export function RuntimeStatusSection({ integration, compact }: { integration: In
   </DetailSection>
 }
 
+/** Only times it stopped by itself, such as a crash; a saved setting or an update doesn't count. */
+const RestartsRow = ({ count }: { count: number }) => count > 0 && <DetailRow label="Restarts">{`${count.toLocaleString()} since the server started`}</DetailRow>
+
 function RuntimeRows({ status, enabled, location }: { status: IntegrationRuntime; enabled: boolean; location: ReactNode }) {
   if (!status.running) return <>
-    <dl><DetailRow label="State"><StatusBadge>{enabled ? "Not running" : "Stopped"}</StatusBadge></DetailRow></dl>
+    <dl><DetailRow label="State"><StatusBadge>{enabled ? "Not running" : "Stopped"}</StatusBadge></DetailRow><RestartsRow count={status.restarts} /></dl>
     {location}
   </>
   const calls = status.calls.catalog + status.calls.refresh + status.calls.invoke + status.calls.message
@@ -73,7 +74,9 @@ function RuntimeRows({ status, enabled, location }: { status: IntegrationRuntime
         {refused.slice(0, 6).map(([host, count]) => `${host} (${count})`).join(", ")}{refused.length > 6 ? `, ${refused.length - 6} more` : ""}
       </DetailRow>}
       {status.openConnections > 0 && <DetailRow label="Live connections">{status.openConnections}</DetailRow>}
-      <DetailRow label="Memory">{status.memory ? bytes(status.memory.rss) : "Unavailable"}</DetailRow>
+      <DetailRow label="RAM">{status.usage ? bytes(status.usage.rss) : "Unavailable"}</DetailRow>
+      <DetailRow label="CPU">{status.usage ? `${cpu(status.usage.cpuPercent)} of a core` : "Unavailable"}</DetailRow>
+      <RestartsRow count={status.restarts} />
     </dl>
     {location}
     <div className="border-t border-haku-divider-subtle px-4 pt-3">

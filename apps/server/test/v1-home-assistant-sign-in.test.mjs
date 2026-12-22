@@ -11,10 +11,10 @@ import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database } from '../src/v1/database.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
-import { connectHomeAssistant } from '../src/v1/modules/integrations/home-assistant-session.ts'
+import { connectHomeAssistant } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
 import {
   HomeAssistantSignInRejected, homeAssistantAuthorizeUrl, homeAssistantOAuthCredential, readHomeAssistantCredential,
-} from '../src/v1/modules/integrations/home-assistant-oauth.ts'
+} from '../src/v1/modules/integrations/providers/home-assistant/oauth.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'

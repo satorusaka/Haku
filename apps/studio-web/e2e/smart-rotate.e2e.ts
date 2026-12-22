@@ -2,26 +2,25 @@ import { addScreen } from "./add-screen.ts"
 import { expect, test, type Page, type TestInfo } from "@playwright/test"
 import type { V1Configuration } from "@haku/contracts"
 
-// Display events set to Rotate (HAK-326, replacing ADR-026 Smart rotate) end to end: the media and calendar fixture
-// (examples/media-calendar) starts playback and an event, a paired display rotates to the Music and Agenda pages and
+// Display events set to Rotate (HAK-326, replacing ADR-026 Smart rotate) end to end: the rehearsal's speaker
+// and calendar start playback and an event, a paired display rotates to the Music and Agenda pages and
 // labels why (R11), and the Studio Reactions row turns media off.
 
 const origin = process.env.HAKU_E2E_ORIGIN ?? ""
 const session = process.env.HAKU_E2E_OWNER_SESSION
 const insecure = process.env.HAKU_E2E_INSECURE_TLS === "1"
-const endpoint = process.env.HAKU_E2E_MEDIA_FIXTURE_ENDPOINT
-const controls = process.env.HAKU_E2E_MEDIA_FIXTURE_CONTROLS
-const token = process.env.HAKU_E2E_MEDIA_FIXTURE_TOKEN
+const endpoint = process.env.HAKU_E2E_ROTATE_HOME_ASSISTANT_ORIGIN
+const token = process.env.HAKU_E2E_ROTATE_HOME_ASSISTANT_TOKEN
 const headers = { Origin: origin }
 
-test.skip(!origin || !session || !endpoint || !controls || !token, "Use the disposable rehearsal on a machine with a private IPv4 interface.")
+test.skip(!origin || !session || !endpoint || !token, "Use the disposable rehearsal on a machine with a private IPv4 interface.")
 
 async function capture(page: Page, info: TestInfo, name: string) {
   await page.screenshot({ path: info.outputPath(name + ".png"), animations: "disabled", scale: "css" })
 }
 
 async function fixture(page: Page, path: string) {
-  const response = await page.request.put(`${controls}/${path}`, { headers: { authorization: "Bearer " + token } })
+  const response = await page.request.put(`${origin}/__rehearsal/${path}`)
   expect(response.status()).toBe(204)
 }
 
@@ -29,17 +28,17 @@ test("Rotate reactions show the Music and Agenda pages while the fixture plays a
   await page.context().addCookies([{ name: "haku_session", value: session!, url: origin, secure: true, httpOnly: true }])
   const api = (path: string) => `${origin}/api/v1${path}`
 
-  // Connect the fixture adapter and find its player and calendar.
+  // Connect the fixture and find its player and calendar.
   const connected = await page.request.post(api("/integrations"), {
-    headers, data: { name: "Media and calendar fixture", kind: "adapter", endpoint, credential: token },
+    headers, data: { name: "Media and calendar fixture", kind: "home-assistant", endpoint, credential: token },
   })
   expect(connected.status(), await connected.text()).toBe(201)
   const integration = await connected.json()
   let resources: Array<{ id: string; label: string; availability: string }> = []
   await expect.poll(async () => {
     resources = (await (await page.request.get(api(`/integrations/${integration.id}/resources`))).json()).items
-    return resources.filter(item => item.availability === "ready").length
-  }).toBe(2)
+    return resources.filter(item => item.availability === "ready").map(item => item.label)
+  }).toEqual(expect.arrayContaining(["Living room speaker", "Family"]))
   const speaker = resources.find(item => item.label === "Living room speaker")!
   const family = resources.find(item => item.label === "Family")!
   const widgets = (await (await page.request.get(api("/widgets"))).json()).items as Array<{ id: string; key: string }>

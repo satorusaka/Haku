@@ -12,8 +12,8 @@ import {
   Key01Icon, Location01Icon, MinusSignCircleIcon, Search01Icon, Settings02Icon, ToggleOnIcon,
 } from "@hugeicons/core-free-icons"
 import { adapterSettingDefault, adapterSettingType, adapterSettingValueIssue, readChoices, readLocation } from "@haku/contracts"
-import type { V1ExtensionManifest, V1IntegrationSettingOption, V1LocationSettingValue, V1SettingChoice } from "@haku/contracts"
-import { studioApi, type Integration, type IntegrationResource } from "@/api/client"
+import type { V1IntegrationSettingOption, V1LocationSettingValue, V1SettingChoice } from "@haku/contracts"
+import { studioApi, type Integration, type IntegrationProvider, type IntegrationResource } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { useHousehold } from "@/api/queries"
 import { StudioIcon } from "@/components/haku/icon"
@@ -33,7 +33,7 @@ import { Switch } from "@/components/ui/switch"
 import { StatusBadge } from "@/shell/status-badge"
 import { parseCoordinates } from "@/features/displays/display-settings"
 import { cn } from "@/lib/utils"
-import { SettingField, type AdapterSetting, type SavedAdapterSettings } from "./adapter-settings"
+import { SettingField, testableBy, type AdapterSetting, type SavedAdapterSettings } from "./adapter-settings"
 import { integrationKeys, refreshIntegrations } from "./data"
 
 type Draft = Record<string, string>
@@ -78,17 +78,17 @@ function plainDraft(declared: readonly AdapterSetting[], draft: Draft) {
   return Object.fromEntries(declared.filter(setting => !setting.secret && setting.key in draft).map(setting => [setting.key, draft[setting.key]!]))
 }
 
-export function IntegrationSettings({ integration, declared, title, extension, saved, resources, phone, children }: {
+export function IntegrationSettings({ integration, declared, title, provider, saved, resources, phone, children }: {
   integration: Integration
-  /** The linked extension's settings, or Home Assistant's own (HAK-390). */
+  /** What the provider declares. */
   declared: readonly AdapterSetting[]
   /** The card title for settings without a section. */
   title: string
-  extension?: { id: string; manifest: V1ExtensionManifest }
+  provider: IntegrationProvider
   saved: SavedAdapterSettings | undefined
   resources: IntegrationResource[] | undefined
   phone: boolean
-  /** Cards after the settings, such as Home Assistant's device control. */
+  /** Cards after the settings, such as device control. */
   children?: ReactNode
 }) {
   const client = useQueryClient()
@@ -119,15 +119,15 @@ export function IntegrationSettings({ integration, declared, title, extension, s
   return <div className="grid max-w-3xl gap-6 px-4 pt-4 pb-8 sm:px-6 lg:px-10">
     {blocks.map(block => {
       if (block.list && !visible(block.list, declared, draft, saved)) return null
-      // An extension's items lead with their code, such as a bus stop's; Home Assistant's IDs stay out of sight.
-      if (block.list) return <ListSettingCard key={block.list.key} integration={integration} setting={block.list} phone={phone} codes={Boolean(extension)}
+      // An extension's items lead with their code, such as a bus stop's; a built-in provider's IDs stay out of sight.
+      if (block.list) return <ListSettingCard key={block.list.key} integration={integration} setting={block.list} phone={phone} codes={!provider.builtIn}
         value={currentValue(block.list, draft, saved)} onChange={value => set(block.list!.key, value)}
         search={plainDraft(declared, draft)} resources={resources} />
       const shown = block.settings.filter(setting => visible(setting, declared, draft, saved))
       if (!shown.length) return null
       return <SettingsSection key={block.title} title={block.title}>
         {shown.map(setting => <SettingRow key={setting.key} setting={setting} value={currentValue(setting, draft, saved)}
-          edited={setting.key in draft} stored={saved?.[setting.key]} extension={extension} phone={phone}
+          edited={setting.key in draft} stored={saved?.[setting.key]} provider={provider} phone={phone}
           onChange={value => set(setting.key, value)} />)}
       </SettingsSection>
     })}
@@ -144,12 +144,12 @@ export function IntegrationSettings({ integration, declared, title, extension, s
   </div>
 }
 
-function SettingRow({ setting, value, edited, stored, extension, phone, onChange }: {
+function SettingRow({ setting, value, edited, stored, provider, phone, onChange }: {
   setting: AdapterSetting
   value: string
   edited: boolean
   stored: SavedAdapterSettings[string] | undefined
-  extension?: { id: string; manifest: V1ExtensionManifest }
+  provider: IntegrationProvider
   phone: boolean
   onChange: (value: string) => void
 }) {
@@ -164,9 +164,9 @@ function SettingRow({ setting, value, edited, stored, extension, phone, onChange
     value={value || null} items={[...setting.required ? [] : [{ value: "", label: "None" }], ...setting.options ?? []]} onChange={onChange} />
   // Text, numbers and addresses keep the add dialog's field, with its address test.
   return <SettingsBlock>
-    <SettingField setting={setting} value={value} onChange={onChange} disabled={false} kept={false}
+    <SettingField setting={setting} value={value} onChange={onChange} disabled={false}
       problem={value.trim() ? adapterSettingValueIssue(setting, value.trim()) : undefined}
-      extensionId={type === "address" && extension?.manifest.runtime?.local.some(device => device.setting === setting.key) ? extension.id : undefined} />
+      extensionId={testableBy(provider, setting)} />
   </SettingsBlock>
 }
 

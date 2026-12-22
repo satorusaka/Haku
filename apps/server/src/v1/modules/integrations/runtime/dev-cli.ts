@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
-  adapterV1ResourceSchema, v1ExtensionManifestSchema, v2CapabilityDefinitionSchema, v2ReportValidator, v2StandardCapabilities,
+  providerResourceSchema, v1ExtensionManifestSchema, v2CapabilityDefinitionSchema, v2ReportValidator, v2StandardCapabilities,
 } from '@haku/contracts'
 import type { V2CapabilityContract } from '@haku/contracts'
 import { resolveAdapterSettings } from '../adapter-context.ts'
@@ -68,7 +68,7 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
     const resources = Array.isArray(listed.value) ? listed.value : []
     out(`catalog: ${resources.length} resources in ${listed.cpuMs ?? '?'} ms CPU`)
     for (const resource of resources) {
-      const parsed = adapterV1ResourceSchema.safeParse(resource)
+      const parsed = providerResourceSchema.safeParse(resource)
       const name = typeof resource?.key === 'string' ? resource.key : JSON.stringify(resource).slice(0, 60)
       if (!parsed.success) { problems++; out(`  ✗ ${name}: ${parsed.error.issues.map(issue => `${issue.path.join('.')} ${issue.message}`).join('; ')}`); continue }
       const unknown = parsed.data.capabilities.filter(capability => !contracts.has(capability))

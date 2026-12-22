@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { after, before, test } from 'node:test'
 import { build } from 'esbuild'
 import { runtimeModuleBuildOptions } from '@haku/sdk/runtime'
-import { adapterV1MaxResources, v1ExtensionManifestSchema, v2StandardCapabilities } from '@haku/contracts'
+import { providerMaxResources, v1ExtensionManifestSchema, v2StandardCapabilities } from '@haku/contracts'
 import { testDeviceAddress } from '../src/v1/modules/integrations/runtime/address-test.ts'
 import { createBroker } from '../src/v1/modules/integrations/runtime/broker.ts'
 import { startRunner } from '../src/v1/modules/integrations/runtime/host.ts'
@@ -309,8 +309,9 @@ test('the sandbox stops loops, memory bombs, deep recursion, hangs and big resul
     assert.match(handleText, /^⁣haku-secret:[0-9a-f]{24}:apiKey⁣$/)
     assert.deepEqual((await call('household')).value, { latitude: 1.3, longitude: 103.83, timeZone: 'Asia/Singapore' }, 'coarse is rounded')
     assert.match((await call('quota')).value, /storage is full/)
-    const memory = await runner.memory()
+    const memory = await runner.usage()
     assert.ok(memory.rss < 256 * 1024 * 1024, `runner memory stays bounded (${memory.rss})`)
+    assert.ok(memory.cpuPercent >= 0, `recent CPU is reported (${memory.cpuPercent})`)
   } finally { runner.stop() }
 })
 
@@ -382,7 +383,7 @@ test('a runtime module becomes a connection: catalog, reports, actions and the s
 
 test('a large module lists the most resources a connection may have and reports them all inside its budgets (HAK-235)', async () => {
   // The scale an HTTP JSON connector capped at 100 values, now from extension code: 2,000 resources, each refreshed.
-  const count = adapterV1MaxResources
+  const count = providerMaxResources
   const code = `globalThis.__module = {
     catalog: async () => Array.from({ length: ${count} }, (_, index) => ({
       key: 'sensor-' + index, label: 'Sensor ' + index, capabilities: ['sensor.number.v1'], order: index,
@@ -409,7 +410,7 @@ test('a large module lists the most resources a connection may have and reports 
   assert.equal(status.failedCalls, 0)
   assert.equal(status.budgetHits, 0)
   assert.ok(baselineMs < 15_000, `the baseline took ${Math.round(baselineMs)} ms`)
-  if (status.memory) assert.ok(status.memory.rss < 256 * 2 ** 20, `the runner used ${status.memory.rss} bytes`)
+  if (status.usage) assert.ok(status.usage.rss < 256 * 2 ** 20, `the runner used ${status.usage.rss} bytes`)
 })
 
 test('a module that stops while starting gives the Owner its own reason (HAK-363)', async () => {
@@ -457,7 +458,7 @@ test('web-standard globals let an npm client run unchanged, through the same req
   await build(runtimeModuleBuildOptions(join(modules, 'ofetch-client.mjs'), outfile))
   const runner = await startRunner({ code: readFileSync(outfile, 'utf8'), runtime: runtime(), values: values(), household: null, ...fixtures() })
   try {
-    const { engineBytes } = await runner.memory()
+    const { engineBytes } = await runner.usage()
     assert.ok(engineBytes < 5 * 1024 * 1024, `the globals and a bundled client fit in a few MB of engine memory (${engineBytes})`)
     const result = await runner.call('refresh', [['service']])
     assert.equal(result.error, undefined, result.error)

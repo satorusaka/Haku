@@ -7,7 +7,7 @@
 | [Discovery and requirements](requirements.md) | Prototype capabilities, findings, deployment envelope, measurable release targets and product decisions |
 | [Architecture and data](architecture.md) | Module, deployment and sequence diagrams, data ownership and concurrency |
 | [HTTP contract](openapi.json) | OpenAPI 3.1 specification and endpoint inventory. Each operation identifies its actor in `x-authorization`. |
-| [Realtime and adapters](realtime.md) | Display WebSocket and third-party adapter protocols, recovery, ordering and examples |
+| [Realtime and providers](realtime.md) | Display WebSocket protocol and provider contracts, recovery, ordering and examples |
 | [Authorization and security](security.md) | Authorization matrix, trust boundaries, threat model and residual risks |
 | [Operations and delivery](delivery.md) | Fresh-start cutover, coordinated client changes, bounded work and release evidence |
 | [Release readiness](release-readiness.md) | Exact candidate, verification results and outstanding qualification gates |

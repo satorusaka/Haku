@@ -16,9 +16,13 @@ For the MVP, the proposed approach is to run the trusted Home Assistant adapter 
 
 ## Providers (current, P-HAK-19)
 
-Each connection names its **provider kind**: `home-assistant` (native code in the server), `extension` (an installed extension's sandboxed runtime module at `haku-runtime://<module>`, [ADR-041](../decisions/ADR-041-sandboxed-extension-code.md)) or `adapter` (an external WebSocket adapter, being retired). `apps/server/src/v1/modules/integrations/providers.ts` describes each kind once: where it runs, its address and sign-in, its capabilities and settings, what it serves (artwork, history, calendar ranges) and command spacing. Code outside the providers reads that description instead of checking a provider's name.
+Each connection names its **provider kind**: `home-assistant` (native code in the server) or `extension` (an installed extension's sandboxed runtime module at `haku-runtime://<module>`, [ADR-041](../decisions/ADR-041-sandboxed-extension-code.md)). `apps/server/src/v1/modules/integrations/providers.ts` describes each kind once: where it runs, its address and sign-in, its capabilities and settings, what it serves (artwork, history, calendar ranges) and command spacing. Code outside the providers reads that description instead of checking a provider's name.
 
-Every provider session reports in one event model (`provider-events.ts`): ready, catalog, resource changes, observations, baseline complete, change events and command results, plus how the session ended. The adapter protocol's wire envelope stays at the transport, so the lifecycle, catalog and observations read the same events whichever kind produced them.
+Every provider session reports in one event model (`provider-events.ts`): ready, catalog, resource changes, observations, baseline complete, change events and command results, plus how the session ended. The lifecycle, catalog and observations read the same events whichever kind produced them.
+
+### Hardware and services without an API
+
+A new integration is an extension with a [runtime module](../sdk/runtime-modules.md). When something can't be reached over the network as it is, such as a USB sensor or a program with no API, run a small agent next to it that serves HTTP, WebSocket or MQTT on a LAN address, and read that agent from the module. The agent can be in any language and holds no Haku credential. The [sample temperature extension](../../examples/sample-temperature/README.md) has both halves. This replaced external WebSocket adapters, which Haku dialled over their own protocol until HAK-522 (21 December 2026).
 
 Jellyfin, Immich, weather and calendar providers, Beszel, and Singapore transit data remain integration candidates.
 
