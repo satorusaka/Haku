@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import pg from 'pg'
+import { v1LargestResourcePage, v1ResourcePageSchema, v1SpaceResourcePageSchema } from '@haku/contracts'
 import { createV1App } from '../src/v1/app.ts'
 import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
 import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
@@ -167,6 +168,20 @@ test('a calendar widget publishes several calendars in order, each bound by posi
   const { snapshot } = await projection.read(pairing.split('=')[1])
   assert.ok(snapshot.widgets.find(item => item.instanceId === instanceId))
   assert.deepEqual(snapshot.configuration.pages[0].widgets[0].bindings, { calendar: [work, family] })
+})
+
+test('Studio reads both resource lists in pages of 1,000 (HAK-574)', { skip: !database }, async t => {
+  const { pool, body, source, cipher } = await server(t)
+  const connection = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, source.id))
+  await inV1Transaction(pool, db => replaceResourceCatalog(db, source.id, connection.generation, 1,
+    Array.from({ length: 1001 }, (_, index) => ({ key: 'sensor.s' + index, label: 'Sensor ' + index, capabilities: ['sensor.number.v1'], order: 9999 - index }))))
+  const spaceId = (await body('GET', '/spaces')).items[0].id
+  for (const [path, schema] of [['/integrations/' + source.id, v1ResourcePageSchema], ['/spaces/' + spaceId, v1SpaceResourcePageSchema]]) {
+    const first = schema.parse(await body('GET', path + '/resources?limit=' + v1LargestResourcePage))
+    assert.equal(first.items.length, 1000)
+    const rest = schema.parse(await body('GET', path + '/resources?limit=' + v1LargestResourcePage + '&cursor=' + encodeURIComponent(first.nextCursor)))
+    assert.ok(rest.items.length >= 1 && rest.nextCursor === null)
+  }
 })
 
 test('resources carry their device class to Studio, and a widget keeps the preset it was added from (HAK-491)', { skip: !database }, async t => {
