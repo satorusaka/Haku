@@ -292,7 +292,7 @@ async function knownOrStageRelease(db: PoolClient, extension: Installed, staged:
   await stageRelease(db, id, version, staged, staged.commit)
 }
 
-async function stageRelease(db: PoolClient, id: string, version: string, staged: ExtensionRelease, commit: string | null, testFile: string | null = null) {
+async function stageRelease(db: PoolClient, id: string, version: string, staged: ExtensionRelease, commit: string | null, { testFile = null, bundled = false }: { testFile?: string | null; bundled?: boolean } = {}) {
   const test = testFile !== null
   await registerCapabilities(db, id, staged.capabilities, test)
   await db.query(`
@@ -300,7 +300,7 @@ async function stageRelease(db: PoolClient, id: string, version: string, staged:
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $9::text IS NULL THEN NULL ELSE statement_timestamp() END)
   `, [id, version, commit, staged.manifestDigest, staged.manifest, JSON.stringify(staged.capabilities), staged.runtimeModule ?? null, staged.icon ?? null, testFile])
   for (const widget of staged.widgets.slice().sort((a, b) => a.key.localeCompare(b.key))) {
-    const stored = await stageWidgetVersion(db, widget, id, false, test)
+    const stored = await stageWidgetVersion(db, widget, id, bundled, test)
     await db.query(`
       INSERT INTO haku_v1.extension_release_widgets (extension_id, release_version, definition_id, widget_version_id)
       VALUES ($1, $2, $3, $4)
@@ -346,7 +346,7 @@ export async function installTestBuild(db: PoolClient, staged: ExtensionRelease,
   if (extension.activeVersion === version) return {
     extension, release: await getExtensionRelease(db, extension.id, version), affectedDisplayIds: [], heldDisplayIds: [], integrationIds: [],
   }
-  await stageRelease(db, extension.id, version, staged, null, file)
+  await stageRelease(db, extension.id, version, staged, null, { testFile: file })
   // The published version stays the one to go back to, however many test builds follow.
   const previous = runsTestBuild(extension) ? extension.previousVersion : extension.activeVersion ?? extension.previousVersion
   return activateRelease(db, extension, version, previous, { holdDisplays: false, approved: true })
@@ -444,6 +444,6 @@ export async function activateBundledRelease(db: PoolClient, staged: ExtensionRe
     INSERT INTO haku_v1.extensions (package_key, repository, curated, bundled) VALUES ($1, $2, true, true) RETURNING ${extensionFields}
   `, [key, hakuRepository])).rows[0]!
   await lockExtensionWidgets(db, extension.id)
-  if (!await getExtensionRelease(db, extension.id, version)) await stageRelease(db, extension.id, version, staged, null)
+  if (!await getExtensionRelease(db, extension.id, version)) await stageRelease(db, extension.id, version, staged, null, { bundled: true })
   await activateRelease(db, extension, version, extension.activeVersion, { approved: true })
 }

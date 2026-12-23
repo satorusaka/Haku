@@ -75,6 +75,47 @@ var __module = (() => {
     return module;
   }
 
+  // ../../packages/sdk/src/extension.ts
+  function defineCapability(definition) {
+    return definition;
+  }
+
+  // src/capability.ts
+  var text = (maxLength) => ({ type: "string", maxLength });
+  var count = { type: "number", minimum: 0, nullable: true };
+  var halfYear = {
+    type: "array",
+    maxItems: 6,
+    items: { type: "object", required: ["label", "count", "share"], properties: { label: text(4), count: { type: "number", minimum: 0 }, share: { type: "number", minimum: 0, maximum: 1 } } }
+  };
+  var library = defineCapability({
+    name: "haku.immich.library.v1",
+    report: {
+      type: "object",
+      required: ["needs", "owner", "photos", "videos", "albums", "people", "month", "year", "early", "late", "free", "freeUnit", "usedShare"],
+      properties: {
+        /** The permission to turn on for the key before Immich counts photos. The counts are null until then. */
+        needs: { ...text(40), nullable: true },
+        owner: { ...text(80), nullable: true },
+        photos: count,
+        videos: count,
+        albums: count,
+        people: count,
+        /** Photos taken this month and this year. */
+        month: count,
+        year: count,
+        /** The last twelve months by when the photos were taken, this month last. `share` is against the busiest one. */
+        early: halfYear,
+        late: halfYear,
+        /** The disk Immich keeps its photos on, or null when the key can't see it. */
+        free: count,
+        freeUnit: { ...text(2), nullable: true },
+        usedShare: { type: "number", minimum: 0, maximum: 100, nullable: true }
+      }
+    },
+    actions: {}
+  });
+
   // src/module.ts
   var permissions = ["album.read", "asset.read", "asset.view", "person.read", "memory.read", "tag.read"];
   var pageSize = 200;
@@ -108,6 +149,10 @@ var __module = (() => {
   async function look(ctx, path) {
     const response = await send(ctx, path);
     return response.status === 400 || response.status === 404 ? void 0 : read(ctx, response);
+  }
+  async function allowed(ctx, path, body) {
+    const response = await send(ctx, path, body);
+    return response.status === 403 ? void 0 : read(ctx, response);
   }
   var find = async (ctx, filter, page, size = pageSize) => (await ask(ctx, "/search/metadata", { ...filter, ...shown, page, size })).assets;
   async function checkServer(ctx) {
@@ -192,6 +237,63 @@ var __module = (() => {
       [section, at] = ["people", 1];
     }
   }
+  async function namedPeople(ctx) {
+    for (let page = 1, total = 0; ; page++) {
+      const { people, hasNextPage } = await ask(ctx, `/people?withHidden=false&size=${peopleAtOnce}&page=${page}`);
+      const named = people.filter(({ name }) => name?.trim()).length;
+      total += named;
+      if (!hasNextPage || named < people.length) return total;
+    }
+  }
+  function monthStart(today, back) {
+    const [year = 0, month = 0] = today.split("-").map(Number);
+    return new Date(Date.UTC(year, month - 1 - back, 1)).toISOString().slice(0, 10);
+  }
+  async function takenByMonth(ctx) {
+    const today = ctx.time.date(ctx.now());
+    const starts = Array.from({ length: 13 }, (_, index) => monthStart(today, 11 - index));
+    const months = [];
+    for (let index = 0; index < 12; index += together) {
+      months.push(...await Promise.all(starts.slice(index, Math.min(index + together, 12)).map(async (start, at) => ({
+        start,
+        count: (await ask(ctx, "/search/statistics", { ...shown, takenAfter: ctx.time.midnight(start), takenBefore: ctx.time.midnight(starts[index + at + 1]) })).total
+      }))));
+    }
+    return months;
+  }
+  var terabyte = 1e12;
+  async function libraryReport(ctx) {
+    const nothing = { photos: null, videos: null, albums: null, people: null, month: null, year: null, early: [], late: [] };
+    const [assets, storage, user] = await Promise.all([
+      allowed(ctx, "/assets/statistics?visibility=timeline&isTrashed=false"),
+      allowed(ctx, "/server/storage"),
+      allowed(ctx, "/users/me")
+    ]);
+    const free = storage?.diskAvailableRaw;
+    const rest = {
+      owner: user?.name?.trim().slice(0, 80) || null,
+      free: free === void 0 ? null : free >= terabyte ? Math.round(free / 1e11) / 10 : Math.round(free / 1e9),
+      freeUnit: free === void 0 ? null : free >= terabyte ? "TB" : "GB",
+      usedShare: storage?.diskUsagePercentage ?? null
+    };
+    if (!assets) return { needs: "asset.statistics", ...nothing, ...rest };
+    const [albums, people] = await Promise.all([albumCollections(ctx), namedPeople(ctx)]);
+    const months = await takenByMonth(ctx);
+    const most = Math.max(1, ...months.map(({ count: count2 }) => count2)), year = months[11].start.slice(0, 4);
+    const bars = months.map(({ start, count: count2 }) => ({ label: "JFMAMJJASOND"[Number(start.slice(5, 7)) - 1], count: count2, share: count2 / most }));
+    return {
+      needs: null,
+      ...rest,
+      photos: assets.images,
+      videos: assets.videos,
+      albums: albums.length,
+      people,
+      month: months[11].count,
+      year: months.reduce((sum, { start, count: count2 }) => start.startsWith(year) ? sum + count2 : sum, 0),
+      early: bars.slice(0, 6),
+      late: bars.slice(6)
+    };
+  }
   var filters = {
     favourites: () => ({ isFavorite: true }),
     all: () => ({}),
@@ -229,15 +331,19 @@ var __module = (() => {
     };
   }
   var { catalog, refresh, browse, search, resolve } = defineRuntimeModule({
-    // A photo source has no resources of its own. This checks the address and the key while the Owner is adding them.
+    // Checks the address and the key while the Owner is adding them. Photos need every permission here; the library's counts
+    // need more, and its widgets say so, so a key made for photos keeps working.
     async catalog(ctx) {
       await checkServer(ctx);
       const { permissions: given } = await ask(ctx, "/api-keys/me");
       const missing = given.includes("all") ? [] : permissions.filter((name) => !given.includes(name));
       if (missing.length) throw turnOn(ctx, missing);
-      return [];
+      return [{ key: "library", label: "Photo library", icon: "photo_library", capabilities: [library.name] }];
     },
-    refresh: () => [],
+    async refresh(ctx, keys) {
+      if (!keys.includes("library")) return [];
+      return [{ key: "library", capability: library.name, value: await libraryReport(ctx) }];
+    },
     async browse(ctx, { path, cursor, today }) {
       if (path === null) return top(ctx, cursor, today);
       if (path === "on-this-day") return { photos: thumbnails(ctx, await onThisDay(ctx, today)), next: null };

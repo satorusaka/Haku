@@ -24,7 +24,8 @@ export function widgetPackageDigest(manifest: WidgetManifest) {
 
 /**
  * Stores a widget version. A published release number means one widget for good. A test build's (HAK-600) reserves
- * nothing: any number of them may share a release number, which the published version then takes.
+ * nothing: any number of them may share a release number, which the published version then takes. `builtIn` is a widget
+ * that comes with Haku, alone or in a bundled extension: only those have a `haku.` key.
  */
 export async function stageWidgetVersion<P extends WidgetManifest>(
   db: PoolClient, manifest: P, extensionId: string | null = null, builtIn = false, test = false,
