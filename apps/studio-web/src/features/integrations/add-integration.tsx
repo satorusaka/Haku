@@ -50,7 +50,7 @@ export default function AddIntegration() {
   useEffect(() => {
     if (!returned || provider) return
     // Without a draft (private browsing), the only provider that signs in this way is the one they came from.
-    const from = providers.data?.find(item => item.signsInAtAddress && (!returned.draft || item.kind === returned.draft.kind))
+    const from = providers.data?.find(item => item.signsInAtAddress && (!returned.draft || item.id === returned.draft.provider))
     if (from) { setProvider(from); setOpen(true) }
   }, [providers.data, returned, provider])
 
@@ -218,7 +218,7 @@ export function Connect({ provider, returned, phone, open, onOpenChange, finalFo
     pending.current = true
     setReturnedOutcome(undefined)
     try {
-      if (signingIn) await signIn.mutateAsync({ kind: provider.kind, endpoint: normalized.endpoint, name: config.name, allowDeviceControl })
+      if (signingIn) await signIn.mutateAsync({ provider: provider.id, endpoint: normalized.endpoint, name: config.name, allowDeviceControl })
       else await create.mutateAsync()
     } catch (error) {
       // The mutation renders its Problem Details.
@@ -252,7 +252,7 @@ export function Connect({ provider, returned, phone, open, onOpenChange, finalFo
       {provider.address && <Field invalid={submitted && !validUrl}>
         <FieldLabel>Address</FieldLabel>
         <TestableAddress label="Address" value={config.endpoint} disabled={busy}
-          run={typed => studioApi.testIntegrationAddress({ kind: provider.kind, endpoint: typed })}>
+          run={typed => studioApi.testProviderAddress(provider, typed)}>
           <Input ref={endpoint} type="url" value={config.endpoint} onChange={event => change("endpoint", event.target.value)}
             placeholder={provider.address.placeholder}
             maxLength={2048} spellCheck={false} autoCapitalize="off" disabled={busy} required />

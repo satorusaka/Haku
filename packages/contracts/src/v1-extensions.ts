@@ -82,7 +82,7 @@ export function v1ExtensionConnectionSettingSchema() {
     visibleWhen: z.strictObject({ key: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/), equals: z.union([z.string().max(64), z.boolean()]) }).optional(),
     /** For `choices` and `addresses`: the most items the Owner may add, 1 to 50, or 20 addresses. */
     maxItems: z.int().min(1).max(choicesMaxItems).optional(),
-    /** For `choices`: the search box's placeholder, such as "Add a bus stop by name or code". */
+    /** For `choices`: the search box's placeholder, such as "Add a bus stop by name or code". For `address`: an example. */
     placeholder: extensionLabelSchema.max(64).optional(),
     /** For `addresses`: what one is, and how to find it. */
     addresses: addressesSchema.optional(),
@@ -104,7 +104,7 @@ export function v1ExtensionConnectionSettingSchema() {
     const type = setting.type
     if (setting.secret && type !== 'text') issue('secret', 'Only a text setting can be secret.')
     if (setting.maxItems !== undefined && type !== 'choices' && type !== 'addresses') issue('maxItems', 'Only a choices or addresses setting has maxItems.')
-    if (setting.placeholder !== undefined && type !== 'choices') issue('placeholder', 'Only a choices setting has a placeholder.')
+    if (setting.placeholder !== undefined && type !== 'choices' && type !== 'address') issue('placeholder', 'Only a choices or address setting has a placeholder.')
     if ((setting.addresses !== undefined) !== (type === 'addresses')) issue('addresses', type === 'addresses' ? 'Say what one address is and where to find it.' : 'Only an addresses setting has addresses.')
     if (type === 'addresses' && (setting.maxItems ?? 0) > addressesMaxItems) issue('maxItems', `At most ${addressesMaxItems} addresses.`)
     if ((type === 'choices' || type === 'addresses') && setting.maxItems === undefined) issue('maxItems', 'Say how many items the Owner may add.')

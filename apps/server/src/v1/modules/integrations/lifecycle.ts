@@ -4,6 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { readAddressAccounts, readAddresses, runtimeOAuthHakuAddress, runtimeOAuthHost, runtimeWidening, v1ExtensionRuntimeSchema } from '@haku/contracts'
 import type { ProviderInvocation, V1ExtensionConnectionSetting, V1IntegrationAccess, V1IntegrationDeviceSignIn, V1IntegrationSignIn, V2CapabilityRegistry } from '@haku/contracts'
 import type { Pool } from 'pg'
+import { NotFound } from '@haku/extension-host/devices'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
 import { auditedChange, recordAudit } from '../operations/audit.ts'
@@ -11,14 +12,14 @@ import type { AuditActor } from '../operations/audit.ts'
 import { connectionCapabilities } from '../extensions/capabilities.ts'
 import { getExtension, getExtensionRelease, lockExtensions } from '../extensions/store.ts'
 import { readGrant, recordGrant } from '../extensions/grants.ts'
-import { connectionContext, readActiveManifest, readConnectionDeclaration, readHouseholdLocation, readHouseholdTimeZone, readRuntimeModule, readSettingsDeclaration, resolveConnectionSettings } from './connection-context.ts'
+import { addressSettings, connectionContext, readActiveManifest, readConnectionDeclaration, readHouseholdLocation, readHouseholdTimeZone, readRuntimeModule, readSettingsDeclaration, resolveConnectionSettings } from './connection-context.ts'
 import type { ConnectionContext } from './connection-context.ts'
 import { ProviderProtocolError } from './provider-ingress.ts'
 import { EndpointError, resolveHomeAssistantSocket } from './endpoint-policy.ts'
 import { activeCatalogIdentities, applyResourceChanges, beginCatalogConnection, replaceResourceCatalog } from './catalog.ts'
 import type { ExternalEnrollment, IntegrationConfiguration, IntegrationUpdate } from './catalog.ts'
 import { integrationCredentialCipher } from './credentials.ts'
-import { runtimeEndpointProtocol } from '@haku/extension-host/registry'
+import { isRuntimeEndpoint, runtimeEndpointProtocol } from '@haku/extension-host/registry'
 import type { RuntimeModuleDefinition } from '@haku/extension-host/registry'
 import type { ProviderEvent, ProviderSessionOutcome } from './provider-events.ts'
 import { connectHomeAssistant } from './providers/home-assistant/session.ts'
@@ -26,8 +27,9 @@ import {
   HomeAssistantSignInRejected, homeAssistantAuthorizeUrl, homeAssistantClientId, homeAssistantOAuthCredential,
   readHomeAssistantCredential, requestHomeAssistantTokens, revokeHomeAssistantSignIn,
 } from './providers/home-assistant/oauth.ts'
-import { providerOf } from './providers.ts'
+import { providerOf, runtimeCredential } from './providers.ts'
 import { createSignInCoordinator, providerCode, signInRedirectUri } from './sign-in.ts'
+import type { PendingSignIn } from './sign-in.ts'
 import { connectRuntimeModule, moduleProblem } from './runtime/session.ts'
 import type { RuntimeHistoryOutcome, RuntimeOptions, RuntimeStatus } from './runtime/session.ts'
 import { standardRegistry } from '@haku/contracts/v3'
@@ -41,7 +43,7 @@ import { testDeviceAddress } from './runtime/address-test.ts'
 import { testEndpoint } from './endpoint-test.ts'
 import { defaultRunnerLimits } from '@haku/extension-host/protocol'
 import {
-  createIntegration, readIntegration, readIntegrationConfiguration, recordIntegrationStatus, renameIntegration, replaceIntegrationConfiguration, replaceIntegrationSettings,
+  adoptProviderInstance, createIntegration, readIntegration, readIntegrationConfiguration, recordIntegrationStatus, renameIntegration, replaceIntegrationConfiguration, replaceIntegrationSettings,
   requestIntegrationReconnect, resetIntegrations, retireIntegration, setIntegrationEnabled,
 } from './lifecycle-store.ts'
 import type { Status } from './lifecycle-store.ts'
@@ -131,6 +133,13 @@ const testFailed = (probe: Exclude<Probe, { result: 'ready' }>) => new V1Problem
 export type IntegrationChange = { kind: 'state' } | { kind: 'values'; resourceIds: string[] }
 const stateChanged: IntegrationChange = { kind: 'state' }
 
+/** Where a sign-in is kept while it is being tried, before there is a connection to keep it. */
+const tryingSignIn = (state: OAuthState): RuntimeOptions['runtimeStore'] => ({
+  load: async () => new Map(), write: async () => {}, loadOAuth: async () => state,
+  // A token renewed meanwhile is the one to keep.
+  saveOAuth: async (_id, next) => { if (next) Object.assign(state, next) },
+})
+
 function connectorFor(kind: IntegrationConfiguration['kind']) {
   // Execution decides how a connection runs; nothing else in Haku needs to know (HAK-507).
   const execution = providerOf(kind).execution
@@ -212,6 +221,14 @@ export function createIntegrationLifecycle(
     })
   }
 
+  /** An extension's code with an address the Owner typed, before a connection has it. */
+  async function extensionAt(extensionId: string, endpoint: string) {
+    const manifest = await readActiveManifest(pool, extensionId)
+    const at = addressSettings(manifest)
+    const definition = at && await readRuntimeModule(pool, `${runtimeEndpointProtocol}//${manifest!.id}`, extensionId)
+    return definition && { definition, values: { [at.address]: endpoint }, certificates: {} }
+  }
+
   /** Tells the provider a sign-in Haku no longer keeps is over. Best effort, in the background. */
   function endSignIn(found: NonNullable<Awaited<ReturnType<typeof runtimeConnection>>>, state: OAuthState | null) {
     if (state) void signInBroker(found).revokeSignIn(state).catch(() => {})
@@ -242,9 +259,10 @@ export function createIntegrationLifecycle(
   async function attempt(id: string, signal: AbortSignal) {
     const stored = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, id))
     if (!stored || signal.aborted) return null
-    const { generation, providerInstanceId } = stored
+    const { generation } = stored
+    let { providerInstanceId } = stored
     changed(id)
-    if (!providerInstanceId) {
+    if (!providerInstanceId && stored.kind !== 'home-assistant') {
       await recordIntegrationStatus(pool, id, generation, 'incompatible')
       return { status: 'incompatible', reachedBaseline: false } as const
     }
@@ -268,6 +286,8 @@ export function createIntegrationLifecycle(
         let current = true
         let identities: CatalogResourceIdentity[] | null | undefined
         if (update.type === 'ready') {
+          // One that went back from its extension learns which Home Assistant it is here (HAK-573).
+          if (!providerInstanceId && await adoptProviderInstance(pool, id, generation, update.providerInstanceId)) providerInstanceId = update.providerInstanceId
           // The ingress keeps only the capabilities this connection may serve.
           if (update.providerInstanceId !== providerInstanceId || !update.capabilities.length) {
             throw new ProviderProtocolError('Provider identity or capabilities do not match this integration.')
@@ -374,7 +394,7 @@ export function createIntegrationLifecycle(
   }
 
   async function testConnection(
-    input: IntegrationConfiguration, capabilities: V2CapabilityRegistry, context?: ConnectionContext, runtimeModule?: RuntimeModuleDefinition,
+    input: IntegrationConfiguration, capabilities: V2CapabilityRegistry, context?: ConnectionContext, runtimeModule?: RuntimeModuleDefinition, signIn?: OAuthState,
   ): Promise<Probe> {
     const { kind, endpoint, credential } = input
     let capabilityIds: string[] = []
@@ -407,7 +427,7 @@ export function createIntegrationLifecycle(
             ? { result: 'ready', providerInstanceId, providerName, capabilities: capabilityIds }
             : { result: 'incompatible', capabilities: [] })
         }
-      }, socketOptions)
+      }, signIn ? { ...socketOptions, runtimeStore: tryingSignIn(signIn) } : socketOptions)
       return await Promise.race([
         baseline,
         session.closed.then((status): Probe => {
@@ -459,7 +479,24 @@ export function createIntegrationLifecycle(
     return (address ? `${title} · ${URL.parse(input.endpoint)?.hostname ?? 'unknown'}` : title).slice(0, 120)
   }
 
-  async function probeCandidate(input: ExternalEnrollment, stored?: Record<string, string>) {
+  /**
+   * What Studio sent for an extension that signs in at an address, as the connection keeps it: the address and the
+   * token are two of the extension's settings. Everything else passes as it is.
+   */
+  async function atAddress<T extends { kind: IntegrationConfiguration['kind']; endpoint: string; credential: string; settings?: Record<string, string> }>(
+    input: T, extensionId: string | null | undefined, signedIn = false,
+  ): Promise<T> {
+    if (input.kind !== 'extension' || isRuntimeEndpoint(input.endpoint)) return input
+    const manifest = extensionId ? await readActiveManifest(pool, extensionId) : undefined
+    const at = addressSettings(manifest)
+    if (!manifest || !at || (!signedIn && (!at.token || input.credential === runtimeCredential))) throw new V1Problem(400, 'INVALID_INPUT', 'Bad Request')
+    return {
+      ...input, endpoint: `${runtimeEndpointProtocol}//${manifest.id}`, credential: runtimeCredential,
+      settings: { ...input.settings, [at.address]: input.endpoint, ...at.token ? { [at.token]: signedIn ? '' : input.credential } : {} },
+    }
+  }
+
+  async function probeCandidate(input: ExternalEnrollment, stored?: Record<string, string>, signIn?: OAuthState) {
     if (closing.signal.aborted) throw new V1Problem(503, 'UNAVAILABLE', 'Service Unavailable')
     if (probes.size >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
     const capabilities = await enrollmentCapabilities(input)
@@ -467,13 +504,13 @@ export function createIntegrationLifecycle(
     const context = await connectionContext(pool, declaration, settings)
     const runtimeModule = providerOf(input.kind).execution === 'sandbox' ? await readRuntimeModule(pool, input.endpoint, input.extensionId) : undefined
     if (probes.size >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
-    const probe = testConnection(input, capabilities, context, runtimeModule).finally(() => { probes.delete(probe) })
+    const probe = testConnection(input, capabilities, context, runtimeModule, signIn).finally(() => { probes.delete(probe) })
     probes.add(probe)
     return { ...await probe, settings }
   }
 
-  async function requireTestedProvider(input: ExternalEnrollment, stored?: Record<string, string>) {
-    const probe = await probeCandidate(input, stored)
+  async function requireTestedProvider(input: ExternalEnrollment, stored?: Record<string, string>, signIn?: OAuthState) {
+    const probe = await probeCandidate(input, stored, signIn)
     if (closing.signal.aborted) throw new V1Problem(503, 'UNAVAILABLE', 'Service Unavailable')
     if (probe.result !== 'ready') throw testFailed(probe)
     return { providerInstanceId: probe.providerInstanceId, providerName: probe.providerName, settings: probe.settings }
@@ -481,20 +518,26 @@ export function createIntegrationLifecycle(
 
   async function reconfigure(
     id: string, current: Awaited<ReturnType<typeof readIntegrationConfiguration>>, input: IntegrationConfiguration & { settings?: Record<string, string> },
-    audit: AuditActor, action: 'integration.update' | 'integration.credential',
+    audit: AuditActor, action: 'integration.update' | 'integration.credential', signIn?: OAuthState | null,
   ) {
-    if (!current.providerInstanceId || input.kind !== current.kind) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
+    if ((!current.providerInstanceId && current.kind !== 'home-assistant') || input.kind !== current.kind) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
     // Stored settings, secrets included, only go back to the same endpoint, like the stored credential.
     // Home Assistant's settings hold no secrets, so they move with the connection to a new address (HAK-390).
     const stored = current.settingsEnvelope && (input.endpoint === current.endpoint || current.kind === 'home-assistant')
       ? JSON.parse(cipher.open(id, current.settingsEnvelope, 'settings')) as Record<string, string> : undefined
     // The extension link is fixed for the connection's life.
-    const { providerInstanceId, settings } = await requireTestedProvider({ ...input, extensionId: current.extensionId }, stored)
-    if (providerInstanceId !== current.providerInstanceId) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
+    const { providerInstanceId, settings } = await requireTestedProvider({ ...input, extensionId: current.extensionId }, stored, signIn ?? undefined)
+    if (providerInstanceId !== (current.providerInstanceId ?? providerInstanceId)) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
     const envelope = cipher.seal(id, input.credential)
     const settingsEnvelope = settings && Object.keys(settings).length ? cipher.seal(id, JSON.stringify(settings), 'settings') : null
-    const updated = await auditedChange(pool, audit, action, [id], db =>
-      replaceIntegrationConfiguration(db, id, current.version, providerInstanceId, input.name, input.endpoint, envelope, settingsEnvelope))
+    // A sign-in this one takes the place of ends at the address it was made for.
+    const before = signIn === undefined ? undefined : await runtimeConnection(id)
+    const replaced = before ? await runtimeStore.loadOAuth(id) : null
+    const updated = await auditedChange(pool, audit, action, [id], async db => {
+      if (signIn !== undefined) await runtimeStore.saveOAuth(id, signIn, db)
+      return replaceIntegrationConfiguration(db, id, current.version, providerInstanceId, input.name, input.endpoint, envelope, settingsEnvelope)
+    })
+    if (before) endSignIn(before, replaced)
     if (current.secretEnvelope && cipher.open(id, current.secretEnvelope) !== input.credential) {
       revokeReplaced(current.kind, id, current.endpoint, current.secretEnvelope)
     }
@@ -504,12 +547,13 @@ export function createIntegrationLifecycle(
   }
 
   /** Connections start with device control on (ADR-025) unless the Owner turns it off. */
-  async function createConnection(input: Omit<ExternalEnrollment, 'name'> & { name?: string }, audit: AuditActor, allowDeviceControl = true) {
-    const { providerInstanceId, providerName, settings } = await requireTestedProvider({ ...input, name: input.name ?? '' })
+  async function createConnection(input: Omit<ExternalEnrollment, 'name'> & { name?: string }, audit: AuditActor, allowDeviceControl = true, signIn?: OAuthState) {
+    const { providerInstanceId, providerName, settings } = await requireTestedProvider({ ...input, name: input.name ?? '' }, undefined, signIn)
     const name = input.name || await defaultConnectionName(input, providerName)
     const created = await inV1Transaction(pool, async db => {
       const extension = input.extensionId ? (await lockExtensions(db), await getExtension(db, input.extensionId)) : undefined
       const integration = await createIntegration(db, cipher, { ...input, name, settings }, providerInstanceId)
+      if (signIn) await runtimeStore.saveOAuth(integration.id, signIn, db)
       // Adding a connection that runs code approves what its release asks for (HAK-511).
       if (extension?.activeVersion && input.kind === 'extension') {
         const runtime = (await getExtensionRelease(db, extension.id, extension.activeVersion))?.manifest.runtime
@@ -678,6 +722,9 @@ export function createIntegrationLifecycle(
       const found = current.kind === 'extension' ? await runtimeConnection(id) : undefined
       const oauth = found?.definition.runtime.oauth
       if (!found || !oauth) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+      if (oauth.address && input.endpoint) {
+        return this.startAddressSignIn({ extensionId: current.extensionId!, endpoint: input.endpoint, name: input.name, integrationId: id, allowDeviceControl: true }, ownerId, origin)
+      }
       if (oauth.clientId !== runtimeOAuthHakuAddress && !found.values[oauth.clientId]) throw new V1Problem(409, 'OAUTH_CLIENT_REQUIRED', 'Conflict')
       const broker = signInBroker(found, origin)
       if (oauth.flow === 'device') {
@@ -719,7 +766,7 @@ export function createIntegrationLifecycle(
       }
       if (input.integrationId) {
         const current = await readIntegrationConfiguration(pool, input.integrationId)
-        if (current.kind !== 'home-assistant' || !current.providerInstanceId) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
+        if (current.kind !== 'home-assistant') throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
       }
       const { state, challenge } = signIns.begin(ownerId, { strategy: 'home-assistant', ...input })
       return {
@@ -727,6 +774,17 @@ export function createIntegrationLifecycle(
           response_type: 'code', client_id: homeAssistantClientId(origin), redirect_uri: signInRedirectUri(origin), state,
           code_challenge: challenge, code_challenge_method: 'S256',
         }),
+      }
+    },
+    /** Starts signing in on the page at an address the Owner typed, for an extension that declares it signs in there. */
+    async startAddressSignIn(input: Omit<Extract<PendingSignIn, { strategy: 'address' }>, 'strategy' | 'redirectUri'>, ownerId: string, origin: string) {
+      const found = await extensionAt(input.extensionId, input.endpoint)
+      if (!found) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+      const redirectUri = signInRedirectUri(origin)
+      const { state, challenge } = signIns.begin(ownerId, { strategy: 'address', ...input, redirectUri })
+      try { return { authorizeUrl: await signInBroker(found, origin).authorizeUrl({ redirectUri, state, challenge }) } }
+      catch (error) {
+        throw new V1Problem(422, 'INTEGRATION_TEST_FAILED', 'Unprocessable Content', undefined, { testResult: error instanceof NotFound ? 'unreachable' : 'restrictedEndpoint' })
       }
     },
     /**
@@ -755,6 +813,29 @@ export function createIntegrationLifecycle(
         await restart(id)
         endSignIn(found, replaced)
         return { id, strategy: pending.strategy }
+      }
+      if (pending.strategy === 'address') {
+        const { extensionId, endpoint } = pending
+        const found = await extensionAt(extensionId, endpoint)
+        if (!found) throw Object.assign(new V1Problem(404, 'NOT_FOUND', 'Not Found'), context)
+        let tokens
+        try { tokens = await signInBroker(found, origin).exchangeCode(code, pending.verifier, pending.redirectUri) }
+        catch (error) {
+          throw Object.assign(new V1Problem(502, 'OAUTH_EXCHANGE_FAILED', 'Bad Gateway'), { ...context, providerError: providerCode((error as { oauthError?: string }).oauthError) ?? 'unreachable' })
+        }
+        try {
+          const current = pending.integrationId ? await readIntegrationConfiguration(pool, pending.integrationId) : undefined
+          const input = await atAddress({ kind: 'extension' as const, name: pending.name || (current?.name ?? ''), endpoint, credential: runtimeCredential }, extensionId, true)
+          const id = current ? (await reconfigure(pending.integrationId!, current, input, audit, 'integration.credential', tokens)).id
+            : (await createConnection({ ...input, extensionId, name: pending.name }, audit, pending.allowDeviceControl, tokens)).id
+          await inV1Transaction(pool, db => recordAudit(db, audit, 'integration.oauth-sign-in', [id]))
+          return { id, strategy: pending.strategy }
+        } catch (error) {
+          // The sign-in isn't kept, so it shouldn't stay in the account's profile either.
+          endSignIn(found, tokens)
+          if (error instanceof V1Problem) Object.assign(error, context)
+          throw error
+        }
       }
       // Home Assistant: trade the code for a refresh token at the address the sign-in started on, then add the
       // connection, or replace a connection's credential after checking it reaches the same Home Assistant user.
@@ -805,6 +886,17 @@ export function createIntegrationLifecycle(
       await inV1Transaction(pool, db => recordAudit(db, audit, 'integration.oauth-sign-out', [id]))
       await restart(id)
       endSignIn(found, ended)
+    },
+    /**
+     * The address of a connection whose extension signs in there, whether it did (or uses a token), and the settings
+     * that hold the two. Undefined for any other connection.
+     */
+    async address(id: string, current: Awaited<ReturnType<typeof readIntegrationConfiguration>>) {
+      if (current.kind !== 'extension' || !current.extensionId) return undefined
+      const at = addressSettings(await readActiveManifest(pool, current.extensionId))
+      if (!at) return undefined
+      const stored: Record<string, string> = current.settingsEnvelope ? this.openSettings(id, current.settingsEnvelope) : {}
+      return { endpoint: stored[at.address] ?? '', signedIn: Boolean(await runtimeStore.loadOAuth(id)), settings: [at.address, at.token] }
     },
     /** Whether a Home Assistant connection signed in, rather than using a long-lived token. */
     homeAssistantSignedIn(id: string, envelope: string | null) {
@@ -885,6 +977,8 @@ export function createIntegrationLifecycle(
       const current = await readIntegrationConfiguration(pool, id)
       const declaration = await readSettingsDeclaration(pool, current.kind, current.extensionId)
       if (!declaration?.settings?.length) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+      // The address and its token change together, with Edit connection: a saved token never goes to another address.
+      if ((await this.address(id, current))?.settings.some(key => key && key in input)) throw new V1Problem(400, 'INVALID_INPUT', 'Bad Request')
       const stored = current.settingsEnvelope ? JSON.parse(cipher.open(id, current.settingsEnvelope, 'settings')) as Record<string, string> : {}
       const settings = resolveConnectionSettings(declaration, input, stored)
       // The running module's requests use the secrets and links it started with, so a change to one starts it again.
@@ -996,6 +1090,12 @@ export function createIntegrationLifecycle(
     },
     /** The accounts whose server no longer takes the saved password, by id. */
     refusedAccounts: (id: string, key: string) => new Set([...refusedAccounts.get(id)?.keys() ?? []].filter(at => at.startsWith(`${key}.`)).map(at => at.slice(key.length + 1))),
+    /** Tests the address of an extension that signs in there, before the Owner does. */
+    async testSignInAddress(extensionId: string, endpoint: string) {
+      const at = addressSettings(await readActiveManifest(pool, extensionId))
+      if (!at) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+      return this.testAddress(extensionId, at.address, endpoint)
+    },
     /** Tests a Home Assistant address before the Owner enters its token. */
     async testEndpoint(endpoint: string) {
       if (addressTests >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
@@ -1003,8 +1103,8 @@ export function createIntegrationLifecycle(
       try { return await testEndpoint(endpoint, socketOptions) }
       finally { addressTests -= 1 }
     },
-    async test(input: ExternalEnrollment) {
-      const probe = await probeCandidate(input)
+    async test(typed: ExternalEnrollment) {
+      const probe = await probeCandidate(await atAddress(typed, typed.extensionId))
       return { result: probe.result, capabilities: probe.capabilities, ...('message' in probe && probe.message ? { message: probe.message } : {}) }
     },
     /**
@@ -1030,10 +1130,16 @@ export function createIntegrationLifecycle(
     /** Connections start with device control on (ADR-025) unless the Owner turns it off. */
     async create(input: Omit<ExternalEnrollment, 'name'> & { name?: string }, audit: AuditActor, allowDeviceControl = true) {
       typedCredential(input.kind, input.credential)
-      return createConnection(input, audit, allowDeviceControl)
+      return createConnection(await atAddress(input, input.extensionId), audit, allowDeviceControl)
     },
-    async update(id: string, input: IntegrationUpdate, audit: AuditActor) {
+    async update(id: string, typed: IntegrationUpdate, audit: AuditActor) {
       const current = await readIntegrationConfiguration(pool, id)
+      const address = await this.address(id, current)
+      if (address?.settings.some(key => key && key in (typed.settings ?? {}))) throw new V1Problem(400, 'INVALID_INPUT', 'Bad Request')
+      if (address && typed.kind === 'extension' && typed.credential !== undefined && !isRuntimeEndpoint(typed.endpoint)) {
+        return reconfigure(id, current, await atAddress({ ...typed, credential: typed.credential }, current.extensionId), audit, 'integration.update', null)
+      }
+      const input = address && typed.endpoint === address.endpoint ? { ...typed, endpoint: current.endpoint } : typed
       const { credential } = input
       if (credential !== undefined) typedCredential(input.kind, credential)
       if (credential !== undefined) return reconfigure(id, current, { ...input, credential }, audit, 'integration.update')
@@ -1046,7 +1152,7 @@ export function createIntegrationLifecycle(
       }
       // Extension code has no token, so after a restore cleared the stored placeholder, entering its settings again is enough.
       if (input.settings && current.kind === 'extension') {
-        return reconfigure(id, current, { ...input, credential: 'haku-runtime' }, audit, 'integration.update')
+        return reconfigure(id, current, { ...input, credential: runtimeCredential }, audit, 'integration.update')
       }
       if (input.name === current.name) return readIntegration(pool, id)
       // Only the name changes, so the live session and its catalog stay as they are.
@@ -1057,6 +1163,11 @@ export function createIntegrationLifecycle(
     async rotate(id: string, credential: string, audit: AuditActor) {
       const current = await readIntegrationConfiguration(pool, id)
       typedCredential(current.kind, credential)
+      const address = await this.address(id, current)
+      if (address) {
+        return reconfigure(id, current, await atAddress({ kind: current.kind, name: current.name, endpoint: address.endpoint, credential }, current.extensionId),
+          audit, 'integration.credential', null)
+      }
       return reconfigure(id, current, { name: current.name, endpoint: current.endpoint, kind: current.kind, credential },
         audit, 'integration.credential')
     },

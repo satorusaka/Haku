@@ -9,8 +9,9 @@ import { auditedChange, humanAudit } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { createReplacements } from '../displays/replacement.ts'
 import { listProviders } from './provider-list.ts'
+import { runtimeCredential } from './providers.ts'
 import { listIntegrationWriteImpact, setIntegrationWritePolicy } from './write-policy.ts'
-import { connectionSettingsInputSchema, addressSuitsProvider, integrationConfigurationFields, integrationCredentialSchema, integrationUpdateSchema } from './catalog.ts'
+import { connectionSettingsInputSchema, typedAddressSuitsProvider, integrationConfigurationFields, integrationCredentialSchema, integrationUpdateSchema } from './catalog.ts'
 import { readSettingsDeclaration } from './connection-context.ts'
 import { setupFinished } from '../identity/bootstrap.ts'
 import type { createIntegrationLifecycle } from './lifecycle.ts'
@@ -52,10 +53,12 @@ const addressTestInput = z.union([
     value: z.string().min(1).max(512),
   }),
   z.strictObject({ kind: z.literal('home-assistant'), endpoint: z.string().min(1).max(2048) }),
+  // An extension that signs in at the address.
+  z.strictObject({ kind: z.literal('extension'), extensionId: z.uuid().toLowerCase(), endpoint: z.string().min(1).max(2048) }),
 ])
-// Sign in with Home Assistant as a new connection at this address. Other providers sign in once their connection exists.
+// Signing in at an address as a new connection there. Other providers sign in once their connection exists.
 const newSignInInput = z.strictObject({
-  provider: z.literal('home-assistant'),
+  provider: z.union([z.literal('home-assistant'), z.uuid().toLowerCase()]),
   endpoint: z.string().min(1).max(2048),
   name: integrationConfigurationFields.shape.name.optional(),
   allowDeviceControl: z.boolean().default(true),
@@ -79,12 +82,11 @@ const testFields = integrationConfigurationFields.extend({
   extensionId: z.uuid().toLowerCase().nullable().optional(), settings: connectionSettingsInputSchema.optional(),
 })
 const addressCheck = { path: ['endpoint'], message: 'This address does not suit the integration kind.' }
-const testInput = testFields.refine(addressSuitsProvider, addressCheck)
+const testInput = testFields.refine(typedAddressSuitsProvider, addressCheck)
 // A connection added without a name is named after its provider (see defaultConnectionName).
 const createInput = testFields.extend({ name: testFields.shape.name.optional(), allowDeviceControl: z.boolean().default(true) })
-  .refine(addressSuitsProvider, addressCheck)
+  .refine(typedAddressSuitsProvider, addressCheck)
 // Extension code runs on this server, so its connection has no token to enter. The stored placeholder is never sent anywhere.
-const runtimeCredential = 'haku-runtime'
 function withRuntimeCredential(body: unknown) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return body
   const { kind, credential } = body as { kind?: unknown; credential?: unknown }
@@ -105,6 +107,7 @@ export function registerIntegrationRoutes(
   app.post('/api/v1/integrations/address-test', { bodyLimit: 4096 }, async request => {
     await requireOwner(pool, request)
     const input = validate(addressTestInput, request.body)
+    if ('kind' in input && input.kind === 'extension') return lifecycle.testSignInAddress(input.extensionId, input.endpoint)
     return 'kind' in input ? lifecycle.testEndpoint(input.endpoint) : lifecycle.testAddress(input.extensionId, input.key, input.value)
   })
 
@@ -167,18 +170,20 @@ export function registerIntegrationRoutes(
     const { integrationId } = validate(params, request.params)
     const current = await readIntegrationConfiguration(pool, integrationId)
     // The linked extension's settings: plain values to edit, only whether each secret one is set, and links without their address.
-    const declared = (await readSettingsDeclaration(pool, current.kind, current.extensionId))?.settings ?? []
+    const address = await lifecycle.address(integrationId, current)
+    const all = (await readSettingsDeclaration(pool, current.kind, current.extensionId))?.settings ?? []
     const stored: Record<string, string> = current.settingsEnvelope ? lifecycle.openSettings(integrationId, current.settingsEnvelope) : {}
     const shownList = (key: string) => {
       const refused = lifecycle.refusedAccounts(integrationId, key)
       return { value: JSON.stringify(shownAddresses(stored[key] ?? '[]')), accounts: shownAddressAccounts(stored[key] ?? '[]').map(account => ({ ...account, refused: refused.has(account.id) })) }
     }
+    const declared = all.filter(setting => !address?.settings.includes(setting.key))
     const settings = declared.length ? Object.fromEntries(declared.map(setting =>
       [setting.key, setting.secret ? { set: Boolean(stored[setting.key]) }
         : setting.type === 'addresses' ? shownList(setting.key) : { value: stored[setting.key] ?? null }])) : undefined
-    // A Home Assistant connection says whether it signed in or uses a long-lived token, never the credential itself.
-    const signIn = current.kind === 'home-assistant' ? { signedIn: lifecycle.homeAssistantSignedIn(integrationId, current.secretEnvelope) } : {}
-    return { id: integrationId, name: current.name, kind: current.kind, endpoint: current.endpoint, ...signIn, ...(settings ? { settings } : {}) }
+    // A connection that signs in at an address says whether it did or uses a token, never the credential itself.
+    const signIn = address ? { signedIn: address.signedIn } : current.kind === 'home-assistant' ? { signedIn: lifecycle.homeAssistantSignedIn(integrationId, current.secretEnvelope) } : {}
+    return { id: integrationId, name: current.name, kind: current.kind, endpoint: address?.endpoint ?? current.endpoint, ...signIn, ...(settings ? { settings } : {}) }
   })
 
   // Diagnostics for a connection that runs an extension's code on this server (HAK-207). Owner-only: logs are the module's own.
@@ -207,7 +212,9 @@ export function registerIntegrationRoutes(
   app.post('/api/v1/integrations/sign-in', { bodyLimit: 8192 }, async request => {
     const owner = await requireOwner(pool, request)
     const input = validate(newSignInInput, request.body)
-    return lifecycle.startHomeAssistantSignIn({ ...input, endpoint: input.endpoint.trim() }, owner.id, origin)
+    const { provider, ...connection } = { ...input, endpoint: input.endpoint.trim() }
+    return provider === 'home-assistant' ? lifecycle.startHomeAssistantSignIn(connection, owner.id, origin)
+      : lifecycle.startAddressSignIn({ extensionId: provider, ...connection }, owner.id, origin)
   })
   app.get('/api/v1/integrations/:integrationId/sign-in', async request => {
     await requireOwner(pool, request)
@@ -241,7 +248,7 @@ export function registerIntegrationRoutes(
       const outcome = new URLSearchParams({ signIn: error.code, ...providerError ? { providerError } : {}, ...testResult ? { testResult } : {} })
       // A new Home Assistant connection that didn't sign in goes back to adding one, with the address kept in Studio.
       // During first-time setup, the Owner goes back to its integrations step.
-      const to = !await setupFinished(pool) ? '/studio/setup' : id ? `/studio/integrations/${id}` : strategy === 'home-assistant' ? '/studio/integrations/new' : '/studio/integrations'
+      const to = !await setupFinished(pool) ? '/studio/setup' : id ? `/studio/integrations/${id}` : strategy && strategy !== 'oauth' ? '/studio/integrations/new' : '/studio/integrations'
       return reply.redirect(`${to}?${outcome}`, 303)
     }
   })

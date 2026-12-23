@@ -1,6 +1,6 @@
 // How often a display may send a device a command (HAK-349). Each placed input carries its interval in the runtime
 // snapshot, and the renderer spaces one control's commands at least that far apart while a finger drags. The server
-// holds displays to it on the command route. Each provider kind lists its own intervals (integrations/providers.ts).
+// holds displays to it on the command route. The intervals are by capability (integrations/providers.ts).
 export { commandIntervalMs, defaultCommandIntervalMs } from '../integrations/providers.ts'
 
 /**

@@ -160,7 +160,8 @@ export type V1IntegrationReplacement = z.infer<typeof v1IntegrationReplacementSc
 export const v1IntegrationReplacementUndoSchema = z.object({ keptDisplays })
 /** The editable connection of an integration. Summaries leave the endpoint out. */
 export const v1IntegrationConnectionSchema = z.object({
-  id, name, kind: z.enum(['home-assistant', 'extension']), endpoint: z.string().min(1).max(2048),
+  /** Empty for an extension that signs in at an address, once a restored backup dropped it with the credential. */
+  id, name, kind: z.enum(['home-assistant', 'extension']), endpoint: z.string().max(2048),
   /** The linked extension's settings: a plain one's value, and only whether a secret one is set. */
   settings: z.record(z.string().max(32), z.union([z.object({ set: z.boolean() }), z.object({
     value: z.string().max(16384).nullable(),

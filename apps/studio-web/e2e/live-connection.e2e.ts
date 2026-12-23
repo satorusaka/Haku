@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test"
 import type { V1Configuration } from "@haku/contracts"
 import { addScreen } from "./add-screen"
+import { homeAssistant } from "./home-assistant"
 
 // Studio's live connection end to end (HAK-427, doc 01 in P-HAK-16): a change made in one browser shows up in another
 // without a reload or a poll, the editor's preview follows Home Assistant, and Studio rides out a server outage.
@@ -83,7 +84,7 @@ test("the editor preview follows Home Assistant, and says when the display was p
   const other = await ownerTab(browser)
   try {
     const { id: integration } = await request(other, "POST", "/integrations", 201,
-      { name: "Live sensors", kind: "home-assistant", endpoint, credential, allowDeviceControl: false })
+      { name: "Live sensors", ...await homeAssistant(other.request, origin), endpoint, credential, allowDeviceControl: false })
     await expect.poll(async () => (await request(other, "GET", `/integrations/${integration}`, 200)).status).toBe("ready")
     const home = await homeSpace(other)
     const { items: resources } = await request(other, "GET", `/spaces/${home.id}/resources`, 200)

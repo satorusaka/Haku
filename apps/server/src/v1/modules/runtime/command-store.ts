@@ -31,7 +31,6 @@ type Command = Omit<V1Command, 'expiresAt'> & {
 type Target = {
   resourceId: string; resourceKey: string; integrationId: string; enablementId: string; writePolicyId: string; generation: string | null; online: boolean
   capability: string
-  integrationKind: string
   /** The published binding's place in its input's list (HAK-482). */
   position?: number
   /** Reached through a showing cover, not a published binding: the command names no binding position (migration 0106). */
@@ -91,7 +90,7 @@ async function lockCoverTarget(db: PoolClient, displayId: string, scope: Pick<Co
   `, [presented.resourceId])
   const { rows: [target] } = await db.query<Target>(`
     SELECT resource.id AS "resourceId", resource.external_key AS "resourceKey", integration.id AS "integrationId",
-      integration.connection_generation AS generation, (integration.enabled AND integration.status = 'ready') AS online, integration.kind AS "integrationKind",
+      integration.connection_generation AS generation, (integration.enabled AND integration.status = 'ready') AS online,
       resource.enablement_id AS "enablementId", integration.write_policy_id AS "writePolicyId", $2::text AS capability, true AS cover
     FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
@@ -119,7 +118,7 @@ async function lockTarget(db: PoolClient, displayId: string, scope: Pick<Command
   `, ids)
   const { rows: [target] } = await db.query<Target>(`
     SELECT resource.id AS "resourceId", resource.external_key AS "resourceKey", integration.id AS "integrationId",
-      integration.connection_generation AS generation, (integration.enabled AND integration.status = 'ready') AS online, integration.kind AS "integrationKind",
+      integration.connection_generation AS generation, (integration.enabled AND integration.status = 'ready') AS online,
       resource.enablement_id AS "enablementId", integration.write_policy_id AS "writePolicyId", binding.capability, binding.position
     FROM haku_v1.display_revision_bindings AS binding
     JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id AND resource.retired_at IS NULL
@@ -169,7 +168,7 @@ export function createCommandStore(pool: Pool, isReady: IsReady, covers?: CoverS
             AND action = $3 AND coalesce(args ->> 'member', '') = $4
             AND created_at > statement_timestamp() - make_interval(secs => $5::double precision / 1000)) AS early
         `, [pairingId, target.resourceId, action, typeof args.member === 'string' ? args.member : '',
-          commandSpacingMs(commandIntervalMs(target.integrationKind, target.capability))])
+          commandSpacingMs(commandIntervalMs(target.capability))])
         if (early.early) throw busy()
         await db.query('SELECT pg_advisory_xact_lock($1::bigint)', [intakeLock])
         const generation = target.generation

@@ -235,6 +235,14 @@ test('local devices: the typed address only, a trusted certificate, secrets in t
   assert.equal(untrusting.devices.untrusted.get(origin)?.fingerprint, fingerprint(), 'Studio can offer to trust the refused certificate')
   const reserved = broker({ reservedHosts: new Set(['nas.lan']) })
   assert.match((await ask(reserved, { url: `${origin}/stats` })).error, /reserved for Haku/)
+  // Another service may run on the same machine as Haku, such as Home Assistant (HAK-524): only Haku's own port is taken.
+  const sameMachine = port => broker({ reservedHosts: new Set([`nas.lan:${port}`]) })
+  assert.equal((await ask(sameMachine(1), { url: `${origin}/stats` })).status, 401, 'another port answers')
+  assert.match((await ask(sameMachine(nas.port), { url: `${origin}/stats` })).error, /reserved for Haku/)
+  // An address on the internet may be typed too, but nothing is sent there unencrypted.
+  const overInternet = createBroker({ runtime: runtimeDeclarationSchema.parse({ local: [{ setting: 'address', protocols: ['http', 'https'], purpose: 'x' }], settings: [{ key: 'address' }] }),
+    values: { address: 'http://home.example.com' }, nonce: 'n'.repeat(24), limits: defaultRunnerLimits, resolve: async () => ['93.184.216.34'] })
+  assert.match((await ask(overInternet, { url: 'http://home.example.com/' })).error, /on the internet, so its address needs https/)
   const plainHttp = runtimeDeclarationSchema.parse({ local: [{ setting: 'address', protocols: ['http'], purpose: 'x' }], settings: [{ key: 'address' }] })
   const loopback = createBroker({ runtime: plainHttp, values: { ...values(), address: 'http://localhost:5432' }, nonce: 'n'.repeat(24),
     limits: defaultRunnerLimits, resolve: async () => ['127.0.0.1'] })

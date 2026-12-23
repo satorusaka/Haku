@@ -59,12 +59,21 @@ export async function replaceIntegrationConfiguration(
 ) {
   const { rows: [integration] } = await db.query<Integration>(`
     UPDATE haku_v1.integrations SET name = $4, endpoint = $5, secret_envelope = $6, settings_envelope = $7,
-      configuration_version = configuration_version + 1, connection_generation = NULL, catalog_sequence = 0,
+      provider_instance_id = $3, configuration_version = configuration_version + 1, connection_generation = NULL, catalog_sequence = 0,
       status = CASE WHEN enabled THEN 'connecting' ELSE 'disabled' END
-    WHERE id = $1 AND configuration_version = $2 AND provider_instance_id = $3 AND retired_at IS NULL RETURNING ${summary}
+    WHERE id = $1 AND configuration_version = $2 AND coalesce(provider_instance_id, $3) = $3 AND retired_at IS NULL RETURNING ${summary}
   `, [id, version, providerInstanceId, name, endpoint, envelope, settingsEnvelope])
   if (!integration) throw new V1Problem(409, 'INTEGRATION_CHANGED', 'Conflict')
   return integration
+}
+
+/** Saves which provider a connection reached, when it has none on record. False when a newer connection took over. */
+export async function adoptProviderInstance(db: Pool | PoolClient, id: string, generation: string, providerInstanceId: string) {
+  const { rowCount } = await db.query(`
+    UPDATE haku_v1.integrations SET provider_instance_id = $3
+    WHERE id = $1 AND connection_generation = $2 AND provider_instance_id IS NULL AND retired_at IS NULL
+  `, [id, generation, providerInstanceId])
+  return Boolean(rowCount)
 }
 
 /** Replaces a connection's settings without touching its endpoint, credential or live session (doc 12). */

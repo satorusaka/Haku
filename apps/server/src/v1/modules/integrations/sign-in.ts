@@ -18,6 +18,8 @@ export const signInRedirectUri = (origin: string) => new URL(signInCallbackPath,
 export type PendingSignIn =
   | { strategy: 'home-assistant'; endpoint: string; name?: string; integrationId?: string; allowDeviceControl: boolean }
   | { strategy: 'oauth'; integrationId: string; redirectUri: string }
+  /** An extension that signs in at the address typed: a new connection there, or one that signs in again or moves. */
+  | { strategy: 'address'; extensionId: string; endpoint: string; name?: string; integrationId?: string; allowDeviceControl: boolean; redirectUri: string }
 
 /** What a device sign-in needs from its strategy: ask for a code, ask whether the Owner finished, keep the result. */
 export type DeviceStrategy<T> = {

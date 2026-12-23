@@ -27,7 +27,7 @@ export function IntegrationAddressRow({ integration, provider }: { integration: 
   if (!provider?.address) return null
   return <>
     <DetailRow label="Address" mono>
-      {connection.data?.endpoint ?? (connection.isError ? "Unavailable" : "Loading…")}
+      {connection.data ? connection.data.endpoint || "Not set" : (connection.isError ? "Unavailable" : "Loading…")}
     </DetailRow>
     {connection.data?.signedIn !== undefined && <DetailRow label="Sign-in">
       {connection.data.signedIn ? `Signed in with ${provider.title}` : provider.token?.label ?? "Token"}
@@ -114,7 +114,7 @@ export function EditIntegrationConnection({ integration, provider, endpoint, pho
     pending.current = true
     try {
       if (needsSignIn) {
-        await signIn.mutateAsync({ kind: provider.kind, endpoint: address, name, integrationId: integration.id, allowDeviceControl: integration.allowDeviceControl })
+        await signIn.mutateAsync({ provider: provider.id, endpoint: address, name, integrationId: integration.id, allowDeviceControl: integration.allowDeviceControl })
       } else await save.mutateAsync()
     } catch {
       // The dialog renders the server error so the Owner can retry.
@@ -145,7 +145,7 @@ export function EditIntegrationConnection({ integration, provider, endpoint, pho
       <Field invalid={submitted && !validUrl}>
         <FieldLabel>Address</FieldLabel>
         <TestableAddress label="Address" value={form.endpoint} disabled={busy}
-          run={typed => studioApi.testIntegrationAddress({ kind: provider.kind, endpoint: typed })}>
+          run={typed => studioApi.testProviderAddress(provider, typed)}>
           <Input ref={endpointInput} type="url" value={form.endpoint} onChange={event => change("endpoint", event.target.value)}
             placeholder={addressed.placeholder}
             maxLength={2048} spellCheck={false} autoCapitalize="off" disabled={busy} required />
@@ -163,8 +163,8 @@ export function EditIntegrationConnection({ integration, provider, endpoint, pho
         <FieldLabel>{provider.token?.label ?? "Token"}{!tokenRequired && <span className="text-haku-secondary"> (optional)</span>}</FieldLabel>
         <Input ref={tokenInput} type="password" value={form.token} onChange={event => change("token", event.target.value)}
           autoComplete="off" maxLength={4096} disabled={busy} required={tokenRequired} />
-        {submitted && !validToken ? <FieldError match>{moved ? "Enter the token again to use a new address." : signedIn && !token ? "Enter a token to use instead of the sign-in." : "Enter a valid token."}</FieldError>
-          : <FieldDescription>{moved
+        {submitted && !validToken ? <FieldError match>{moved && endpoint ? "Enter the token again to use a new address." : signedIn && !token ? "Enter a token to use instead of the sign-in." : "Enter a valid token."}</FieldError>
+          : <FieldDescription>{!endpoint ? provider.token?.help : moved
             ? "Haku never sends a saved token to a different address, so enter it again."
             : signedIn ? `Enter a token to use it instead of the ${title} sign-in, which Haku then ends.`
             : "Leave empty to keep the saved token."}</FieldDescription>}

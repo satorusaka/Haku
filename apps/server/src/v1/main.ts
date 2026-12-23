@@ -13,6 +13,7 @@ import { hashPassword, requireArgon2 } from './modules/identity/password.ts'
 import { recoverOwnerPassword, recoveryPasswordFromStdin } from './modules/identity/recovery.ts'
 import { newSetupCode, setupLink } from './modules/identity/bootstrap.ts'
 import { bootstrapRequired, opaqueToken } from './modules/identity/sessions.ts'
+import { homeAssistantExtensionOn, switchHomeAssistant } from './modules/integrations/home-assistant-switch.ts'
 import { createIntegrationLifecycle } from './modules/integrations/lifecycle.ts'
 import { loadRuntimeModuleRegistry } from '@haku/extension-host/registry'
 import { createRuntimeCommands } from './modules/runtime/commands.ts'
@@ -137,7 +138,10 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     pool = new pg.Pool({ ...config, max: 8, connectionTimeoutMillis: 5000, statement_timeout: 4000 })
     pool.on('error', () => app?.log.warn('An idle Haku v1 database connection closed'))
     await seedV3Builtins(pool)
-    await syncBundledExtensions(pool, (id, error) => console.warn(`Haku v1 could not update ${id}, so its earlier version keeps running.`, error))
+    await syncBundledExtensions(pool, (id, error) => console.warn(`Haku v1 could not update ${id}, so its earlier version keeps running.`, error),
+      { homeAssistant: homeAssistantExtensionOn(env) })
+    await switchHomeAssistant(pool, secret, homeAssistantExtensionOn(env) ? 'extension' : 'built-in',
+      (id, error) => console.warn(`Haku v1 could not move the Home Assistant connection ${id}, so it stays as it was.`, error))
     // Modules' ctx.events go to the display events engine, which starts once the integrations' reports exist.
     const runtimeEvents = (integrationId: string) => ({
       raise: (event: RaisedEvent) => displayEvents ? displayEvents.sink(integrationId).raise(event) : 'Displays aren’t ready for events yet.',
@@ -193,8 +197,10 @@ function runtimeOptions(env: NodeJS.ProcessEnv, connection: ReturnType<typeof da
     try { runtimeModules = loadRuntimeModuleRegistry(path) }
     catch (error) { throw new V1StartupError(error instanceof Error ? error.message : 'HAKU_V1_EXTENSION_RUNTIME_DEV is invalid.') }
   }
-  // A module may never use Haku's own database or server as a local device.
-  const databaseHost = typeof connection === 'string' ? URL.parse(connection)?.hostname : connection.host
-  const runtimeReservedHosts = new Set([databaseHost, new URL(origin).hostname].filter((name): name is string => Boolean(name)))
+  // A module may never use Haku's own database or server as a local device. Other services on the same machine are fine.
+  const database = typeof connection === 'string' ? URL.parse(connection) : { hostname: connection.host, port: connection.port }
+  const at = new URL(origin)
+  const reserved = [[database?.hostname, database?.port || 5432], [at.hostname, at.port || (at.protocol === 'https:' ? 443 : 80)], [at.hostname, env.HAKU_PORT || 3000]]
+  const runtimeReservedHosts = new Set(reserved.flatMap(([host, port]) => host ? [`${String(host).replace(/^\[|\]$/g, '')}:${port}`] : []))
   return { runtimeModules, runtimeReservedHosts }
 }

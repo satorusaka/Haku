@@ -51,8 +51,9 @@ measure_restore() {
   docker network connect "$network" "$(recovery_compose ps -q haku)"
   HAKU_SMOKE_RESTORE_FIXTURE="$restore_fixture" HAKU_SMOKE_PROVIDER_ID="$integration_id" \
     HAKU_SMOKE_RESOURCE_ID="$resource_id" HAKU_SMOKE_PROVIDER_TOKEN="$HAKU_WORKLOAD_TOKEN" \
+    HAKU_SMOKE_PROVIDER_ENDPOINT=http://workload-provider:8081 \
     recovery_compose exec -T -e HAKU_SMOKE_OWNER_USER -e HAKU_SMOKE_OWNER_PASSWORD -e HAKU_SMOKE_RESTORE_FIXTURE \
-    -e HAKU_SMOKE_PROVIDER_ID -e HAKU_SMOKE_RESOURCE_ID -e HAKU_SMOKE_PROVIDER_TOKEN \
+    -e HAKU_SMOKE_PROVIDER_ID -e HAKU_SMOKE_RESOURCE_ID -e HAKU_SMOKE_PROVIDER_TOKEN -e HAKU_SMOKE_PROVIDER_ENDPOINT \
     haku node --input-type=module - verify < deploy/smoke-v1-restore.mjs
   node --input-type=module - "$output.restore.json" "$begin" "$archived_bytes" "$archive_sha256" <<'NODE'
 import { writeFile } from 'node:fs/promises'

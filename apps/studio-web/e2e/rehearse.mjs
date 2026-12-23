@@ -287,7 +287,8 @@ try {
     const cover = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900"><defs><linearGradient id="g" x2="1" y2="1">
       <stop offset="0" stop-color="#1d3fae"/><stop offset="1" stop-color="#c2410c"/></linearGradient></defs>
       <rect width="900" height="900" fill="url(#g)"/><circle cx="450" cy="450" r="260" fill="#fde68a"/></svg>`)
-    mediaHomeAssistant.images.set(picture, { type: 'image/png', body: await sharp(cover).png().toBuffer() })
+    mediaHomeAssistant.playerToken = 'rehearsal'
+    mediaHomeAssistant.images.set(picture + '&token=rehearsal', { type: 'image/png', body: await sharp(cover).png().toBuffer() })
   }
   // A speaker and a calendar for the Rotate reactions (smart-rotate.e2e.ts), driven through /__rehearsal/.
   rotateHomeAssistant = fixtureAddress

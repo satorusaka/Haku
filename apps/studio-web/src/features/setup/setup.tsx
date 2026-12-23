@@ -214,7 +214,7 @@ function ConnectStep({ sources, go, frame }: StepProps) {
     void client.invalidateQueries({ queryKey: integrationKeys.providers })
     setParams(withoutSignInReturn(params), { replace: true })
   }, [params, setParams, client])
-  const from = returned?.draft && !returned.draft.integrationId ? providers.data?.find(item => item.signsInAtAddress && item.kind === returned.draft!.kind) : undefined
+  const from = returned?.draft && !returned.draft.integrationId ? providers.data?.find(item => item.signsInAtAddress && item.id === returned.draft!.provider) : undefined
   useEffect(() => { if (from) { setPicked(from); setOpen(true) } }, [from])
 
   const connections = integrations.data ?? []
@@ -238,11 +238,11 @@ function ConnectStep({ sources, go, frame }: StepProps) {
             const mine = connections.filter(item => item.kind === provider.kind && (item.extensionId ?? null) === provider.extensionId)
             return <div key={provider.id}>
               <SetupRow icon={<ProviderIcon provider={provider} />} title={provider.title}
-                note={mine[0] ? <Found integration={mine[0].id} status={mine[0].status} /> : provider.kind === "home-assistant" ? "Lights, climate and media" : provider.description}>
+                note={mine[0] ? <Found integration={mine[0].id} status={mine[0].status} /> : provider.builtIn && provider.signsInAtAddress ? "Lights, climate and media" : provider.description}>
                 {mine.length ? <Tick /> : <Button variant="outline" size="sm" aria-label={`Connect ${provider.title}`}
                   onClick={event => { trigger.current = event.currentTarget; setPicked(provider); setOpen(true) }}>Connect</Button>}
               </SetupRow>
-              {mine[0]?.kind === "extension" && <SignInRow integration={mine[0]} />}
+              {mine[0]?.kind === "extension" && !provider.signsInAtAddress && <SignInRow integration={mine[0]} />}
             </div>
           })}
           <SetupRow icon={<StudioIcon icon={PuzzleIcon} />} title="Something else" note="Install an extension">

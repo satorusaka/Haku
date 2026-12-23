@@ -36,6 +36,9 @@ export function addressSuitsProvider(input: { kind: z.infer<typeof integrationCo
   if (input.kind === 'extension') return protocol === 'haku-runtime:'
   return protocol !== undefined && protocol !== 'haku-runtime:' && Boolean(providerOf(input.kind).address?.protocols.includes(protocol))
 }
+/** What Studio may send: an extension that signs in at an address has the one the Owner typed, which the lifecycle files. */
+export const typedAddressSuitsProvider = (input: Parameters<typeof addressSuitsProvider>[0]) => addressSuitsProvider(input)
+  || (input.kind === 'extension' && ['http:', 'https:'].includes(URL.parse(input.endpoint)?.protocol ?? ''))
 const addressCheck = { path: ['endpoint'], message: 'This address does not suit the integration kind.' }
 export const integrationConfigurationSchema = integrationConfigurationFields.refine(addressSuitsProvider, addressCheck)
 
@@ -48,7 +51,7 @@ export const connectionSettingsInputSchema = z.record(z.string().regex(/^[a-z][A
  */
 export const integrationUpdateSchema = integrationConfigurationFields.extend({
   credential: integrationCredentialSchema.optional(), settings: connectionSettingsInputSchema.optional(),
-}).refine(addressSuitsProvider, addressCheck)
+}).refine(typedAddressSuitsProvider, addressCheck)
 
 type CredentialCipher = ReturnType<typeof integrationCredentialCipher>
 type Delta = z.infer<typeof deltaSchema>

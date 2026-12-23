@@ -45,8 +45,9 @@ test('v1 domain modules stay below composition and provider transports stay inde
       if (file.startsWith(`integrations/${homeAssistant}`) && destination.startsWith(homeAssistantMapping)) continue
       assert.ok(destination.startsWith(v1 + '/'), message)
       assert.ok(![resolve(v1, 'app.ts'), resolve(v1, 'main.ts')].includes(destination), message)
-      // Only the lifecycle, which runs every provider's session, reaches into a provider's own code.
-      if (!isTransport && file !== 'integrations/lifecycle.ts') assert.ok(!relative(integrations, destination).startsWith(homeAssistant), message)
+      // Only the lifecycle, which runs every provider's session, reaches into a provider's own code, and until the
+      // built-in connection goes, the switch, which translates its saved sign-in (HAK-573).
+      if (!isTransport && !['integrations/lifecycle.ts', 'integrations/home-assistant-switch.ts'].includes(file)) assert.ok(!relative(integrations, destination).startsWith(homeAssistant), message)
       if (isTransport) assert.ok(isTransportFile(destination), message)
     }
   }

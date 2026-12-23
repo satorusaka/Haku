@@ -308,6 +308,11 @@ export async function rollbackExtension(db: PoolClient, id: string, expectedVers
   return activateRelease(db, extension, extension.previousVersion, expectedVersion)
 }
 
+/** Stops offering a bundled extension that no connection uses. Its next sync brings it back. */
+export async function retireBundledExtension(db: PoolClient, extension: Installed) {
+  await activateRelease(db, extension, null, extension.activeVersion)
+}
+
 export async function removeExtension(db: PoolClient, id: string) {
   await lockExtensions(db)
   const extension = await getInstalledExtension(db, id)

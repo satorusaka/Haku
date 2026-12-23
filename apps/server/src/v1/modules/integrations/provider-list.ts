@@ -1,7 +1,8 @@
 import { apiKeyScheme } from '@haku/contracts'
 import type { V1ExtensionManifest, V1IntegrationProvider } from '@haku/contracts'
 import type { Pool } from 'pg'
-import { providerKinds, providerOf } from './providers.ts'
+import { addressSettings } from './connection-context.ts'
+import { homeAssistantExtension, providerKinds, providerOf } from './providers.ts'
 
 /** The address that runs an installed extension's code on this server (ADR-041). */
 const runtimeEndpoint = (extensionKey: string) => `haku-runtime://${extensionKey}`
@@ -28,20 +29,29 @@ export async function listProviders(pool: Pool): Promise<V1IntegrationProvider[]
   `)
   const connections = (kind: string, extensionId?: string) =>
     connected.filter(row => row.kind === kind && (extensionId === undefined || row.extensionId === extensionId)).reduce((total, row) => total + row.count, 0)
-  const builtIn = providerKinds.map(providerOf).filter(provider => provider.execution === 'native').map(provider => ({
+  // The extension takes the built-in connection's place (HAK-524).
+  const replaced = extensions.some(({ manifest }) => manifest.id === homeAssistantExtension)
+  const builtIn = providerKinds.map(providerOf).filter(provider => provider.execution === 'native' && !replaced).map(provider => ({
     id: provider.kind, kind: provider.kind, extensionId: null, title: provider.title, description: provider.description, icon: provider.icon,
     builtIn: true, connections: connections(provider.kind), credit: null, endpoint: null,
     address: provider.address && { placeholder: provider.address.placeholder },
     signsInAtAddress: provider.signIn.includes('oauth-at-address'), token: provider.token, apiKey: null,
     settings: Array.isArray(provider.settings) ? provider.settings : [], testableSettings: [], controls: true, household: false,
   }))
-  return [...builtIn, ...extensions.map(({ id, bundled, manifest }) => ({
-    id, kind: 'extension' as const, extensionId: id, title: manifest.title, description: manifest.description ?? null, icon: manifest.icon ?? null,
-    builtIn: bundled, connections: connections('extension', id), credit: manifest.credit ?? null, endpoint: runtimeEndpoint(manifest.id), address: null,
-    signsInAtAddress: false, token: null, apiKey: apiKeyOf(manifest), settings: manifest.connection?.settings ?? [],
-    // An address its code reaches as a local device can be tried before it is saved.
-    testableSettings: (manifest.runtime?.local ?? []).flatMap(device => device.setting ? [device.setting] : []),
-    // A module that declares no actions has no controls.
-    controls: manifest.runtime?.actions !== false, household: Boolean(manifest.connection?.household),
-  }))]
+  return [...builtIn, ...extensions.map(({ id, bundled, manifest }) => {
+    const at = addressSettings(manifest)
+    const settings = manifest.connection?.settings ?? []
+    const [address, token] = [at?.address, at?.token].map(key => settings.find(setting => setting.key === key))
+    return {
+      id, kind: 'extension' as const, extensionId: id, title: manifest.title, description: manifest.description ?? null, icon: manifest.icon ?? null,
+      builtIn: bundled, connections: connections('extension', id), credit: manifest.credit ?? null, endpoint: at ? null : runtimeEndpoint(manifest.id),
+      address: at ? { placeholder: address?.placeholder ?? 'http://192.168.1.20' } : null,
+      signsInAtAddress: Boolean(at), token: token ? { label: token.label, help: token.help ?? '' } : null, apiKey: at ? null : apiKeyOf(manifest),
+      settings: settings.filter(setting => setting !== address && setting !== token),
+      // An address its code reaches as a local device can be tried before it is saved.
+      testableSettings: (manifest.runtime?.local ?? []).flatMap(device => device.setting && device.setting !== at?.address ? [device.setting] : []),
+      // A module that declares no actions has no controls.
+      controls: manifest.runtime?.actions !== false, household: Boolean(manifest.connection?.household),
+    }
+  })]
 }
