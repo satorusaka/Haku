@@ -40,8 +40,9 @@ const library: Answers = {
   'GET /assets/p1': () => asset('p1'),
 }
 /** Immich with this library, changed for a test. An answer that isn't a Response is JSON; an unknown path is 404. */
-const start = (change: Answers = {}, given: object = {}) => startModule({
-  settings: { ...settings, ...given }, now: '2026-12-22T04:00:00Z',
+const start = (change: Answers = {}, given: object = {}) => startAt('2026-12-22T04:00:00Z', 'UTC', change, given)
+const startAt = (now: string, timeZone: string, change: Answers, given: object = {}) => startModule({
+  settings: { ...settings, ...given }, now, timeZone,
   respond: async request => {
     const { pathname } = request.url
     const answer = { ...library, ...change }[`${request.method} ${pathname.replace(/^\/api/, '')}`]
@@ -55,9 +56,9 @@ const rejectsKey = (work: Promise<unknown>, reason: string) =>
 const fails = (work: Promise<unknown>, message: RegExp) =>
   assert.rejects(work, (error: unknown) => error instanceof ModuleError && error.keyRejected === undefined && message.test(error.message))
 
-test('connects with a key that has every permission, and lists nothing to put in a widget', async () => {
+test('connects with a key that has every permission photos need, and lists the library', async () => {
   await using module = await start()
-  assert.deepEqual(await module.catalog(), [])
+  assert.deepEqual((await module.catalog()).map(({ key, capabilities }) => [key, capabilities]), [['library', ['haku.immich.library.v1']]])
   assert.ok(module.requests.every(({ url }) => url.origin === server))
   assert.equal(module.requests.find(({ url }) => url.pathname === '/api/api-keys/me')!.headers['x-api-key'], 'made-up-key')
 })
@@ -225,4 +226,67 @@ test('searches photos by what is in them', async () => {
   assert.deepEqual([asked.query, asked.type, asked.visibility, asked.page], ['beach at sunset', 'IMAGE', 'timeline', 1])
   await using off = await start({ 'POST /search/smart': () => Response.json({ message: 'Smart search is not enabled' }, { status: 400 }) })
   await fails(off.photos.search('beach'), /Turn on Smart Search in Immich to search photos\./)
+})
+
+const counted: Answers = {
+  'GET /assets/statistics': () => ({ images: 48213, videos: 3127, total: 51340 }),
+  'GET /server/storage': () => ({ diskAvailableRaw: 1_402_000_000_000, diskUsagePercentage: 64.2 }),
+  'GET /users/me': () => ({ name: 'Mei' }),
+  'POST /search/statistics': (_, body) => ({ total: Number(body.takenAfter.slice(5, 7)) }),
+}
+const report = async (module: Awaited<ReturnType<typeof start>>) => (await module.refresh(['library']))[0]!.value as any
+
+test('counts the library, and the photos of the last twelve months', async () => {
+  await using module = await start(counted)
+  await module.catalog()
+  const { early, late, ...rest } = await report(module)
+  // Two of the three albums hold photos, and one of the two people has a name.
+  assert.deepEqual(rest, { needs: null, owner: 'Mei', photos: 48213, videos: 3127, albums: 2, people: 1, month: 12, year: 78, free: 1.4, freeUnit: 'TB', usedShare: 64.2 })
+  assert.equal([...early, ...late].map(({ label }) => label).join(''), 'JFMAMJJASOND')
+  assert.deepEqual([early[0], late[5]], [{ label: 'J', count: 1, share: 1 / 12 }, { label: 'D', count: 12, share: 1 }])
+  const statistics = module.requests.find(({ url }) => url.pathname === '/api/assets/statistics')!.url.searchParams
+  assert.deepEqual([statistics.get('visibility'), statistics.get('isTrashed')], ['timeline', 'false'])
+})
+
+test('starts the year and its months where the household is', async () => {
+  const asked: { takenAfter: string; takenBefore: string; type: string }[] = []
+  await using module = await startAt('2026-12-31T17:00:00Z', 'Asia/Singapore', { ...counted, 'POST /search/statistics': (_, body) => { asked.push(body); return { total: 10 } } })
+  await module.catalog()
+  const { month, year, early, late } = await report(module)
+  assert.deepEqual([month, year], [10, 10])
+  assert.equal([...early, ...late].map(({ label }) => label).join(''), 'FMAMJJASONDJ')
+  asked.sort((a, b) => a.takenAfter.localeCompare(b.takenAfter))
+  assert.deepEqual([asked.length, asked[0]!.takenAfter, asked[11]!.takenAfter, asked[11]!.takenBefore],
+    [12, '2026-01-31T16:00:00.000Z', '2026-12-31T16:00:00.000Z', '2027-01-31T16:00:00.000Z'])
+  assert.ok(asked.every(({ type }) => type === 'IMAGE'))
+})
+
+test('says which permission the counts need, and keeps the connection working', async () => {
+  await using module = await start({
+    'GET /assets/statistics': () => denied('asset.statistics'), 'GET /server/storage': () => denied('server.storage'), 'GET /users/me': () => denied('user.read'),
+  })
+  await module.catalog()
+  assert.deepEqual(await report(module), {
+    needs: 'asset.statistics', photos: null, videos: null, albums: null, people: null, month: null, year: null, early: [], late: [], owner: null, free: null, freeUnit: null, usedShare: null,
+  })
+  assert.ok((await module.photos.browse()).collections.length > 0)
+})
+
+test('leaves out only the storage and name a key can’t see, and shows smaller disks in GB', async () => {
+  await using some = await start({ ...counted, 'GET /server/storage': () => denied('server.storage'), 'GET /users/me': () => denied('user.read') })
+  await some.catalog()
+  const { needs, photos, free, freeUnit, owner } = await report(some)
+  assert.deepEqual([needs, photos, free, freeUnit, owner], [null, 48213, null, null, null])
+  await using disk = await start({ ...counted, 'GET /server/storage': () => ({ diskAvailableRaw: 59_747_602_432, diskUsagePercentage: 5.22 }) })
+  await disk.catalog()
+  const small = await report(disk)
+  assert.deepEqual([small.free, small.freeUnit], [60, 'GB'])
+})
+
+test('an empty library has bars of nothing', async () => {
+  await using module = await start({ ...counted, 'POST /search/statistics': () => ({ total: 0 }) })
+  await module.catalog()
+  const { early, late, month } = await report(module)
+  assert.ok([...early, ...late].every(({ share }) => share === 0))
+  assert.equal(month, 0)
 })
