@@ -46,7 +46,7 @@ export function plan(id, base, firstPort) {
           secrets: roles,
           volumes: [
             { type: 'volume', source: 'pgdata', target: '/var/lib/postgresql' },
-            { type: 'bind', source: resolve(base, '../../deploy/postgres-init'), target: '/docker-entrypoint-initdb.d', read_only: true, bind: { create_host_path: false } },
+            { type: 'bind', source: join(base, 'postgres-init'), target: '/docker-entrypoint-initdb.d', read_only: true, bind: { create_host_path: false } },
           ],
         },
       },

@@ -22,16 +22,28 @@ Haku retains active publications and protects history referenced by retained com
 
 ## Upgrade and rollback
 
-Record the current image and PostgreSQL versions and take a verified backup. This procedure upgrades an existing v1 installation. Start a separate fresh installation when moving from the preview. Stop Haku during the migration. Update `HAKU_IMAGE` in `.env`, then run the one-shot job with the new image before starting the application.
+This procedure upgrades an existing v1 installation. Start a separate fresh installation when moving from the preview. Back up first, then change `compose.yaml` or `HAKU_IMAGE` and start.
+
+```sh
+haku_compose run --rm backup
+haku_compose up -d --wait
+```
+
+Compose stops the old Haku, runs the new image’s migrations, and then starts it. Displays keep showing their saved pages meanwhile.
+
+Check that kiosks open `/display`, current Owner and display sessions, and WebSocket reconnect. Display settings are stored on the server from migration 0038 ([ADR-030](../decisions/ADR-030-display-settings.md)). After that upgrade, each paired display sends the brightness, fill, orientation and idle return it kept in its browser once, and the server keeps them only for displays whose settings were never saved. To use sunrise and sunset for Automatic appearance, the Owner sets the household location in Studio. An image refuses to serve an unexpected migration history. A failed migration rolls back as one transaction. Put the old image back to resume service after a failure. Plan PostgreSQL major upgrades separately.
+
+### Undo an upgrade
+
+When the upgrade ran migrations, the older image refuses to start on the newer database. Put back the old `compose.yaml` or `HAKU_IMAGE`, and restore the backup from before the upgrade. Changes made since that backup are lost.
 
 ```sh
 haku_compose stop haku
-haku_compose up -d --wait db
-haku_compose up --no-deps --force-recreate --exit-code-from migrate migrate
-haku_compose up -d --wait haku
+haku_compose run --rm restore haku-2026-12-23T101500Z.dump
+haku_compose up -d --wait
 ```
 
-Check that kiosks open `/display`, current Owner and display sessions, and WebSocket reconnect. Display settings are stored on the server from migration 0038 ([ADR-030](../decisions/ADR-030-display-settings.md)). After that upgrade, each paired display sends the brightness, fill, orientation and idle return it kept in its browser once, and the server keeps them only for displays whose settings were never saved. To use sunrise and sunset for Automatic appearance, the Owner sets the household location in Studio. An image refuses to serve an unexpected migration history. A failed migration rolls back as one transaction. Verify the old image can start against the unchanged history if you need to resume service after a failure. When an older image requires the old schema, restore the matching backup and encryption key using a fresh volume. Plan PostgreSQL major upgrades separately.
+Sign-ins, paired displays and saved credentials keep working. The restore loads the backup beside the current database and swaps the two at the end, so a failed restore changes nothing. It also saves the database it replaced in `backups`, as a file ending in `-before-restore.dump`.
 
 ## Upgrading from v1 release candidates
 
@@ -45,78 +57,26 @@ Installed extension metadata, declarative artifacts and connection identities li
 
 ## Backup and restore
 
-Store a PostgreSQL logical archive, the matching Haku encryption key, and the image versions, HTTPS origin, and proxy settings. The archive does not carry cluster roles. The reference bootstrap script provisions them in a fresh volume. Keep protected copies off the Docker host in separate locations. Take a daily archive and record its checksum. The last completed archive is the recovery point. The `v1_cache` volume needs no backup: Haku fetches those photos again.
+`haku_compose run --rm backup` writes a dated file to `backups`, beside `compose.yaml`. Haku can keep running. A file ending in `.part` is a backup that did not finish.
+
+Copy the backups off the Docker host every day, and keep `secrets/encryption/key` in a separate place. Note the image version, HTTPS origin and proxy settings too. The last completed backup is the recovery point. The `v1_cache` volume needs no backup: Haku fetches those photos again.
+
+### Restore on another server
+
+Use the Haku version that made the backup, or a newer one. In an empty folder, put `compose.yaml`, `.env`, your copy of the encryption key and the backup. To rehearse on the same host, use a different folder name, `HAKU_ORIGIN` and `HAKU_HOST_PORT`, because the folder name keeps the two installations apart.
 
 ```sh
-umask 077
-haku_compose exec -T db bash -ceu '
-  export PGPASSWORD="$(cat /run/secrets/db_bootstrap_password)"
-  exec pg_dump -h 127.0.0.1 -U haku_bootstrap -Fc haku_v1
-' > haku.dump
+mkdir -p -m 0700 secrets/encryption backups
+cp /path/to/encryption-key secrets/encryption/key
+cp /path/to/haku-2026-12-23T101500Z.dump backups/
+docker compose run --rm migrate
+docker compose run --rm restore haku-2026-12-23T101500Z.dump
+docker compose run --rm migrate
+docker compose run --rm --no-deps migrate invalidate-restored-access-v1
+docker compose up -d --wait
 ```
 
-### Restore into a separate installation
-
-From the checkout that matches the backed-up Haku image, give recovery its own configuration and Compose project. Docker Compose assigns separate networks and volumes to that project.
-
-```sh
-recovery_project="haku-recovery-$(openssl rand -hex 6)"
-recovery_root="$HOME/haku-recovery"
-install -d -m 0700 "$recovery_root"
-recovery_dir=$(mktemp -d "$recovery_root/restore.XXXXXX")
-cp compose.yaml "$recovery_dir/"
-cp .env.example "$recovery_dir/.env"
-install -d -m 0700 "$recovery_dir/deploy/secrets"
-install -d -m 0755 "$recovery_dir/deploy/postgres-init"
-install -m 0755 deploy/postgres-init/*.sh "$recovery_dir/deploy/postgres-init/"
-
-haku_recovery() {
-  HAKU_BIND_ADDRESS=127.0.0.1 HAKU_HOST_PORT=0 \
-    docker compose --project-name "$recovery_project" --env-file "$recovery_dir/.env" \
-    -f "$recovery_dir/compose.yaml" "$@"
-}
-```
-
-In `$recovery_dir/.env`, set `HAKU_IMAGE` and `HAKU_POSTGRES_IMAGE` to the backed-up image references and `HAKU_ORIGIN` to a separate recovery HTTPS hostname. The recovery helper requests an unused loopback port. Use `haku_recovery config` to confirm the resolved project, image, and origin before importing data.
-
-Set the two paths below to your protected archive and its matching encryption key. Generate new database passwords for the recovery instance.
-
-```sh
-backup_archive=/path/to/haku.dump
-backup_key=/path/to/haku-encryption-key
-(
-  set -eC
-  umask 022
-  openssl rand -hex 32 > "$recovery_dir/deploy/secrets/db-bootstrap-password"
-  openssl rand -hex 32 > "$recovery_dir/deploy/secrets/db-migration-password"
-  openssl rand -hex 32 > "$recovery_dir/deploy/secrets/db-app-password"
-  cat "$backup_key" > "$recovery_dir/deploy/secrets/haku-encryption-key"
-)
-```
-
-Run recovery in a fresh database volume. The import runs as the migration role in one transaction and retains the schema grants for the serving role. Access invalidation and app startup run only after the import succeeds.
-
-```sh
-(
-  if docker volume inspect "${recovery_project}_v1_pg_data" >/dev/null 2>&1; then
-    printf 'The recovery volume already exists. Prepare a new recovery project.\n' >&2
-    exit 1
-  fi
-
-  haku_recovery up -d --wait db &&
-    haku_recovery exec -T db bash -ceu '
-      export PGPASSWORD="$(cat /run/secrets/db_bootstrap_password)"
-      exec pg_restore -h 127.0.0.1 -U haku_bootstrap -d haku_v1 \
-        --role=haku_migrator --no-owner --single-transaction
-    ' < "$backup_archive" &&
-    haku_recovery run --rm --no-deps migrate invalidate-restored-access-v1 &&
-    haku_recovery up -d --wait haku
-)
-```
-
-If recovery fails, inspect that project's `db` and `migrate` logs and prepare a new project for the next attempt.
-
-After Haku starts, get its address with `haku_recovery port haku 8080`. Use a proxy on the Docker host to route the recovery HTTPS hostname to that HTTP upstream.
+The first `migrate` prepares the new database, and the second brings the restored data up to the image’s version. `invalidate-restored-access-v1` resets access, for a backup that is old or that others may have had. Leave it out when you are only moving Haku to another server: sign-ins, paired displays and saved credentials then keep working at the same `HAKU_ORIGIN`.
 
 The reset revokes human and display sessions, waiting display requests, and invitations. It clears stored provider credentials, sign-ins and extension settings, and disables integrations and integration writes. Haku preserves display IDs, published revisions, and resource identities. Sign in again, add each kiosk again by the code it shows at `/display`, and replace each integration credential before enabling it. For Home Assistant, use Edit connection to enter its address again with a token, or sign in again. Review affected publications in Studio before enabling device control.
 

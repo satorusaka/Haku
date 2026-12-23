@@ -9,20 +9,37 @@ x-haku-logging: &haku-logging
     max-size: 20m
     max-file: "5"
 
+x-haku-postgres: &haku-postgres postgres:18.7-alpine3.24@sha256:ff64c9e3bdf8e2120107d3559de8db314e8305f7e38c5105903c6295876738ff
+
 services:
+  # Makes the database passwords and encryption key on first start, and keeps the ones it finds.
+  setup:
+    logging: *haku-logging
+    image: ${HAKU_IMAGE:-haku:local}
+    command: ["setup-v1"]
+    restart: "no"
+    user: "0:0"
+    network_mode: none
+    environment:
+      HAKU_SECRETS_DIR: /secrets
+    volumes:
+      - ./secrets:/secrets
+
   db:
     logging: *haku-logging
-    image: ${HAKU_POSTGRES_IMAGE:-haku-postgres:local}
+    image: *haku-postgres
     restart: unless-stopped
+    depends_on:
+      setup:
+        condition: service_completed_successfully
     environment:
       POSTGRES_DB: haku_v1
       POSTGRES_USER: haku_bootstrap
       POSTGRES_INITDB_ARGS: "--locale-provider=builtin --builtin-locale=C.UTF-8"
-      POSTGRES_PASSWORD_FILE: /run/secrets/db_bootstrap_password
-    secrets: [db_bootstrap_password, db_migration_password, db_app_password]
+      POSTGRES_PASSWORD_FILE: /run/haku/db-admin/password
     volumes:
       - v1_pg_data:/var/lib/postgresql
-      - ./deploy/postgres-init:/docker-entrypoint-initdb.d:ro
+      - ./secrets/db-admin:/run/haku/db-admin:ro
     networks: [data]
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "haku_bootstrap", "-d", "haku_v1"]
@@ -41,9 +58,16 @@ services:
     environment:
       <<: *haku-db
       HAKU_DB_USER: haku_migrator
-      HAKU_DB_PASSWORD_FILE: /run/secrets/db_migration_password
+      HAKU_DB_PASSWORD_FILE: /run/haku/db-migration/password
       HAKU_SERVING_ROLE: haku_app
-    secrets: [db_migration_password]
+      # Used once, to create haku_migrator and haku_app on a new database.
+      HAKU_SERVING_PASSWORD_FILE: /run/haku/db-app/password
+      HAKU_DB_ADMIN_USER: haku_bootstrap
+      HAKU_DB_ADMIN_PASSWORD_FILE: /run/haku/db-admin/password
+    volumes:
+      - ./secrets/db-admin:/run/haku/db-admin:ro
+      - ./secrets/db-migration:/run/haku/db-migration:ro
+      - ./secrets/db-app:/run/haku/db-app:ro
     networks: [data]
 
   haku:
@@ -59,8 +83,8 @@ services:
     environment:
       <<: *haku-db
       HAKU_DB_USER: haku_app
-      HAKU_DB_PASSWORD_FILE: /run/secrets/db_app_password
-      HAKU_ORIGIN: ${HAKU_ORIGIN:-}
+      HAKU_DB_PASSWORD_FILE: /run/haku/db-app/password
+      HAKU_ORIGIN: ${HAKU_ORIGIN:?Set HAKU_ORIGIN in .env to the HTTPS address of Haku}
       HAKU_EXTENSION_CATALOG: ${HAKU_EXTENSION_CATALOG:-}
       HAKU_GITHUB_CLIENT_ID: ${HAKU_GITHUB_CLIENT_ID:-}
       HAKU_EXTENSION_AUTO_UPDATES: ${HAKU_EXTENSION_AUTO_UPDATES:-}
@@ -69,9 +93,10 @@ services:
       HAKU_CACHE_DIR: /var/cache/haku
       HAKU_HOST: "0.0.0.0"
       HAKU_PORT: "8080"
-      HAKU_SECRET_FILE: /run/secrets/haku_encryption_key
-    secrets: [db_app_password, haku_encryption_key]
+      HAKU_SECRET_FILE: /run/haku/encryption/key
     volumes:
+      - ./secrets/db-app:/run/haku/db-app:ro
+      - ./secrets/encryption:/run/haku/encryption:ro
       - v1_cache:/var/cache/haku
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health/ready', {signal: AbortSignal.timeout(3000)}).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
@@ -84,6 +109,77 @@ services:
         host_ip: ${HAKU_BIND_ADDRESS:-127.0.0.1}
     networks: [data, egress]
 
+  # docker compose run --rm backup
+  # A file that ends in .part is a backup that did not finish.
+  backup:
+    profiles: [tools]
+    logging: *haku-logging
+    image: *haku-postgres
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: &haku-admin
+      PGHOST: db
+      PGUSER: haku_bootstrap
+    entrypoint:
+      - bash
+      - -euc
+      - |
+        umask 077
+        export PGPASSWORD="$$(cat /run/haku/db-admin/password)"
+        file="haku-$$(date -u +%Y-%m-%dT%H%M%SZ).dump"
+        pg_dump -Fc -f "/backups/$$file.part" haku_v1
+        chown "$$(stat -c %u:%g /backups)" "/backups/$$file.part"
+        mv "/backups/$$file.part" "/backups/$$file"
+        echo "Saved backups/$$file"
+    volumes: &haku-tool-volumes
+      - ./secrets/db-admin:/run/haku/db-admin:ro
+      - ./backups:/backups
+    networks: [data]
+
+  # docker compose run --rm restore <file in backups>
+  # It loads the backup beside the current database and swaps the two at the end, so a failed restore changes nothing.
+  restore:
+    profiles: [tools]
+    logging: *haku-logging
+    image: *haku-postgres
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *haku-admin
+    entrypoint:
+      - bash
+      - -euc
+      - |
+        umask 077
+        export PGPASSWORD="$$(cat /run/haku/db-admin/password)" PGDATABASE=postgres
+        fail() { echo "$$1" >&2; exit 1; }
+        sql() { PGOPTIONS='-c client_min_messages=warning' psql -XqAt -v ON_ERROR_STOP=1 "$$@"; }
+        name="$${1:-}"
+        name="$${name##*/}"
+        [[ -n "$$name" && -f "/backups/$$name" ]] || fail 'Name a file in the backups folder, such as haku-2026-12-23T101500Z.dump.'
+        [[ $$(sql -c "SELECT count(*) FROM pg_roles WHERE rolname IN ('haku_migrator', 'haku_app')") == 2 ]] ||
+          fail 'This is a new database. Run docker compose run --rm migrate first.'
+        [[ $$(sql -c "SELECT count(*) FROM pg_stat_activity WHERE datname = 'haku_v1' AND backend_type = 'client backend'") == 0 ]] ||
+          fail 'Haku is using the database. Run docker compose stop haku first.'
+        sql -c 'DROP DATABASE IF EXISTS haku_v1_restoring' -c 'DROP DATABASE IF EXISTS haku_v1_replaced'
+        sql -c 'CREATE DATABASE haku_v1_restoring OWNER haku_migrator TEMPLATE template0'
+        sql -c 'REVOKE ALL ON DATABASE haku_v1_restoring FROM PUBLIC' \
+          -c 'GRANT CONNECT ON DATABASE haku_v1_restoring TO haku_app'
+        pg_restore -d haku_v1_restoring --role=haku_migrator --no-owner --single-transaction "/backups/$$name"
+        [[ $$(sql -d haku_v1_restoring -c "SELECT to_regclass('haku_v1.migrations') IS NOT NULL") == t ]] ||
+          fail 'This file is not a Haku backup.'
+        replaced="haku-$$(date -u +%Y-%m-%dT%H%M%SZ)-before-restore.dump"
+        pg_dump -Fc -f "/backups/$$replaced" haku_v1
+        chown "$$(stat -c %u:%g /backups)" "/backups/$$replaced"
+        sql -1 -c 'ALTER DATABASE haku_v1 RENAME TO haku_v1_replaced' \
+          -c 'ALTER DATABASE haku_v1_restoring RENAME TO haku_v1'
+        sql -c 'DROP DATABASE haku_v1_replaced'
+        echo "Restored backups/$$name. The data it replaced is saved in backups/$$replaced"
+      - restore
+    volumes: *haku-tool-volumes
+    networks: [data]
+
 networks:
   data:
     internal: true
@@ -93,13 +189,3 @@ volumes:
   v1_pg_data: {}
   # Photos from connections, up to 2 GiB. Safe to delete, and not part of a backup.
   v1_cache: {}
-
-secrets:
-  db_bootstrap_password:
-    file: ./deploy/secrets/db-bootstrap-password
-  db_migration_password:
-    file: ./deploy/secrets/db-migration-password
-  db_app_password:
-    file: ./deploy/secrets/db-app-password
-  haku_encryption_key:
-    file: ./deploy/secrets/haku-encryption-key

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { isIP } from 'node:net'
 import type { PoolConfig } from 'pg'
 
-function secretValue(env: NodeJS.ProcessEnv, name: string) {
+export function secretValue(env: NodeJS.ProcessEnv, name: string) {
   const value = env[name]
   const path = env[name + '_FILE']
   if (!path) return value

@@ -162,7 +162,7 @@ async function resourceObservation(owner) {
     Promise.all([rss(app), rss(database)]),
     owner('/owner/diagnostics'),
     docker('docker', ['exec', database, 'sh', '-ceu', `
-      export PGPASSWORD="$(cat /run/secrets/db_bootstrap_password)"
+      export PGPASSWORD="$(cat /run/haku/db-admin/password)"
       exec psql -X -h 127.0.0.1 -U haku_bootstrap -d haku_v1 -At -v ON_ERROR_STOP=1 \\
         -c "SELECT count(*) FROM pg_stat_activity WHERE usename = 'haku_app' AND backend_type = 'client backend'"
     `], { timeout: 7000 }),

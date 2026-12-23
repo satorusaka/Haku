@@ -3,7 +3,8 @@ dist/
 *.tsbuildinfo
 .env
 .env.*
-!.env.example
 
+/secrets/
+/backups/
 /deploy/secrets/
 motion-recordings/

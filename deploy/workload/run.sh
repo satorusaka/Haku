@@ -14,7 +14,6 @@ provider="$project-fixture"
 proxy_pid=
 
 export HAKU_IMAGE="haku-workload:$suffix"
-export HAKU_POSTGRES_IMAGE="haku-workload-postgres:$suffix"
 export HAKU_ORIGIN=https://haku-workload.invalid HAKU_BIND_ADDRESS=127.0.0.1 HAKU_HOST_PORT=0 HAKU_TRUSTED_PROXIES=
 HAKU_WORKLOAD_TOKEN=$(openssl rand -hex 32)
 export HAKU_WORKLOAD_TOKEN
@@ -39,7 +38,9 @@ cleanup() {
     recovery_compose down -v >/dev/null 2>&1 || true
   fi
   docker network rm "$network" >/dev/null 2>&1 || true
-  docker image rm "$HAKU_IMAGE" "$HAKU_POSTGRES_IMAGE" >/dev/null 2>&1 || true
+  # The setup job writes the secrets as root.
+  docker run --rm --user 0:0 --volume "$workspace:/workspace" --entrypoint chown "$HAKU_IMAGE" -R "$(id -u)" /workspace || true
+  docker image rm "$HAKU_IMAGE" >/dev/null 2>&1 || true
   rm -rf -- "$workspace"
 }
 trap cleanup EXIT
@@ -50,7 +51,6 @@ if [[ -e $output || -e $output.samples.ndjson || -e $output.restore.json ]]; the
   exit 1
 fi
 setup_project "$workspace"
-(umask 022; openssl rand -base64 32 > "$workspace/deploy/secrets/haku-encryption-key")
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=HakuWorkload \
   -addext subjectAltName=IP:127.0.0.1 -keyout "$workspace/tls.key" -out "$workspace/tls.crt" 2>/dev/null
 
@@ -61,14 +61,8 @@ if [[ -n ${HAKU_WORKLOAD_TEST_IMAGE:-} ]]; then
 else
   docker build --build-arg "HAKU_BUILD_VERSION=fixture.${revision:0:12}" --tag "$HAKU_IMAGE" .
 fi
-if [[ -n ${HAKU_WORKLOAD_TEST_POSTGRES_IMAGE:-} ]]; then
-  docker image tag "$HAKU_WORKLOAD_TEST_POSTGRES_IMAGE" "$HAKU_POSTGRES_IMAGE"
-else
-  docker build --file deploy/postgres.Dockerfile --tag "$HAKU_POSTGRES_IMAGE" .
-fi
 export HAKU_WORKLOAD_IMAGE_ID HAKU_WORKLOAD_POSTGRES_ID
 HAKU_WORKLOAD_IMAGE_ID=$(docker image inspect -f '{{.Id}}' "$HAKU_IMAGE")
-HAKU_WORKLOAD_POSTGRES_ID=$(docker image inspect -f '{{.Id}}' "$HAKU_POSTGRES_IMAGE")
 touch "$workspace/upstream-port"
 node deploy/smoke-proxy.mjs "$workspace" > "$workspace/proxy.log" 2>&1 &
 proxy_pid=$!
@@ -85,6 +79,7 @@ export HAKU_WORKLOAD_UPSTREAM_FILE="$workspace/upstream-port"
 compose up -d --wait --wait-timeout 90 haku
 app=$(compose ps -q haku)
 db=$(compose ps -q db)
+HAKU_WORKLOAD_POSTGRES_ID=$(docker inspect -f '{{.Image}}' "$db")
 app_address=$(compose port haku 8080)
 [[ $app_address =~ ^127\.0\.0\.1:[1-9][0-9]*$ ]]
 printf '%s\n' "${app_address##*:}" > "$workspace/upstream-port"

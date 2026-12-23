@@ -228,13 +228,13 @@ try {
   assert.match(await tileOf(display).evaluate(el=>el.style.getPropertyValue('--hw-lit-key')),/^oklch\(/)
   await display.screenshot({path:evidence+'lamp-lit-display.png'})
   // Slider and Warmth (HAK-292): the whole tile is the track. Arrow keys step it; Warmth paints its range warm to cool.
-  await check('slider','control','Ceiling fan','4 × 1',/64%/)
+  await check('slider','control','Ceiling fan','4 × 1',/64\s*%/)
   const level = widget(display).getByRole('slider',{name:'Level'})
   let sentBefore = intents.length
   await Promise.all([display.waitForResponse(r=>r.url().endsWith('/intents') && r.ok()),level.press('ArrowRight')])
   assert.deepEqual(intents.slice(sentBefore).map(intent=>[intent.action,intent.args]),[['setLevel',{level:65}]])
   await display.screenshot({path:evidence+'slider-display.png'})
-  await check('warmth','light','Living room','4 × 1',/3,000 K/)
+  await check('warmth','light','Living room','4 × 1',/3,000\s*K/)
   const warmthTrack = widget(display).getByRole('slider',{name:'Warmth'})
   assert.equal(await warmthTrack.getAttribute('data-gradient'),'warmth')
   assert.match(await warmthTrack.evaluate(el=>el.style.getPropertyValue('--hw-range-gradient')),/^linear-gradient\(to right, oklch/)

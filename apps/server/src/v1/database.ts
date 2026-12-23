@@ -4,6 +4,7 @@ import type { Client, ClientConfig, Pool, PoolClient, PoolConfig } from 'pg'
 const serverLock = 68426711
 
 export class V1StartupError extends Error {}
+export class V1DatabaseBusyError extends V1StartupError {}
 
 // Work queued with afterCommit runs once its transaction commits, and is dropped if it rolls back, so listeners
 // (the Studio live connection) never hear about a change that didn't happen.
@@ -73,7 +74,7 @@ export async function acquireV1Database(
   try {
     await client.connect()
     const { rows: [row] } = await client.query<{ locked: boolean }>('SELECT pg_try_advisory_lock($1::bigint) AS locked', [serverLock])
-    if (!row.locked) throw new V1StartupError('Another Haku v1 server or migration owns this database.')
+    if (!row.locked) throw new V1DatabaseBusyError('Another Haku v1 server or migration owns this database.')
     held = true
     return { client, isHeld: () => held, close }
   } catch (error) {
