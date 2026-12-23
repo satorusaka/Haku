@@ -31,6 +31,8 @@ export const runtimeLocalSchema = z.array(z.strictObject({
 })).max(8)
 /** The settings whose links the module may read: any address the Owner enters there (HAK-554). */
 export const runtimeAddressesSchema = z.array(z.strictObject({ setting: runtimeSettingKeySchema, purpose })).max(4)
+/** Pictures the module reports from any public website, for a service that doesn't say where its pictures are (HAK-614). */
+export const runtimePicturesSchema = z.strictObject({ purpose })
 export const runtimeRefreshSecondsSchema = z.int().min(15).max(86_400)
 export const runtimeStorageBytesSchema = z.int().min(0).max(16 * 1024 * 1024)
 /**
@@ -208,6 +210,8 @@ export const v1ExtensionRuntimeSchema = z.strictObject({
   events: runtimeEventsSchema.default([]),
   /** Photos the module offers for backgrounds and Photos widgets (HAK-542). */
   photos: runtimePhotosSchema.optional(),
+  /** Whether the pictures it reports may be on any public website, and why (HAK-614). */
+  pictures: runtimePicturesSchema.optional(),
 })
 export type V1ExtensionRuntime = z.infer<typeof v1ExtensionRuntimeSchema>
 
@@ -246,6 +250,7 @@ export function runtimeWidening(
   for (const { setting } of after.addresses) {
     if (!before.addresses.some(entry => entry.setting === setting)) out.push({ kind: 'host', text: `Connects to the addresses you enter in ${named(setting)}` })
   }
+  if (after.pictures && !before.pictures) out.push({ kind: 'host', text: 'Shows pictures from any website' })
   const rank = { none: 0, coarse: 1, precise: 2 } as const
   if (rank[after.location?.precision ?? 'none'] > rank[before.location?.precision ?? 'none']) {
     out.push({ kind: 'location', text: after.location!.precision === 'precise' ? 'Uses the household’s exact location' : 'Uses the household’s approximate location' })

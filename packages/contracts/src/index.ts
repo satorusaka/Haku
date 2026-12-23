@@ -72,7 +72,7 @@ export type {
 } from './photos.ts'
 export {
   runtimeHistorySchema,
-  runtimeHostSchema, runtimeIssues, runtimeLiveSchema, runtimeLocalSchema, runtimeNetworkSchema, runtimeProtocols, runtimeRefreshSecondsSchema,
+  runtimeHostSchema, runtimeIssues, runtimeLiveSchema, runtimeLocalSchema, runtimeNetworkSchema, runtimeProtocols, runtimePicturesSchema, runtimeRefreshSecondsSchema,
   runtimeOAuthHakuAddress, runtimeOAuthHost, runtimeOAuthIssues, runtimeOAuthReservedParams, runtimeOAuthSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema, runtimeWidening, sameOAuthProvider,
   v1ExtensionRuntimeSchema, validTopicFilter,
 } from './v1-extension-runtime.ts'
