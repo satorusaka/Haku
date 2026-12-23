@@ -133,7 +133,7 @@ function Facts({ facts }: { facts: [string, string][] }) {
   return <dl className="grid grid-cols-2 overflow-hidden max-md:mt-4 max-md:border-t max-md:border-haku-divider-subtle xl:grid-cols-3">
     {facts.map(([label, value]) => <div key={label} className={cn("-mr-px -mb-px min-w-0 border-r border-b px-4 py-4 sm:px-6", line)}>
       <dt className="truncate font-mono text-xs tracking-[0.1em] text-haku-secondary uppercase">{label}</dt>
-      <dd className="mt-1.5 truncate text-sm" title={value}>{value}</dd>
+      <dd className="mt-1.5 text-sm wrap-anywhere md:truncate" title={value}>{value}</dd>
     </div>)}
   </dl>
 }

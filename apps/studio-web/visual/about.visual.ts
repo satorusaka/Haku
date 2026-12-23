@@ -6,7 +6,7 @@ const release = (version: string, notes: string[]) => ({
 const running = release("0.2.0", ["Guided first-time setup", "Displays page as a grid", "Overview in ruled sections", "Chart widgets"])
 const server = {
   address: "haku.home.arpa", startedAt: "2026-12-19T12:14:00Z", commit: "f9ebfb8c0ffee" as string | null, builtAt: "2026-12-18T04:00:00Z" as string | null,
-  database: "PostgreSQL 18.7", platform: "Linux · x86_64",
+  database: "PostgreSQL 18.7 · schema 112", platform: "Linux · x86_64",
 }
 
 async function mockAbout(page: Page, { role = "owner", version = "v0.2.0", releases = { status: "current", running, latest: running } as unknown, build = server } = {}) {
@@ -37,6 +37,7 @@ test("About shows the version, its notes, the server and links", async ({ page, 
   await expect(page.getByRole("region", { name: "What’s new" }).getByRole("listitem")).toHaveCount(5)
   await expect(page.getByRole("region", { name: "Server" })).toContainText("19 Dec")
   await expect(page.getByRole("region", { name: "Server" })).toContainText("f9ebfb8")
+  await expect(page.getByRole("region", { name: "Server" })).toContainText("schema 112")
   await expect(page.getByRole("navigation", { name: "More about Haku" }).getByRole("link")).toHaveCount(4)
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
 

@@ -14,12 +14,14 @@ export function registerAbout(app: FastifyInstance, pool: Pool, origin: string, 
   app.get('/api/v1/about', async (request): Promise<V1About> => {
     const actor = await requireSession(pool, request)
     if (actor.role !== 'owner') return { version: build.version, server: null }
-    const { rows } = await pool.query<{ database: string }>(`SELECT split_part(current_setting('server_version'), ' ', 1) AS database`)
+    const { rows } = await pool.query<{ database: string; schema: number }>(`
+      SELECT split_part(current_setting('server_version'), ' ', 1) AS database,
+        (SELECT max(left(name, 4)::int) FROM haku_v1.migrations) AS schema`)
     return {
       version: build.version,
       server: {
         address: new URL(origin).host, startedAt, commit: build.commit, builtAt: build.builtAt,
-        database: `PostgreSQL ${rows[0].database}`, platform: `${type()} · ${machine()}`,
+        database: `PostgreSQL ${rows[0].database} · schema ${rows[0].schema}`, platform: `${type()} · ${machine()}`,
       },
     }
   })

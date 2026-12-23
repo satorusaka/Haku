@@ -1,12 +1,11 @@
 import type { ReactNode } from "react"
 import { Link } from "react-router"
-import { StethoscopeIcon as DiagnosticsIcon } from "@hugeicons/core-free-icons"
 import { useAuthState, useFleet } from "@/api/queries"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { useSession } from "@/session/session"
 import { AppShell } from "@/shell/app-shell"
-import { navGroups, type NavItem } from "@/shell/nav"
+import { navGroups } from "@/shell/nav"
 import { useReleases } from "./about/data"
 import { useIntegrationCount } from "./integrations/data"
 import { useAccounts } from "./people/data"
@@ -15,16 +14,12 @@ import { LiveNotificationTray } from "./notifications/notification-tray"
 
 const sectionLabels = {
   displays: "Displays", integrations: "Integrations", spaces: "Spaces", people: "People", account: "Account settings",
-  activity: "Activity", diagnostics: "Diagnostics", extensions: "Extensions", overview: "Overview", settings: "Settings", about: "About",
+  activity: "Activity", extensions: "Extensions", overview: "Overview", settings: "Settings", about: "About",
 }
-const diagnostics: NavItem = { id: "diagnostics", label: "Diagnostics", to: "/diagnostics", icon: DiagnosticsIcon, ownerOnly: true, available: true }
 
 const groups = navGroups.map(group => ({
   ...group,
-  items: [
-    ...group.items.map(item => Object.hasOwn(sectionLabels, item.id) ? { ...item, available: true } : item),
-    ...(group.id === "administration" ? [diagnostics] : []),
-  ],
+  items: group.items.map(item => Object.hasOwn(sectionLabels, item.id) ? { ...item, available: true } : item),
 }))
 
 export function LiveShell({ title, detail, section = "displays", page, parent, children }: {

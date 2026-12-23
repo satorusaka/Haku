@@ -37,7 +37,7 @@ export function SignInPage() {
   const passwordRef = useRef<HTMLInputElement>(null)
 
   const { from, accountNotice } = (location.state as { from?: string; accountNotice?: string } | null) ?? {}
-  const destination = from && /^\/(?:overview|displays|integrations|spaces|people|account|diagnostics|activity|extensions|setup)(?:[/?]|$)/.test(from) ? from : "/overview"
+  const destination = from && /^\/(?:overview|displays|integrations|spaces|people|account|activity|extensions|setup)(?:[/?]|$)/.test(from) ? from : "/overview"
 
   const signIn = useMutation({
     // The state read after signing in also says whether guided setup is still open.

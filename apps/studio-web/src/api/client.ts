@@ -53,7 +53,6 @@ import {
   v1OidcRedirectSchema,
   v1PendingInvitationPageSchema,
   v1OwnerAuditPageSchema,
-  v1OwnerDiagnosticsSchema,
   v1OwnerDisplayLiveSchema,
   v1OwnerOverviewSchema,
   v1PairingPageSchema,
@@ -337,7 +336,6 @@ export const studioApi = {
   about: (signal?: AbortSignal) => apiV1("/about", v1AboutSchema, { signal }),
   /** Haku's own releases, which the server reads from GitHub. */
   aboutReleases: (signal?: AbortSignal) => apiV1("/about/releases", v1AboutReleasesSchema, { signal }),
-  ownerDiagnostics: (signal?: AbortSignal) => apiV1("/owner/diagnostics", v1OwnerDiagnosticsSchema, { signal }),
   ownerOverview: (range: "24h" | "7d" | "30d", signal?: AbortSignal) => apiV1(`/owner/overview?range=${range}`, v1OwnerOverviewSchema, { signal }),
   ownerDisplayLive: (displayId: string, signal?: AbortSignal) => apiV1(`/owner/displays/${path(displayId)}/live`, v1OwnerDisplayLiveSchema, { signal }),
   /** The audit log, newest first; with target, only events that name that display, Space or other record. */

@@ -1305,7 +1305,7 @@ test("Account Settings revokes browser sessions and manages password and OpenID 
   }
 })
 
-test("Owner can inspect diagnostics and page through activity while Editors are denied", async ({ page, browser }, info) => {
+test("Owner can page through activity while Editors are denied", async ({ page, browser }, info) => {
   await openOwnerStudio(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   const api = `${origin}/api/v1`
@@ -1319,25 +1319,6 @@ test("Owner can inspect diagnostics and page through activity while Editors are 
     const renamed = await page.request.patch(`${api}/displays/${displayId}`, { headers, data: { name: `Operations rehearsal ${index}` } })
     expect(renamed.ok()).toBe(true)
   }
-  const endpoint = env("HAKU_E2E_HOME_ASSISTANT_ORIGIN")
-  const credential = env("HAKU_E2E_HOME_ASSISTANT_TOKEN")
-  let { items: integrations } = await (await page.request.get(api + "/integrations")).json()
-  if (!integrations.length && endpoint && credential) {
-    const response = await page.request.post(api + "/integrations", { headers,
-      data: { name: "Diagnostics provider", ...await homeAssistant(page.request, origin), endpoint, credential } })
-    expect(response.status()).toBe(201)
-    integrations = [await response.json()]
-  }
-
-  await page.getByRole("link", { name: "Diagnostics", exact: true }).click()
-  await expect(page.getByRole("heading", { name: "Diagnostics", level: 1 })).toBeVisible()
-  const report = await (await page.request.get(api + "/owner/diagnostics")).json()
-  await expect(page.getByText(report.serverVersion, { exact: true })).toBeVisible()
-  await expect(page.getByText("Active display connections", { exact: true })).toBeVisible()
-  if (integrations.length) await expect(page.getByRole("list", { name: "Integration health" })
-    .getByRole("link", { name: integrations[0].name, exact: true })).toBeVisible()
-  await capture(page, info, "owner-diagnostics-desktop")
-
   await page.getByRole("link", { name: "Activity", exact: true }).click()
   const events = page.getByRole("list", { name: "Audit events" }).getByRole("listitem")
   await expect(events).toHaveCount(20)
@@ -1360,11 +1341,9 @@ test("Owner can inspect diagnostics and page through activity while Editors are 
     try {
       const editorPage = await context.newPage()
       await signIn(editorPage, editor)
-      for (const name of ["Diagnostics", "Activity"]) {
-        await expect(editorPage.getByRole("link", { name, exact: true })).toHaveCount(0)
-        await editorPage.goto(name.toLowerCase())
-        await expect(editorPage).toHaveURL(/\/studio\/overview$/)
-      }
+      await expect(editorPage.getByRole("link", { name: "Activity", exact: true })).toHaveCount(0)
+      await editorPage.goto("activity")
+      await expect(editorPage).toHaveURL(/\/studio\/overview$/)
       for (const endpoint of ["/owner/diagnostics", "/owner/audit"]) {
         expect((await editorPage.request.get(api + endpoint)).status()).toBe(403)
       }
