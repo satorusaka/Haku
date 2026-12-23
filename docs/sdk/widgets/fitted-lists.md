@@ -30,6 +30,53 @@ A face too small to spare a line for the count, such as a 2×1 departures board,
 
 A list can scroll instead (HAK-347): `overflow: 'scroll'`. While every row fits, nothing moves. When rows don't fit, pinned rows stay at the top under a hairline and the rest loop as the marquee does, vertically: a 3 s pause with the first rows showing, then 15 units a second up past the last row and a 16-unit gap until the first row is back, then the pause again. The top edge fades only while the rows move; the bottom edge fades while they overflow. The list draws no "N more" line, and text inside it never marquees: a long line ends with an ellipsis. It joins the tile's marquee cycle, so a marquee elsewhere on the tile pauses and starts with it, holding for the list's longer pause. The loop holds at most `limit` rows. When the rows change while they move (a re-sort, a row added or gone), the list keeps drawing the rows it started with and takes the new ones in the pause at the top, so text never swaps under a moving row; countdowns stay right meanwhile because they count from instants. A stable order, such as the bus Departures list sorted by service number, means fewer changes to take in. Under reduced motion and Low power the list fits rows and says "N more" as without the option.
 
+## Paged lists
+
+`overflow: 'page'` shows whole rows a page at a time, with arrows and a count such as "1–4 of 6" when they don't all fit (HAK-616). Use it for a list people act on, since a row with a button can't scroll away under a finger. Read-only lists can scroll.
+
+```ts
+fitList(updates.field('items'), {
+  limit: 40,
+  key: item => item.id,
+  overflow: 'page',
+  empty: label('Everything is up to date'),
+  row: item => updateRow(item),
+})
+```
+
+**Where the arrows go.** On a big tile, such as 4×4, leave them where the list puts them: below its rows, with the count at the left. On a small one, such as 4×2, place `pager()` in the header, so the rows get the whole height below it. Each size has its own layout, so a widget can do both:
+
+```ts
+'4x4': stack({ axis: 'vertical', fill: true }, header, updatesList),
+'4x2': stack({ axis: 'vertical', fill: true }, stack({ axis: 'horizontal', align: 'center', justify: 'between' }, title, pager()), updatesList),
+```
+
+- `pager({ count: false })` leaves out the count. A placed pager takes no room while every row fits.
+- A layout with a `pager` has one, and exactly one paged list (`PAGER_LIST`).
+- The arrows turn pages on that display only, and a minute without a touch on the tile goes back to the first page. A page past the end of a shorter list becomes the last one.
+- A paged list draws no day groups, leading heading or "N more" line, so it takes no `groupBy`, `leading`, `emptyDay` or `remainder` options (`LIST_PAGE`). `sortBy`, `filter`, `pin` and `days` work as usual.
+- Paging covers the rows in the report, up to `limit`. The count says "40+" when there are more.
+
+## Buttons on a row
+
+A row can hold default [buttons](README.md#buttons), whose arguments read the row (HAK-616):
+
+```ts
+button(undefined, updates.action('update'), {
+  label: 'Update', shape: 'pill', size: 'small', icon: 'download',
+  args: { container: item.id },
+  busy: [{ field: item.updating, equals: true }],
+})
+```
+
+- The list needs a `key`: a text or whole number field that tells rows apart and is never null, such as an id of up to 256 characters (`LIST_KEY`). Busy and second-tap states then stay with their row when the list changes.
+- The button's action belongs to the list's own input (`ACTION_INPUT`), and an argument that reads the row must suit the action's (`ACTION_ARGUMENT`, `FIELD_TYPE`).
+- A list with `overflow: 'scroll'` can't hold buttons (`LIST_CONTROL`), and rows can't hold other controls.
+- Make rows at least 40 units tall. The list adds 4 between them, which keeps the buttons' 44 px targets apart.
+- Taps on different rows don't replace each other, but a device runs one command at a time and a command expires after 8 seconds. Start long work in the module and answer at once, then report progress in a field such as `updating`.
+
+## Beyond calendars
+
 The list is not only for calendars. The [Singapore bus arrivals](https://github.com/satorusaka/haku-sg-bus-arrivals) extension lists a stop's services after its hero this way, with `remainderNoun: { one: 'service', other: 'services' }`. Its minutes use `value(next, { format: 'minutes', words: { zero: 'Arr' }, unit: 'min' })`: whole minutes from now until the instant, rounded down and never below 0, counting down with the host's clock, and `words.zero` names 0. `filter` keeps only rows matching its conditions, and `pin` moves matching rows to the top with each part keeping its order; with `among` against a text setting they give a per-tile list of favourites, as the bus extension's Favourites and Departures widgets do (HAK-346). Wrap such a row in a column: the host gives a bare row directly in a list entry a tinted card, as Up Next's.
 
 The browser proofs cover 2×2, 4×2, 4×4 and 4×6 using synthetic Round 3 reports at both zooms. The explicit states cover complete empty, long title and location, partial coverage and 12-hour formatting. Run `node packages/renderer-react/visual/widget-up-next.mjs` and find the generated captures in `examples/widgets/dist/evidence/calendar/`. Month, Two Months, Up Next + Month, Three Days and Week require date grids, event lanes and bounded range data. They remain outside this Up Next implementation.

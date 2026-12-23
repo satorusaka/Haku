@@ -1,7 +1,7 @@
 import { v2ValueValidator, type V2ValueSchema as Schema } from '../v2-capabilities.ts'
 import { photoSelectionSchema } from '../photos.ts'
 import { isIconName } from '../icons.ts'
-import type { WidgetAction, WidgetChoiceOptions, WidgetFieldPredicate, WidgetDiagnostic, WidgetExpr, WidgetManifest, WidgetNode, WidgetPredicate, WidgetRef, WidgetRegistry, WidgetSetting } from './types.ts'
+import type { WidgetAction, WidgetChoiceOptions, WidgetFieldPredicate, WidgetDiagnostic, WidgetExpr, WidgetManifest, WidgetNode, WidgetPredicate, WidgetRef, WidgetRegistry, WidgetScalar, WidgetSetting } from './types.ts'
 import { checkScene, sceneCost } from './scene-semantics.ts'
 import { checkFont } from './fonts.ts'
 import { widgetFootprintSpan, widgetFootprintsOverlap } from './footprints.ts'
@@ -117,7 +117,9 @@ export function validateListFields(source: Schema, expected: Record<string, Expe
   return issues
 }
 
-type Scope = { /** Inside a repeat over this list input's entries (HAK-482): `$item` is one entry, and controls act on it. */ entries?: string; dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema; complication?: boolean; /** A repeat's scale (HAK-313): `$list.low` and `$list.high`. */ scale?: Schema; /** A repeat that counts (HAK-490): `$list.count`, in its items and its leading. */ counted?: boolean }
+type Scope = { /** Inside a repeat over this list input's entries (HAK-482): `$item` is one entry, and controls act on it. */ entries?: string; dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema; complication?: boolean; /** A repeat's scale (HAK-313): `$list.low` and `$list.high`. */ scale?: Schema; /** A repeat that counts (HAK-490): `$list.count`, in its items and its leading. */ counted?: boolean; /** Inside a fitted list's row (HAK-616): the input its rows come from, and whether a button may sit there. */ rows?: { input: string; keyed: boolean; scrolls: boolean } }
+/** The longest key a list's row may have: a command names its row by it. */
+const maxRowKey = 256
 const boolean: Schema = {type:'boolean'}
 const string: Schema = {type:'string',maxLength:4096}
 const instantField: Schema = {type:'string',maxLength:64}
@@ -437,6 +439,14 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
      * control acts on its own entry (HAK-482). A list input's controls live only there.
      */
     const misplaced = (scope: Scope, input: string, path: string, type: string) => {
+      // HAK-616: a fitted list's row may hold buttons for the input the rows come from.
+      if (scope.rows && !scope.control && !scope.decoration && type === 'button') {
+        if (scope.rows.scrolls) fail('LIST_CONTROL',path,'a list that stays still','a scrolling list','Rows with buttons can\'t scroll by themselves. Use overflow: \'page\'.')
+        else if (!scope.rows.keyed) fail('LIST_KEY',path,'a list with a key','no key','Give the list a key, the field that tells its rows apart, so a button\'s state follows its row.')
+        else if (scope.rows.input !== input) fail('ACTION_INPUT',path+'/action/input',scope.rows.input,input,'A button on a row acts on the input its rows come from.')
+        else return false
+        return true
+      }
       if (scope.control || scope.group || scope.decoration || ((scope.item || scope.list) && scope.entries !== input)) {
         fail('NESTED_CONTROL',path,'noninteractive content',type,'Keep controls outside styles and repeated content, or repeat over a list input\'s entries.')
         return true
@@ -512,6 +522,9 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
     let expanded = 0
     let fittingGroups = 0
     let moreButtons = 0
+    // HAK-616: the paged lists and the pager of the variant being checked.
+    let pagedLists = 0
+    let pager: string | undefined
     let graphicsCost = sceneCost()
     const palette = Object.keys(manifest.palette ?? {})
     function visit(n: WidgetNode, path: string, scope: Scope, copies = 1, depth = 1) {
@@ -607,6 +620,12 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
             fail('NESTED_CONTROL',path,'top-level control',n.type,'Keep the More button outside controls, styles and repeated content.')
           else if (!manifest.drawer) fail('DRAWER_MISSING',path,'a drawer','none','Declare a drawer for the More button to open.')
           else if (++moreButtons > 1) fail('MORE_BUDGET',path,'one More button','another','Keep one More button per layout.')
+          break
+        case 'pager':
+          if (scope.control || scope.item || scope.group || scope.list || scope.decoration)
+            fail('NESTED_CONTROL',path,'top-level control',n.type,'Keep the pager outside controls, styles and lists.')
+          else if (!pager) pager = path
+          else fail('PAGER_LIST',path,'one pager','another','Keep one pager per layout.')
           break
         case 'disc':
           if (n.lit !== undefined) read(n.lit,'lit',['boolean'])
@@ -769,9 +788,21 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
               if (n[part]) visit(n[part],path+'/'+part,{...scope,control:field ?? boolean},copies,depth+1)
           } else if (n.type === 'button') {
             const args = own(capability(n.action.input)?.actions ?? {},n.action.name)?.args
-            const literal = n.sendValue !== undefined ? {[n.arg!]:n.sendValue} : n.args ?? {}
-            if (!args || !v2ValueValidator(args).safeParse(literal).success)
-              fail('ACTION_ARGUMENT',path+'/args','registered command arguments',Object.keys(literal).join(', '),'Choose a matching command and literal arguments.')
+            const given: Record<string,WidgetScalar | WidgetRef> = n.sendValue !== undefined ? {[n.arg!]:n.sendValue} : n.args ?? {}
+            // Arguments a row fills in are checked by type here, and by value when they are sent.
+            const filled = Object.entries(given).filter((entry): entry is [string,WidgetRef] => typeof entry[1] === 'object')
+            const literal = Object.fromEntries(Object.entries(given).filter(([,value]) => typeof value !== 'object'))
+            if (!args || filled.some(([key]) => !own(args.properties,key)) ||
+              !v2ValueValidator({...args,required:args.required?.filter(key => !filled.some(([name]) => name === key))}).safeParse(literal).success)
+              fail('ACTION_ARGUMENT',path+'/args','registered command arguments',Object.keys(given).join(', '),'Choose a matching command and its arguments.')
+            else for (const [key,value] of filled) {
+              if (!scope.rows || !value.ref.startsWith('$item.')) {
+                fail('ACTION_ARGUMENT',path+'/args/'+key,'a field of the row',value.ref,'An argument may read only the row its button is on. Give a literal elsewhere.')
+                continue
+              }
+              const type = own(args.properties,key)!.type
+              resolve(value,path+'/args/'+key,scope,type === 'number' ? numeric : [type])
+            }
             if (n.value && ownerOf(n.value.ref,scope) !== n.action.input)
               fail('ACTION_INPUT',path+'/value',n.action.input,n.value.ref,'Bind report and action to the same input.')
           } else action(n,path,scope,n.type === 'range' ? n : undefined)
@@ -878,6 +909,16 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
           if (source?.type !== 'array') break
           const inner = {...scope,list:true,item:source.items}
           const repetitions = copies * Math.min(source.maxItems,n.limit)
+          if (n.key) {
+            const key = n.key.ref.startsWith('$item.') ? resolve(n.key,path+'/key',inner,['string','integer']) : undefined
+            if (!n.key.ref.startsWith('$item.') || key?.nullable || (key?.type === 'string' && key.maxLength > maxRowKey))
+              fail('LIST_KEY',path+'/key',`a row's own field, never null, up to ${maxRowKey} characters`,n.key.ref,'Name the field that tells rows apart, such as an id.')
+          }
+          if (n.overflow === 'page') {
+            pagedLists++
+            for (const key of ['groupBy','leading','emptyDay','remainder','remainderBy','remainderNoun'] as const)
+              if (n[key] !== undefined) fail('LIST_PAGE',path+'/'+key,'a plain list',key,'A list with pages has no day headings and no "N more" line.')
+          }
           if (n.sortBy) resolve(n.sortBy,path+'/sortBy',inner,['string'])
           if (n.remainderBy) resolvePaint(n.remainderBy,path+'/remainderBy',inner)
           if (n.emptyDay && (!n.leading || !n.groupBy)) fail('GROUP_HEADING',path+'/emptyDay','leading and groupBy','missing field','Provide a date heading and group key.')
@@ -894,7 +935,7 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
           const key = n.groupBy && resolve(n.groupBy,path+'/groupBy',inner,['string'])
           if (!!n.groupBy !== !!n.heading) fail('GROUP_HEADING',path,'groupBy and heading','missing pair','Supply both or neither.')
           if (n.heading && key) visit(n.heading,path+'/heading',{...scope,list:true,group:key},repetitions,depth+1)
-          visit(n.row,path+'/row',inner,repetitions,depth+1)
+          visit(n.row,path+'/row',{...inner,rows:{input:n.source.ref.split('.')[0]!,keyed:!!n.key,scrolls:n.overflow === 'scroll'}},repetitions,depth+1)
           if (n.empty) visit(n.empty,path+'/empty',{...scope,list:true},copies,depth+1)
           break
         }
@@ -904,11 +945,14 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
       expanded = 0
       fittingGroups = 0
       moreButtons = 0
+      pagedLists = 0
+      pager = undefined
       graphicsCost = sceneCost()
       const root = layout[variant]
       if (root) {
         placed.clear()
         visit(root,base+'/'+variant,{})
+        if (pager && pagedLists !== 1) fail('PAGER_LIST',pager,"one list with overflow: 'page'",String(pagedLists),'A pager turns the pages of the one paged list in its layout.')
         // A slot inside an alternative counts as placed; fitting may drop it like any optional content.
         if (page) for (const name of Object.keys(manifest.slots ?? {})) {
           if (!placed.has(name))

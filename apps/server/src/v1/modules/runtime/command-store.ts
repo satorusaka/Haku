@@ -26,6 +26,8 @@ type Command = Omit<V1Command, 'expiresAt'> & {
   capability: string
   action: string
   args: Record<string, unknown>
+  /** The key of the list row whose button sent it (HAK-616). */
+  row: string | null
   expiresAt: Date
 }
 type Target = {
@@ -38,8 +40,10 @@ type Target = {
 }
 const columns = `id, pairing_id AS "pairingId", command_id AS "commandId", display_id AS "displayId", revision_id AS "revisionId",
   instance_id AS "instanceId", input_key AS "inputKey", resource_id AS "resourceId", position, enablement_id AS "enablementId", write_policy_id AS "writePolicyId",
-  generation, capability, action, args, status, expires_at AS "expiresAt"`
+  generation, capability, action, args, row_key AS "row", status, expires_at AS "expiresAt"`
 const noticeColumns = 'pairing_id AS "pairingId", command_id AS "commandId", revision_id AS "revisionId", status AS outcome'
+/** The part of its device a stored command is for, as `submit` names it. */
+const partSql = `CASE WHEN row_key IS NOT NULL THEN 'row:' || row_key WHEN jsonb_typeof(args -> 'member') = 'string' THEN 'member:' || (args ->> 'member') END`
 const intakeLock = 68426713
 const maximumQueued = 32
 const maximumRetained = 10000
@@ -144,11 +148,13 @@ export function createCommandStore(pool: Pool, isReady: IsReady, covers?: CoverS
     submit(token: string | undefined, request: V1CommandRequest) {
       return inV1Transaction(pool, async db => {
         const { pairingId, displayId, activeRevisionId } = await lockDisplaySession(db, token)
-        const { commandId, revisionId, instanceId, inputKey, action, args, resourceId } = request
+        const { commandId, revisionId, instanceId, inputKey, action, args, resourceId, row = null } = request
+        // Which part of the device a command is for, a list's row or a group's member: null for all of it.
+        const part = row !== null ? 'row:' + row : typeof args.member === 'string' ? 'member:' + args.member : null
         const prior = await readCommand(db, pairingId, commandId)
         if (prior) {
           if (prior.revisionId !== revisionId || prior.instanceId !== instanceId || prior.inputKey !== inputKey || prior.action !== action
-            || canonical(prior.args) !== canonical(args) || (resourceId !== undefined && prior.resourceId !== resourceId)) {
+            || canonical(prior.args) !== canonical(args) || prior.row !== row || (resourceId !== undefined && prior.resourceId !== resourceId)) {
             throw new V1Problem(409, 'COMMAND_ID_REUSED', 'Conflict')
           }
           return { command: present(prior), superseded: [] as CommandNotice[], resourceId: undefined as string | undefined }
@@ -162,12 +168,12 @@ export function createCommandStore(pool: Pool, isReady: IsReady, covers?: CoverS
           throw new V1Problem(422, 'INVALID_ARGUMENTS', 'Unprocessable Content')
         }
         // A display keeps each control to its device's command interval (HAK-349): the same action on the same device
-        // (and member) sent sooner than half the interval is turned away. Other controls on the device are not held up.
+        // (and row or member) sent sooner than half the interval is turned away. Other controls on the device are not held up.
         const { rows: [early] } = await db.query<{ early: boolean }>(`
           SELECT EXISTS (SELECT 1 FROM haku_v1.runtime_commands WHERE pairing_id = $1 AND resource_id = $2
-            AND action = $3 AND coalesce(args ->> 'member', '') = $4
+            AND action = $3 AND ${partSql} IS NOT DISTINCT FROM $4::text
             AND created_at > statement_timestamp() - make_interval(secs => $5::double precision / 1000)) AS early
-        `, [pairingId, target.resourceId, action, typeof args.member === 'string' ? args.member : '',
+        `, [pairingId, target.resourceId, action, part,
           commandSpacingMs(commandIntervalMs(target.capability))])
         if (early.early) throw busy()
         await db.query('SELECT pg_advisory_xact_lock($1::bigint)', [intakeLock])
@@ -179,20 +185,20 @@ export function createCommandStore(pool: Pool, isReady: IsReady, covers?: CoverS
           FROM haku_v1.runtime_commands
         `, [maximumRetained, maximumQueued, pairingId, maximumPerMinute])
         if (capacity.full) throw busy()
-        // The latest ask wins: a command still waiting for the same action on this device (the same member, for a
-        // group's setMemberPower) is replaced. The device keeps running one command at a time.
+        // The latest ask wins: a command still waiting for the same action on this device (the same row, or the
+        // same member for a group's setMemberPower) is replaced. The device keeps running one command at a time.
         const { rows: superseded } = await db.query<CommandNotice>(`
           UPDATE haku_v1.runtime_commands SET status = 'canceled'
-          WHERE status = 'accepted' AND resource_id = $1 AND action = $2 AND coalesce(args ->> 'member', '') = $3
+          WHERE status = 'accepted' AND resource_id = $1 AND action = $2 AND ${partSql} IS NOT DISTINCT FROM $3::text
           RETURNING ${noticeColumns}
-        `, [target.resourceId, action, typeof args.member === 'string' ? args.member : ''])
+        `, [target.resourceId, action, part])
         const { rows: [command] } = await db.query<Command>(`
           INSERT INTO haku_v1.runtime_commands (pairing_id, command_id, display_id, revision_id, instance_id, input_key,
-            enablement_id, write_policy_id, generation, resource_id, capability, action, args, position)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+            enablement_id, write_policy_id, generation, resource_id, capability, action, args, position, row_key)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
           ON CONFLICT DO NOTHING RETURNING ${columns}
         `, [pairingId, commandId, displayId, revisionId, instanceId, inputKey, target.enablementId, target.writePolicyId, generation,
-          target.resourceId, target.capability, action, JSON.stringify(args), target.cover ? null : target.position ?? 0])
+          target.resourceId, target.capability, action, JSON.stringify(args), target.cover ? null : target.position ?? 0, row])
         if (!command) throw busy()
         return { command: present(command), superseded, resourceId: target.resourceId as string | undefined }
       })
