@@ -99,6 +99,33 @@ test('a rate-limited raw file is a rate limit too', async () => {
   assert.equal((await extensions.browse()).curatedStatus, 'unavailable')
 })
 
+test('a repository’s summary is read once an hour, from raw files apart from its release list (HAK-594)', async t => {
+  const github = await fakeGitHub()
+  const raw = async (repo, ref, path) => {
+    if (ref !== 'v1.1.0' || path === 'haku-extension.json') return github.raw(repo, ref, path)
+    if (Date.now() < github.state.limitedUntil) throw new HttpReadError('httpStatus', 429, github.state.limitedUntil)
+    github.state.raw.push(path)
+    return readFile(new URL('releases/1.1.0/' + path, sample))
+  }
+  const extensions = createGitHubExtensions({ read: github.read, raw })
+  const [first, second] = await Promise.all([extensions.summary(repository), extensions.summary(repository)])
+  assert.equal(first.manifest.version, '1.1.0')
+  assert.equal(first.widgets.length, first.manifest.widgets.length)
+  assert.equal(second, first)
+  assert.deepEqual(github.state.api, ['/repos/' + repository + '/releases?per_page=30'])
+
+  // A curated version is given, so reading it makes no API call.
+  assert.equal((await extensions.summary(repository, '1.1.0')).manifest.version, '1.1.0')
+  assert.equal(github.state.api.length, 1)
+  await assert.rejects(extensions.summary(repository, '9.9.9'), { status: 422 })
+
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  t.mock.timers.tick(61 * 60 * 1000)
+  github.state.limitedUntil = Date.now() + 10 * 60 * 1000
+  assert.equal((await extensions.summary(repository, '1.1.0')).manifest.version, '1.1.0', 'What was read is still shown while GitHub refuses.')
+  await assert.rejects(extensions.summary(repository + '-other'), { code: 'GITHUB_RATE_LIMITED' })
+})
+
 test('versions sort by semantic version precedence, prereleases below their release (HAK-394)', () => {
   const sorted = ['1.0.0-alpha.beta', '1.0.0', '1.0.0-rc.10', '1.0.0-beta.2', '1.0.0-alpha', '1.0.0-rc.2', '1.0.0-beta.11',
     '1.0.0-alpha.1', '1.0.0-beta', '0.9.9', '1.10.0', '1.2.0'].sort(compareVersions)

@@ -61,12 +61,15 @@ export type ExtensionOptions = {
   }
 }
 
+const presentWidgets = (widgets: StagedExtension['widgets']) =>
+  widgets.map(widget => ({ key: widget.key, title: widget.title, release: widget.release, package: widget }))
+
 function presentRelease(staged: StagedExtension, curated: boolean, codeNoticeSeen: boolean, widening: V1RuntimeWidening[]) {
   const { manifest, manifestDigest, commit, source, widgets, capabilities } = staged
   return {
     manifest, manifestDigest, commit, version: manifest.version, githubId: source.githubId, repository: source.repository, curated,
     codeNoticeSeen, runtimeWidening: widening, capabilities,
-    widgets: widgets.map(widget => ({ key: widget.key, title: widget.title, release: widget.release, package: widget })),
+    widgets: presentWidgets(widgets),
   }
 }
 
@@ -185,6 +188,14 @@ export function registerExtensionRoutes(
     if (!source.curated && source.githubId !== staged.source.githubId) throw conflict()
     if (staged.pin === 'mismatch') throw pinMismatch()
     return presentRelease(staged, source.curated, await codeNoticeSeen(), await wideningFor(staged))
+  })
+
+  app.get(base + '/catalog/summary', async request => {
+    await requireOwner(pool, request)
+    const { repository } = validate(repositoryQuery, request.query)
+    const source = await sourceFor(repository)
+    const { manifest, widgets, capabilities } = await github.summary(repository, source.curated ? source.version : undefined)
+    return { repository, version: manifest.version, manifest, widgets: presentWidgets(widgets), capabilities }
   })
 
   app.get(base + '/releases', async request => {

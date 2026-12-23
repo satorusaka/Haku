@@ -10,7 +10,6 @@ import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
-import { StatusBadge } from "@/shell/status-badge"
 import {
   extensionPath, useCheckForUpdates, useGitHubAccount, useInstalledExtensions, useSetExtensionUpdatePolicy,
   useSkipVersion, useUpdatePolicy, type InstalledExtension, type UpdatePolicy, type UpdateState,
@@ -55,7 +54,7 @@ const when = (at: string) => new Date(at).toLocaleString(undefined, { weekday: "
 const recent = (update: UpdateState, now = Date.now()) =>
   update.lastEvent && now - Date.parse(update.lastEvent.at) < 7 * 24 * 60 * 60_000 ? update.lastEvent : null
 
-/** The installed list's Status column. */
+/** What an installed extension's updates are doing, under its name in the installed list. */
 export function updateStatus(update: UpdateState): { label: string; tone: "neutral" | "positive" | "warning" | "info" } {
   const { candidate } = update
   if (candidate?.waiting === "releaseRemoved") return { label: `${candidate.version} withdrawn`, tone: "warning" }
@@ -68,9 +67,17 @@ export function updateStatus(update: UpdateState): { label: string; tone: "neutr
   return { label: "Up to date", tone: "positive" }
 }
 
+const statusDots = { neutral: "bg-haku-tertiary", positive: "bg-haku-positive", warning: "bg-warning", info: "bg-info" }
+/** A state in small text with its colour as a dot. */
+export function Status({ tone, children }: { tone: keyof typeof statusDots; children: ReactNode }) {
+  return <span className="inline-flex max-w-full items-center gap-1.5 text-xs leading-4 text-haku-secondary">
+    <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", statusDots[tone])} /><span className="truncate">{children}</span>
+  </span>
+}
+
 export function UpdateStatus({ extension }: { extension: InstalledExtension }) {
   const status = updateStatus(extension.update)
-  return <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+  return <Status tone={status.tone}>{status.label}</Status>
 }
 
 function lastChecked(installed: InstalledExtension[]) {

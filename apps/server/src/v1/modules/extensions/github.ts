@@ -15,6 +15,7 @@ const refreshAfter = 5 * 60 * 1000
 const repositoryRetainedFor = 60 * 60 * 1000
 const retainCatalogFor = 24 * 60 * 60 * 1000
 const releaseListSize = 10
+const summaryRetainedFor = 60 * 60 * 1000
 // GitHub lists releases by date, so read more than are shown: a run of prereleases or backports can't hide the newest stable.
 const releaseReadSize = 30
 const compatibilityRetainedFor = 24 * 60 * 60 * 1000
@@ -28,6 +29,8 @@ export type ExtensionReleaseSummary = {
   version: string; publishedAt: string | null; prerelease: boolean; compatibility: Compatibility; serverMajor: number | null
   notes: V1ReleaseNote[]
 }
+
+type ExtensionSummary = Pick<Awaited<ReturnType<typeof validateExtensionRelease>>, 'manifest' | 'widgets' | 'capabilities'>
 
 /**
  * Reads GitHub's REST API, which allows 60 unauthenticated requests an hour for each public IP address, shared by
@@ -92,6 +95,8 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
   const compatibilities = new Map<string, { time: number; value: ReturnType<typeof releaseCompatibility> }>()
   const repositories = new Map<string, { time: number; value: { repository: string; githubId: string; branch: string } }>()
   const icons = createIconCache()
+  const summaries = new Map<string, { time: number; version?: string; value: ExtensionSummary }>()
+  let lastSummary: Promise<unknown> = Promise.resolve()
   const tagCommits = new Map<string, { time: number; value: string }>()
   // When GitHub takes requests again, separately for anonymous reads and a connected account's: they have their own limits.
   const limitedUntil = { anonymous: 0, account: 0 }
@@ -253,6 +258,33 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
           return await drawIcon(await readIconFile(iconFile, load), iconFile.path)
         } catch (error) { throw releaseProblem(error) }
       })
+    },
+    /**
+     * What a repository's release holds, for Discover: `version` for a curated one, else its newest. It is read from raw
+     * files, one repository at a time, and kept for an hour, so a page of them hardly touches GitHub's API limit.
+     * Never installed from: staging checks the release again at its commit.
+     */
+    summary(repository: string, version?: string) {
+      const next = lastSummary.then(async () => {
+        const known = summaries.get(repository)
+        const same = known && known.version === version ? known : undefined
+        if (same && Date.now() < same.time + summaryRetainedFor) return same.value
+        try {
+          const wanted = version ?? (await api.newestRelease(repository))!
+          const signal = AbortSignal.timeout(15000)
+          const load = (path: string, limit: number) => contents(repository, 'v' + wanted, path, limit, signal)
+          const { manifest, widgets, capabilities } = await validateExtensionRelease(await load(manifestPath, manifestMaxBytes), repository, wanted, load)
+          const value = { manifest, widgets, capabilities }
+          summaries.set(repository, { time: Date.now(), version, value })
+          return value
+        } catch (error) {
+          // What was read before is still worth showing while GitHub doesn't answer.
+          if (same && error instanceof V1Problem && error.status !== 422) return same.value
+          throw releaseProblem(error)
+        }
+      })
+      lastSummary = next.catch(() => undefined)
+      return next
     },
     stage(repository: string, version: string, approvedDigest?: string, readAgain = false) {
       return bounded(async signal => {

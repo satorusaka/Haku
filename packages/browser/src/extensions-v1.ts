@@ -1,5 +1,5 @@
 import {
-  v1ExtensionActivationSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema, v1ExtensionUpdateCheckSchema,
+  v1ExtensionActivationSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema, v1ExtensionSummarySchema, v1ExtensionUpdateCheckSchema,
   v1ExtensionUpdateStateSchema, v1ExtensionHouseholdPolicySchema,
   v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1GitHubAccountSchema, v1GitHubDeviceFlowSchema, v1GitHubDeviceStatusSchema,
 } from '@haku/contracts'
@@ -31,6 +31,9 @@ export const extensionsV1 = {
     if (version !== undefined) query.set('version', version)
     return apiV1(base + '/catalog/release?' + query, v1ExtensionPreviewSchema, { signal })
   },
+  /** What Discover shows of a repository's recommended release: its manifest, widgets and capabilities. */
+  summary: (repository: string, signal?: AbortSignal) =>
+    apiV1(base + '/catalog/summary?' + new URLSearchParams({ repository }), v1ExtensionSummarySchema, { signal }),
   releases: (repository: string, signal?: AbortSignal) =>
     apiV1(base + '/releases?' + new URLSearchParams({ repository }), v1ExtensionReleaseListSchema, { signal }),
   install(preview: V1ExtensionPreview, signal?: AbortSignal) {

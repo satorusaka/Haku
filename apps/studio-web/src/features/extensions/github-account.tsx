@@ -9,7 +9,9 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { useMediaQuery } from "@/shell/use-media-query"
+import { cn } from "@/lib/utils"
 import { extensionKeys, useDisconnectGitHub, useGitHubAccount } from "./data"
+import { inset } from "./updates"
 
 /** Where an Owner revokes Haku's access on GitHub's side; disconnecting here only makes Haku forget the token. */
 const githubApplications = "https://github.com/settings/applications"
@@ -29,10 +31,10 @@ export function GitHubAccount() {
   const connectButton = (label: string, variant: "outline" | "jade" = "outline") =>
     <Button ref={trigger} variant={variant} onClick={() => setConnecting(true)}><StudioIcon icon={GithubIcon} />{label}</Button>
 
-  return <section aria-labelledby="github-account" className="grid gap-3 border-b border-haku-divider-subtle pb-5">
+  return <section aria-labelledby="github-account" className={cn("grid gap-3 border-b border-haku-divider-subtle py-5", inset)}>
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
       <div className="grid min-w-0 flex-1 basis-64 gap-1">
-        <h2 id="github-account" className="font-medium">GitHub account</h2>
+        <h2 id="github-account" className="text-sm font-medium">GitHub account</h2>
         <p className="text-sm text-haku-secondary">
           {account
             ? <>Connected as <span className="font-medium text-haku-primary">@{account.login}</span></>

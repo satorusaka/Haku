@@ -84,6 +84,12 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
       { repository, curated: true, title: "Sample temperature readout", version: "1.0.0" },
       { repository: "kai-lab/haku-extras", curated: false, title: "kai-lab/haku-extras", version: null },
     ] } })
+    if (path === "/extensions/catalog/summary") {
+      // The Owner's repository has a bus extension; the catalog's is the temperature readout.
+      const { widgets, manifest: held } = url.searchParams.get("repository") === repository ? preview("1.0.0") : busPreview("1.1.0", true)
+      const of = url.searchParams.get("repository")!
+      return route.fulfill({ json: { repository: of, version: held.version, manifest: { ...held, repository: of }, widgets, capabilities: [] } })
+    }
     if (path === "/extensions/sources") return route.fulfill({ json: list([{ id: uuid("71"), repository: "kai-lab/haku-extras", githubId: "9001" }]) })
     if (path === "/extensions/catalog/release" && url.searchParams.get("repository") === busRepository) {
       return route.fulfill({ json: busPreview(url.searchParams.get("version") ?? "1.1.0", codeNoticeSeen) })
@@ -174,12 +180,34 @@ test("Browse lists curated and custom extensions and keeps the saved catalog whe
   await page.goto("extensions")
   await expect(page.getByText("Showing the saved catalog")).toBeVisible()
   const cards = page.getByRole("list", { name: "Extensions" })
-  await expect(cards.getByRole("link")).toHaveCount(2)
+  // Neither is installed: their names, icons and widgets come from their releases (HAK-594).
+  await expect(cards.getByRole("heading", { level: 2 })).toHaveText(["Sample temperature readout", "Bus arrivals"])
+  await expect(cards.getByRole("list", { name: "Widget previews" })).toHaveCount(2)
   await shot(page, info, "K2-extensions-browse-stale.png")
-  await page.getByRole("radio", { name: /^Custom · 1/ }).click()
-  await expect(cards.getByRole("link")).toHaveCount(1)
+  await capture(page, info, "HAK-594-discover-rows")
+  // The view is remembered on this device.
+  await page.getByRole("radio", { name: "Grid" }).click()
+  await expect(cards.getByRole("definition").filter({ hasText: "1.0.0" })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole("radio", { name: "Grid" })).toBeChecked()
+  await expect(cards.getByRole("article")).toHaveCount(2)
+  await capture(page, info, "HAK-594-discover-grid")
+  await page.getByRole("radio", { name: "Custom" }).click()
+  await expect(cards.getByRole("heading", { level: 2 })).toHaveText(["Bus arrivals"])
   await page.getByRole("searchbox", { name: "Search extensions" }).fill("nothing like this")
   await expect(page.getByRole("heading", { name: "No extensions match" })).toBeVisible()
+})
+
+test("Install in Discover opens the extension with its install dialog, once (HAK-594)", async ({ page }) => {
+  await mockExtensions(page)
+  await page.goto("extensions")
+  await page.getByRole("link", { name: "Install Sample temperature readout" }).click()
+  await expect(page).toHaveURL(new RegExp(`/extensions/${repository}$`))
+  const dialog = page.getByRole("dialog", { name: "Install Sample temperature readout 1.0.0?" })
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await page.reload()
+  await expect(page.getByRole("button", { name: "Install 1.0.0" })).toBeEnabled()
+  await expect(dialog).toHaveCount(0)
 })
 
 test("an extension's detail previews its widget and states what installing changes", async ({ page }, info) => {
@@ -249,7 +277,7 @@ test("Installed shows updates and the update, rollback and removal previews", as
   await page.goto("extensions/installed")
   const table = page.getByRole("table", { name: "Installed extensions" })
   await expect(table.getByText("Update 1.1.0", { exact: true })).toBeVisible()
-  await expect(table).toContainText("1 published display")
+  await expect(table).toContainText("Climate panel")
   await shot(page, info, "K29-extensions-installed.png")
   await table.getByRole("button", { name: "Sample temperature readout actions" }).click()
   await page.getByRole("menuitem", { name: "Update to 1.1.0" }).click()
@@ -394,6 +422,10 @@ test("Installed shows the update rule and what each extension's updates are doin
   await page.goto("extensions")
   await capture(page, info, "K29e-discover")
   await page.goto("extensions/sources")
+  await expect(page.getByRole("region", { name: "Haku catalog" })).toContainText("Sample temperature readout")
+  const own = page.getByRole("region", { name: "Your repositories" })
+  await expect(own.getByRole("link", { name: "Bus arrivals" })).toBeVisible()
+  await expect(own.getByRole("button", { name: "Remove kai-lab/haku-extras" })).toBeVisible()
   await capture(page, info, "K29f-sources")
 })
 

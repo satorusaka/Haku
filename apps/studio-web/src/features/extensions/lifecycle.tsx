@@ -28,14 +28,18 @@ export function useDisplayNames(ids: string[] | undefined) {
 }
 
 /** "Update now" for an update that waits: the same checked update dialog as the actions menu. */
-export function UpdateNowButton({ extension, onDone }: { extension: InstalledExtension; onDone: (message: string) => void }) {
+export function UpdateNowButton({ extension, onDone, short }: {
+  extension: InstalledExtension; onDone: (message: string) => void
+  /** Just "Update", for a row that already names the version. */
+  short?: boolean
+}) {
   const update = useAvailableUpdate(extension.id)
   const [open, setOpen] = useState(false)
   const [shown, setShown] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   return <>
-    <Button ref={trigger} variant="jade" loading={update.isPending} disabled={!update.data}
-      onClick={() => { setShown(true); setOpen(true) }}>{update.data ? `Update to ${update.data.version}` : "Update"}</Button>
+    <Button ref={trigger} variant={short ? "outline" : "jade"} aria-label={short ? `Update ${extension.manifest.title}` : undefined} loading={update.isPending} disabled={!update.data}
+      onClick={() => { setShown(true); setOpen(true) }}>{update.data && !short ? `Update to ${update.data.version}` : "Update"}</Button>
     {shown && <LifecycleDialog action="update" extension={extension} open={open} onOpenChange={setOpen}
       finalFocus={() => trigger.current} onDismissed={() => setShown(false)}
       onDone={message => { setOpen(false); onDone(message) }} />}

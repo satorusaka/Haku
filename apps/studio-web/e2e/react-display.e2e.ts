@@ -353,7 +353,7 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
   try {
     // Discover (K1) and inspect a release whose files fail their checks (K10) or that needs another server (K11).
     await page.goto(studio("extensions"))
-    const card = page.getByRole("list", { name: "Extensions" }).getByRole("link", { name: "Sample temperature readout" })
+    const card = page.getByRole("list", { name: "Extensions" }).getByRole("link", { name: "Sample temperature readout", exact: true })
     await expect(card).toBeVisible()
     await capture(page, info, "extensions-browse")
     await page.goto(detail + "?version=1.0.1")
@@ -478,7 +478,7 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
       await page.goto(studio("extensions/installed"))
       const installedTable = page.getByRole("table", { name: "Installed extensions" })
       await expect(installedTable.getByText("1.1.0 waits for you", { exact: true })).toBeVisible()
-      await expect(installedTable).toContainText("1 published display")
+      await expect(installedTable).toContainText("Climate panel")
       const actions = installedTable.getByRole("button", { name: "Sample temperature readout actions" })
       await actions.click()
       await page.getByRole("menuitem", { name: "Update to 1.1.0" }).click()
