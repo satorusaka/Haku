@@ -22,7 +22,7 @@ const preview = {
 }
 const installed = {
   id: randomUUID(), packageKey: manifest.id, repository, curated: true, githubId: pin.githubId,
-  activeVersion: pin.version, previousVersion: null,
+  activeVersion: pin.version, previousVersion: null, testBuild: null,
 }
 const response = (value, status = 200, type = 'application/json') =>
   new Response(JSON.stringify(value), { status, headers: { 'content-type': type } })
@@ -97,4 +97,24 @@ test('the Extensions browser client manages Owner-added sources through the same
     ['GET', '/api/v1/extensions/sources', undefined],
     ['DELETE', '/api/v1/extensions/sources/' + source.id, undefined],
   ])
+})
+
+test('a test build is checked, then sent again as it was checked (HAK-600)', async t => {
+  const sent = []
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    sent.push({ path, type: options.headers['Content-Type'], body: await options.body.text() })
+    if (path.endsWith('/check')) {
+      const { githubId: _, commit: __, curated: ___, ...release } = preview
+      return response({ ...release, capabilities: [], codeNoticeSeen: true, icon: null, replaces: null, displayIds: [],
+        runtimeWidening: [{ kind: 'host', text: 'Contact example.net' }] })
+    }
+    return response({ extension: { ...installed, githubId: null, testBuild: { file: 'metrics.haku', uploadedAt: '2026-12-24T00:00:00.000Z' } },
+      release: { version: pin.version, commit: null, manifestDigest: pin.manifestDigest, manifest }, affectedDisplayIds: [], heldDisplayIds: [], integrationIds: [] }, 201)
+  })
+  const file = new File(['packed'], 'metrics.haku')
+  const activation = await extensionsV1.installTestBuild(file, await extensionsV1.checkTestBuild(file))
+  assert.equal(activation.extension.testBuild.file, 'metrics.haku')
+  const type = 'application/octet-stream', base = '/api/v1/extensions/test-builds'
+  assert.deepEqual(sent, [{ path: base + '/check', type, body: 'packed' },
+    { path: `${base}?file=metrics.haku&manifestDigest=${pin.manifestDigest}&allowRuntime=true`, type, body: 'packed' }])
 })

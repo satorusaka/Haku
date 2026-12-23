@@ -1,5 +1,5 @@
 import { runtimeWidening, v1ExtensionRuntimeSchema } from '@haku/contracts'
-import { grantsWidening, readGrants } from './grants.ts'
+import { connectionsBeforeTestBuilds, grantsWidening, readGrants } from './grants.ts'
 import type { V1ExtensionManifest } from '@haku/contracts'
 import type { Pool } from 'pg'
 import { inV1Transaction } from '../../database.ts'
@@ -8,7 +8,8 @@ import { recordAudit, systemAudit } from '../operations/audit.ts'
 import { noticeStudio } from '../studio/changes.ts'
 import { compareVersions, isNewerVersion } from '@haku/contracts'
 import type { createGitHubExtensions, StagedExtension } from './github.ts'
-import { getInstalledExtension, getExtensionRelease, lockExtensions, rollbackExtension, updateExtension } from './store.ts'
+import type { ExtensionRelease } from './icons.ts'
+import { getInstalledExtension, getExtensionRelease, lockExtensions, rollbackExtension, runsTestBuild, updateExtension } from './store.ts'
 
 // Automatic extension updates (HAK-393, doc 13 in P-HAK-8). The server checks each installed extension once a day.
 // With the household's (or the extension's) policy at 'automatic', an update applies on its own between 3 and 5 AM
@@ -125,12 +126,14 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
    * What the staged release's code may do beyond what the Owner approved (ADR-041, HAK-213): beyond each connection's
    * grant when the extension has connections that run code (HAK-511), otherwise beyond the installed release.
    */
-  async function wideningFor(staged: StagedExtension, installed?: { id: string; activeVersion: string | null }) {
+  async function wideningFor(staged: Pick<ExtensionRelease, 'manifest'>, installed?: { id: string; activeVersion: string | null; previousVersion: string | null }) {
     if (installed) {
       const { rows } = await pool.query<{ id: string }>(`
         SELECT id FROM haku_v1.integrations WHERE extension_id = $1 AND kind = 'extension' AND retired_at IS NULL
       `, [installed.id])
-      const grants = await readGrants(pool, rows.map(row => row.id))
+      const ids = rows.map(row => row.id)
+      if (runsTestBuild(installed)) return wideningAfterTestBuilds(staged, installed, ids)
+      const grants = await readGrants(pool, ids)
       if (grants.length) return grantsWidening(grants, staged.manifest.runtime, labelsOf(staged.manifest))
     }
     const current = installed ? await getExtensionRelease(pool, installed.id, installed.activeVersion) : undefined
@@ -139,12 +142,53 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
     return runtimeWidening(before, staged.manifest.runtime, labelsOf(staged.manifest))
   }
 
+  /** A published version taking over from a test build: what it may do beyond what was allowed before the first one. */
+  async function wideningAfterTestBuilds(staged: Pick<ExtensionRelease, 'manifest'>, installed: { id: string; previousVersion: string | null }, connections: string[]) {
+    const previous = (await getExtensionRelease(pool, installed.id, installed.previousVersion))?.manifest.runtime
+    const published = previous ? v1ExtensionRuntimeSchema.parse(previous) : undefined
+    const before = await connectionsBeforeTestBuilds(pool, connections)
+    const allowed = connections.length ? connections.map(id => before.get(id) ?? published) : [published]
+    const widening = allowed.flatMap(runtime => runtimeWidening(runtime, staged.manifest.runtime, labelsOf(staged.manifest)))
+    return widening.filter((item, index) => widening.findIndex(other => other.text === item.text) === index)
+  }
+
+  /**
+   * What the Owner must allow for a test build (HAK-600): everything for the first, as it never went through GitHub,
+   * then only what a later one adds.
+   */
+  async function testBuildWidening(staged: ExtensionRelease, installed?: Extension) {
+    const labels = labelsOf(staged.manifest)
+    if (!installed || !runsTestBuild(installed)) return runtimeWidening(undefined, staged.manifest.runtime, labels)
+    const { rows } = await pool.query<{ id: string }>(`
+      SELECT id FROM haku_v1.integrations WHERE extension_id = $1 AND kind = 'extension' AND retired_at IS NULL
+    `, [installed.id])
+    const grants = await readGrants(pool, rows.map(row => row.id))
+    if (grants.length) return grantsWidening(grants, staged.manifest.runtime, labels)
+    const current = (await getExtensionRelease(pool, installed.id, installed.activeVersion))?.manifest.runtime
+    return runtimeWidening(current ? v1ExtensionRuntimeSchema.parse(current) : undefined, staged.manifest.runtime, labels)
+  }
+
+  /** The published version to offer in place of a test build, older or newer, or null when there is none yet. */
+  async function publishedVersion(extension: Extension, fresh = false) {
+    if (extension.curated || extension.githubId === null) {
+      const pinned = (await github.browse(fresh)).items.find(item => item.repository === extension.repository)?.version
+      if (pinned) return pinned
+    }
+    try {
+      return (await github.releases(extension.repository, fresh)).find(item => !item.prerelease && item.compatibility === 'compatible')?.version ?? null
+    } catch (error) {
+      if (error instanceof V1Problem && error.code === 'INVALID_EXTENSION_SOURCE') return null
+      throw error
+    }
+  }
+
   /**
    * The version an installed extension should update to, or null when it's current (HAK-394). A curated extension
    * follows the catalog's pin and stays put once it leaves the catalog; another follows its newest compatible
    * release. Only a newer version counts, and never one the Owner or Haku rolled back from or skipped.
    */
   async function target(extension: Extension, skipped: string[] = [], fresh = false) {
+    if (runsTestBuild(extension)) return publishedVersion(extension, fresh)
     const active = extension.activeVersion!
     if (!extension.curated) return github.newestRelease(extension.repository, active, skipped, fresh)
     const catalog = await github.browse(fresh)
@@ -179,6 +223,8 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
     const extension = await getInstalledExtension(pool, id)
     const state = await row(id)
     if (!state) return
+    // A test build stays until the Owner replaces it (HAK-600). Looking still finds what was just published.
+    if (runsTestBuild(extension)) return void await publishedVersion(extension, true)
     const at = now()
     let next = at + checkEveryMs + Math.floor(Math.random() * 2 * 60 * 60_000) - 60 * 60_000
     let problem: string | null = null
@@ -233,6 +279,7 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
     const state = await row(id)
     if (!state?.candidateVersion) return false
     const extension = await getInstalledExtension(pool, id)
+    if (runsTestBuild(extension)) return false
     const wait = async (waiting: UpdateWaiting) => {
       await saveCandidate(id, { version: state.candidateVersion!, commit: state.candidateCommit!, digest: state.candidateDigest!, seenAt: state.candidateSeenAt! }, waiting)
       changed(id)
@@ -341,7 +388,7 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
     running = (async () => {
       const at = new Date(now())
       const { rows: [due] } = await pool.query<{ id: string }>(`
-        SELECT id FROM haku_v1.extensions WHERE active_version IS NOT NULL AND NOT bundled AND (next_check_at IS NULL OR next_check_at <= $1)
+        SELECT id FROM haku_v1.extensions WHERE active_version IS NOT NULL AND NOT bundled AND active_version NOT LIKE '%+%' AND (next_check_at IS NULL OR next_check_at <= $1)
         ORDER BY next_check_at NULLS FIRST LIMIT 1
       `, [at])
       if (due) await check(due.id)
@@ -378,10 +425,10 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
     `, [id, version])
   }
 
-  /** After the Owner switches releases: a candidate that isn't newer goes, and so does any watch. */
-  async function afterOwnerChange(db: Pick<Pool, 'query'>, id: string, active: string) {
+  /** After the Owner switches releases: a candidate that isn't newer goes, and so does any watch. Null for a test build. */
+  async function afterOwnerChange(db: Pick<Pool, 'query'>, id: string, active: string | null) {
     const { rows: [state] } = await db.query<{ candidate: string | null }>('SELECT candidate_version AS candidate FROM haku_v1.extensions WHERE id = $1', [id])
-    const keep = state?.candidate && isNewerVersion(state.candidate, active)
+    const keep = active !== null && state?.candidate && isNewerVersion(state.candidate, active)
     await db.query(`
       UPDATE haku_v1.extensions SET watch_until = NULL, watch_from_version = NULL, watch_healthy = '{}', next_check_at = NULL
         ${keep ? '' : ', candidate_version = NULL, candidate_commit = NULL, candidate_digest = NULL, candidate_seen_at = NULL, candidate_waiting = NULL'}
@@ -406,7 +453,7 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
     }
   }
 
-  return { target, wideningFor, check, apply, tick, skip, afterOwnerChange, start, changed, lock: lockExtensions }
+  return { target, wideningFor, testBuildWidening, check, apply, tick, skip, afterOwnerChange, start, changed, lock: lockExtensions }
 }
 
 export type ExtensionUpdates = ReturnType<typeof createExtensionUpdates>

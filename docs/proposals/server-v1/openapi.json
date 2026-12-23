@@ -6413,7 +6413,8 @@
           "503": {
             "$ref": "#/components/responses/Problem503"
           }
-        }
+        },
+        "description": "From a test build, returns to the published version it replaced, with the data and permissions its connections had before."
       }
     },
     "/api/v1/extensions/installed/{packageId}/impact": {
@@ -11096,6 +11097,299 @@
         }
       }
     },
+    "/api/v1/extensions/developer-mode": {
+      "get": {
+        "operationId": "getExtensionDeveloperMode",
+        "summary": "Read whether Developer mode is on",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "description": "Off by default.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionDeveloperMode"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setExtensionDeveloperMode",
+        "summary": "Turn Developer mode on or off",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "description": "While it is on, the Owner can install unpublished extensions from files. Turning it off refuses further files and leaves installed test builds running.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionDeveloperMode"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtensionDeveloperMode"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/extensions/test-builds/check": {
+      "post": {
+        "operationId": "checkExtensionTestBuild",
+        "summary": "Check an unpublished extension from a .haku file",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "description": "Runs every check installing would, and stores nothing. Refused unless Developer mode is on. At most 6 MB, packed and unpacked.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionTestBuildCheck"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/extensions/test-builds": {
+      "post": {
+        "operationId": "installExtensionTestBuild",
+        "summary": "Install an unpublished extension from a .haku file",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "description": "Takes the checked file again with its manifest digest. It replaces any installed version of the extension at once; a file a display can’t take is refused. Roll back to return to the published version it replaced.",
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionActivation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "file",
+            "in": "query",
+            "required": true,
+            "description": "The file’s name.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "manifestDigest",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "allowRuntime",
+            "in": "query",
+            "description": "The Owner allows what the check listed in `runtimeWidening`.",
+            "schema": {
+              "type": "string",
+              "const": "true"
+            }
+          }
+        ]
+      }
+    },
     "/api/v1/extensions/installed/{packageId}/update-policy": {
       "put": {
         "operationId": "setInstalledExtensionUpdatePolicy",
@@ -15354,8 +15648,16 @@
             "pattern": "^[a-z0-9](?:[a-z0-9-]{0,38})/[a-z0-9][a-z0-9_.-]{0,99}$"
           },
           "githubId": {
-            "type": "string",
-            "pattern": "^[1-9][0-9]{0,15}$"
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,15}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until the extension of a test build is installed from GitHub."
           },
           "curated": {
             "type": "boolean"
@@ -15383,6 +15685,33 @@
                 "type": "null"
               }
             ]
+          },
+          "testBuild": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "uploadedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "file",
+                  "uploadedAt"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set while an unpublished build from a file is active. `previousVersion` is then the published version it replaced."
           }
         },
         "required": [
@@ -15392,7 +15721,8 @@
           "githubId",
           "curated",
           "activeVersion",
-          "previousVersion"
+          "previousVersion",
+          "testBuild"
         ],
         "additionalProperties": false
       },
@@ -15408,8 +15738,16 @@
             "$ref": "#/components/schemas/ExtensionManifest"
           },
           "commit": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{40}$"
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{40}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for a test build."
           },
           "manifestDigest": {
             "type": "string",
@@ -15445,8 +15783,16 @@
                   "pattern": "^[a-z0-9](?:[a-z0-9-]{0,38})/[a-z0-9][a-z0-9_.-]{0,99}$"
                 },
                 "githubId": {
-                  "type": "string",
-                  "pattern": "^[1-9][0-9]{0,15}$"
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]{0,15}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Null until the extension of a test build is installed from GitHub."
                 },
                 "curated": {
                   "type": "boolean"
@@ -15479,8 +15825,16 @@
                   "$ref": "#/components/schemas/ExtensionManifest"
                 },
                 "commit": {
-                  "type": "string",
-                  "pattern": "^[a-f0-9]{40}$"
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{40}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Null for a test build."
                 },
                 "manifestDigest": {
                   "type": "string",
@@ -15488,6 +15842,33 @@
                 },
                 "update": {
                   "$ref": "#/components/schemas/ExtensionUpdateState"
+                },
+                "testBuild": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "file": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "uploadedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "file",
+                        "uploadedAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Set while an unpublished build from a file is active. `previousVersion` is then the published version it replaced."
                 }
               },
               "required": [
@@ -15501,7 +15882,8 @@
                 "manifest",
                 "commit",
                 "manifestDigest",
-                "update"
+                "update",
+                "testBuild"
               ],
               "additionalProperties": false
             },
@@ -21236,6 +21618,175 @@
         ],
         "additionalProperties": false,
         "description": "What a Photos widget plays (HAK-548): a Photos background without its dim and blur."
+      },
+      "ExtensionDeveloperMode": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "ExtensionTestBuildCheck": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string",
+            "maxLength": 140,
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,38})/[a-z0-9][a-z0-9_.-]{0,99}$"
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$"
+          },
+          "manifestDigest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/ExtensionManifest"
+          },
+          "widgets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "release": {
+                  "type": "string"
+                },
+                "package": {
+                  "$ref": "#/components/schemas/WidgetPackage"
+                }
+              },
+              "required": [
+                "key",
+                "title",
+                "release",
+                "package"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 8
+          },
+          "capabilities": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "object"
+            }
+          },
+          "codeNoticeSeen": {
+            "type": "boolean"
+          },
+          "runtimeWidening": {
+            "type": "array",
+            "maxItems": 64,
+            "description": "What the Owner must allow: everything for the first test build, then only what a later one adds.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "code",
+                    "host",
+                    "device",
+                    "location",
+                    "secret",
+                    "actions",
+                    "storage",
+                    "signin",
+                    "events"
+                  ]
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 400
+                }
+              },
+              "required": [
+                "kind",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^data:image/webp;base64,"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "version": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$"
+                  },
+                  "testBuild": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "testBuild"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "displayIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 500
+          }
+        },
+        "required": [
+          "repository",
+          "version",
+          "manifestDigest",
+          "manifest",
+          "widgets",
+          "capabilities",
+          "codeNoticeSeen",
+          "runtimeWidening",
+          "icon",
+          "replaces",
+          "displayIds"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {

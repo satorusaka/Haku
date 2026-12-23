@@ -14,6 +14,7 @@ import { extensionPath, useRemoveSource, type CatalogItem, type InstalledExtensi
 import { useEntries } from "./discover"
 import { ExtensionIcon } from "./extension-icon"
 import { GitHubAccount } from "./github-account"
+import { Developer } from "./test-build"
 import { dotted, inset, Status } from "./updates"
 
 const catalogStates = {
@@ -51,6 +52,7 @@ export function Sources({ catalog, query, installed, addButton }: {
         </Source>
         {remove.isError && <div className={cn("border-b border-haku-divider-subtle py-4", inset)}><Alert variant="error" role="alert">{problemMessage(remove.error)}</Alert></div>}
         <GitHubAccount />
+        <Developer installed={installed ?? []} />
       </div>}
   </>
 }

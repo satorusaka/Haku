@@ -79,6 +79,49 @@ export function grantsWidening(grants: ConnectionGrant[], runtime: V1ExtensionRu
   return out
 }
 
+export function refuseRedefinedSecrets(grants: ConnectionGrant[], value: unknown) {
+  if (value === undefined || value === null) return
+  const runtime = parse(value)
+  for (const grant of grants) {
+    const redefined = redefinedSecrets(grant.runtime, runtime)
+    if (redefined.length) throw new V1Problem(409, 'EXTENSION_SECRET_REDEFINED', 'Conflict', undefined, { issues: redefined.map(key => ({ path: `/runtime/sendTo/${key}`, code: 'redefined', message: `${key} would go somewhere new.` })) })
+  }
+}
+
+/** Before the first test build runs: keeps what the Owner had allowed, for when a published version returns (HAK-600). */
+export async function savePublishedGrants(db: PoolClient, integrationIds: string[]) {
+  await db.query('DELETE FROM haku_v1.extension_published_grants WHERE integration_id = ANY($1::uuid[])', [integrationIds])
+  await db.query(`
+    INSERT INTO haku_v1.extension_published_grants (integration_id, publisher, runtime, approved_version, approved_at)
+    SELECT integration_id, publisher, runtime, approved_version, approved_at FROM haku_v1.integration_grants WHERE integration_id = ANY($1::uuid[])
+  `, [integrationIds])
+}
+
+/** The connections that ran a published version before the first test build. */
+export async function connectionsBeforeTestBuilds(db: Db, integrationIds: string[]) {
+  const { rows } = await db.query<{ id: string; runtime: unknown }>(
+    'SELECT integration_id AS id, runtime FROM haku_v1.extension_published_grants WHERE integration_id = ANY($1::uuid[])', [integrationIds])
+  return new Map(rows.map(row => [row.id, parse(row.runtime)]))
+}
+
+/**
+ * What the Owner allowed for test builds ends with them. Each connection gets back its grant from before; one added
+ * since gets what the published version before them may do, or nothing when there was none.
+ */
+export async function restorePublishedGrants(db: PoolClient, integrationIds: string[], publisher: string, published: { version: string; runtime: unknown } | undefined) {
+  if (!integrationIds.length) return
+  await db.query('DELETE FROM haku_v1.integration_grants WHERE integration_id = ANY($1::uuid[])', [integrationIds])
+  await db.query(`
+    INSERT INTO haku_v1.integration_grants (integration_id, publisher, runtime, approved_version, approved_at)
+    SELECT integration_id, publisher, runtime, approved_version, approved_at FROM haku_v1.extension_published_grants WHERE integration_id = ANY($1::uuid[])
+  `, [integrationIds])
+  const before = await connectionsBeforeTestBuilds(db, integrationIds)
+  if (published?.runtime) for (const id of integrationIds) {
+    if (!before.has(id)) await recordGrant(db, id, publisher, published.version, parse(published.runtime))
+  }
+  await db.query('DELETE FROM haku_v1.extension_published_grants WHERE integration_id = ANY($1::uuid[])', [integrationIds])
+}
+
 /**
  * Checks a release about to run on an extension's connections against what the Owner approved for each, and records
  * the approval when they gave it. Without approval, anything beyond a grant stops the switch.
@@ -89,10 +132,7 @@ export async function applyGrants(
   if (!integrationIds.length || value === undefined || value === null) return
   const runtime = parse(value)
   const grants = await readGrants(db, integrationIds)
-  for (const grant of grants) {
-    const redefined = redefinedSecrets(grant.runtime, runtime)
-    if (redefined.length) throw new V1Problem(409, 'EXTENSION_SECRET_REDEFINED', 'Conflict', undefined, { issues: redefined.map(key => ({ path: `/runtime/sendTo/${key}`, code: 'redefined', message: `${key} would go somewhere new.` })) })
-  }
+  refuseRedefinedSecrets(grants, runtime)
   if (!approved && grantsWidening(grants, runtime).length) throw new V1Problem(409, 'RUNTIME_CONSENT_REQUIRED', 'Conflict')
   for (const id of integrationIds) {
     const grant = grants.find(item => item.integrationId === id)

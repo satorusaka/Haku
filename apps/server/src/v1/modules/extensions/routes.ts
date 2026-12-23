@@ -1,4 +1,4 @@
-import { extensionDigestSchema, extensionRepositorySchema, extensionVersionSchema } from '@haku/contracts'
+import { extensionDigestSchema, extensionLabelSchema, extensionRepositorySchema, extensionVersionSchema } from '@haku/contracts'
 import type { V1RuntimeWidening } from '@haku/contracts'
 import type { FastifyInstance } from 'fastify'
 import type { Pool, PoolClient } from 'pg'
@@ -12,11 +12,15 @@ import { auditedChange, humanAudit, recordAudit } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { createGitHubAccount } from './github-account.ts'
 import type { GitHubDeviceTransport } from './github-account.ts'
-import { createGitHubExtensions, parseRepositoryUrl } from './github.ts'
+import { extensionFileMaxBytes, readExtensionFile } from '@haku/extension-host/extension-file'
+import { createGitHubExtensions, parseRepositoryUrl, releaseProblem } from './github.ts'
+import { withDrawnIcon } from './icons.ts'
+import type { ExtensionRelease } from './icons.ts'
 import type { GitHubRawReader, GitHubReader, StagedExtension } from './github.ts'
 import {
-  addExtensionSource, extensionImpact, getInstalledExtension, getExtensionRelease, installExtension, listExtensionSources,
-  listInstalledExtensions, removeExtension, removeExtensionSource, rollbackExtension, storedExtensionIcon, updateExtension,
+  addExtensionSource, authorVersion, extensionImpact, getInstalledExtension, getExtensionRelease, installExtension, installTestBuild,
+  listExtensionSources, listInstalledExtensions, presentExtension, presentStoredRelease, removeExtension, removeExtensionSource,
+  rollbackExtension, runsTestBuild, storedExtensionIcon, updateExtension,
 } from './store.ts'
 import { createExtensionUpdates } from './updates.ts'
 import type { ExtensionUpdateOptions, ExtensionUpdates, UpdatePolicy } from './updates.ts'
@@ -25,6 +29,8 @@ import { immutable } from '../backgrounds/routes.ts'
 import { noticeStudio } from '../studio/changes.ts'
 
 const base = '/api/v1/extensions'
+/** What a .haku file is sent as (HAK-600). */
+const testBuildType = 'application/octet-stream'
 const id = z.uuid().toLowerCase()
 const packageParams = z.strictObject({ packageId: id })
 const sourceParams = z.strictObject({ sourceId: id })
@@ -49,6 +55,10 @@ const updateRequest = approval.extend(expected.shape)
 const policy = z.enum(['automatic', 'notify'])
 const householdPolicyRequest = z.strictObject({ policy })
 const extensionPolicyRequest = z.strictObject({ policy: policy.nullable() })
+const developerModeRequest = z.strictObject({ enabled: z.boolean() })
+const testBuildQuery = z.strictObject({
+  file: extensionLabelSchema, manifestDigest: extensionDigestSchema, allowRuntime: z.literal('true').optional(),
+})
 const skipParams = z.strictObject({ packageId: id, version: extensionVersionSchema })
 
 export type ExtensionOptions = {
@@ -111,7 +121,7 @@ export function registerExtensionRoutes(
     if (staged.pin === 'mismatch') throw pinMismatch()
     if (widening.length && !input.allowRuntime) throw new V1Problem(422, 'RUNTIME_CONSENT_REQUIRED', 'Unprocessable Content')
   }
-  const wideningFor = (staged: StagedExtension, installed?: { id: string; activeVersion: string | null }) => updates.wideningFor(staged, installed)
+  const wideningFor = (staged: StagedExtension, installed?: Parameters<ExtensionUpdates['wideningFor']>[1]) => updates.wideningFor(staged, installed)
 
   /** Whether the Owner has seen the one-time notice about extensions that run code (HAK-203). */
   async function codeNoticeSeen() {
@@ -121,7 +131,7 @@ export function registerExtensionRoutes(
   }
 
   /** Allowing a runtime module also records that the Owner saw the notice. */
-  async function recordCodeNotice(db: PoolClient, staged: StagedExtension) {
+  async function recordCodeNotice(db: PoolClient, staged: Pick<StagedExtension, 'manifest'>) {
     if (staged.manifest.runtime) {
       await db.query('UPDATE haku_v1.household_settings SET extension_code_notice_at = statement_timestamp() WHERE singleton AND extension_code_notice_at IS NULL')
     }
@@ -131,6 +141,11 @@ export function registerExtensionRoutes(
     for (const id of result.affectedDisplayIds) changes.emit('display', id)
     integrations?.refreshExtension(result.integrationIds)
     return result
+  }
+  /** Tells displays and connections about a switch, and answers with it. */
+  function switched(result: Awaited<ReturnType<typeof updateExtension>>) {
+    const { extension, release, ...rest } = notify(result)
+    return { extension: presentExtension(extension, release), release: release && presentStoredRelease(release), ...rest }
   }
 
   const updates = createExtensionUpdates({
@@ -226,7 +241,9 @@ export function registerExtensionRoutes(
   app.get(base + '/installed', async request => {
     await requireOwner(pool, request)
     const [items, states] = await Promise.all([listInstalledExtensions(pool), listUpdateStates(pool)])
-    return { items: items.map(item => ({ ...item, update: states.get(item.id)! })) }
+    return { items: items.map(({ manifest, manifestDigest, commit, testFile, uploadedAt, ...extension }) => ({
+      ...presentExtension(extension, { testFile, uploadedAt }), manifest, manifestDigest, commit, update: states.get(extension.id)!,
+    })) }
   })
 
   app.get(base + '/update-policy', async request => {
@@ -305,7 +322,7 @@ export function registerExtensionRoutes(
       await recordAudit(db, humanAudit(owner, request.id), 'extension.install', [installed.extension.id])
       return installed
     })
-    return reply.code(201).send(notify(result))
+    return reply.code(201).send(switched(result))
   })
 
   app.get(base + '/installed/:packageId', async request => {
@@ -316,14 +333,21 @@ export function registerExtensionRoutes(
       getExtensionRelease(pool, packageId, extension.activeVersion),
       getExtensionRelease(pool, packageId, extension.previousVersion),
     ])
-    return { extension, release, rollback: rollback ?? null }
+    return { extension: presentExtension(extension, release), release: release && presentStoredRelease(release), rollback: rollback ? presentStoredRelease(rollback) : null }
   })
+
+  /** Whether the catalog has it: as recorded, or looked up for one that isn't tied to GitHub yet (HAK-600). */
+  async function isCurated(extension: Awaited<ReturnType<typeof getInstalledExtension>>) {
+    if (extension.githubId !== null) return extension.curated
+    return (await github.browse()).items.some(item => item.repository === extension.repository)
+      && !(await listExtensionSources(pool)).some(source => source.repository === extension.repository)
+  }
 
   async function presentInstalled(extension: Awaited<ReturnType<typeof getInstalledExtension>>, version: string) {
     const staged = await github.stage(extension.repository, version)
-    if (staged.source.githubId !== extension.githubId || staged.manifest.id !== extension.packageKey) throw conflict()
+    if (extension.githubId !== null && staged.source.githubId !== extension.githubId || staged.manifest.id !== extension.packageKey) throw conflict()
     if (staged.pin === 'mismatch') throw pinMismatch()
-    return presentRelease(staged, extension.curated, await codeNoticeSeen(), await wideningFor(staged, extension))
+    return presentRelease(staged, await isCurated(extension), await codeNoticeSeen(), await wideningFor(staged, extension))
   }
 
   app.get(base + '/installed/:packageId/update', async request => {
@@ -342,18 +366,25 @@ export function registerExtensionRoutes(
     return presentInstalled(await getInstalledExtension(pool, packageId), version)
   })
 
+  /** The stored version, when it is the one the Owner saw. */
+  function expectActive(extension: Awaited<ReturnType<typeof getInstalledExtension>>, expectedVersion: string) {
+    if (authorVersion(extension.activeVersion!) !== expectedVersion) throw new V1Problem(409, 'EXTENSION_VERSION_CHANGED', 'Conflict')
+    return extension.activeVersion!
+  }
+
   app.put(base + '/installed/:packageId/release', { bodyLimit: 4096 }, async request => {
     const owner = await requireOwner(pool, request)
     const { packageId } = validate(packageParams, request.params)
     const input = validate(updateRequest, request.body)
     const extension = await getInstalledExtension(pool, packageId)
-    if (extension.activeVersion !== input.expectedVersion) throw new V1Problem(409, 'EXTENSION_VERSION_CHANGED', 'Conflict')
+    const active = expectActive(extension, input.expectedVersion)
     const staged = await github.stage(extension.repository, input.version, input.manifestDigest)
     verifyApproval(staged, input, await wideningFor(staged, extension))
-    return notify(await auditedChange(pool, humanAudit(owner, request.id), 'extension.update', [packageId],
+    const curated = await isCurated(extension)
+    return switched(await auditedChange(pool, humanAudit(owner, request.id), 'extension.update', [packageId],
       async db => {
         await recordCodeNotice(db, staged)
-        const updated = await updateExtension(db, packageId, input.expectedVersion, staged, { approved: true })
+        const updated = await updateExtension(db, packageId, active, staged, { approved: true, curated })
         await updates.afterOwnerChange(db, packageId, staged.manifest.version)
         noticeStudio(db, { topic: 'notifications', ids: [], audience: 'owner' })
         return updated
@@ -364,14 +395,92 @@ export function registerExtensionRoutes(
     const owner = await requireOwner(pool, request)
     const { packageId } = validate(packageParams, request.params)
     const { expectedVersion } = validate(expected, request.body)
-    return notify(await auditedChange(pool, humanAudit(owner, request.id), 'extension.rollback', [packageId], async db => {
-      const rolled = await rollbackExtension(db, packageId, expectedVersion)
-      // The release rolled back from isn't offered again until a newer one comes (HAK-398).
-      await updates.skip(db, packageId, expectedVersion)
+    const extension = await getInstalledExtension(pool, packageId)
+    const active = expectActive(extension, expectedVersion)
+    return switched(await auditedChange(pool, humanAudit(owner, request.id), 'extension.rollback', [packageId], async db => {
+      const rolled = await rollbackExtension(db, packageId, active)
+      // The release rolled back from isn't offered again until a newer one comes (HAK-398). A test build was no release.
+      if (!runsTestBuild(extension)) await updates.skip(db, packageId, expectedVersion)
       await updates.afterOwnerChange(db, packageId, rolled.extension.activeVersion!)
       noticeStudio(db, { topic: 'notifications', ids: [], audience: 'owner' })
       return rolled
     }))
+  })
+
+  async function developerMode() {
+    const { rows: [row] } = await pool.query<{ enabled: boolean }>('SELECT extension_developer_mode AS enabled FROM haku_v1.household_settings WHERE singleton')
+    return { enabled: row?.enabled ?? false }
+  }
+
+  app.get(base + '/developer-mode', async request => {
+    await requireOwner(pool, request)
+    return developerMode()
+  })
+
+  app.put(base + '/developer-mode', { bodyLimit: 1024 }, async request => {
+    const owner = await requireOwner(pool, request)
+    const { enabled } = validate(developerModeRequest, request.body)
+    await auditedChange(pool, humanAudit(owner, request.id), 'extension.developer-mode', [], async db => {
+      await db.query('UPDATE haku_v1.household_settings SET extension_developer_mode = $1 WHERE singleton', [enabled])
+      noticeStudio(db, { topic: 'extensions', ids: [], audience: 'owner' })
+    })
+    return { enabled }
+  })
+
+  /** Reads an uploaded .haku file with the checks a published release gets, and finds what it would replace. */
+  async function readTestBuild(body: unknown) {
+    if (!(await developerMode()).enabled) throw new V1Problem(409, 'DEVELOPER_MODE_OFF', 'Conflict')
+    if (!Buffer.isBuffer(body)) throw new V1Problem(415, 'UNSUPPORTED_CONTENT_TYPE', 'Unsupported Media Type')
+    let staged: ExtensionRelease
+    try { staged = await withDrawnIcon(await readExtensionFile(body)) }
+    catch (error) { throw releaseProblem(error) }
+    // The release check lets Haku's own repository use these, and a file can claim any repository.
+    if (/^haku[.-]/.test(staged.manifest.id)) throw new V1Problem(422, 'EXTENSION_ID_RESERVED', 'Unprocessable Content')
+    const installed = (await listInstalledExtensions(pool)).find(item => item.packageKey === staged.manifest.id)
+    return { staged, installed, widening: await updates.testBuildWidening(staged, installed) }
+  }
+
+  // Its own scope, so only these two routes take a file.
+  app.register(async uploads => {
+    uploads.addContentTypeParser(testBuildType, { parseAs: 'buffer', bodyLimit: extensionFileMaxBytes }, (_request, body, done) => done(null, body))
+
+    uploads.post(base + '/test-builds/check', { bodyLimit: extensionFileMaxBytes }, async request => {
+      await requireOwner(pool, request)
+      const { staged, installed, widening } = await readTestBuild(request.body)
+      const { manifest, manifestDigest, widgets, capabilities, icon } = staged
+      // Installing it and taking that back finds what would refuse it, such as a display that can't show it.
+      const undo = Symbol('undo')
+      let changed: string[] = []
+      await inV1Transaction(pool, async db => {
+        changed = (await installTestBuild(db, staged, 'check')).affectedDisplayIds
+        throw undo
+      }).catch(error => { if (error !== undo) throw error })
+      const using = installed ? (await inV1Transaction(pool, db => extensionImpact(db, installed))).displayIds : []
+      return {
+        repository: manifest.repository, version: manifest.version, manifest, manifestDigest, widgets: presentWidgets(widgets), capabilities,
+        codeNoticeSeen: await codeNoticeSeen(), runtimeWidening: widening,
+        icon: icon ? 'data:image/webp;base64,' + icon.toString('base64') : null,
+        replaces: installed ? { id: installed.id, version: authorVersion(installed.activeVersion!), testBuild: runsTestBuild(installed) } : null,
+        displayIds: [...new Set([...using, ...changed])].sort().slice(0, 500),
+      }
+    })
+
+    uploads.post(base + '/test-builds', { bodyLimit: extensionFileMaxBytes }, async (request, reply) => {
+      const owner = await requireOwner(pool, request)
+      const { file, manifestDigest, allowRuntime } = validate(testBuildQuery, request.query)
+      const { staged, widening } = await readTestBuild(request.body)
+      if (staged.manifestDigest !== manifestDigest) throw new V1Problem(409, 'EXTENSION_RELEASE_CHANGED', 'Conflict')
+      if (widening.length && !allowRuntime) throw new V1Problem(422, 'RUNTIME_CONSENT_REQUIRED', 'Unprocessable Content')
+      const result = await inV1Transaction(pool, async db => {
+        await recordCodeNotice(db, staged)
+        const installed = await installTestBuild(db, staged, file)
+        await updates.afterOwnerChange(db, installed.extension.id, null)
+        await recordAudit(db, humanAudit(owner, request.id), 'extension.test-build', [installed.extension.id])
+        noticeStudio(db, { topic: 'extensions', ids: [installed.extension.id], audience: 'owner' }, { topic: 'notifications', ids: [], audience: 'owner' })
+        return installed
+      })
+      return reply.code(201).send(switched(result))
+    })
   })
 
   app.get(base + '/installed/:packageId/impact', async request => {

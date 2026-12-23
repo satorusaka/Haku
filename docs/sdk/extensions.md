@@ -96,9 +96,31 @@ Use the same-origin authenticated API. The OpenAPI document specifies request an
 | `POST /installed/{packageId}/skips`, `DELETE /installed/{packageId}/skips/{version}` | Skip a version, so Haku doesn't install it on its own or offer it again, or allow it again. |
 | `GET /installed/{packageId}/release?version=`, `PUT /installed/{packageId}/release` | Preview a specific release and apply it with the preview identifiers and expected active version. |
 | `POST /installed/{packageId}/rollback` | Activate the retained local release using the expected active version. |
+| `GET /developer-mode`, `PUT /developer-mode` | Read or set whether unpublished extensions can be installed from files. Off by default. |
+| `POST /test-builds/check` | Check a `.haku` file with everything installing it would check, without storing anything. |
+| `POST /test-builds` | Install the checked file, sent again with its manifest digest. |
 | `GET /installed/{packageId}/impact`, `DELETE /installed/{packageId}` | See attached connections and affected published displays, or remove an unused extension. |
 
 The package lifecycle validates all artifacts before staging. Activation republishes the displays that use a changed widget. Haku first drops placed values the new version refuses: a setting value it no longer accepts (such as text where a list is now declared), so the widget uses that setting's default, and a binding to an input it no longer declares, from the published display and its draft. A display that still can't take the new version, for example because it places the widget at a size the release no longer offers or a binding no longer fits, keeps its published revision, which pins the version it was published with. The update still applies; the response lists those displays in `heldDisplayIds` and Studio's notifications say why, until the display is fixed and published again (HAK-463). That holds only while the runtime module, its declaration and the capabilities stay the same: an update that changes them can't leave a display on old widgets reading new code, so it's refused with `EXTENSION_UPDATE_BLOCKED` (409, the displays in `affectedDisplayIds`) and the current release stays (HAK-512). An automatic update refused this way waits for the Owner. Rollback still holds displays, so it always works. A failed update preserves the active release and the rollback release. An extension keeps one locally activatable rollback version. Installed metadata, the active widget definitions, running connections, and local rollback work during a GitHub outage. Remove dependent published uses and configured connections before uninstalling. Use the extension lifecycle for its managed widgets.
+
+## Test builds
+
+A test build is an unpublished extension installed from a file (HAK-600). `haku pack` writes the file, and the Owner uploads it under Extensions › Sources once **Developer mode** is on there. The file is gzipped JSON, `{ "formatVersion": 1, "files": { "haku-extension.json": "…" } }`, with every file the manifest lists by its path, as text or, for the icon, base64. It gets the same checks as a published release, may be at most 6 MB packed and unpacked, and must hold exactly the files its manifest lists. An id that starts with `haku.` is refused.
+
+- **It can change without a new version.** Haku stores a test build under its version and digest. Its widget versions reserve nothing, and a capability only test builds have had may change its schema. Both become final with the published release that brings them. A capability a published release already defined can't change, in a test build either.
+- **It replaces the installed version at once**, on every display. A build that a published display can't take is refused with `EXTENSION_UPDATE_BLOCKED`, as earlier test builds aren't kept for a display to stay on.
+- **The first one asks for all its permissions**, even when a published version had them, and later ones only for what they add. What was allowed ends with the test builds: the published version runs with what the Owner allowed before them.
+- **Going back** (`POST /installed/{packageId}/rollback`) returns to the published version it replaced, however many test builds followed, with the data its module had stored before the first.
+- **Haku never updates one.** `GET /installed/{packageId}/update` answers with the published version to take instead, older or newer, or `null` when the repository has none.
+
+Turning Developer mode off refuses new files and leaves installed test builds running.
+
+| Code | Meaning |
+| --- | --- |
+| `DEVELOPER_MODE_OFF` (409) | Developer mode is off. |
+| `INVALID_EXTENSION_FILE` (422) | It isn't a file `haku pack` wrote, or it holds more or less than its manifest lists. |
+| `EXTENSION_ID_RESERVED` (422) | The id starts with `haku.`, which only extensions that come with Haku use. |
+| `EXTENSION_SOURCE_CONFLICT` (409) | The extension is installed from another repository than the file names. |
 
 ## Automatic updates
 

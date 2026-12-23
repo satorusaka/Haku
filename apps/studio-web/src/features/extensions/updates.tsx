@@ -76,6 +76,7 @@ export function Status({ tone, children }: { tone: keyof typeof statusDots; chil
 }
 
 export function UpdateStatus({ extension }: { extension: InstalledExtension }) {
+  if (extension.testBuild) return <Status tone="info">Test build</Status>
   const status = updateStatus(extension.update)
   return <Status tone={status.tone}>{status.label}</Status>
 }

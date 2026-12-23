@@ -28,31 +28,32 @@ export function useDisplayNames(ids: string[] | undefined) {
 }
 
 /** "Update now" for an update that waits: the same checked update dialog as the actions menu. */
-export function UpdateNowButton({ extension, onDone, short }: {
+export function UpdateNowButton({ extension, onDone, short, label }: {
   extension: InstalledExtension; onDone: (message: string) => void
   /** Just "Update", for a row that already names the version. */
   short?: boolean
+  label?: string
 }) {
   const update = useAvailableUpdate(extension.id)
   const [open, setOpen] = useState(false)
   const [shown, setShown] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   return <>
-    <Button ref={trigger} variant={short ? "outline" : "jade"} aria-label={short ? `Update ${extension.manifest.title}` : undefined} loading={update.isPending} disabled={!update.data}
-      onClick={() => { setShown(true); setOpen(true) }}>{update.data && !short ? `Update to ${update.data.version}` : "Update"}</Button>
+    <Button ref={trigger} variant={short ? "outline" : "jade"} size={label ? "sm" : undefined} aria-label={label ?? (short ? `Update ${extension.manifest.title}` : undefined)} loading={update.isPending} disabled={!update.data}
+      onClick={() => { setShown(true); setOpen(true) }}>{label ? "Install" : update.data && !short ? `Update to ${update.data.version}` : "Update"}</Button>
     {shown && <LifecycleDialog action="update" extension={extension} open={open} onOpenChange={setOpen}
       finalFocus={() => trigger.current} onDismissed={() => setShown(false)}
       onDone={message => { setOpen(false); onDone(message) }} />}
   </>
 }
 
-/** "Roll back" beside the version kept for it. */
+/** "Roll back" beside the version kept for it, or "Go back" from a test build. */
 export function RollbackButton({ extension, onDone }: { extension: InstalledExtension; onDone: (message: string) => void }) {
   const [open, setOpen] = useState(false)
   const [shown, setShown] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   return <>
-    <Button ref={trigger} variant="outline" size="sm" onClick={() => { setShown(true); setOpen(true) }}>Roll back</Button>
+    <Button ref={trigger} variant="outline" size="sm" onClick={() => { setShown(true); setOpen(true) }}>{extension.testBuild ? "Go back" : "Roll back"}</Button>
     {shown && <LifecycleDialog action="rollback" extension={extension} open={open} onOpenChange={setOpen}
       finalFocus={() => trigger.current} onDismissed={() => setShown(false)}
       onDone={message => { setOpen(false); onDone(message) }} />}
@@ -70,9 +71,9 @@ export function ExtensionActions({ extension, onDone, variant = "ghost" }: {
   function show(next: Action) { setAction(next); setOpen(true) }
   return <>
     <ActionMenu label={`${extension.manifest.title} actions`} variant={variant} triggerRef={trigger}>
-      {update && <MenuItem onClick={() => show("update")}><StudioIcon icon={ReloadIcon} aria-hidden />Update to {update.version}</MenuItem>}
+      {update && update.version !== (extension.testBuild && extension.previousVersion) && <MenuItem onClick={() => show("update")}><StudioIcon icon={ReloadIcon} aria-hidden />{extension.testBuild ? "Install published" : "Update to"} {update.version}</MenuItem>}
       {extension.previousVersion && <MenuItem onClick={() => show("rollback")}>
-        <StudioIcon icon={ArrowTurnBackwardIcon} aria-hidden />Roll back to {extension.previousVersion}
+        <StudioIcon icon={ArrowTurnBackwardIcon} aria-hidden />{extension.testBuild ? "Go back" : "Roll back"} to {extension.previousVersion}
       </MenuItem>}
       <MenuItem variant="destructive" onClick={() => show("remove")}><StudioIcon icon={Delete02Icon} aria-hidden />Remove</MenuItem>
     </ActionMenu>
@@ -82,10 +83,33 @@ export function ExtensionActions({ extension, onDone, variant = "ghost" }: {
   </>
 }
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+export function Fact({ label, children }: { label: string; children: ReactNode }) {
   return <div className="flex min-h-12 items-center gap-3 py-2 text-sm">
     <dt className="w-28 shrink-0 text-haku-secondary">{label}</dt><dd className="min-w-0 wrap-anywhere">{children}</dd>
   </div>
+}
+
+/** What a new version may do that the installed one couldn't (HAK-213). */
+export function NewAccess({ version, items }: { version: string; items: { text: string }[] }) {
+  const heading = useId()
+  if (!items.length) return null
+  return <section aria-labelledby={heading} className="mb-6 rounded-xl border border-warning/32 bg-warning/4 p-4">
+    <h3 id={heading} className="flex items-center gap-2 text-sm font-medium"><StudioIcon icon={Alert02Icon} aria-hidden className="size-4 text-warning" />New access in {version}</h3>
+    <ul className="mt-2 grid gap-1.5 ps-6 text-sm">{items.map(item => <li key={item.text}>{item.text}</li>)}</ul>
+  </section>
+}
+
+/** Everything a version may reach, folded away. */
+export function AccessRow({ manifest, widened }: { manifest: InstalledExtension["manifest"]; widened: boolean }) {
+  if (!manifest.runtime) return null
+  return <Collapsible>
+    <CollapsibleTrigger className="group flex min-h-12 w-full items-center gap-3 rounded-md py-2 text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <span className="w-28 shrink-0 text-haku-secondary">Access</span>
+      <span className="min-w-0 flex-1">{widened ? "See everything it can reach" : "Nothing new"}</span>
+      <StudioIcon icon={ArrowDown01Icon} aria-hidden className="size-4 shrink-0 text-haku-secondary transition-transform group-data-panel-open:rotate-180 motion-reduce:transition-none" />
+    </CollapsibleTrigger>
+    <CollapsiblePanel><RuntimePermissions manifest={manifest} /></CollapsiblePanel>
+  </Collapsible>
 }
 
 function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, onDismissed, onDone }: {
@@ -100,6 +124,8 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
   const phone = useMediaQuery("(width < 768px)")
   const title = extension.manifest.title
   const active = extension.activeVersion
+  // A test build isn't kept once another version replaces it (HAK-600).
+  const test = Boolean(extension.testBuild)
   const latest = useAvailableUpdate(extension.id)
   const impact = useExtensionImpact(extension.id)
   const displays = useDisplayNames(impact.data?.displayIds)
@@ -125,7 +151,7 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
   function confirm() {
     if (action === "update" && latest.data) {
       update.mutate({ preview: latest.data, expectedVersion: active }, {
-        onSuccess: result => onDone(`${title} ${latest.data!.version} is active. ${active} is kept for rollback.${keptBy(result.heldDisplayIds, active)}`),
+        onSuccess: result => onDone(`${title} ${latest.data!.version} is active.${test ? "" : ` ${active} is kept for rollback.`}${keptBy(result.heldDisplayIds, active)}`),
       })
     } else if (action === "rollback") {
       rollback.mutate(active, { onSuccess: result => onDone(`${title} ${extension.previousVersion} is active again.${keptBy(result.heldDisplayIds, active)}`) })
@@ -134,15 +160,22 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
     }
   }
 
-  const wideningHeading = useId()
   const copy = {
-    update: {
+    update: test ? {
+      heading: `Install the published ${title} ${target}?`,
+      description: "It replaces your test build.",
+      confirm: latest.data?.runtimeWidening.length ? "Install and allow" : `Install ${target}`,
+    } : {
       heading: `Update ${title} to ${target}?`,
       description: `You can roll back to ${active} at any time.`,
       // Only an update that widens what its code may do asks again (HAK-213).
       confirm: latest.data?.runtimeWidening.length ? "Update and allow" : `Update to ${target}`,
     },
-    rollback: {
+    rollback: test ? {
+      heading: `Go back to ${title} ${target}?`,
+      description: "It replaces your test build, and the extension’s stored data goes back with it.",
+      confirm: `Go back to ${target}`,
+    } : {
       heading: `Roll back ${title} to ${target}?`,
       description: `Haku won’t install ${active} again on its own. You can allow it under Updates.`,
       confirm: `Roll back to ${target}`,
@@ -163,25 +196,15 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
         disabled={blocked || impact.isPending || (action === "update" && !latest.data)} onClick={confirm}>{copy.confirm}</Button>
     </>}>
     {action === "update" && latest.data && <>
-      {latest.data.runtimeWidening.length > 0 && <section aria-labelledby={wideningHeading} className="mb-6 rounded-xl border border-warning/32 bg-warning/4 p-4">
-        <h3 id={wideningHeading} className="flex items-center gap-2 text-sm font-medium"><StudioIcon icon={Alert02Icon} aria-hidden className="size-4 text-warning" />New access in {target}</h3>
-        <ul className="mt-2 grid gap-1.5 ps-6 text-sm">{latest.data.runtimeWidening.map(item => <li key={item.text}>{item.text}</li>)}</ul>
-      </section>}
-      <UpdateNotes repository={extension.repository} installed={active} target={latest.data.version} />
+      <NewAccess version={latest.data.version} items={latest.data.runtimeWidening} />
+      {!test && <div className="mb-6"><UpdateNotes repository={extension.repository} installed={active} target={latest.data.version} /></div>}
     </>}
-    <dl className={cn("divide-y divide-haku-divider-subtle", action === "update" && "mt-6 border-y border-haku-divider-subtle")}>
+    <dl className={cn("divide-y divide-haku-divider-subtle", action === "update" && "border-y border-haku-divider-subtle")}>
       {action === "update" && <Fact label="Widgets">{changes.length ? changes.join(" · ") : current ? "No changes" : "Checking…"}</Fact>}
       <Fact label={action === "remove" ? "Used by" : "Displays"}>{affects}</Fact>
       {action === "remove" && <Fact label="Connections">{connections.length ? connections.map(connection => connection.name).join(", ") : "None"}</Fact>}
     </dl>
-    {action === "update" && latest.data?.manifest.runtime && <Collapsible>
-      <CollapsibleTrigger className="group flex min-h-12 w-full items-center gap-3 rounded-md py-2 text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <span className="w-28 shrink-0 text-haku-secondary">Access</span>
-        <span className="min-w-0 flex-1">{latest.data.runtimeWidening.length ? "See everything it can reach" : "Nothing new"}</span>
-        <StudioIcon icon={ArrowDown01Icon} aria-hidden className="size-4 shrink-0 text-haku-secondary transition-transform group-data-panel-open:rotate-180 motion-reduce:transition-none" />
-      </CollapsibleTrigger>
-      <CollapsiblePanel><RuntimePermissions manifest={latest.data.manifest} /></CollapsiblePanel>
-    </Collapsible>}
+    {action === "update" && latest.data && <AccessRow manifest={latest.data.manifest} widened={latest.data.runtimeWidening.length > 0} />}
     {blocked && <Alert variant="error" className="mt-4">
       <StudioIcon icon={Alert02Icon} aria-hidden />
       <AlertTitle>{displays.length ? "Can’t remove while a display uses it." : "Can’t remove while it has connections."}</AlertTitle>

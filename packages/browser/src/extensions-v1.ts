@@ -1,14 +1,16 @@
 import {
   v1ExtensionActivationSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema, v1ExtensionSummarySchema, v1ExtensionUpdateCheckSchema,
-  v1ExtensionUpdateStateSchema, v1ExtensionHouseholdPolicySchema,
+  v1ExtensionUpdateStateSchema, v1ExtensionHouseholdPolicySchema, v1ExtensionDeveloperModeSchema, v1ExtensionTestBuildCheckSchema,
   v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1GitHubAccountSchema, v1GitHubDeviceFlowSchema, v1GitHubDeviceStatusSchema,
 } from '@haku/contracts'
-import type { V1ExtensionPreview } from '@haku/contracts'
+import type { V1ExtensionPreview, V1ExtensionTestBuildCheck } from '@haku/contracts'
 
 type UpdatePolicy = 'automatic' | 'notify'
 import { api, apiV1 } from './index.ts'
 
 const base = '/extensions'
+/** Browsers don't know the .haku type, so it's always sent as plain bytes. */
+const bytes = (file: File) => new Blob([file], { type: 'application/octet-stream' })
 const installedPath = (packageId: string) => base + '/installed/' + encodeURIComponent(packageId)
 
 export const extensionsV1 = {
@@ -63,6 +65,19 @@ export const extensionsV1 = {
   rollback: (packageId: string, expectedVersion: string, signal?: AbortSignal) =>
     apiV1(installedPath(packageId) + '/rollback', v1ExtensionActivationSchema, { method: 'POST', body: { expectedVersion }, signal }),
   remove: (packageId: string, signal?: AbortSignal) => api<void>(installedPath(packageId), { method: 'DELETE', signal }),
+  /** Whether unpublished extensions can be installed from files (HAK-600). */
+  developerMode: (signal?: AbortSignal) => apiV1(base + '/developer-mode', v1ExtensionDeveloperModeSchema, { signal }),
+  setDeveloperMode: (enabled: boolean, signal?: AbortSignal) =>
+    apiV1(base + '/developer-mode', v1ExtensionDeveloperModeSchema, { method: 'PUT', body: { enabled }, signal }),
+  /** Checks a .haku file and says what installing it would change. */
+  checkTestBuild: (file: File, signal?: AbortSignal) =>
+    apiV1(base + '/test-builds/check', v1ExtensionTestBuildCheckSchema, { method: 'POST', file: bytes(file), signal }),
+  /** Sends the checked file again; the digest holds it to what the Owner saw. */
+  installTestBuild(file: File, check: V1ExtensionTestBuildCheck, signal?: AbortSignal) {
+    const query = new URLSearchParams({ file: file.name.slice(0, 120), manifestDigest: check.manifestDigest })
+    if (check.runtimeWidening.length) query.set('allowRuntime', 'true')
+    return apiV1(base + '/test-builds?' + query, v1ExtensionActivationSchema, { method: 'POST', file: bytes(file), signal })
+  },
   /** The household's rule for extension updates: apply safe ones on their own, or only tell the Owner. */
   updatePolicy: (signal?: AbortSignal) => apiV1(base + '/update-policy', v1ExtensionHouseholdPolicySchema, { signal }),
   setUpdatePolicy: (policy: UpdatePolicy, signal?: AbortSignal) =>

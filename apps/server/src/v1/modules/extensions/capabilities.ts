@@ -47,21 +47,21 @@ const capabilityIssue = (name: string, code: string, message: string): FieldIssu
 
 /**
  * Records the capabilities a release defines. A name belongs to the extension that first installed it, even after a
- * later release drops it, and keeps its schema: a changed schema needs a new name (HAK-505). Callers hold
- * the extension lock.
+ * later release drops it, and keeps its schema: a changed schema needs a new name (HAK-505). A name only test builds
+ * have had (HAK-600) may still change, until a published release brings it. Callers hold the extension lock.
  */
-export async function registerCapabilities(db: PoolClient, extensionId: string, definitions: V2CapabilityDefinition[]) {
+export async function registerCapabilities(db: PoolClient, extensionId: string, definitions: V2CapabilityDefinition[], test = false) {
   for (const definition of definitions) {
     const digest = capabilityDigest(definition)
-    const { rows: [known] } = await db.query<{ extensionId: string; digest: string }>(`
-      SELECT extension_id AS "extensionId", schema_digest AS digest FROM haku_v1.extension_capabilities WHERE name = $1
+    const { rows: [known] } = await db.query<{ extensionId: string; digest: string; test: boolean }>(`
+      SELECT extension_id AS "extensionId", schema_digest AS digest, test FROM haku_v1.extension_capabilities WHERE name = $1
     `, [definition.name])
     if (known && known.extensionId !== extensionId) {
       throw new V1Problem(409, 'EXTENSION_CAPABILITY_CONFLICT', 'Conflict', undefined, {
         issues: [capabilityIssue(definition.name, 'EXTENSION_CAPABILITY_CONFLICT', 'Another extension defines this capability.')],
       })
     }
-    if (known && known.digest !== digest) {
+    if (known && known.digest !== digest && !known.test) {
       // A name means one schema for good (HAK-505): held displays, cached widgets, rollback and other readers rely on it.
       throw new V1Problem(409, 'EXTENSION_CAPABILITY_CHANGED', 'Conflict', undefined, {
         issues: [capabilityIssue(definition.name, 'EXTENSION_CAPABILITY_CHANGED', 'This changes the schema of an existing capability. Give a changed schema a new name, such as .v2.')],
@@ -69,10 +69,18 @@ export async function registerCapabilities(db: PoolClient, extensionId: string, 
     }
     if (!known) {
       await db.query(`
-        INSERT INTO haku_v1.extension_capabilities (name, extension_id, schema_digest) VALUES ($1, $2, $3)
-      `, [definition.name, extensionId, digest])
+        INSERT INTO haku_v1.extension_capabilities (name, extension_id, schema_digest, test) VALUES ($1, $2, $3, $4)
+      `, [definition.name, extensionId, digest, test])
+    } else if (known.test) {
+      await db.query('UPDATE haku_v1.extension_capabilities SET schema_digest = $2, test = $3 WHERE name = $1', [definition.name, digest, test])
     }
   }
+}
+
+/** Forgets the names only earlier test builds had, once the extension's active release doesn't define them. */
+export async function dropTestCapabilities(db: PoolClient, extensionId: string, kept: V2CapabilityDefinition[]) {
+  await db.query('DELETE FROM haku_v1.extension_capabilities WHERE extension_id = $1 AND test AND name <> ALL($2::text[])',
+    [extensionId, kept.map(definition => definition.name)])
 }
 
 /** Checks an extension's widgets against the capabilities installed once its release is active. */

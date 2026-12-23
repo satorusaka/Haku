@@ -1,7 +1,7 @@
 import { RequestError } from "@haku/browser"
 import { extensionsV1 } from "@haku/browser/v1"
 import type {
-  V1ExtensionPreview, V1ExtensionReleaseList, V1ExtensionSummary, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
+  V1ExtensionPreview, V1ExtensionReleaseList, V1ExtensionTestBuildCheck, V1ExtensionSummary, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
 } from "@haku/contracts"
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { widgetFootprintLabel, type WidgetManifest } from "@haku/contracts/widgets"
@@ -29,6 +29,7 @@ export const extensionKeys = {
   update: (id: string) => ["extensions", "installed", id, "update"] as const,
   github: ["extensions", "github"] as const,
   updatePolicy: ["extensions", "update-policy"] as const,
+  developerMode: ["extensions", "developer-mode"] as const,
 }
 
 /** The route for a repository's extension page, such as /extensions/example-public/haku-sample-temperature. */
@@ -252,6 +253,30 @@ export function useRemove(id: string) {
   return useMutation({
     mutationFn: () => extensionsV1.remove(id),
     onSuccess: () => refreshActivation(client),
+  })
+}
+
+/** Whether unpublished extensions can be installed from files (HAK-600). */
+export const useDeveloperMode = () => useQuery({
+  queryKey: extensionKeys.developerMode, queryFn: ({ signal }) => extensionsV1.developerMode(signal).then(result => result.enabled),
+})
+
+export function useSetDeveloperMode() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (enabled: boolean) => extensionsV1.setDeveloperMode(enabled),
+    onSuccess: ({ enabled }) => client.setQueryData(extensionKeys.developerMode, enabled),
+  })
+}
+
+export type TestBuildCheck = V1ExtensionTestBuildCheck
+export const useCheckTestBuild = () => useMutation({ mutationFn: (file: File) => extensionsV1.checkTestBuild(file) })
+
+export function useInstallTestBuild() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ file, check }: { file: File; check: TestBuildCheck }) => extensionsV1.installTestBuild(file, check),
+    onSettled: () => refreshActivation(client),
   })
 }
 

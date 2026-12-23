@@ -172,7 +172,17 @@ npx tsc && node --test
 
 `module` has `catalog`, `refresh`, `deliver` (what arrived on its connections), `invoke`, `search` and `history`. They throw a `ModuleError` when Haku would refuse the answer. Its `keyRejected` is the reason a module gave with `ctx.keyRejected`. `requests`, `refused`, `logs`, `events` and `calls` show what happened.
 
-## 7. Release it
+## 7. Try it on your own Haku
+
+```sh
+npx haku pack
+```
+
+`pack` builds the extension into one file, such as `air-quality-1.0.0.haku`. In Studio, open **Extensions › Sources**, turn on **Developer mode** and choose the file. It runs as a test build: connections, displays and all. Change your code, pack and upload again as often as you like, without raising the version.
+
+A test build replaces the published version if you have it installed. The extension's page has **Go back** to return to it, with its data as it was. Add `*.haku` to your `.gitignore`.
+
+## 8. Release it
 
 ```sh
 npx haku build

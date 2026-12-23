@@ -140,6 +140,12 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "This provider can’t be signed out. Remove the connection to end its sign-in."
     case "EXTENSION_UPDATE_BLOCKED":
       return "Some published displays use widgets or photos this release no longer offers. Change and publish those displays, then update."
+    case "DEVELOPER_MODE_OFF":
+      return "Developer mode is off. Turn it on under Extensions › Sources."
+    case "INVALID_EXTENSION_FILE":
+      return "This isn’t a file that haku pack made, or it’s damaged. Pack the extension again."
+    case "EXTENSION_ID_RESERVED":
+      return "Its ID starts with haku., which only Haku’s own extensions use. Give it another ID."
     case "EXTENSION_CAPABILITY_IN_USE":
       return "Widgets still use a capability this would remove. Remove those widgets first, or keep a release that defines it."
     case "EXTENSION_ALREADY_INSTALLED":

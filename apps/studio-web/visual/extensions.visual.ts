@@ -34,7 +34,7 @@ const updateState = (extra: Record<string, unknown> = {}) => ({ policy: "notify"
   candidate: { version: "1.1.0", seenAt: date, waiting: null, appliesAfter: null }, watchUntil: null, lastEvent: null, ...extra })
 const installed = {
   id: uuid("61"), packageKey: "example.temperature", repository, curated: true, githubId: pin.githubId,
-  activeVersion: "1.0.0", previousVersion: null, manifest: manifest("1.0.0"), commit: pin.commit, manifestDigest: pin.manifestDigest,
+  activeVersion: "1.0.0", previousVersion: null, testBuild: null, manifest: manifest("1.0.0"), commit: pin.commit, manifestDigest: pin.manifestDigest,
   update: updateState(),
 }
 const integration = { id: uuid("31"), name: "Living room thermometer", kind: "extension", status: "ready", enabled: true,
@@ -64,14 +64,16 @@ const busPreview = (version: string, codeNoticeSeen: boolean) => ({
 // The bus extension installed at 1.0.0, offered 1.1.0; widening is what 1.1.0 adds (HAK-213).
 const busInstalled = {
   id: uuid("62"), packageKey: "example.bus", repository: busRepository, curated: false, githubId: pin.githubId,
-  activeVersion: "1.0.0", previousVersion: null, manifest: busManifest("1.0.0"), commit: pin.commit, manifestDigest: pin.manifestDigest,
+  activeVersion: "1.0.0", previousVersion: null, testBuild: null, manifest: busManifest("1.0.0"), commit: pin.commit, manifestDigest: pin.manifestDigest,
   update: updateState({ candidate: { version: "1.1.0", seenAt: date, waiting: "permissions", appliesAfter: null } }),
 }
 type Widening = { kind: string; text: string }[]
 
+type TestBuilds = { enabled: boolean; check?: object; refused?: { code: string; issues?: object[] }; replacedBy?: object; published?: string }
+
 async function mockExtensions(page: Page, { installed: isInstalled = false, curatedStatus = "ready", codeNoticeSeen = false,
   busWidening = undefined as Widening | undefined, extensions = undefined as unknown[] | undefined, householdPolicy = "notify",
-  notifications = [] as unknown[], rcFrom = {} } = {}) {
+  notifications = [] as unknown[], rcFrom = {}, testBuilds = undefined as TestBuilds | undefined } = {}) {
   const list = (items: unknown[]) => ({ items, nextCursor: null })
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
   await page.route("**/api/v1/**", route => {
@@ -120,9 +122,29 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
     // A 192 px stand-in for the icon the server draws (HAK-592).
     if (path === "/extensions/icon") return route.fulfill({ contentType: "image/svg+xml",
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192"><rect width="192" height="192" fill="#0b8f5a"/><rect x="48" y="40" width="96" height="104" rx="20" fill="#fff"/><rect x="60" y="56" width="72" height="42" rx="8" fill="#0b8f5a"/></svg>' })
+    if (testBuilds && path === "/extensions/developer-mode") {
+      if (route.request().method() === "PUT") testBuilds.enabled = (route.request().postDataJSON() as { enabled: boolean }).enabled
+      return route.fulfill({ json: { enabled: testBuilds.enabled } })
+    }
+    if (testBuilds?.refused && path === "/extensions/test-builds/check") {
+      return route.fulfill({ status: 422, contentType: "application/problem+json",
+        body: JSON.stringify({ type: "about:blank", status: 422, title: "Unprocessable Content", requestId: uuid("99"), ...testBuilds.refused }) })
+    }
+    if (testBuilds && path === "/extensions/test-builds/check") return route.fulfill({ json: testBuilds.check })
+    if (testBuilds?.replacedBy && path === "/extensions/test-builds") {
+      const next = testBuilds.replacedBy as typeof installed
+      extensions = [next]
+      const { githubId: _, ...release } = { ...pin, commit: null, version: next.activeVersion, manifest: next.manifest }
+      return route.fulfill({ status: 201, json: { extension: next, release, affectedDisplayIds: [], heldDisplayIds: [], integrationIds: [] } })
+    }
     if (path === "/extensions/update-policy") return route.fulfill({ json: { policy: householdPolicy } })
     const named = extensions?.find(item => path.startsWith(`/extensions/installed/${(item as { id: string }).id}`)) as typeof installed | undefined
     if (named && path.endsWith("/check")) return route.fulfill({ json: named.update })
+    if (named && testBuilds?.published && path.endsWith("/update")) return route.fulfill({ json: { update: busPreview(testBuilds.published, true) } })
+    if (named && path === `/extensions/installed/${named.id}`) {
+      const { githubId: _, ...release } = { ...pin, commit: testBuilds ? null : pin.commit, version: named.activeVersion, manifest: named.manifest }
+      return route.fulfill({ json: { extension: named, release, rollback: null } })
+    }
     if (named && path.endsWith("/update")) return route.fulfill({ json: { update: named.update.candidate ? preview(named.update.candidate.version) : null } })
     if (named && path.endsWith("/impact")) return route.fulfill({ json: { connections: [], displayIds: [] } })
     if (busWidening && path === `/extensions/installed/${busInstalled.id}`) {
@@ -521,4 +543,103 @@ test("the tray says what Haku did with updates, and why one waits (HAK-400)", as
   await expect(tray).toContainText("A new major version can change how it works")
   await expect(tray).toContainText("Your update rule is Notify me")
   await capture(page, info, "K29d-tray-updates")
+})
+
+const busTestBuild = { ...busInstalled, activeVersion: "1.2.0", previousVersion: "1.0.0", manifest: busManifest("1.2.0"), commit: null,
+  testBuild: { file: "bus-1.2.0.haku", uploadedAt: date }, update: updateState({ candidate: null }) }
+const busCheck = (replaces: object | null, runtimeWidening: Widening = []) => {
+  const { widgets, manifest } = busPreview("1.2.0", true)
+  return { repository: busRepository, version: "1.2.0", manifest, manifestDigest: pin.manifestDigest, widgets, capabilities: [], codeNoticeSeen: true,
+    runtimeWidening, icon: null, replaces, displayIds: replaces ? [display.id] : [] }
+}
+const allAccess = [{ kind: "host", text: "Contact datamall2.mytransport.sg" }]
+const file = { name: "bus-1.2.0.haku", mimeType: "", buffer: Buffer.from("a packed extension") }
+
+test("Developer mode shows the upload, which installs a new test build once its access is allowed (HAK-600)", async ({ page }, info) => {
+  await mockExtensions(page, { extensions: [], testBuilds: { enabled: false, check: busCheck(null, allAccess), replacedBy: { ...busTestBuild, previousVersion: null } } })
+  await page.goto("extensions/sources")
+  const section = page.getByRole("region", { name: "Developer mode" })
+  await expect(section.getByRole("switch")).not.toBeChecked()
+  await expect(section.getByRole("button", { name: "Choose file" })).toHaveCount(0)
+  await section.scrollIntoViewIfNeeded()
+  await capture(page, info, "HAK-600-off")
+  await section.getByRole("switch").click()
+  await expect(section.getByRole("button", { name: "Choose file" })).toBeVisible()
+  await section.locator("input[type=file]").setInputFiles(file)
+  const dialog = page.getByRole("dialog", { name: "Install Bus arrivals 1.2.0 as a test build?" })
+  await expect(dialog).toContainText("bus-1.2.0.haku")
+  await expect(dialog).toContainText("Contacts datamall2.mytransport.sg")
+  await capture(page, info, "HAK-600-new")
+  const upload = page.waitForRequest(request => /\/test-builds\?/.test(request.url()))
+  await dialog.getByRole("button", { name: "Install and allow" }).click()
+  const sent = await upload
+  expect(Object.fromEntries(new URL(sent.url()).searchParams)).toEqual({ file: "bus-1.2.0.haku", manifestDigest: pin.manifestDigest, allowRuntime: "true" })
+  expect(sent.headers()["content-type"]).toBe("application/octet-stream")
+  await expect(dialog).toHaveCount(0)
+  await expect(section.getByRole("status")).toHaveText("Bus arrivals 1.2.0 is installed.")
+  await expect(section.getByRole("listitem")).toContainText("Test build")
+  await capture(page, info, "HAK-600-sources")
+})
+
+test("a file Haku can't install says which part is wrong (HAK-600)", async ({ page }, info) => {
+  await mockExtensions(page, { extensions: [], testBuilds: { enabled: true, refused: { code: "INVALID_EXTENSION_ARTIFACT",
+    issues: [{ path: "/arrivals.widget.json", code: "invalid", message: "Haku runs widget format 1. Build the widget with the current haku-sdk." }] } } })
+  await page.goto("extensions/sources")
+  await page.getByRole("region", { name: "Developer mode" }).locator("input[type=file]").setInputFiles(file)
+  const dialog = page.getByRole("dialog", { name: "Haku can’t install this file" })
+  await expect(dialog.getByRole("alert")).toContainText("arrivals.widget.json: Haku runs widget format 1.")
+  await expect(dialog.getByRole("button", { name: "Choose another file" })).toBeVisible()
+  await capture(page, info, "HAK-600-refused")
+  await page.keyboard.press("Escape")
+  await expect(dialog).toHaveCount(0)
+  // Not an extension at all: the one thing wrong is about the whole file.
+  await mockExtensions(page, { extensions: [], testBuilds: { enabled: true, refused: { code: "INVALID_EXTENSION_FILE",
+    issues: [{ path: "", code: "INVALID", message: "This isn’t an extension packed with haku pack." }] } } })
+  await page.getByRole("region", { name: "Developer mode" }).locator("input[type=file]").setInputFiles(file)
+  await expect(dialog.getByRole("alert")).toHaveText("This isn’t an extension packed with haku pack.")
+})
+
+test("a test build replaces the published version at once and says which displays change (HAK-600)", async ({ page }, info) => {
+  await mockExtensions(page, { extensions: [{ ...busInstalled, update: updateState({ candidate: null }) }], testBuilds: { enabled: true,
+    check: busCheck({ id: busInstalled.id, version: "1.0.0", testBuild: false }, allAccess), replacedBy: busTestBuild } })
+  await page.goto("extensions/sources")
+  await page.getByRole("region", { name: "Developer mode" }).locator("input[type=file]").setInputFiles(file)
+  const dialog = page.getByRole("dialog", { name: "Replace Bus arrivals 1.0.0 with a test build?" })
+  await expect(dialog).toContainText("You can go back to 1.0.0 at any time.")
+  await expect(dialog).toContainText("Climate panel changes right away")
+  await expect(dialog).toContainText("Contacts datamall2.mytransport.sg")
+  await capture(page, info, "HAK-600-replace")
+  await dialog.getByRole("button", { name: "Replace and allow" }).click()
+  await expect(dialog).toHaveCount(0)
+})
+
+test("a test build's page takes the next build, and offers the published versions instead of updates (HAK-600)", async ({ page }, info) => {
+  await mockExtensions(page, { extensions: [busTestBuild], testBuilds: { enabled: true, published: "1.1.0",
+    check: busCheck({ id: busInstalled.id, version: "1.2.0", testBuild: true }, [{ kind: "host", text: "Contact api.example-transit.net" }]), replacedBy: busTestBuild } })
+  await page.goto("extensions/installed")
+  await expect(page.getByRole("table").getByText("Test build")).toBeVisible()
+  await capture(page, info, "HAK-600-installed")
+  await page.goto(`extensions/${busRepository}`)
+  await expect(page.getByRole("region", { name: "About" })).toContainText("Test build")
+  await expect(page.getByRole("region", { name: "Updates" })).toHaveCount(0)
+  await expect(page.getByRole("region", { name: "What’s new" })).toHaveCount(0)
+  await expect(page.getByRole("region", { name: "Test build" })).toContainText("bus-1.2.0.haku")
+  const published = page.getByRole("region", { name: "Published version" })
+  await expect(published).toContainText("1.1.0 is on GitHub")
+  await expect(published).toContainText("1.0.0 was here before")
+  await capture(page, info, "HAK-600-extension")
+  await published.getByRole("button", { name: "Go back" }).click()
+  const back = page.getByRole("dialog", { name: "Go back to Bus arrivals 1.0.0?" })
+  await expect(back.getByRole("button", { name: "Go back to 1.0.0" })).toBeVisible()
+  await capture(page, info, "HAK-600-go-back")
+  await back.getByRole("button", { name: "Cancel" }).click()
+  await published.getByRole("button", { name: "Install 1.1.0" }).click()
+  const install = page.getByRole("dialog", { name: "Install the published Bus arrivals 1.1.0?" })
+  await expect(install).toContainText("It replaces your test build.")
+  await install.getByRole("button", { name: "Cancel" }).click()
+  await expect(install).toHaveCount(0)
+  await page.getByRole("region", { name: "About" }).locator("input[type=file]").setInputFiles(file)
+  const next = page.getByRole("dialog", { name: "Replace the Bus arrivals test build?" })
+  await expect(next.getByRole("region", { name: "New access in 1.2.0" })).toContainText("api.example-transit.net")
+  await expect(next.getByRole("button", { name: "Replace and allow" })).toBeVisible()
 })
