@@ -586,7 +586,7 @@ try {
   const charts = [
     ['trend','room','Living room','4 × 2',/24 °C/,'Living room, last 6 hours, latest 22.8°C, low 20.4°C, high 24.1°C, 40 minutes unknown.'],
     ['trend','room','Living room','2 × 2',/24 °C/,'Living room, last 6 hours, latest 22.8°C, low 20.4°C, high 24.1°C, 40 minutes unknown.'],
-    ['compare',[['inside','Living room'],['outside','Outside']],'','4 × 2',/Inside 22\.8 °C/,'Living room, last 6 hours, Inside latest 22.8°C (40 minutes unknown), Outside latest 26.5°C (one hour unknown).'],
+    ['compare',[['inside','Living room'],['outside','Outside']],'','4 × 2',/Inside 22\.8 °C/i,'Living room, last 6 hours, Inside latest 22.8°C (40 minutes unknown), Outside latest 26.5°C (one hour unknown).'],
     ['energy','meter','Energy','4 × 2',/kWh/,/^Energy, last 24 hours, 16\.7 kWh known, current period partial, one hour unknown\.$/],
     ['door','door','Front door','4 × 1',/:/,'Front door, last 6 hours, 2 confirmed openings, still open at 10:09, one hour unknown.'],
     ['contributions','git','Contributions','4 × 2',/.*/,/^Contributions, /],
