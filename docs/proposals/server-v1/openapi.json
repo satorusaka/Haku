@@ -14947,6 +14947,34 @@
                     "null"
                   ],
                   "minimum": 1
+                },
+                "notes": {
+                  "description": "The GitHub release's text as plain text, without markup, links or images. Cut text ends in an ellipsis.",
+                  "type": "array",
+                  "maxItems": 30,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "heading",
+                          "text",
+                          "item"
+                        ]
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 401
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  }
                 }
               },
               "required": [
@@ -14954,7 +14982,8 @@
                 "publishedAt",
                 "prerelease",
                 "compatibility",
-                "serverMajor"
+                "serverMajor",
+                "notes"
               ],
               "additionalProperties": false
             }

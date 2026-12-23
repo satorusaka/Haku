@@ -1,20 +1,22 @@
-import { AlertCircleIcon, Alert02Icon, ArrowTurnBackwardIcon, Delete02Icon, ReloadIcon } from "@hugeicons/core-free-icons"
-import { useId, useRef, useState } from "react"
+import { AlertCircleIcon, Alert02Icon, ArrowDown01Icon, ArrowTurnBackwardIcon, Delete02Icon, ReloadIcon } from "@hugeicons/core-free-icons"
+import { useId, useRef, useState, type ReactNode } from "react"
 import { useFleet } from "@/api/queries"
 import { problemMessage } from "@/api/errors"
 import { ActionMenu } from "@/components/haku/action-menu"
-import { DetailRow } from "@/components/haku/detail-section"
 import { StudioIcon } from "@/components/haku/icon"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { MenuItem } from "@/components/ui/menu"
+import { cn } from "@/lib/utils"
 import { useMediaQuery } from "@/shell/use-media-query"
-import { StatusBadge } from "@/shell/status-badge"
 import {
   releaseChanges, releaseWidgets, useExtensionImpact, useInstalledWidgets, useAvailableUpdate, useRemove, useRollback, useUpdate,
   type InstalledExtension,
 } from "./data"
+import { ExtensionIcon } from "./extension-icon"
+import { UpdateNotes } from "./release-notes"
 import { RuntimePermissions } from "./runtime-permissions"
 
 type Action = "update" | "rollback" | "remove"
@@ -59,6 +61,12 @@ export function ExtensionActions({ extension, onDone }: { extension: InstalledEx
       finalFocus={() => trigger.current} onDismissed={() => setAction(null)}
       onDone={message => { setOpen(false); onDone(message) }} />}
   </>
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="flex min-h-12 items-center gap-3 py-2 text-sm">
+    <dt className="w-28 shrink-0 text-haku-secondary">{label}</dt><dd className="min-w-0 wrap-anywhere">{children}</dd>
+  </div>
 }
 
 function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, onDismissed, onDone }: {
@@ -111,7 +119,7 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
   const copy = {
     update: {
       heading: `Update ${title} to ${target}?`,
-      description: `If anything fails, ${active} stays active.`,
+      description: `You can roll back to ${active} at any time.`,
       // Only an update that widens what its code may do asks again (HAK-213).
       confirm: latest.data?.runtimeWidening.length ? "Update and allow" : `Update to ${target}`,
     },
@@ -129,31 +137,32 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
 
   return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!mutation.isPending) onOpenChange(next) }}
     onOpenChangeComplete={next => { if (!next) onDismissed() }} finalFocus={finalFocus}
-    title={copy.heading} description={copy.description}
+    icon={<ExtensionIcon manifest={extension.manifest} />} title={copy.heading} description={copy.description}
     footer={<>
       <Button variant="ghost" disabled={mutation.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
       <Button variant={action === "remove" ? "destructive" : "jade"} loading={mutation.isPending}
         disabled={blocked || impact.isPending || (action === "update" && !latest.data)} onClick={confirm}>{copy.confirm}</Button>
     </>}>
-    <dl className="-mx-4">
-      {action === "update" && <>
-        <DetailRow label="Compatibility" meta="Needs Haku Server 1"><StatusBadge tone="positive">Compatible</StatusBadge></DetailRow>
-        <DetailRow label="Changes">{changes.length ? changes.join(" · ") : current ? "No widget changes" : "Checking…"}</DetailRow>
-      </>}
-      <DetailRow label={action === "remove" ? "Used by" : "Affects"}>{affects}</DetailRow>
-      {action === "remove" && <DetailRow label="Connections">{connections.length ? connections.map(connection => connection.name).join(", ") : "None"}</DetailRow>}
-      {action !== "remove" && <DetailRow label="Bindings" meta="Resource IDs don’t change">Kept</DetailRow>}
-      {action === "update" && <DetailRow label="Rollback" meta="Roll back from Installed any time">{active} is kept</DetailRow>}
+    {action === "update" && latest.data && <>
+      {latest.data.runtimeWidening.length > 0 && <section aria-labelledby={wideningHeading} className="mb-6 rounded-xl border border-warning/32 bg-warning/4 p-4">
+        <h3 id={wideningHeading} className="flex items-center gap-2 text-sm font-medium"><StudioIcon icon={Alert02Icon} aria-hidden className="size-4 text-warning" />New access in {target}</h3>
+        <ul className="mt-2 grid gap-1.5 ps-6 text-sm">{latest.data.runtimeWidening.map(item => <li key={item.text}>{item.text}</li>)}</ul>
+      </section>}
+      <UpdateNotes repository={extension.repository} installed={active} target={latest.data.version} />
+    </>}
+    <dl className={cn("divide-y divide-haku-divider-subtle", action === "update" && "mt-6 border-y border-haku-divider-subtle")}>
+      {action === "update" && <Fact label="Widgets">{changes.length ? changes.join(" · ") : current ? "No changes" : "Checking…"}</Fact>}
+      <Fact label={action === "remove" ? "Used by" : "Displays"}>{affects}</Fact>
+      {action === "remove" && <Fact label="Connections">{connections.length ? connections.map(connection => connection.name).join(", ") : "None"}</Fact>}
     </dl>
-    {action === "update" && latest.data?.runtimeWidening.length ? <section aria-labelledby={wideningHeading} className="mt-4">
-      <h3 id={wideningHeading} className="text-sm text-haku-primary">New in {target}</h3>
-      <ul className="mt-2 overflow-hidden rounded-lg border border-haku-divider-subtle">
-        {latest.data.runtimeWidening.map(item => <li key={item.text}
-          className="border-b border-haku-divider-subtle px-4 py-2.5 text-sm text-haku-primary last:border-b-0">{item.text}</li>)}
-      </ul>
-    </section> : action === "update" && latest.data?.manifest.runtime
-      ? <p className="mt-4 text-sm text-haku-secondary">This update asks for nothing new.</p> : null}
-    {action === "update" && latest.data && <RuntimePermissions manifest={latest.data.manifest} />}
+    {action === "update" && latest.data?.manifest.runtime && <Collapsible>
+      <CollapsibleTrigger className="group flex min-h-12 w-full items-center gap-3 rounded-md py-2 text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <span className="w-28 shrink-0 text-haku-secondary">Access</span>
+        <span className="min-w-0 flex-1">{latest.data.runtimeWidening.length ? "See everything it can reach" : "Nothing new"}</span>
+        <StudioIcon icon={ArrowDown01Icon} aria-hidden className="size-4 shrink-0 text-haku-secondary transition-transform group-data-panel-open:rotate-180 motion-reduce:transition-none" />
+      </CollapsibleTrigger>
+      <CollapsiblePanel><RuntimePermissions manifest={latest.data.manifest} /></CollapsiblePanel>
+    </Collapsible>}
     {blocked && <Alert variant="error" className="mt-4">
       <StudioIcon icon={Alert02Icon} aria-hidden />
       <AlertTitle>{displays.length ? "Can’t remove while a display uses it." : "Can’t remove while it has connections."}</AlertTitle>

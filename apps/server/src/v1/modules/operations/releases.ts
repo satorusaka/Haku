@@ -1,7 +1,7 @@
-import { extensionVersionSchema } from '@haku/contracts'
+import { compareVersions, extensionVersionSchema, isNewerVersion } from '@haku/contracts'
 import type { V1AboutReleases } from '@haku/contracts'
 import { z } from 'zod'
-import { isNewerVersion, compareVersions } from '../extensions/github.ts'
+import { plainText } from '../extensions/release-notes.ts'
 import { HttpReadError, readHttpJson } from '../integrations/bounded-http.ts'
 
 const repositoryUrl = 'https://github.com/satorusaka/Haku'
@@ -36,11 +36,7 @@ export function releaseHighlights(body: string) {
     if (/^#{1,6}\s/.test(line)) break
     const item = /^[-*]\s+(.+)$/.exec(line)?.[1]
     if (!item) continue
-    const text = item
-      .replace(/ by @\S+ in https?:\/\/\S+$/, '')
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-      .replace(/[*`]/g, '')
-      .trim()
+    const text = plainText(item)
     if (text) notes.push(text.slice(0, 200))
     if (notes.length === maxNotes) break
   }

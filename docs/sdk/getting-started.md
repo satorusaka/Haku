@@ -181,4 +181,4 @@ npx haku verify
 
 `build` writes `haku-extension.json` and `release/`. Commit both. `verify` checks that they match your source, that Haku accepts them, that the module starts in the sandbox, and that every widget fits at every size a display can give it. Run it in CI too.
 
-Then push, and publish a GitHub release tagged `v1.0.0`, the `version` in `haku.config.ts`. In Studio, add the repository under **Extensions**. For the next release, raise `version`, and also the version of each widget you changed.
+Then push, and publish a GitHub release tagged `v1.0.0`, the `version` in `haku.config.ts`. The release's text on GitHub is what people read in Studio before they update, so say what changed in a few plain lines. In Studio, add the repository under **Extensions**. For the next release, raise `version`, and also the version of each widget you changed.

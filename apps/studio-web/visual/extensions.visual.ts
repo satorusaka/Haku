@@ -101,10 +101,12 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
     }
     if (path === "/extensions/releases") {
       const release = (version: string, day: number, extra = {}) => ({ version, publishedAt: `2026-11-${day}T09:00:00.000Z`,
-        prerelease: false, compatibility: "compatible", serverMajor: 1, ...extra })
+        prerelease: false, compatibility: "compatible", serverMajor: 1, notes: [], ...extra })
       return route.fulfill({ json: { latestCompatible: "1.1.0", items: [
         release("2.0.0", 21, { compatibility: "incompatible", serverMajor: 2 }), release("1.2.0-rc.1", 19, { prerelease: true }),
-        release("1.1.0", 18), release("1.0.1", 12), release("1.0.0", 10),
+        release("1.1.0", 18, { notes: [
+          { kind: "text", text: "The temperature widget now fits a single cell." }, { kind: "item", text: "Temperature adds a 1×1 size" }, { kind: "item", text: "Clearer message when the thermometer can’t be reached" },
+        ] }), release("1.0.1", 12, { notes: [{ kind: "text", text: "Fixes readings below zero." }] }), release("1.0.0", 10),
       ] } })
     }
     if (path === "/extensions/installed") return route.fulfill({ json: list(extensions ?? (busWidening ? [busInstalled] : isInstalled ? [installed] : [])) })
@@ -224,6 +226,11 @@ test("Installed shows updates and the update, rollback and removal previews", as
   const update = page.getByRole("dialog", { name: "Update Sample temperature readout to 1.1.0?" })
   await expect(update).toContainText("Temperature adds 1×1")
   await expect(update).toContainText("Climate panel")
+  // Every version between the installed one and the update, and no prerelease (HAK-591).
+  const notes = update.getByRole("region", { name: "What’s new" })
+  await expect(notes.getByRole("heading", { level: 4 })).toHaveText([/^1\.1\.0/, /^1\.0\.1/])
+  await expect(notes).toContainText("Fixes readings below zero.")
+  await capture(page, info, "HAK-591-update-notes")
   await shot(page, info, "K30-update-preview.png")
   await update.getByRole("button", { name: "Cancel" }).click()
   await expect(update).toHaveCount(0)
@@ -232,6 +239,7 @@ test("Installed shows updates and the update, rollback and removal previews", as
   const removal = page.getByRole("dialog", { name: "Remove Sample temperature readout?" })
   await expect(removal.getByText("Can’t remove while a display uses it.")).toBeVisible()
   await expect(removal.getByRole("button", { name: "Remove", exact: true })).toBeDisabled()
+  await capture(page, info, "K34-remove-blocked")
   await shot(page, info, "K34-remove-blocked.png")
 })
 
@@ -283,19 +291,23 @@ test("an update asks again only when it adds permissions (HAK-213)", async ({ pa
   await table.getByRole("button", { name: "Bus arrivals actions" }).click()
   await page.getByRole("menuitem", { name: "Update to 1.1.0" }).click()
   const update = page.getByRole("dialog", { name: "Update Bus arrivals to 1.1.0?" })
-  const added = update.getByRole("region", { name: "New in 1.1.0" })
+  const added = update.getByRole("region", { name: "New access in 1.1.0" })
   await expect(added.getByRole("listitem")).toHaveText(["Connects to api.example-transit.net", "Responds when someone uses its widgets’ controls, such as play or a switch"])
   await expect(update.getByRole("button", { name: "Update and allow" })).toBeVisible()
   await capture(page, info, "K8c-runtime-update-widened")
 })
 
-test("an update that asks for nothing new applies without asking again", async ({ page }) => {
+test("an update that asks for nothing new applies without asking again", async ({ page }, info) => {
   await mockExtensions(page, { busWidening: [] })
   await page.goto("extensions/installed")
   await page.getByRole("table", { name: "Installed extensions" }).getByRole("button", { name: "Bus arrivals actions" }).click()
   await page.getByRole("menuitem", { name: "Update to 1.1.0" }).click()
   const update = page.getByRole("dialog", { name: "Update Bus arrivals to 1.1.0?" })
-  await expect(update.getByText("This update asks for nothing new.")).toBeVisible()
+  const access = update.getByRole("button", { name: "Access Nothing new" })
+  await expect(update.getByRole("region", { name: "Runs on your Haku server" })).toHaveCount(0)
+  await access.click()
+  await expect(update.getByRole("region", { name: "Runs on your Haku server" })).toBeVisible()
+  await capture(page, info, "HAK-591-update-access-open")
   await expect(update.getByRole("button", { name: "Update to 1.1.0" })).toBeVisible()
   await expect(update.getByRole("button", { name: "Update and allow" })).toHaveCount(0)
 })

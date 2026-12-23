@@ -22,12 +22,18 @@ export const v1ExtensionBrowseSchema = z.object({
   })).max(132),
 })
 
+/** A line of a release's notes as plain text. The publisher writes them, so they carry no markup, links or images. */
+export const v1ReleaseNoteSchema = z.object({ kind: z.enum(['heading', 'text', 'item']), text: z.string().min(1).max(401) })
+export type V1ReleaseNote = z.infer<typeof v1ReleaseNoteSchema>
+
 /** An extension's newest tagged releases, newest first, with whether each can run on this server (K11). */
 export const v1ExtensionReleaseListSchema = z.object({
   items: z.array(z.object({
     version, publishedAt: z.iso.datetime().nullable(), prerelease: z.boolean(),
     compatibility: z.enum(['compatible', 'incompatible', 'invalid', 'unknown']),
     serverMajor: z.int().positive().nullable(),
+    /** The GitHub release's text. */
+    notes: z.array(v1ReleaseNoteSchema).max(30),
   })).max(10),
   /** The newest compatible release that isn't a prerelease. */
   latestCompatible: version.nullable(),
