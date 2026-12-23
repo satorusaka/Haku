@@ -151,7 +151,7 @@ test('Haku reports its integrations, displays and updates through a connection t
   const status = await report('haku.status.v1', value => value.updates === 1 && !value.ok)
   assert.deepEqual([status.headline, status.detail], ['1 problem', 'Kitchen'])
   latest = { status: 'unknown', running: null, latest: null }
-  assert.equal((await report('haku.updates.v1', value => value.fresh)).headline, 'Couldn’t check')
+  assert.equal((await report('haku.updates.v1', value => value.fresh)).headline, 'Can’t check')
 
   for (const [capability, value] of await readHakuReports(pool, releases, all)) {
     assert.ok(v2ReportValidator(standardRegistry[capability]).safeParse(value).success, capability)

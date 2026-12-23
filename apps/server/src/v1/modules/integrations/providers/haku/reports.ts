@@ -101,8 +101,8 @@ async function readUpdates(pool: Pool, haku: HakuReleases) {
     version: plain(haku.version), latest: newer ?? (releases.status === 'current' ? plain(haku.version) : null), haku: Boolean(newer),
     fresh: !items.length, count: items.length, checked: checked?.toISOString() ?? null,
     // Haku only says it is up to date when it could look.
-    headline: items.length ? counted(items.length, 'update') : releases.status === 'unknown' ? 'Couldn’t check' : 'Up to date',
-    note: newer ? `${plain(newer, 20)} is ready` : releases.status === 'current' ? 'Latest version' : releases.status === 'source' ? 'Built from source' : 'Couldn’t check',
+    headline: items.length ? counted(items.length, 'update') : releases.status === 'unknown' ? 'Can’t check' : 'Up to date',
+    note: newer ? `${plain(newer, 20)} is ready` : releases.status === 'current' ? 'Latest version' : releases.status === 'source' ? 'Built from source' : 'Can’t check',
     items: items.slice(0, hakuReportItems),
   }
 }

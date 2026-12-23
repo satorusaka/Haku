@@ -18,8 +18,8 @@ const nothing = when(col(3, 'center', strong(field('headline'), 16), checked), n
 const plural = { one: 'update', many: 'updates' }
 
 const base = widget('demo.haku-updates', '1.0.0', 'Updates', [updates], {
-  '2x1': capsule(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true },
-    when(paint(icon('deployed_code_update', undefined, 26), 'accent'), some), when(level(icon('deployed_code', undefined, 26), 'secondary'), none),
+  '2x1': capsule(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 8, fill: true },
+    when(paint(icon('deployed_code_update', undefined, 24), 'accent'), some), when(level(icon('deployed_code', undefined, 24), 'secondary'), none),
     lines(0, strong(field('headline'), 14), row(4, quiet('Haku', 12, 'secondary'), quiet(field('version'), 12, 'secondary'))))),
   '2x2': col(4, 'between', heading('deployed_code_update', 'Haku'), text(field('version'), 'body', { size: 32, weight: 'light', lines: 1 }),
     lines(1, when(tinted(field('note'), 'accent', 'medium'), is(field('haku'), true)), when(quiet(field('note'), 12, 'secondary'), is(field('haku'), false)),
