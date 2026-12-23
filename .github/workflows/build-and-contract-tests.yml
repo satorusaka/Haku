@@ -2,6 +2,8 @@ name: Build and contract tests
 
 on:
   pull_request:
+  # Edge runs this on main.
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -23,7 +25,7 @@ jobs:
   build-and-test:
     name: Build and test with PostgreSQL
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:18.7-bookworm
