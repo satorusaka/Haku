@@ -1,10 +1,23 @@
-# Docker Compose and reverse proxy
+# Install and settings
 
 The [root Compose file](../../compose.yaml) publishes Haku at `127.0.0.1:3000` for an existing HTTPS reverse proxy. Docker Compose creates the app's outbound network and the private database network. PostgreSQL and the migration, backup and restore jobs use the private network only.
 
 ## Install
 
-Haku needs two files in an empty folder: [`compose.yaml`](../../compose.yaml), and a copy of [`example.env`](../../example.env) named `.env`. From a checkout, build the image first.
+Download `compose.yaml` and `example.env` from the [newest release](https://github.com/satorusaka/Haku/releases/latest) into an empty folder. Rename `example.env` to `.env` and set `HAKU_ORIGIN` in it. The other settings are optional.
+
+```sh
+docker compose up -d --wait
+docker compose logs haku
+```
+
+Open the setup link from the logs. It carries the one-time Owner setup code, which works for ten minutes, and Studio takes you from the account to a published first page. If the code has expired, **Print a new code** on the setup page writes a new one to the logs. Protect access to those logs.
+
+The released `compose.yaml` runs exactly its own version. To upgrade, replace the file. Put changes of your own in a `compose.override.yaml`, which Docker Compose reads too.
+
+### Build from source
+
+From a checkout, build the image and use the repository’s `compose.yaml`, which runs `haku:local`.
 
 ```sh
 docker build -t haku:local \
@@ -15,19 +28,14 @@ cp -n example.env .env
 
 The two build arguments are optional. Studio’s About page shows them.
 
-Set `HAKU_ORIGIN` in `.env`, then start Haku. The other settings are optional.
+To try main without building it, set `HAKU_IMAGE=ghcr.io/satorusaka/haku:edge` and run `docker compose pull` before each start. Its database can be ahead of every release, so use a separate installation or keep a backup.
 
-```sh
-docker compose up -d --wait
-docker compose logs haku
-```
-
-Open the setup link from the logs. It carries the one-time Owner setup code, which works for ten minutes, and Studio takes you from the account to a published first page. If the code has expired, **Print a new code** on the setup page writes a new one to the logs. Protect access to those logs.
+## Settings
 
 | Setting | Value |
 | --- | --- |
 | `HAKU_ORIGIN` | Required. The stable trusted HTTPS origin for Studio, display launch, and OIDC |
-| `HAKU_IMAGE` | The Haku image. Defaults to `haku:local`, the source build. |
+| `HAKU_IMAGE` | The Haku image. Defaults to the release’s own, or `haku:local` in a checkout. |
 | `HAKU_EXTENSION_CATALOG` | Optional public GitHub repository URL for the curated extension catalog |
 | `HAKU_GITHUB_CLIENT_ID` | Optional client id of a GitHub OAuth app with device flow enabled. Studio then offers "Connect GitHub", which raises extension reads from 60 GitHub API calls an hour for the network to the account's limit. No client secret is needed. |
 | `HAKU_EXTENSION_AUTO_UPDATES` | Optional. `off` stops extensions updating on their own, whatever the Owner's update rule says. Haku still checks for updates every day and lists them in Studio's notifications. |
@@ -68,7 +76,7 @@ If Haku started without them, it made new ones and `migrate` reports that the da
 
 ## Data
 
-A fresh v1 install uses the project-scoped `v1_pg_data` volume at the PostgreSQL 18 storage path, `/var/lib/postgresql`. To retain a preview instance, keep its original checkout, project, configuration, image, archive and key. Use a distinct Compose project and HTTPS origin for v1.
+A fresh v1 install uses the project-scoped `v1_pg_data` volume at the PostgreSQL 18 storage path, `/var/lib/postgresql`.
 
 The `v1_cache` volume holds photos from connected photo services, at `HAKU_CACHE_DIR` in the container. Haku keeps it under 2 GiB, dropping the photos used least recently, and fetches them again when it is empty. Uploaded background images live in the database, not here.
 

@@ -1,6 +1,6 @@
 # Third-party notices
 
-Haku redistributes artwork, fonts and code under the licences below.
+Haku redistributes artwork, fonts and code under the licences below. The JavaScript libraries built into Studio and the Display Runtime are listed with their licences in `LIBRARY_LICENSES.md`, which each build writes and every Haku server serves at `/studio/LIBRARY_LICENSES.md` and `/display/LIBRARY_LICENSES.md`. The server’s own libraries keep their licence files in the image, under `/app/node_modules`.
 
 ## Hugeicons Free
 
