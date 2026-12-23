@@ -1,18 +1,28 @@
 // Widget versions restart at 1 (HAK-577): a database that holds format 3 widgets keeps them, relabelled, with the digest
 // the server would give them. Needs PostgreSQL (HAKU_V1_TEST_DATABASE_URL).
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import pg from 'pg'
 import { acquireV1Database } from '../src/v1/database.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { seedBuiltins } from '../src/v1/modules/widgets/builtins.ts'
-import { stageWidgetVersion, widgetPackageDigest } from '../src/v1/modules/widgets/catalog.ts'
+import { widgetPackageDigest } from '../src/v1/modules/widgets/catalog.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
 
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
 const builtins = JSON.parse(readFileSync(new URL('../src/v1/modules/widgets/builtins.json', import.meta.url), 'utf8'))
+
+/** Stores a widget as servers did before migration 0128, whose tables today's staging code no longer fits. */
+async function storeWidget(client, manifest) {
+  const definitionId = randomUUID(), id = randomUUID()
+  await client.query('INSERT INTO haku_v1.widget_definitions (id, key) VALUES ($1, $2)', [definitionId, manifest.key])
+  await client.query('INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ($1, $2)', [definitionId, manifest.release])
+  await client.query('INSERT INTO haku_v1.widget_versions (definition_id, id, digest, release, artifact) VALUES ($1, $2, $3, $4, $5)',
+    [definitionId, id, widgetPackageDigest(manifest), manifest.release, manifest])
+  return { id, definitionId }
+}
 
 test('an upgrade relabels saved widgets as format 1 and keeps them', { skip: !database }, async t => {
   const suffix = randomBytes(8).toString('hex')
@@ -36,7 +46,7 @@ test('an upgrade relabels saved widgets as format 1 and keeps them', { skip: !da
     }
     const before = []
     for (const manifest of [...builtins.map(manifest => ({ ...manifest, formatVersion: 3 })), awkward]) {
-      const { id, definitionId } = await stageWidgetVersion(client, manifest, null, manifest.key.startsWith('haku.'))
+      const { id, definitionId } = await storeWidget(client, manifest)
       await client.query('UPDATE haku_v1.widget_definitions SET active_version_id = $2 WHERE id = $1', [definitionId, id])
       before.push({ id, definitionId, manifest })
     }

@@ -37,6 +37,7 @@ import { ExtensionActions, RollbackButton, UpdateNowButton, useDisplayNames } fr
 import { GitHubReleaseLink, releaseDate, ReleaseNotes, Version, VersionLine, VersionsBetween } from "./release-notes"
 import { CodeNotice, RuntimePermissions } from "./runtime-permissions"
 import { candidateNote, dotted, inset, SkipButton, UpdateRule } from "./updates"
+import { PublishedVersion, UploadButton, uploadedAt } from "./test-build"
 import { WidgetStrip } from "./widget-strip"
 
 /** What the page shows about one release, whether it comes from GitHub (a preview) or from this server (installed). */
@@ -45,7 +46,8 @@ type ReleaseView = {
   version: string
   curated: boolean
   digest: string
-  commit: string
+  /** A test build has none. */
+  commit: string | null
   /** Widgets drawn from their own preview data like the Add widgets picker. */
   widgets: WidgetManifest[] | undefined
   /** Titles of widgets on another format in an older release: listed, not drawn. */
@@ -113,9 +115,10 @@ export default function ExtensionDetail() {
   const [justInstalled, setJustInstalled] = useState(false)
   const installedList = useInstalledExtensions()
   const installed = installedList.data?.find(item => item.repository === repository)
+  const testBuild = installed?.testBuild
   const detail = useExtensionDetail(installed?.id)
   const installedWidgets = useInstalledWidgets(installed?.packageKey)
-  const wantsPreview = installedList.isSuccess && (!installed || (version !== undefined && version !== installed.activeVersion))
+  const wantsPreview = installedList.isSuccess && (!installed || (version !== undefined && (version !== installed.activeVersion || Boolean(installed.testBuild))))
   const preview = useReleasePreview(repository, version, wantsPreview)
   const [tab, setTab] = useState("overview")
   const [installing, setInstalling] = useState(false)
@@ -191,14 +194,16 @@ export default function ExtensionDetail() {
           {view?.manifest.description && <p className="mt-5 text-sm leading-5 text-haku-secondary">{view.manifest.description}</p>}
           <p className="mt-8 flex flex-wrap items-baseline gap-x-3 gap-y-1 font-mono tabular-nums lg:mt-auto lg:pt-8">
             <span className="text-3xl leading-none">{view?.version ?? version ?? installed?.activeVersion ?? "—"}</span>
-            {installed && inspecting ? <span className="text-sm text-haku-secondary">{installed.activeVersion} installed</span>
+            {testBuild && !inspecting && <StatusBadge tone="info">Test build</StatusBadge>}
+            {installed && inspecting ? <span className="text-sm text-haku-secondary">{testBuild ? "Test build" : installed.activeVersion} installed</span>
               : candidate && candidate.waiting !== "releaseRemoved" ? <span className="text-sm text-haku-secondary">→ {candidate.version} available</span> : null}
           </p>
           <div className="mt-5 flex flex-wrap gap-2">
             {installed ? <>
-              {inspecting ? <Button variant="outline" render={<Link to={extensionPath(repository)} />}>Back to {installed.activeVersion}</Button>
+              {inspecting ? <Button variant="outline" render={<Link to={extensionPath(repository)} />}>Back to {testBuild ? "test build" : installed.activeVersion}</Button>
                 : candidate && candidate.waiting !== "releaseRemoved" && <UpdateNowButton extension={installed} onDone={setNotice} />}
-              {installed.manifest.runtime && <Button variant={candidate || inspecting ? "outline" : "jade"} className={cn((candidate || inspecting) && "max-sm:hidden")} render={<Link to={`/integrations/new?extension=${installed.id}`} />}>
+              {testBuild && !inspecting && <UploadButton onDone={setNotice} />}
+              {installed.manifest.runtime && <Button variant={testBuild || candidate || inspecting ? "outline" : "jade"} className={cn((candidate || inspecting) && "max-sm:hidden")} render={<Link to={`/integrations/new?extension=${installed.id}`} />}>
                 <StudioIcon icon={Add01Icon} />Set up connection
               </Button>}
               <ExtensionActions extension={installed} variant="outline" onDone={message => {
@@ -226,18 +231,18 @@ export default function ExtensionDetail() {
         <div className="border-b border-haku-divider-subtle px-4 sm:px-6 lg:px-[1.875rem]">
           <TabsList variant="underline" aria-label="Extension details">
             <TabsTab value="overview">Overview</TabsTab>
-            <TabsTab value="releases">Releases{releases.data && ` · ${releases.data.items.length}`}</TabsTab>
+            <TabsTab value="releases">Releases{Boolean(releases.data?.items.length) && releases.data && ` · ${releases.data.items.length}`}</TabsTab>
           </TabsList>
         </div>
         <TabsPanel value="overview">
           {loading ? <p role="status" className={cn("flex items-center gap-2 py-6", inset)}><Spinner />Checking the release…</p>
             : view && <Overview view={view} repository={repository} releases={releases.data?.items} installed={inspecting ? undefined : installed}
-              rollback={inspecting ? undefined : detail.data?.rollback?.version} onReleases={() => setTab("releases")} />}
+              rollback={inspecting ? undefined : detail.data?.rollback?.version} onReleases={() => setTab("releases")} onDone={setNotice} />}
         </TabsPanel>
         <TabsPanel value="releases">
           <Releases repository={repository} releases={releases} installed={installed} rollback={detail.data?.rollback?.version} inspected={wantsPreview ? version : undefined}
             onDone={setNotice} onInspect={next => {
-              setParams(next !== installed?.activeVersion ? { version: next } : {}, { replace: true })
+              setParams(next !== installed?.activeVersion || testBuild ? { version: next } : {}, { replace: true })
               setTab("overview")
             }} />
         </TabsPanel>
@@ -274,7 +279,7 @@ function UsedOn({ extension }: { extension: InstalledExtension }) {
 }
 
 /** What's new, what it can reach and its connections, with its rule, displays and release beside them. */
-function Overview({ view, repository, releases, installed, rollback, onReleases }: {
+function Overview({ view, repository, releases, installed, rollback, onReleases, onDone }: {
   view: ReleaseView
   repository: string
   releases?: ReleaseSummary[]
@@ -282,12 +287,14 @@ function Overview({ view, repository, releases, installed, rollback, onReleases 
   installed?: InstalledExtension
   rollback?: string
   onReleases: () => void
+  onDone: (message: string) => void
 }) {
+  const testBuild = installed?.testBuild
   const candidate = installed?.update.candidate
   const release = releases?.find(item => item.version === view.version)
   return <div className="grid border-b border-haku-divider-subtle lg:grid-cols-[minmax(0,1fr)_22rem]">
     <div className="min-w-0 divide-y divide-haku-divider-subtle border-haku-divider-subtle lg:border-e [&>section]:px-4 [&>section]:py-7 sm:[&>section]:px-6 lg:[&>section]:ps-10">
-      <section aria-label="What’s new">
+      {!testBuild && <section aria-label="What’s new">
         <Heading title="What’s new" detail={candidate ? candidateNote(candidate) : release?.publishedAt && `${view.version} · ${releaseDate.format(new Date(release.publishedAt))}`}>
           {installed && candidate && <SkipButton extension={installed} />}
           <Button variant="ghost" className="-me-2" onClick={onReleases}>All releases<StudioIcon icon={ArrowRight01Icon} aria-hidden /></Button>
@@ -295,7 +302,7 @@ function Overview({ view, repository, releases, installed, rollback, onReleases 
         {installed && candidate
           ? candidate.waiting !== "releaseRemoved" && <div className="-ms-3"><VersionsBetween repository={repository} installed={installed.activeVersion} target={candidate.version} openCount={1} /></div>
           : release?.notes.length ? <ReleaseNotes notes={release.notes} className="mt-3" /> : <p className="mt-2 text-sm text-haku-secondary">No release notes</p>}
-      </section>
+      </section>}
       <section aria-label="Access">
         <Heading title="Access" detail={view.manifest.runtime ? "Runs in Haku’s sandbox" : null} />
         <AccessList manifest={view.manifest} />
@@ -304,21 +311,23 @@ function Overview({ view, repository, releases, installed, rollback, onReleases 
     </div>
     <aside className="max-lg:border-t max-lg:border-haku-divider-subtle">
       {installed && <>
-        <Side title="Updates"><UpdateRule extension={installed} /></Side>
+        {testBuild ? <Side title="Published version"><PublishedVersion extension={installed} onDone={onDone} /></Side>
+          : <Side title="Updates"><UpdateRule extension={installed} /></Side>}
         <UsedOn extension={installed} />
       </>}
-      <Side title={installed ? "Installed release" : "Release"}>
+      <Side title={testBuild ? "Test build" : installed ? "Installed release" : "Release"}>
         <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-y-2.5 text-sm">
           <Fact label="Version">{view.version}</Fact>
-          {release?.publishedAt && <Fact label="Released">{releaseDate.format(new Date(release.publishedAt))}</Fact>}
+          {!testBuild && release?.publishedAt && <Fact label="Released">{releaseDate.format(new Date(release.publishedAt))}</Fact>}
           <Fact label="Contains">{contentsLabel(view.widgetCount, Boolean(view.manifest.runtime))}</Fact>
           {view.manifest.runtime && <Fact label="Refreshes">{view.manifest.runtime.live ? "As things change" : `Every ${view.manifest.runtime.refreshSeconds} seconds`}</Fact>}
           {view.older.length > 0 && <Fact label="Not shown">{view.older.join(", ")} (older format)</Fact>}
-          <Fact label="Source">{view.curated ? "Haku catalog" : "Your repository"}</Fact>
+          {testBuild ? <><Fact label="File">{testBuild.file}</Fact><Fact label="Uploaded">{uploadedAt(testBuild.uploadedAt)}</Fact></>
+            : <Fact label="Source">{view.curated ? "Haku catalog" : "Your repository"}</Fact>}
           <Fact label="Repository">{repository}</Fact>
-          {rollback && <Fact label="Rollback">{rollback} kept</Fact>}
+          {!testBuild && rollback && <Fact label="Rollback">{rollback} kept</Fact>}
           <Fact label="Digest" mono>{shortDigest(view.digest)}</Fact>
-          <Fact label="Commit" mono>{view.commit.slice(0, 7)}</Fact>
+          {view.commit && <Fact label="Commit" mono>{view.commit.slice(0, 7)}</Fact>}
         </dl>
       </Side>
     </aside>
@@ -340,7 +349,8 @@ function Releases({ repository, releases, installed, rollback, inspected, onInsp
 }) {
   const [version, setVersion] = useState("")
   const items = releases.data?.items ?? []
-  const active = installed?.activeVersion
+  // A test build is none of the releases, even with the version of one.
+  const active = installed?.testBuild ? undefined : installed?.activeVersion
   const candidate = installed?.update.candidate
   // compareVersions sorts newest first, so a newer release compares below zero.
   const groups = active === undefined ? [{ title: "Releases", items }] : [

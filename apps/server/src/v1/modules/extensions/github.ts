@@ -65,7 +65,7 @@ const rateLimited = (retryAt: number, githubConnected: boolean) => new V1Problem
   Math.max(1, Math.ceil((retryAt - Date.now()) / 1000)), { retryAt: new Date(retryAt).toISOString(), githubConnected })
 
 /** A failed release check as a problem that says which file was wrong. */
-function releaseProblem(error: unknown) {
+export function releaseProblem(error: unknown) {
   if (!(error instanceof ExtensionReleaseError)) return error
   const details = error.artifact ? { artifact: error.artifact } : error.issues ? { issues: error.issues } : undefined
   return new V1Problem(422, error.code, 'Unprocessable Content', undefined, details)

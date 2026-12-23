@@ -10,6 +10,7 @@ See the [widget SDK](widgets/README.md) for how widgets are written.
 | `haku build` | Writes `haku-extension.json` and `release/`, digests included |
 | `haku preview` | Draws every widget at every size with Haku's renderer in dark, light and tinted, and follows edits |
 | `haku dev` | Runs the module in the sandbox against its real service |
+| `haku pack` | Writes one `.haku` file to [try on your own Haku](getting-started.md#7-try-it-on-your-own-haku) before publishing |
 | `haku verify` | Checks the committed files match the source, the release is valid, the module starts and every widget fits |
 
 `haku-sdk/testing` runs a module in the same sandbox inside a test, with made-up answers and a clock the test sets.

@@ -22,7 +22,13 @@ export function widgetPackageDigest(manifest: WidgetManifest) {
   return createHash('sha256').update(canonical).digest('hex')
 }
 
-export async function stageWidgetVersion<P extends WidgetManifest>(db: PoolClient, manifest: P, extensionId: string | null = null, builtIn = false) {
+/**
+ * Stores a widget version. A published release number means one widget for good. A test build's (HAK-600) reserves
+ * nothing: any number of them may share a release number, which the published version then takes.
+ */
+export async function stageWidgetVersion<P extends WidgetManifest>(
+  db: PoolClient, manifest: P, extensionId: string | null = null, builtIn = false, test = false,
+) {
   if (/^haku[.-]/.test(manifest.key) !== builtIn) throw new V1Problem(422, 'RESERVED_WIDGET_KEY', 'Unprocessable Content')
   await db.query(`
     INSERT INTO haku_v1.widget_definitions (id, key, extension_id) VALUES ($1, $2, $3)
@@ -34,9 +40,18 @@ export async function stageWidgetVersion<P extends WidgetManifest>(db: PoolClien
   if (definition.extensionId !== extensionId) throw new V1Problem(409, 'WIDGET_SOURCE_CONFLICT', 'Conflict')
   if (definition.retired) throw new V1Problem(409, 'WIDGET_RETIRED', 'Conflict')
   const digest = widgetPackageDigest(manifest)
+  if (test) {
+    const { rows: [version] } = await db.query<WidgetVersion<P>>(`
+      INSERT INTO haku_v1.widget_versions (definition_id, id, digest, release, artifact, test) VALUES ($1, $2, $3, $4, $5, true)
+      ON CONFLICT (definition_id, digest) DO NOTHING RETURNING ${columns}
+    `, [definition.id, randomUUID(), digest, manifest.release, manifest])
+    return version ?? (await db.query<WidgetVersion<P>>(`
+      SELECT ${columns} FROM haku_v1.widget_versions WHERE definition_id = $1 AND digest = $2
+    `, [definition.id, digest])).rows[0]!
+  }
   if (extensionId || builtIn) {
     const { rows: [existing] } = await db.query<WidgetVersion<P>>(`
-      SELECT ${columns} FROM haku_v1.widget_versions WHERE definition_id = $1 AND release = $2
+      SELECT ${columns} FROM haku_v1.widget_versions WHERE definition_id = $1 AND release = $2 AND NOT test
     `, [definition.id, manifest.release])
     if (existing?.digest === digest) return existing
   }
@@ -45,6 +60,11 @@ export async function stageWidgetVersion<P extends WidgetManifest>(db: PoolClien
     VALUES ($1, $2) ON CONFLICT DO NOTHING
   `, [definition.id, manifest.release])
   if (!reserved.rowCount) throw new V1Problem(409, 'WIDGET_VERSION_EXISTS', 'Conflict')
+  // The very widget a test build brought becomes the published one, so displays that show it stay as they are.
+  const { rows: [tested] } = await db.query<WidgetVersion<P>>(`
+    UPDATE haku_v1.widget_versions SET test = false WHERE definition_id = $1 AND digest = $2 AND test RETURNING ${columns}
+  `, [definition.id, digest])
+  if (tested) return tested
   const { rows: [version] } = await db.query<WidgetVersion<P>>(`
     INSERT INTO haku_v1.widget_versions (definition_id, id, digest, release, artifact)
     VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING ${columns}
@@ -58,7 +78,7 @@ export async function listWidgets(pool: Pool, after: string | null, limit: numbe
     SELECT definition.id, definition.key, version.artifact->>'title' AS title, definition.format_version AS "formatVersion",
       definition.active_version_id AS "activeVersionId", definition.retired,
       CASE WHEN release.version IS NULL THEN NULL
-        ELSE json_build_object('title', release.manifest->>'title', 'version', release.version) END AS extension
+        ELSE json_build_object('title', release.manifest->>'title', 'version', release.manifest->>'version') END AS extension
     FROM haku_v1.widget_definitions AS definition JOIN haku_v1.widget_versions AS version
       ON version.definition_id = definition.id AND version.id = definition.active_version_id
     LEFT JOIN haku_v1.extensions AS extension ON extension.id = definition.extension_id

@@ -83,6 +83,10 @@ export const v1ExtensionSummarySchema = releaseContents
   .refine(release => release.version === release.manifest.version && release.repository === release.manifest.repository)
 export type V1ExtensionSummary = z.infer<typeof v1ExtensionSummarySchema>
 
+const runtimeWideningList = z.array(z.object({
+  kind: z.enum(['code', 'host', 'device', 'location', 'secret', 'actions', 'storage', 'signin', 'events']), text: z.string().max(400),
+})).max(64)
+
 export const v1ExtensionPreviewSchema = releasePin.extend(releaseContents.shape).extend({
   curated: z.boolean(),
   /** Whether the Owner has seen the one-time notice about extensions that run code. */
@@ -91,16 +95,38 @@ export const v1ExtensionPreviewSchema = releasePin.extend(releaseContents.shape)
    * What this release's code may do beyond the installed one's, or everything it may do for a new install (HAK-213).
    * Non-empty means installing or updating needs allowRuntime; empty means it applies without asking again.
    */
-  runtimeWidening: z.array(z.object({
-    kind: z.enum(['code', 'host', 'device', 'location', 'secret', 'actions', 'storage', 'signin', 'events']), text: z.string().max(400),
-  })).max(64).default([]),
+  runtimeWidening: runtimeWideningList.default([]),
 }).refine(release => release.version === release.manifest.version && release.repository === release.manifest.repository)
 
-const installation = releasePin.pick({ githubId: true }).extend({
+/** A .haku file the Owner chose, checked but not installed (HAK-600). Installing sends the file again with its digest. */
+export const v1ExtensionTestBuildCheckSchema = releaseContents.extend({
+  manifestDigest: extensionDigestSchema,
+  codeNoticeSeen: z.boolean(),
+  /** What the Owner must allow: everything for the first test build, then only what a later one adds. */
+  runtimeWidening: runtimeWideningList,
+  /** The extension's own icon as the server drew it. */
+  icon: z.string().max(400_000).startsWith('data:image/webp;base64,').nullable(),
+  /** The installed version this file would replace. */
+  replaces: z.object({ id: z.uuid(), version, testBuild: z.boolean() }).nullable(),
+  /** Displays that use the extension, which change as soon as it is installed. */
+  displayIds: z.array(z.uuid()).max(500),
+})
+export type V1ExtensionTestBuildCheck = z.infer<typeof v1ExtensionTestBuildCheckSchema>
+export const v1ExtensionDeveloperModeSchema = z.object({ enabled: z.boolean() })
+
+/** An unpublished build installed from a file (HAK-600). */
+const testBuild = z.object({ file: z.string().min(1).max(120), uploadedAt: z.iso.datetime() })
+const installation = z.object({
+  /** Null until a test build's extension is installed from GitHub. */
+  githubId: githubId.nullable(),
   id: z.uuid(), packageKey: extensionIdSchema, repository, curated: z.boolean(),
   activeVersion: version, previousVersion: version.nullable(),
+  /** Set while a test build is active. `previousVersion` is then the published version it replaced. */
+  testBuild: testBuild.nullable(),
 })
 const storedRelease = releasePin.omit({ githubId: true }).extend({
+  /** A test build has no commit. */
+  commit: releasePin.shape.commit.nullable(),
   manifest: v1ExtensionManifestSchema,
 })
 

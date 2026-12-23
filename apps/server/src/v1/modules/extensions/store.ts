@@ -7,24 +7,45 @@ import { V1Problem } from '../../problem.ts'
 import { activateExtensionWidgets, widgetUsage } from '../widgets/activation.ts'
 import { stageWidgetVersion } from '../widgets/catalog.ts'
 import { displaysLosingPhotos, displaysShowingPhotosSql } from '../photos/playlists.ts'
-import { applyGrants } from './grants.ts'
-import { checkWidgetCapabilities, readCapabilityRegistry, registerCapabilities, requireCapabilitiesUnused } from './capabilities.ts'
+import { applyGrants, connectionsBeforeTestBuilds, readGrants, refuseRedefinedSecrets, restorePublishedGrants, savePublishedGrants } from './grants.ts'
+import { checkWidgetCapabilities, dropTestCapabilities, readCapabilityRegistry, registerCapabilities, requireCapabilitiesUnused } from './capabilities.ts'
 import type { StagedExtension } from './github.ts'
 
 type Source = { id: string; repository: string; githubId: string }
-/** A release that passed the release check, wherever it came from. */
-/** `githubId` is null for an extension that comes with Haku (HAK-521). */
-type Installed = { id: string; packageKey: string; repository: string; githubId: string | null; curated: boolean; activeVersion: string | null; previousVersion: string | null }
+/** `githubId` is null for an extension that comes with Haku (HAK-521), and for one never installed from GitHub (HAK-600). */
+type Installed = { id: string; packageKey: string; repository: string; githubId: string | null; bundled: boolean; curated: boolean; activeVersion: string | null; previousVersion: string | null }
 type Release = {
   version: string; manifest: V1ExtensionManifest; capabilities: V2CapabilityDefinition[]
-  commit: string; manifestDigest: string
+  /** Null for a bundled release and for a test build. */
+  commit: string | null; manifestDigest: string
+  /** The file a test build came from, and when (HAK-600). */
+  testFile: string | null; uploadedAt: Date | null
 }
 type WidgetReference = { definitionId: string; versionId: string }
-const extensionFields = `id, package_key AS "packageKey", repository, github_id AS "githubId", curated,
+const extensionFields = `id, package_key AS "packageKey", repository, github_id AS "githubId", bundled, curated,
   active_version AS "activeVersion", previous_version AS "previousVersion"`
 const sourceFields = 'id, repository, github_id AS "githubId"'
 const notFound = () => new V1Problem(404, 'NOT_FOUND', 'Not Found')
 const conflict = (code: string) => new V1Problem(409, code, 'Conflict')
+
+/** Bundled releases and test builds are stored under their version and digest: `1.0.0+ab12cd34ef56`. */
+const buildVersion = (staged: ExtensionRelease) => `${staged.manifest.version}+${staged.manifestDigest.slice(0, 12)}`
+const isBuild = (version: string | null) => version !== null && version.includes('+')
+/** The version its author gave a stored release. */
+export const authorVersion = (version: string) => version.replace(/\+.*$/, '')
+/** Whether an unpublished build from a file is what runs now (HAK-600). */
+export const runsTestBuild = (extension: Pick<Installed, 'activeVersion'> & { bundled?: boolean }) => !extension.bundled && isBuild(extension.activeVersion)
+
+/** A stored release and its extension as the API shows them. */
+export function presentStoredRelease({ testFile: _file, uploadedAt: _at, ...release }: Release) {
+  return { ...release, version: authorVersion(release.version) }
+}
+export function presentExtension({ bundled: _bundled, ...extension }: Installed, release: Pick<Release, 'testFile' | 'uploadedAt'> | undefined) {
+  return {
+    ...extension, activeVersion: extension.activeVersion && authorVersion(extension.activeVersion),
+    testBuild: release?.testFile ? { file: release.testFile, uploadedAt: release.uploadedAt!.toISOString() } : null,
+  }
+}
 
 export async function listExtensionSources(db: Pool | PoolClient) {
   return (await db.query<Source>(`SELECT ${sourceFields} FROM haku_v1.extension_sources ORDER BY repository`)).rows
@@ -65,23 +86,24 @@ export async function getExtension(db: Pool | PoolClient, id: string) {
 /** An extension the Owner installed and manages. Bundled ones change only with Haku itself. */
 export async function getInstalledExtension(db: Pool | PoolClient, id: string) {
   const extension = await getExtension(db, id)
-  if (extension.githubId === null) throw notFound()
-  return { ...extension, githubId: extension.githubId }
+  if (extension.bundled) throw notFound()
+  return extension
 }
 
 export async function getExtensionRelease(db: Pool | PoolClient, id: string, version: string | null) {
   const { rows: [release] } = await db.query<Release>(`
-    SELECT version, manifest, capabilities, commit_sha AS commit, manifest_digest AS "manifestDigest"
+    SELECT version, manifest, capabilities, commit_sha AS commit, manifest_digest AS "manifestDigest",
+      test_file AS "testFile", uploaded_at AS "uploadedAt"
     FROM haku_v1.extension_releases WHERE extension_id = $1 AND version = $2
   `, [id, version])
   return release
 }
 
 export async function listInstalledExtensions(db: Pool) {
-  const { rows } = await db.query<Installed & { manifest: V1ExtensionManifest; manifestDigest: string; commit: string }>(`
-    SELECT extension.id, extension.repository, extension.github_id AS "githubId", extension.curated, extension.package_key AS "packageKey",
+  const { rows } = await db.query<Installed & Pick<Release, 'manifest' | 'manifestDigest' | 'commit' | 'testFile' | 'uploadedAt'>>(`
+    SELECT extension.id, extension.repository, extension.github_id AS "githubId", extension.bundled, extension.curated, extension.package_key AS "packageKey",
       extension.active_version AS "activeVersion", extension.previous_version AS "previousVersion", release.manifest,
-      release.manifest_digest AS "manifestDigest", release.commit_sha AS commit
+      release.manifest_digest AS "manifestDigest", release.commit_sha AS commit, release.test_file AS "testFile", release.uploaded_at AS "uploadedAt"
     FROM haku_v1.extensions AS extension JOIN haku_v1.extension_releases AS release
       ON release.extension_id = extension.id AND release.version = extension.active_version
     WHERE NOT extension.bundled ORDER BY extension.package_key
@@ -156,10 +178,14 @@ async function executableChange(db: PoolClient, id: string, from: string | null,
  * Module storage across an update (HAK-513). Going forward, each runtime connection's store is copied as it stands;
  * going back to the release it was copied from, the copy comes back, unless both releases declare the same
  * `runtime.storageVersion`, which says the newer data still suits the older code. Runs before connections restart.
+ * Test builds (HAK-600) share one copy, taken when the first replaces a published version. It always comes back, as
+ * what a test build stored is never trusted, and it stays when a newer published version takes over, for its rollback.
  */
 async function carryModuleStores(db: PoolClient, integrationIds: string[], from: string | null, to: string | null, rollback: boolean, id: string) {
   if (!integrationIds.length || !from || !to) return
+  const tested = isBuild(from)
   if (!rollback) {
+    if (tested) return
     await db.query('DELETE FROM haku_v1.runtime_module_store_snapshots WHERE integration_id = ANY($1::uuid[])', [integrationIds])
     await db.query(`
       INSERT INTO haku_v1.runtime_module_store_snapshots (integration_id, from_version, key, envelope, bytes)
@@ -172,9 +198,11 @@ async function carryModuleStores(db: PoolClient, integrationIds: string[], from:
     FROM haku_v1.extension_releases AS a JOIN haku_v1.extension_releases AS b ON b.extension_id = a.extension_id
     WHERE a.extension_id = $1 AND a.version = $2 AND b.version = $3
   `, [id, from, to])
-  const sameFormat = versions?.before != null && versions.before === versions.after
+  const sameFormat = !tested && versions?.before != null && versions.before === versions.after
   // Only connections whose copy was taken from the release being restored; a connection added since keeps its data.
-  const { rows } = await db.query<{ integrationId: string }>(`
+  // One that had stored nothing yet has no copy to find, but the saved grants say it was there.
+  const { rows } = tested ? { rows: [...(await connectionsBeforeTestBuilds(db, integrationIds)).keys()].map(integrationId => ({ integrationId })) }
+    : await db.query<{ integrationId: string }>(`
     SELECT DISTINCT integration_id AS "integrationId" FROM haku_v1.runtime_module_store_snapshots
     WHERE integration_id = ANY($1::uuid[]) AND from_version = $2
   `, [integrationIds, to])
@@ -194,6 +222,8 @@ async function activateRelease(
 ) {
   const id = extension.id
   const release = await getExtensionRelease(db, id, next)
+  const wasTest = runsTestBuild(extension)
+  const isTest = Boolean(release?.testFile)
   const attached = await connections(db, id)
   if (attached.length && !next) throw conflict('EXTENSION_IN_USE')
   const before = await widgetReferences(db, id, extension.activeVersion)
@@ -209,7 +239,8 @@ async function activateRelease(
   checkWidgetCapabilities(await widgetPackages(db, id, next), registry)
   const { affectedDisplayIds, heldDisplayIds } = await activateExtensionWidgets(db, id, index(before), index(after), index(rollback))
   // A display held on old widgets would read new code's reports: such an update waits until every display can take it.
-  if (heldDisplayIds.length && !holdDisplays && await executableChange(db, id, extension.activeVersion, next)) {
+  // A test build's widgets aren't kept once it is replaced, so no display may stay behind either (HAK-600).
+  if (heldDisplayIds.length && !holdDisplays && (isTest || await executableChange(db, id, extension.activeVersion, next))) {
     throw new V1Problem(409, 'EXTENSION_UPDATE_BLOCKED', 'Conflict', undefined, { affectedDisplayIds: heldDisplayIds })
   }
   // Photos a display shows come live from the new code, so it must still offer them (HAK-543). A rollback goes ahead.
@@ -218,9 +249,23 @@ async function activateRelease(
   await requireCapabilitiesUnused(db, installed.filter(name => !Object.hasOwn(registry, name)))
 
   const runtimeIds = attached.filter(connection => connection.kind === 'extension').map(connection => connection.id)
+  const back = next === extension.previousVersion
+  await carryModuleStores(db, runtimeIds, extension.activeVersion, next, back, id)
+  if (isTest && !wasTest) await savePublishedGrants(db, runtimeIds)
+  if (wasTest && !isTest) {
+    // A secret entered for a test build goes only where that said, unless the version before it had it already.
+    if (!back) refuseRedefinedSecrets(await readGrants(db, runtimeIds), release?.manifest.runtime)
+    const published = await getExtensionRelease(db, id, extension.previousVersion)
+    await restorePublishedGrants(db, runtimeIds, extension.repository, published && { version: published.version, runtime: published.manifest.runtime })
+  }
   // Each connection's code may do only what the Owner approved for it (HAK-511).
   if (next) await applyGrants(db, runtimeIds, extension.repository, next, release?.manifest.runtime, approved)
-  await carryModuleStores(db, runtimeIds, extension.activeVersion, next, next === extension.previousVersion, id)
+  if (wasTest && next !== extension.activeVersion) {
+    const stale = [id, extension.activeVersion]
+    await db.query('DELETE FROM haku_v1.extension_release_widgets WHERE extension_id = $1 AND release_version = $2', stale)
+    await db.query('DELETE FROM haku_v1.extension_releases WHERE extension_id = $1 AND version = $2', stale)
+    await dropTestCapabilities(db, id, release?.capabilities ?? [])
+  }
   if (attached.length) {
     // Fence old reports in the transaction. Workers restart only after commit.
     await db.query(`
@@ -247,19 +292,64 @@ async function knownOrStageRelease(db: PoolClient, extension: Installed, staged:
   await stageRelease(db, id, version, staged, staged.commit)
 }
 
-async function stageRelease(db: PoolClient, id: string, version: string, staged: ExtensionRelease, commit: string | null) {
-  await registerCapabilities(db, id, staged.capabilities)
+async function stageRelease(db: PoolClient, id: string, version: string, staged: ExtensionRelease, commit: string | null, testFile: string | null = null) {
+  const test = testFile !== null
+  await registerCapabilities(db, id, staged.capabilities, test)
   await db.query(`
-    INSERT INTO haku_v1.extension_releases (extension_id, version, commit_sha, manifest_digest, manifest, capabilities, runtime_module, icon)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-  `, [id, version, commit, staged.manifestDigest, staged.manifest, JSON.stringify(staged.capabilities), staged.runtimeModule ?? null, staged.icon ?? null])
+    INSERT INTO haku_v1.extension_releases (extension_id, version, commit_sha, manifest_digest, manifest, capabilities, runtime_module, icon, test_file, uploaded_at)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $9::text IS NULL THEN NULL ELSE statement_timestamp() END)
+  `, [id, version, commit, staged.manifestDigest, staged.manifest, JSON.stringify(staged.capabilities), staged.runtimeModule ?? null, staged.icon ?? null, testFile])
   for (const widget of staged.widgets.slice().sort((a, b) => a.key.localeCompare(b.key))) {
-    const stored = await stageWidgetVersion(db, widget, id)
+    const stored = await stageWidgetVersion(db, widget, id, false, test)
     await db.query(`
       INSERT INTO haku_v1.extension_release_widgets (extension_id, release_version, definition_id, widget_version_id)
       VALUES ($1, $2, $3, $4)
     `, [id, version, stored.definitionId, stored.id])
   }
+}
+
+async function extensionByKey(db: PoolClient, key: string) {
+  return (await db.query<Installed>(`SELECT ${extensionFields} FROM haku_v1.extensions WHERE package_key = $1`, [key])).rows[0]
+}
+
+async function requireInstallRoom(db: PoolClient) {
+  const { rows: [{ count }] } = await db.query<{ count: number }>('SELECT count(*)::int AS count FROM haku_v1.extensions WHERE active_version IS NOT NULL AND NOT bundled')
+  if (count >= 32) throw conflict('EXTENSION_INSTALL_LIMIT')
+}
+
+/** Ties an extension known only from test builds to the GitHub repository it is now installed from. */
+async function claimExtension(db: PoolClient, id: string, source: Pick<Source, 'repository' | 'githubId'>, curated: boolean) {
+  return (await db.query<Installed>(`
+    UPDATE haku_v1.extensions SET repository = $2, github_id = $3, curated = $4 WHERE id = $1 RETURNING ${extensionFields}
+  `, [id, source.repository, source.githubId, curated])).rows[0]!
+}
+
+/**
+ * Installs an unpublished build from a file, over whatever version of the extension is there (HAK-600). The Owner has
+ * allowed what it asks for. Displays change right away; one that can't refuses the build.
+ */
+export async function installTestBuild(db: PoolClient, staged: ExtensionRelease, file: string) {
+  await lockExtensions(db)
+  const { id: key, repository } = staged.manifest
+  const existing = await extensionByKey(db, key)
+  if (existing && existing.repository !== repository && (existing.githubId !== null || existing.activeVersion)) throw conflict('EXTENSION_SOURCE_CONFLICT')
+  if (!existing?.activeVersion) await requireInstallRoom(db)
+  if (existing && existing.repository !== repository) {
+    await db.query('UPDATE haku_v1.extensions SET repository = $2 WHERE id = $1', [existing.id, repository])
+    existing.repository = repository
+  }
+  const extension = existing ?? (await db.query<Installed>(`
+    INSERT INTO haku_v1.extensions (package_key, repository, curated) VALUES ($1, $2, false) RETURNING ${extensionFields}
+  `, [key, repository])).rows[0]!
+  await lockExtensionWidgets(db, extension.id)
+  const version = buildVersion(staged)
+  if (extension.activeVersion === version) return {
+    extension, release: await getExtensionRelease(db, extension.id, version), affectedDisplayIds: [], heldDisplayIds: [], integrationIds: [],
+  }
+  await stageRelease(db, extension.id, version, staged, null, file)
+  // The published version stays the one to go back to, however many test builds follow.
+  const previous = runsTestBuild(extension) ? extension.previousVersion : extension.activeVersion ?? extension.previousVersion
+  return activateRelease(db, extension, version, previous, { holdDisplays: false, approved: true })
 }
 
 export async function installExtension(db: PoolClient, staged: StagedExtension, sourceId?: string) {
@@ -271,14 +361,15 @@ export async function installExtension(db: PoolClient, staged: StagedExtension, 
     }
   }
   const key = staged.manifest.id
-  const { rows: [existing] } = await db.query<Installed>(`SELECT ${extensionFields} FROM haku_v1.extensions WHERE package_key = $1`, [key])
-  if (existing && (existing.githubId !== staged.source.githubId || existing.repository !== staged.source.repository)) {
+  const existing = await extensionByKey(db, key)
+  if (existing?.activeVersion && existing.repository === staged.source.repository) throw conflict('EXTENSION_ALREADY_INSTALLED')
+  // An id only test builds have used, all removed since, isn't anyone's yet.
+  const unclaimed = existing && existing.githubId === null && !existing.activeVersion
+  if (existing && !unclaimed && (existing.githubId !== staged.source.githubId || existing.repository !== staged.source.repository)) {
     throw conflict('EXTENSION_SOURCE_CONFLICT')
   }
-  if (existing?.activeVersion) throw conflict('EXTENSION_ALREADY_INSTALLED')
-  const { rows: [{ count }] } = await db.query<{ count: number }>('SELECT count(*)::int AS count FROM haku_v1.extensions WHERE active_version IS NOT NULL AND NOT bundled')
-  if (count >= 32) throw conflict('EXTENSION_INSTALL_LIMIT')
-  const extension = existing ?? (await db.query<Installed>(`
+  await requireInstallRoom(db)
+  const extension = (unclaimed ? await claimExtension(db, existing.id, staged.source, !sourceId) : existing) ?? (await db.query<Installed>(`
     INSERT INTO haku_v1.extensions (package_key, repository, github_id, curated) VALUES ($1, $2, $3, $4) RETURNING ${extensionFields}
   `, [key, staged.source.repository, staged.source.githubId, !sourceId])).rows[0]
   await lockExtensionWidgets(db, extension.id)
@@ -287,16 +378,21 @@ export async function installExtension(db: PoolClient, staged: StagedExtension, 
   return activateRelease(db, extension, version, version === extension.previousVersion ? null : extension.previousVersion, { approved: true })
 }
 
-/** `approved` when the Owner allowed this release's permissions; an automatic update has only what they approved before. */
+/**
+ * `expectedVersion` is the stored one, which tells a test build from a published version of the same number.
+ * `curated` says whether the catalog has an extension that is only now tied to its GitHub repository (HAK-600).
+ * `approved` when the Owner allowed this release's permissions; an automatic update has only what they approved before.
+ */
 export async function updateExtension(
-  db: PoolClient, id: string, expectedVersion: string, staged: StagedExtension, { approved = false } = {},
+  db: PoolClient, id: string, expectedVersion: string, staged: StagedExtension, { approved = false, curated = false } = {},
 ) {
   await lockExtensions(db)
-  const extension = await getInstalledExtension(db, id)
+  let extension = await getInstalledExtension(db, id)
   if (extension.activeVersion !== expectedVersion) throw conflict('EXTENSION_VERSION_CHANGED')
-  if (extension.githubId !== staged.source.githubId || extension.repository !== staged.source.repository || extension.packageKey !== staged.manifest.id) {
+  if (extension.githubId !== null && extension.githubId !== staged.source.githubId || extension.repository !== staged.source.repository || extension.packageKey !== staged.manifest.id) {
     throw conflict('EXTENSION_SOURCE_CONFLICT')
   }
+  if (extension.githubId === null) extension = await claimExtension(db, id, staged.source, curated)
   await lockExtensionWidgets(db, id)
   await knownOrStageRelease(db, extension, staged)
   const next = staged.manifest.version
@@ -304,7 +400,8 @@ export async function updateExtension(
     extension, release: await getExtensionRelease(db, id, next), affectedDisplayIds: [], heldDisplayIds: [], integrationIds: [],
   }
   // Rollback still holds displays: it restores code that ran before, and must work when an update went wrong.
-  return activateRelease(db, extension, next, expectedVersion, { holdDisplays: false, approved })
+  const previous = !runsTestBuild(extension) ? expectedVersion : next === extension.previousVersion ? null : extension.previousVersion
+  return activateRelease(db, extension, next, previous, { holdDisplays: false, approved })
 }
 
 export async function rollbackExtension(db: PoolClient, id: string, expectedVersion: string) {
@@ -313,7 +410,7 @@ export async function rollbackExtension(db: PoolClient, id: string, expectedVers
   if (extension.activeVersion !== expectedVersion) throw conflict('EXTENSION_VERSION_CHANGED')
   if (!extension.previousVersion) throw conflict('EXTENSION_NO_ROLLBACK')
   await lockExtensionWidgets(db, id)
-  return activateRelease(db, extension, extension.previousVersion, expectedVersion)
+  return activateRelease(db, extension, extension.previousVersion, runsTestBuild(extension) ? null : expectedVersion)
 }
 
 /** Stops offering a bundled extension that no connection uses. Its next sync brings it back. */
@@ -329,7 +426,7 @@ export async function removeExtension(db: PoolClient, id: string) {
   if (impact.connections.length || impact.displayIds.length) {
     throw new V1Problem(409, 'EXTENSION_IN_USE', 'Conflict', undefined, { affectedDisplayIds: impact.displayIds })
   }
-  await activateRelease(db, extension, null, extension.activeVersion)
+  await activateRelease(db, extension, null, runsTestBuild(extension) ? extension.previousVersion : extension.activeVersion)
 }
 
 /**
@@ -340,7 +437,7 @@ export async function removeExtension(db: PoolClient, id: string) {
 export async function activateBundledRelease(db: PoolClient, staged: ExtensionRelease) {
   await lockExtensions(db)
   const key = staged.manifest.id
-  const version = `${staged.manifest.version}+${staged.manifestDigest.slice(0, 12)}`
+  const version = buildVersion(staged)
   const { rows: [existing] } = await db.query<Installed>(`SELECT ${extensionFields} FROM haku_v1.extensions WHERE package_key = $1`, [key])
   if (existing?.activeVersion === version) return
   const extension = existing ?? (await db.query<Installed>(`

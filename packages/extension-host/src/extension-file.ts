@@ -42,6 +42,12 @@ function readFiles(unpacked: Buffer) {
   return new Map(entries.map(([path, text]) => [path, Buffer.from(text, encoding(path))]))
 }
 
+/** Whatever the manifest says of itself. A manifest that isn't one is left for the release check to refuse. */
+function claims(manifest: Buffer): { repository?: unknown; version?: unknown } {
+  if (manifest.length > manifestMaxBytes) return {}
+  try { return JSON.parse(manifest.toString()) as object ?? {} } catch { return {} }
+}
+
 /** Reads and checks a .haku file. It must hold exactly the files its manifest lists. */
 export async function readExtensionFile(bytes: Uint8Array) {
   if (bytes.length > extensionFileMaxBytes) throw tooLarge()
@@ -49,11 +55,10 @@ export async function readExtensionFile(bytes: Uint8Array) {
   const manifest = files.get(manifestPath)
   if (!manifest) throw notOurs()
   // The file names its own repository and version: nothing outside it says what they should be.
-  let about: { repository?: unknown; version?: unknown } | null = null
-  try { if (manifest.length <= manifestMaxBytes) about = JSON.parse(manifest.toString()) as typeof about } catch { /* the check below says so */ }
+  const { repository, version } = claims(manifest)
   const unread = new Set(files.keys())
   unread.delete(manifestPath)
-  const release = await validateExtensionRelease(manifest, String(about?.repository), String(about?.version), async path => {
+  const release = await validateExtensionRelease(manifest, String(repository), String(version), async path => {
     const file = files.get(path)
     if (!file) throw invalid(`The file doesn’t have ${path}, which its manifest lists.`, path)
     unread.delete(path)
