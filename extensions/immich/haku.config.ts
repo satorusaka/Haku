@@ -7,6 +7,7 @@ export default defineExtension({
   icon: 'photo_library',
   repository: 'satorusaka/haku',
   version: '1.0.0',
+  haku: '0.2.0',
   settings: [
     { key: 'address', label: 'Server address', type: 'address' },
     { key: 'apiKey', label: 'API key', secret: true },

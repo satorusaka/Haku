@@ -52,7 +52,7 @@ export type { V1About, V1AboutReleases, V1OwnerOverview, V1IntegrationProvider, 
 export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8, zoom: 100 as const }
 
 export {
-  extensionDigestSchema, extensionIconMaxBytes, extensionIconPixels, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema, extensionVersionSchema,
+  extensionDigestSchema, extensionIconMaxBytes, extensionIconPixels, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema, extensionVersionSchema, hakuVersionSchema,
   v1ExtensionConnectionSettingValueSchema, v1ExtensionCatalogSchema, v1ExtensionManifestSchema,
   v1ExtensionConnectionSettingTypes, connectionSettingType, connectionSettingDefault, connectionSettingValueIssue, parseConnectionSettingValue, readSettingAddress,
   apiKeyCreateSchema, apiKeyPage, apiKeyScheme, connectionSettingsMax, choicesMaxItems, readChoices, readLocation, settingChoiceSchema,

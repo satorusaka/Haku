@@ -8,6 +8,7 @@ export default defineExtension({
   icon: 'bookmark',
   repository: 'demo/haku-read-later',
   version: '1.0.0',
+  haku: '0.2.0',
   widgets: [widget],
   settings: [
     { key: 'address', label: 'Server address', type: 'address' },

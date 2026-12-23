@@ -185,7 +185,7 @@ try {
   github = await fakeGitHubExtensions([
     { directory: temperatureRelease },
     { directory: temperatureRelease, version: '1.0.1', tamper: true, latest: false },
-    { directory: temperatureRelease, version: '2.0.0', serverMajor: 2, latest: false },
+    { directory: temperatureRelease, version: '2.0.0', haku: '99.0.0', latest: false },
     // The catalog recommends 1.0.0; 1.1.0 is the latest GitHub release, so it is offered as an update.
     { directory: new URL('../../../examples/sample-temperature/releases/1.1.0/', import.meta.url) },
   ], { catalog: { repository: 'example-public/haku-catalog', entries: [
@@ -206,7 +206,8 @@ try {
     // Sample fleet health every five seconds, so the Overview's charts have data within a rehearsal.
     overviewSampleMs: 5000,
     // The sample temperature extension (examples/sample-temperature), served as if from GitHub and listed in a
-    // curated catalog. 1.0.1 fails its digest check and 2.0.0 needs another server, for the release error states.
+    // curated catalog. 1.0.1 fails its digest check and 2.0.0 needs a newer Haku, for the release error states.
+    serverVersion: '0.2.0',
     extensions: {
       curatedRepository: 'example-public/haku-catalog', githubRead: github.read, githubRaw: githubRawFromContents(github.read),
       // "Connect GitHub" (HAK-375) against a fake device flow: the code is approved on the second check.

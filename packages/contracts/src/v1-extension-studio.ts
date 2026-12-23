@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import {
   extensionDigestSchema, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema,
-  extensionVersionSchema, v1ExtensionManifestSchema,
+  extensionVersionSchema, hakuVersionSchema, v1ExtensionManifestSchema,
 } from './v1-extensions.ts'
 import { v2CapabilityDefinitionSchema } from './v2-capabilities.ts'
 import { v1StoredPackageSchema } from './v1-runtime.ts'
@@ -31,7 +31,8 @@ export const v1ExtensionReleaseListSchema = z.object({
   items: z.array(z.object({
     version, publishedAt: z.iso.datetime().nullable(), prerelease: z.boolean(),
     compatibility: z.enum(['compatible', 'incompatible', 'invalid', 'unknown']),
-    serverMajor: z.int().positive().nullable(),
+    /** The oldest Haku an incompatible release works on, when it says. */
+    needsHaku: hakuVersionSchema.nullable(),
     /** The GitHub release's text. */
     notes: z.array(v1ReleaseNoteSchema).max(30),
   })).max(10),

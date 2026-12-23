@@ -11873,6 +11873,11 @@
             "minItems": 0,
             "maxItems": 500
           },
+          "needsHaku": {
+            "description": "With INCOMPATIBLE_EXTENSION: the oldest Haku the release works on, when it says.",
+            "type": "string",
+            "maxLength": 32
+          },
           "artifact": {
             "description": "With EXTENSION_ARTIFACT_MISMATCH: the release file whose bytes did not match its manifest digest.",
             "type": "object",
@@ -15200,6 +15205,12 @@
               "serverMajor": {
                 "type": "number",
                 "const": 1
+              },
+              "haku": {
+                "description": "The oldest Haku the release works on. An older server refuses it, and a newer one ignores settings it doesn't know.",
+                "type": "string",
+                "maxLength": 32,
+                "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"
               }
             },
             "required": [
@@ -15497,12 +15508,13 @@
                     "unknown"
                   ]
                 },
-                "serverMajor": {
+                "needsHaku": {
+                  "description": "The oldest Haku an incompatible release works on, when it says.",
                   "type": [
-                    "integer",
+                    "string",
                     "null"
                   ],
-                  "minimum": 1
+                  "maxLength": 32
                 },
                 "notes": {
                   "description": "The GitHub release's text as plain text, without markup, links or images. Cut text ends in an ellipsis.",
@@ -15538,7 +15550,7 @@
                 "publishedAt",
                 "prerelease",
                 "compatibility",
-                "serverMajor",
+                "needsHaku",
                 "notes"
               ],
               "additionalProperties": false
