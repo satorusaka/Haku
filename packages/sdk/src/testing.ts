@@ -87,7 +87,7 @@ function nearestConfig() {
   return folder
 }
 
-/** Builds the extension's module and starts it. Call `stop()` when the test ends, or use `await using`. */
+/** Builds the extension's module and starts it. Call `stop()` when the test ends, or use `await using` on Node 24. */
 export async function startModule(options: StartModuleOptions = {}) {
   const release = await buildRelease(resolve(options.root ?? nearestConfig()), options.extension)
   const runtime = runtimeDeclarationFromManifest(release.manifest)
