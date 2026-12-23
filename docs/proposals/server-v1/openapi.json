@@ -87,7 +87,7 @@
       "get": {
         "operationId": "getHandshake",
         "summary": "Report the widget format this server runs (HAK-295)",
-        "description": "Clients check the format before loading widget data. Widget requests declare the client's format in X-Haku-Widget-Format (or the widgetFormat query parameter on the runtime stream); another format gets 409 CLIENT_UPDATE_REQUIRED. See docs/sdk/v3/production.md.",
+        "description": "Clients check the format before loading widget data. Widget requests declare the client's format in X-Haku-Widget-Format (or the widgetFormat query parameter on the runtime stream); another format gets 409 CLIENT_UPDATE_REQUIRED. See docs/sdk/widgets/production.md.",
         "tags": [
           "health"
         ],
@@ -109,10 +109,7 @@
                   "properties": {
                     "widgetFormat": {
                       "type": "integer",
-                      "enum": [
-                        2,
-                        3
-                      ]
+                      "const": 1
                     },
                     "registryDigest": {
                       "type": "string",
@@ -17659,7 +17656,7 @@
       },
       "HistoryReport": {
         "type": "object",
-        "description": "A bounded history report (HAK-211, Widget Framework doc 16; contract in packages/contracts/src/v3/history.ts). Common fields kind, metric, unit, window, zone, resolution, maxItems, coverage, gaps, asOf, generatedAt, freshUntil and revision, plus samples (sample), buckets (envelope, delta) or intervals (state). summary carries the latest, min, max and total that Haku derives from the checked report.",
+        "description": "A bounded history report (HAK-211, Widget Framework doc 16; contract in packages/contracts/src/widgets/history.ts). Common fields kind, metric, unit, window, zone, resolution, maxItems, coverage, gaps, asOf, generatedAt, freshUntil and revision, plus samples (sample), buckets (envelope, delta) or intervals (state). summary carries the latest, min, max and total that Haku derives from the checked report.",
         "required": [
           "kind",
           "metric",
@@ -18011,7 +18008,7 @@
       "WidgetPackage": {
         "type": "object",
         "additionalProperties": true,
-        "description": "Widget package (format 3). The normative parser is parseManifest in packages/contracts/src/v3; an extension release ships widgets, never complications (HAK-330).",
+        "description": "Widget package (format 1). The normative parser is parseManifest in packages/contracts/src/widgets; an extension release ships widgets, never complications (HAK-330).",
         "required": [
           "formatVersion",
           "kind",
@@ -18020,7 +18017,7 @@
         ],
         "properties": {
           "formatVersion": {
-            "const": 3
+            "const": 1
           },
           "kind": {
             "const": "widget"

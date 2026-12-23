@@ -32,7 +32,7 @@ test('the v1 offline cache cannot restore control or navigation authority', asyn
   assert.equal(snapshot.widgets[0].inputs.light.availability, 'ready')
   assert.equal(await loadV1Display(randomUUID()), undefined)
 
-  // A format 2 snapshot saved by an older display is ignored, not upgraded (v3 only, Jimmy 17 Dec 2026).
+  // A format 2 snapshot saved by an older display is ignored, not upgraded (Jimmy, 17 Dec 2026).
   await createCacheAccess('haku-display-v1')('readwrite', store => store.put({ ...identity, snapshot: { ...snapshot, definitions: [{ bad: true }] } }, 'active'))
   assert.equal(await loadV1Display(identity.displayId), undefined)
 

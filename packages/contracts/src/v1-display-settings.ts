@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { gridProfileSchema } from './display.ts'
 import { displayPhotosSchema } from './photos.ts'
 import { v1BackgroundSchema } from './v1-publication.ts'
-import { v3DisplayReactionsSchema } from './v3/events.ts'
+import { displayReactionsSchema } from './widgets/events.ts'
 
 // Display settings stored on the server for each display (ADR-030), with the appearance settings of ADR-027.
 // Each field has a default, so settings saved by an older server gain new fields without a migration.
@@ -49,7 +49,7 @@ export const v1DisplaySettingsSchema = z.preprocess(withoutRetired, z.strictObje
    * What this display does for each event kind (doc 29, HAK-326): show its cover, rotate to the page that shows the
    * resource, or nothing. Replaces the Smart rotate switch; a kind left out starts at the kind's suggestion.
    */
-  reactions: v3DisplayReactionsSchema.default({}),
+  reactions: displayReactionsSchema.default({}),
 }))
 export type V1DisplaySettings = z.infer<typeof v1DisplaySettingsSchema>
 export const defaultDisplaySettings: V1DisplaySettings = v1DisplaySettingsSchema.parse({})
@@ -189,7 +189,7 @@ export const v1RuntimeHouseholdSchema = z.strictObject({
   timeZone: z.string().min(1).max(64),
   formats: v1HouseholdFormatsSchema,
   /**
-   * Today's and the next six local days' sunrise and sunset at the household location, for the v3 `$sun` scope
+   * Today's and the next six local days' sunrise and sunset at the household location, for the `$sun` scope
    * (HAK-322). A time is null where the sun doesn't rise or set that day. Absent without a location.
    */
   sun: z.array(z.strictObject({

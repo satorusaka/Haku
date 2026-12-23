@@ -1,11 +1,11 @@
 import { useEffect, useState, type RefObject } from "react"
-import { inspectLayout } from "@haku/renderer-react/v3"
+import { inspectLayout } from "@haku/renderer-react/widgets"
 
 export function FitInspector({ host, stamp }: { host: RefObject<HTMLDivElement | null>; stamp: string }) {
   const [report, setReport] = useState<ReturnType<typeof inspectLayout>>()
   const [coverage, setCoverage] = useState("")
   useEffect(() => {
-    const article = host.current?.querySelector<HTMLElement>(".hv3")
+    const article = host.current?.querySelector<HTMLElement>(".hw")
     if (!article) return
     let frame = 0
     let live = true

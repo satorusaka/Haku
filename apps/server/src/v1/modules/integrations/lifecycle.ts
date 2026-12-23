@@ -32,8 +32,8 @@ import { createSignInCoordinator, providerCode, signInRedirectUri } from './sign
 import type { PendingSignIn } from './sign-in.ts'
 import { connectRuntimeModule, moduleProblem } from './runtime/session.ts'
 import type { RuntimeHistoryOutcome, RuntimeOptions, RuntimeStatus } from './runtime/session.ts'
-import { standardRegistry } from '@haku/contracts/v3'
-import type { CivilRange, HistoryRequest } from '@haku/contracts/v3'
+import { standardRegistry } from '@haku/contracts/widgets'
+import type { CivilRange, HistoryRequest } from '@haku/contracts/widgets'
 import type { CalendarRangeOutcome } from '../runtime/calendar-range.ts'
 import { createRuntimeStore } from './runtime/store.ts'
 import { createBroker } from '@haku/extension-host/broker'
@@ -297,7 +297,7 @@ export function createIntegrationLifecycle(
           identities = await inV1Transaction(pool, async db =>
             (await replaceResourceCatalog(db, id, generation, update.seq, resources)) ? activeCatalogIdentities(db, id) : null)
         } else if (update.type === 'resources.changed') {
-          // A module's calendar reports its events; Haku answers its date ranges from them for v3 calendar widgets.
+          // A module's calendar reports its events; Haku answers its date ranges from them for calendar widgets.
           const upserts = derivedRanges ? update.upserts.map(withCalendarRange) : update.upserts
           const { retiredKeys } = update
           identities = await inV1Transaction(pool, async db =>

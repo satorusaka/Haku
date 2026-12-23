@@ -1,4 +1,4 @@
-import { findPreset, presetSuggestion, suggestionMatches, type V3SuggestionCandidate } from "@haku/contracts/v3"
+import { findPreset, presetSuggestion, suggestionMatches, type WidgetSuggestionCandidate } from "@haku/contracts/widgets"
 import type { CatalogEntry } from "./catalog"
 import type { DraftWidget } from "./model"
 import type { BindableLight } from "./widget-inspector"
@@ -7,7 +7,7 @@ import type { BindableLight } from "./widget-inspector"
  * What Studio knows of a resource to match a preset's hints (HAK-491): its name, its device class (the catalog's, else the
  * one its current report carries) and the unit of its current report for the input's capability, else of any report.
  */
-export function suggestionCandidate(item: BindableLight, capability: string): V3SuggestionCandidate {
+export function suggestionCandidate(item: BindableLight, capability: string): WidgetSuggestionCandidate {
   const reports = Object.entries(item.values ?? {}).sort(([a], [b]) => Number(b === capability) - Number(a === capability))
     .flatMap(([, report]) => report && typeof report === "object" ? [report as Record<string, unknown>] : [])
   const field = (name: string) => reports.map(report => report[name]).find((value): value is string => typeof value === "string" && value.length > 0)

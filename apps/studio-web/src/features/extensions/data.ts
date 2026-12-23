@@ -3,7 +3,7 @@ import type {
   V1ExtensionPreview, V1ExtensionReleaseList, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
 } from "@haku/contracts"
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
-import { v3FootprintLabel, type V3Manifest } from "@haku/contracts/v3"
+import { widgetFootprintLabel, type WidgetManifest } from "@haku/contracts/widgets"
 import { studioApi } from "@/api/client"
 
 export type ExtensionPreview = V1ExtensionPreview
@@ -230,15 +230,15 @@ export function releaseChanges(current: { key: string; title: string; layouts: {
   return changes
 }
 
-/** A footprint as people read it: 2×2, 2×1 to 4×1, or Full Page for a v3 `page` layout. */
+/** A footprint as people read it: 2×2, 2×1 to 4×1, or Full Page for a `page` layout. */
 export function sizeLabel(footprint: string) {
-  return footprint === "full" ? "Full Page" : v3FootprintLabel(footprint)
+  return footprint === "full" ? "Full Page" : widgetFootprintLabel(footprint)
 }
 
-/** A release's widgets that Studio draws (format 3), and the titles of any older format 2 ones it only lists. */
+/** A release's widgets that Studio draws and the titles of any on another widget format, which it only lists. */
 export function releaseWidgets(packages: readonly ({ formatVersion?: unknown; kind?: unknown; title?: unknown } & object)[]) {
-  const widgets = packages.filter((item): item is V3Manifest => item.formatVersion === 3 && item.kind === "widget")
-  const older = packages.filter(item => item.formatVersion !== 3).map(item => String(item.title))
+  const widgets = packages.filter((item): item is WidgetManifest => item.formatVersion === 1 && item.kind === "widget")
+  const older = packages.filter(item => item.formatVersion !== 1).map(item => String(item.title))
   return { widgets, older }
 }
 
@@ -249,7 +249,7 @@ export function useInstalledWidgets(packageKey: string | undefined) {
   const versions = useQueries({
     queries: owned.map(widget => ({
       queryKey: ["editor", "widgets", widget.id, widget.activeVersionId],
-      queryFn: ({ signal }: { signal: AbortSignal }) => studioApi.widgetVersionV3(widget.id, widget.activeVersionId, signal),
+      queryFn: ({ signal }: { signal: AbortSignal }) => studioApi.widgetVersion(widget.id, widget.activeVersionId, signal),
       staleTime: Infinity,
     })),
   })

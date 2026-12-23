@@ -6,8 +6,8 @@ addEventListener('contextmenu', (event) => {
 // iPad Safari ignores user-scalable=no, so stop its pinch zoom here.
 addEventListener('gesturestart', (event) => event.preventDefault())
 const page = location.pathname.split('/').filter(Boolean).at(-1) ?? ''
-if (import.meta.env.DEV && import.meta.env.MODE === 'v3') {
-  void import('./v3-entry.tsx')
+if (import.meta.env.DEV && import.meta.env.MODE === 'lab') {
+  void import('./lab-entry.tsx')
 } else if (import.meta.env.DEV || page === 'fixture') {
   void import('./fixture.tsx')
 } else {

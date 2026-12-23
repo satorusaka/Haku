@@ -1,7 +1,7 @@
 import { RequestError } from "@haku/browser"
 import type { V1ExtensionManifest } from "@haku/contracts"
-import type { V3Manifest, V3Registry } from "@haku/contracts/v3"
-import { registryOf } from "@haku/browser/v3-runtime"
+import type { WidgetManifest, WidgetRegistry } from "@haku/contracts/widgets"
+import { registryOf } from "@haku/browser/widget-runtime"
 import {
   Add01Icon,
   AlertCircleIcon,
@@ -44,14 +44,14 @@ type ReleaseView = {
   curated: boolean
   digest: string
   commit: string
-  /** Format 3 widgets, drawn from their own preview data like the Add widgets picker. */
-  widgets: V3Manifest[] | undefined
-  /** Titles of format 2 widgets in an older release: listed, not drawn. */
+  /** Widgets drawn from their own preview data like the Add widgets picker. */
+  widgets: WidgetManifest[] | undefined
+  /** Titles of widgets on another format in an older release: listed, not drawn. */
   older: string[]
   widgetCount: number
   manifest: V1ExtensionManifest
   /** A release that isn't installed draws its widgets against its own capabilities (HAK-362); else the installed ones. */
-  registry?: V3Registry
+  registry?: WidgetRegistry
 }
 
 function runtimeSummary(runtime: NonNullable<V1ExtensionManifest["runtime"]>) {
@@ -282,12 +282,12 @@ function Overview({ view, repository, updates }: { view: ReleaseView; repository
 }
 
 /** A package's sizes, such as 2×2 or Full Page. */
-function footprintList(widget: V3Manifest) {
+function footprintList(widget: WidgetManifest) {
   return [...new Set(widget.layouts.map(({ footprint }) => sizeLabel(footprint)))]
 }
 
 /** Each widget at its default size, drawn from its own preview data, the same as in Add widgets (HAK-332). */
-function WidgetPreviews({ widgets, labelled, registry }: { widgets: V3Manifest[]; labelled?: boolean; registry?: V3Registry }) {
+function WidgetPreviews({ widgets, labelled, registry }: { widgets: WidgetManifest[]; labelled?: boolean; registry?: WidgetRegistry }) {
   return <WidgetRegistryContext.Provider value={registry}><ul aria-label="Widget previews" className="flex flex-wrap items-start gap-4">
     {widgets.map(widget => <li key={widget.key} className="grid justify-items-start gap-2">
       <WidgetThumbnail entry={{ id: widget.key, key: widget.key, title: widget.title, manifest: widget }} scale={0.6} />

@@ -2,7 +2,7 @@ import { refreshHouseholdFollowersLater } from '../displays/household-followers.
 import { randomUUID } from 'node:crypto'
 import { providerBatchSize, providerMaxResources, providerResourceKeySchema, providerResourceSchema, connectionSettingsMax } from '@haku/contracts'
 import type { ProviderResource } from '@haku/contracts'
-import { nearestCalendarColor } from '@haku/contracts/v3'
+import { nearestCalendarColor } from '@haku/contracts/widgets'
 import type { PoolClient } from 'pg'
 import { z } from 'zod'
 import type { integrationCredentialCipher } from './credentials.ts'

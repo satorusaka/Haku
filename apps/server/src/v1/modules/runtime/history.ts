@@ -1,8 +1,8 @@
 // Bounded provider history for widgets (HAK-211, Widget Framework doc 16). A report is fetched once per resource and
 // profile and shared by every reader until its own freshUntil. When a refresh fails, readers keep the last good report,
 // whose freshUntil already says it is stale: a cached report never becomes fresher by being served again.
-import { historyCaps, historyDerived, historyKinds, historyPreviousOf, historyPreviousPeriod, historyResolutions, historyTime, historyWindows } from '@haku/contracts/v3'
-import type { HistoryIssue, HistoryPrevious, HistoryReport, HistoryRequest } from '@haku/contracts/v3'
+import { historyCaps, historyDerived, historyKinds, historyPreviousOf, historyPreviousPeriod, historyResolutions, historyTime, historyWindows } from '@haku/contracts/widgets'
+import type { HistoryIssue, HistoryPrevious, HistoryReport, HistoryRequest } from '@haku/contracts/widgets'
 import { z } from 'zod'
 import { V1Problem } from '../../problem.ts'
 

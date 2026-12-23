@@ -1,8 +1,8 @@
 // An adapter or extension calendar reports calendar.events.v1 only; Haku answers calendar.range.v1 from that report so
-// v3 calendar widgets (and Smart rotate's Event starting) work with it, as they do with Home Assistant.
+// Calendar widgets (and Smart rotate's Event starting) work with it, as they do with Home Assistant.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { checkCalendarRange } from '@haku/contracts/v3'
+import { checkCalendarRange } from '@haku/contracts/widgets'
 import { rangeFromEvents, withCalendarRange } from '../src/v1/modules/integrations/calendar-events-range.ts'
 
 const zone = 'Asia/Singapore'

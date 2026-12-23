@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { ExtensionReleaseError, sha256, validateExtensionRelease } from '@haku/extension-host/release'
+import { checkWidgetCapabilities } from '../src/v1/modules/extensions/capabilities.ts'
+
+// Extensions may ship widget format 1 (ADR-042): the release check runs the shared parser over the standard
+// capabilities and the release's own.
+const repository = 'example/bus'
+const capability = {
+  name: 'example.bus.arrivals.v1',
+  report: { type: 'object', required: ['stop'], properties: { stop: { type: 'string', maxLength: 64 } } },
+  actions: {},
+}
+const releaseWidget = (overrides = {}) => ({
+  formatVersion: 1, kind: 'widget', key: 'example.bus.board', release: '1.0.0', title: 'Board',
+  inputs: { arrivals: { capability: capability.name } }, settings: {},
+  layouts: [{ footprint: '2x1', root: { type: 'text', text: { ref: 'arrivals.stop' } } }],
+  ...overrides,
+})
+
+function release(widgets, capabilities = [capability]) {
+  const files = new Map()
+  const manifest = { formatVersion: 1, id: 'example.bus', title: 'Bus', repository, version: '2.0.0', compatibility: { serverMajor: 1 }, widgets: [], capabilities: [] }
+  for (const [kind, items] of [['widgets', widgets], ['capabilities', capabilities]]) {
+    for (const [index, item] of items.entries()) {
+      const path = `release/${kind}-${index}.json`
+      const bytes = Buffer.from(JSON.stringify(item))
+      files.set(path, bytes)
+      manifest[kind].push({ path, sha256: sha256(bytes) })
+    }
+  }
+  return validateExtensionRelease(Buffer.from(JSON.stringify(manifest)), repository, '2.0.0', async path => files.get(path))
+}
+
+const rejected = async (promise, code) => {
+  const error = await promise.then(() => assert.fail('expected a rejection'), error => error)
+  assert.ok(error instanceof ExtensionReleaseError)
+  assert.equal(error.code, code)
+  return error
+}
+
+test('a release can ship widgets that read its own capabilities', async () => {
+  const { widgets, capabilities } = await release([releaseWidget()])
+  assert.equal(widgets[0].formatVersion, 1)
+  assert.equal(widgets[0].key, 'example.bus.board')
+  assert.deepEqual(capabilities.map(item => item.name), [capability.name])
+  // Install checks it again against the installed registry.
+  assert.doesNotThrow(() => checkWidgetCapabilities(widgets, { [capability.name]: { report: capability.report, actions: {} } }))
+  assert.throws(() => checkWidgetCapabilities(widgets, {}), error => error.code === 'INVALID_EXTENSION_ARTIFACT'
+    && error.details.issues[0].path === '/widgets/example.bus.board/inputs/arrivals/capability' && error.details.issues[0].code === 'UNKNOWN_CAPABILITY')
+})
+
+test('a widget gets the diagnostics, with paths inside its release file', async () => {
+  const error = await rejected(release([releaseWidget({ layouts: [{ footprint: '2x1', root: { type: 'text', text: { ref: 'arrivals.missing' } } }] })]),
+    'INVALID_EXTENSION_ARTIFACT')
+  assert.deepEqual(error.issues.map(issue => [issue.path, issue.code]), [['/release/widgets-0.json/layouts/0/root/text', 'FIELD_MISSING']])
+})
+
+test('widgets keep the extension key rules and may not be complications', async () => {
+  await rejected(release([releaseWidget({ key: 'other.board' })]), 'INVALID_EXTENSION_ARTIFACT')
+  await rejected(release([releaseWidget(), releaseWidget()]), 'INVALID_EXTENSION_ARTIFACT')
+})
+
+test('only Haku’s own repository can ship an extension named haku.', async () => {
+  const module = Buffer.from('globalThis.__module = {}')
+  const bundled = from => validateExtensionRelease(Buffer.from(JSON.stringify({
+    formatVersion: 1, id: 'haku.weather', title: 'Weather', repository: from, version: '1.0.0', compatibility: { serverMajor: 1 }, widgets: [],
+    runtime: { module: { path: 'release/runtime.js', sha256: sha256(module) } },
+  })), from, '1.0.0', async () => module)
+  assert.equal((await bundled('satorusaka/haku')).manifest.id, 'haku.weather')
+  await rejected(bundled('example/bus'), 'INVALID_EXTENSION_MANIFEST')
+})

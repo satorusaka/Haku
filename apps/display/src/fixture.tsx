@@ -10,7 +10,7 @@ import { ToolbarFixture } from './toolbar-fixture.tsx'
 import { CalibrationFixture } from './calibration-fixture.tsx'
 import { PairingLayout, type PairingView } from './pairing-screen.tsx'
 
-// Widgets are reviewed in the widget lab (`npm run dev -- --mode v3`); this page keeps the display's own pieces.
+// Widgets are reviewed in the widget lab (`npm run dev -- --mode lab`); this page keeps the display's own pieces.
 // /display/fixture?pairing draws the pairing screen (HAK-406); add &light, or &approved, &denied, &busy, &unreachable,
 // &ended or &retired.
 // /display/fixture?calibration draws the calibrate dialog for a new screen shape (calibration-fixture.tsx).

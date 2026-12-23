@@ -24,7 +24,7 @@ export default defineConfig({
     ...(executablePath ? {} : { channel: "chrome" }),
     launchOptions,
     locale: "en-GB",
-    // Server v1 serves widget format 3 only (HAK-329): the tests' own API calls say so, as Studio and the display do.
-    extraHTTPHeaders: { "X-Haku-Widget-Format": "3" },
+    // Server v1 serves widget format 1 only (HAK-329): the tests' own API calls say so, as Studio and the display do.
+    extraHTTPHeaders: { "X-Haku-Widget-Format": "1" },
   },
 })

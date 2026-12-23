@@ -1,6 +1,6 @@
 # ADR-026 · Smart rotate replaces Owner-defined Context rules
 
-**Status** · Accepted by the project owner on 28 November 2026. **Superseded on format 3 servers** by per-display event reactions ([HAK-326](https://linear.app/haku-displays/issue/HAK-326), [SDK v3 covers](../sdk/v3/covers.md)): the signals are now events and each display chooses Cover, Rotate or Off per kind. Supersedes the Context rule parts of [ADR-015](ADR-015-v1-household-authority.md) and requirement R6. Implementation in [HAK-105](https://linear.app/haku-displays/issue/HAK-105) and [HAK-101](https://linear.app/haku-displays/issue/HAK-101).
+**Status** · Accepted by the project owner on 28 November 2026. **Superseded on format 3 servers** by per-display event reactions ([HAK-326](https://linear.app/haku-displays/issue/HAK-326), [SDK v3 covers](../sdk/widgets/covers.md)): the signals are now events and each display chooses Cover, Rotate or Off per kind. Supersedes the Context rule parts of [ADR-015](ADR-015-v1-household-authority.md) and requirement R6. Implementation in [HAK-105](https://linear.app/haku-displays/issue/HAK-105) and [HAK-101](https://linear.app/haku-displays/issue/HAK-101).
 
 ## Context
 

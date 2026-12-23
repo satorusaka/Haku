@@ -1,6 +1,6 @@
 import { referenceProfile, type V1Configuration } from "@haku/contracts"
-import type { V3ComplicationManifest, V3Manifest } from "@haku/contracts/v3"
-import builtinPackages from "../../../../server/src/v1/modules/widgets/v3-builtins.json"
+import type { ComplicationManifest, WidgetManifest } from "@haku/contracts/widgets"
+import builtinPackages from "../../../../server/src/v1/modules/widgets/builtins.json"
 import sampleComplicationPackages from "./sample-complications.json"
 import { addPage, type EditorDraft } from "./model"
 import { catalogOf, type CatalogEntry, type ComplicationCatalog } from "./catalog"
@@ -14,17 +14,17 @@ export const sampleResources = [
   { id: "00000000-0000-4000-8000-000000000018", label: "Garage door", icon: "garage_home", availability: "ready", allowDeviceControl: true, capabilities: ["cover.position.v1", "control.power.v1"], values: { "cover.position.v1": { state: "closed", position: null, since: null, deviceClass: "garage", supports: { open: true, close: true, stop: true, position: false } } } },
 ] as const
 
-/** The v3 built-ins the server seeds (`dev/v3/build-builtins.mjs`), keyed by package key. */
-export const builtins = new Map((builtinPackages as unknown as V3Manifest[]).map(item => [item.key, item]))
-export function builtin(key: string): V3Manifest {
+/** The built-ins the server seeds (`dev/widgets/build-builtins.mjs`), keyed by package key. */
+export const builtins = new Map((builtinPackages as unknown as WidgetManifest[]).map(item => [item.key, item]))
+export function builtin(key: string): WidgetManifest {
   const found = builtins.get(key)
-  if (!found) throw new Error(`No v3 built-in ${key}`)
+  if (!found) throw new Error(`No built-in ${key}`)
   return found
 }
 
 /** A read-only sensor widget, standing in for any extension package in the fixture and visual tests. */
 const { presets: _readoutPresets, ...readoutPackage } = builtin("haku.readout")
-const temperaturePackage: V3Manifest = {
+const temperaturePackage: WidgetManifest = {
   ...readoutPackage, key: "fixture.temperature", release: "1", title: "Temperature",
   inputs: { sensor: { capability: "sensor.number.v1" } },
 }
@@ -33,10 +33,10 @@ export const sampleTemperatureId = "00000000-0000-4000-8000-000000000014"
  * A Full Page widget that takes complications, standing in for any extension page in the fixture and visual tests: no
  * built-in page takes them since the Weather station split into Weather 1, Weather 2 and Weather 3 (HAK-460).
  */
-const stationPackage: V3Manifest = {
+const stationPackage: WidgetManifest = {
   ...builtin("haku.weather-3"), key: "fixture.weather-station", release: "1", title: "Weather station",
   slots: { top: { accepts: ["text"], lines: 1 }, bottom: { accepts: ["inline", "text"], lines: 1 } },
-} as V3Manifest
+} as WidgetManifest
 const entries: CatalogEntry[] = [
   { id: sampleLightId, key: "haku.light", title: "Light", manifest: builtin("haku.light") },
   ...[...builtins.values()].filter(item => item.key !== "haku.light").map((item, index) => ({
@@ -70,7 +70,7 @@ export function editorSample(): EditorDraft {
   return { configuration, parking: [] }
 }
 
-/** Two example complications (examples/widget-v3 date and sunset), for Full Page slots in fixtures and tests. */
-export const sampleComplications: ComplicationCatalog = new Map((sampleComplicationPackages as unknown as V3ComplicationManifest[])
+/** Two example complications (examples/widgets date and sunset), for Full Page slots in fixtures and tests. */
+export const sampleComplications: ComplicationCatalog = new Map((sampleComplicationPackages as unknown as ComplicationManifest[])
   .map((manifest, index) => [`00000000-0000-4000-8000-0000000002${String(index).padStart(2, "0")}`,
     { id: `00000000-0000-4000-8000-0000000002${String(index).padStart(2, "0")}`, key: manifest.key, title: manifest.title, manifest }]))

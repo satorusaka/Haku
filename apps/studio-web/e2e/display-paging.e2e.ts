@@ -34,11 +34,11 @@ function traceMounts() {
   ;(window as unknown as { __trace: unknown[]; __phase: string }).__trace = log
   ;(window as unknown as { __phase: string }).__phase = "load"
   const describe = (node: Node) => node instanceof HTMLImageElement ? `img ${node.src.split("/").slice(-2).join("/")}`
-    : node instanceof HTMLElement && node.matches("article.hv3") ? `widget ${node.getAttribute("aria-label")}` : null
+    : node instanceof HTMLElement && node.matches("article.hw") ? `widget ${node.getAttribute("aria-label")}` : null
   const walk = (node: Node, into: string[]) => {
     const name = describe(node)
     if (name) into.push(name)
-    if (node instanceof Element) for (const child of node.querySelectorAll("img, article.hv3")) into.push(describe(child)!)
+    if (node instanceof Element) for (const child of node.querySelectorAll("img, article.hw")) into.push(describe(child)!)
   }
   new MutationObserver(records => {
     const added: string[] = [], removed: string[] = []
@@ -186,7 +186,7 @@ test("the Media cover stays the same loaded element and no snapshot is fetched t
       const screen = await kiosk.newPage()
       await addScreen(page, screen, id, origin)
       const homeRegion = screen.getByRole("region", { name: "Home", exact: true })
-      const cover = homeRegion.locator(".hv3-artwork img, .hv3-image img").first()
+      const cover = homeRegion.locator(".hw-artwork img, .hw-image img").first()
       await expect.poll(() => cover.evaluate(img => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0), { timeout: 15_000 }).toBe(true)
       await screen.waitForTimeout(1000)
       const stop = await record(screen)
@@ -202,7 +202,7 @@ test("the Media cover stays the same loaded element and no snapshot is fetched t
       await screen.waitForTimeout(600)
 
       const after = await screen.evaluate(() => {
-        const img = document.querySelector<HTMLImageElement & { __probe?: number }>(".hv3-artwork img, .hv3-image img")
+        const img = document.querySelector<HTMLImageElement & { __probe?: number }>(".hw-artwork img, .hw-image img")
         return { probe: img?.__probe, loaded: !!img?.complete && img.naturalWidth > 0 }
       })
       await runGestures(screen)

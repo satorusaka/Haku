@@ -65,7 +65,7 @@ export const v1ExtensionPreviewSchema = releasePin.extend({
   manifest: v1ExtensionManifestSchema,
   widgets: z.array(z.object({
     key: z.string().min(1).max(128), title: extensionLabelSchema, release: z.string().min(1).max(64),
-    /** A widget format 3 package (HAK-330). */
+    /** A widget format 1 package (HAK-330). */
     package: v1StoredPackageSchema,
   })).max(8),
   /** The capabilities this release defines (ADR-031), so Studio draws its widgets' previews before it is installed. */

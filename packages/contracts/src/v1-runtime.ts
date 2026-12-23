@@ -2,8 +2,8 @@ import { z } from 'zod'
 import { v1ConfigurationSchema, v1PageIdSchema } from './v1-publication.ts'
 import { v2ActionNameSchema, v2CapabilityDefinitionSchema } from './v2-capabilities.ts'
 import { isIconName } from './icons.ts'
-import type { V3Package } from './v3/types.ts'
-import { v3EventKindNames, type V3EventKind } from './v3/events.ts'
+import type { WidgetPackage } from './widgets/types.ts'
+import { displayEventKindNames, type DisplayEventKind } from './widgets/events.ts'
 
 export const v1SnapshotMaxBytes = 2 * 1024 * 1024
 export const v1DisplayFrameMaxBytes = 256 * 1024
@@ -49,8 +49,8 @@ const widgetState = z.strictObject({
  * with `validateManifest` against the registry from the handshake, which also holds the extension capabilities.
  */
 export const v1StoredPackageSchema = z.looseObject({
-  formatVersion: z.literal(3), kind: z.enum(['widget', 'complication']), key: z.string().min(1).max(128), release: z.string().min(1).max(64),
-}).transform(value => value as unknown as V3Package)
+  formatVersion: z.literal(1), kind: z.enum(['widget', 'complication']), key: z.string().min(1).max(128), release: z.string().min(1).max(64),
+}).transform(value => value as unknown as WidgetPackage)
 export const v1WidgetVersionSchema = z.strictObject({
   id,
   definitionId: id,
@@ -79,7 +79,7 @@ const navigation = z.strictObject({
  * `navigation` instead. `expiresAt` is set once the occurrence resolved and is lingering, or when it ends by a timer.
  */
 export const v1DisplayEventSchema = z.strictObject({
-  id, kind: z.enum(v3EventKindNames as [V3EventKind, ...V3EventKind[]]), title: z.string().max(80), at: z.iso.datetime(),
+  id, kind: z.enum(displayEventKindNames as [DisplayEventKind, ...DisplayEventKind[]]), title: z.string().max(80), at: z.iso.datetime(),
   source: z.string().max(120), resourceId: id, urgency: z.enum(['normal', 'critical']),
   pageId: v1PageIdSchema.nullable(), expiresAt: z.iso.datetime().optional(),
 })

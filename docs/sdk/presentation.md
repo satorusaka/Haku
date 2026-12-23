@@ -1,6 +1,6 @@
 # Presentation specification
 
-**Historical.** This specification describes widget format 2, which Haku no longer runs (HAK-329). See the [v3 UI contract](v3/README.md) for the format widgets use now.
+**Historical.** This specification describes widget format 2, which Haku no longer runs (HAK-329). See the [widget SDK contract](widgets/README.md) for the format widgets use now.
 
 **Preferred direction.** A definition declares its configuration schema, data dependencies, supported presentations, actions, and compatibility. An instance selects its definition, configuration, and resource bindings. A presentation is a serializable tree with explicit structure. Data changes feed validated bindings, conditions, and bounded repeaters. Haku's renderer owns actual UI, accessibility, and theming.
 

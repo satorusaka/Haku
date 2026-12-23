@@ -1,0 +1,461 @@
+/* Shared display surface, ADR-032. Host input is limited to resolved colour,
+   shape, scale, appearance and power. None of these paints take layout space. */
+/* The tile's drop shadow. A continuous capsule's shadow pill (below) sits beside the tile, not in it, so the shadow
+   tokens are set on both. */
+:is(.hw, .hw-capsule-shadow) {
+  --hw-shadow: 0 3px 8px #00000099;
+  --hw-glow: 0 0 8px color-mix(in srgb, var(--hw-color) 55%, transparent);
+}
+.hw {
+  --hw-boost: 1;
+  --hw-corner-shape: round;
+  --hw-radius-unit: calc(var(--hw-unit) * var(--hw-corner-scale, 1) * var(--hw-boost));
+  --hw-corner: calc(16 * var(--hw-radius-unit));
+  --hw-concentric: max(calc(4 * var(--hw-radius-unit)), calc(var(--hw-corner) - var(--hw-inset)));
+  --hw-primary: #fafafc;
+  --hw-secondary: #bac0c9;
+  /* The satin and the rim are drawn from colour stops, registered in control-motion.css, so a state change (lit, a
+     theme switch) glides from one to the other instead of snapping. Themes and states set the stops, never these. */
+  --hw-satin-top: #242529; --hw-satin-bottom: #18191c;
+  --hw-rim-start: #ffffff2e; --hw-rim-mid: #ffffff08; --hw-rim-end: #ffffff14;
+  --hw-satin: linear-gradient(var(--hw-satin-top), var(--hw-satin-bottom));
+  --hw-rim: linear-gradient(to bottom right, var(--hw-rim-start), var(--hw-rim-mid) 45%, var(--hw-rim-end));
+  --hw-highlight: #ffffff1f;
+  --hw-scrim: #141518e0;
+  --hw-ink: white;
+  --hw-surface: var(--hw-satin);
+  /* Level controls (v2 parity): the lit edge, and the strong and faint tints of the filled amount. */
+  --hw-level-strong: color-mix(in srgb, var(--hw-color) 18%, transparent);
+  --hw-level-faint: color-mix(in srgb, var(--hw-color) 4%, transparent);
+  /* The unfilled part of a drawn gauge or ring. */
+  --hw-track: color-mix(in srgb, var(--hw-color) 16%, transparent);
+  --hw-blur: none;
+  color-scheme: dark;
+  color: var(--hw-primary);
+  background: var(--hw-surface);
+  border-radius: var(--hw-corner);
+  corner-shape: var(--hw-corner-shape);
+  box-shadow: var(--hw-shadow), inset 0 1px var(--hw-highlight);
+  -webkit-backdrop-filter: var(--hw-blur);
+  backdrop-filter: var(--hw-blur);
+}
+
+@supports (corner-shape: squircle) {
+  .hw { --hw-boost: 1.75; --hw-corner-shape: squircle; }
+}
+.hw[data-shape="capsule"] {
+  --hw-corner-shape: round;
+  --hw-corner: 9999px;
+}
+/* Continuous capsules (ADR-032, doc 31 §2): the renderer fits an outline whose straight edges bend gradually into the
+   round ends, as iOS draws them (capsule.ts), and clips the tile to it, so bleed children and the backdrop follow it too.
+   The rim is a ring of the same outline. The clip would cut the tile's own shadow, so the .hw-capsule-shadow pill just
+   before the tile draws it, a hair inside the continuous outline. Focus rings sit inside the tile and survive the clip. */
+.hw[data-continuous] { clip-path: var(--hw-capsule-clip); }
+.hw[data-continuous]::before {
+  border: 0;
+  -webkit-mask: none;
+  mask: none;
+  background: var(--hw-rim);
+  clip-path: var(--hw-capsule-rim);
+}
+.hw-capsule-shadow { display: none; }
+.hw-capsule-shadow:has(+ .hw[data-continuous]) {
+  display: block;
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 9999px;
+  pointer-events: none;
+  box-shadow: var(--hw-shadow);
+}
+/* A lit (checked) control glows in its key colour, so its pill does too. */
+.hw-capsule-shadow:has(+ .hw[data-continuous] > .hw-control[aria-checked="true"]:not([data-plain="true"])) {
+  box-shadow: var(--hw-shadow), var(--hw-glow);
+}
+:is(.hw, .hw-capsule-shadow):where([data-theme="light"]) {
+  color-scheme: light;
+  --hw-level-strong: color-mix(in srgb, var(--hw-color) 24%, transparent);
+  --hw-level-faint: color-mix(in srgb, var(--hw-color) 7%, transparent);
+  --hw-track: color-mix(in srgb, var(--hw-color) 20%, transparent);
+  --hw-primary: #101214;
+  --hw-secondary: #44464e;
+  --hw-satin-top: #f3f3f1; --hw-satin-bottom: #e2e2df;
+  --hw-rim-start: white; --hw-rim-mid: #ffffff40; --hw-rim-end: #ffffffb3;
+  --hw-highlight: #ffffffe6;
+  --hw-shadow: 0 6px 14px -2px #0000001f, 0 1px 2px #00000014;
+  --hw-scrim: #f4f4f2eb;
+  --hw-ink: black;
+}
+
+/* The dense scrim is also the fallback when the host lacks backdrop blur. */
+.hw:where([data-surface="glass"]) { --hw-satin-top: var(--hw-scrim); --hw-satin-bottom: var(--hw-scrim); }
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :is(.hw, .hw-capsule-shadow):where([data-surface="glass"]) {
+    --hw-satin-top: #141518d9; --hw-satin-bottom: #141518d9;
+    --hw-rim-start: #ffffff40; --hw-rim-mid: #ffffff0a; --hw-rim-end: #ffffff1f;
+    --hw-highlight: #ffffff14;
+    --hw-shadow: 0 4px 12px #00000059;
+    --hw-blur: blur(calc(20 * var(--hw-unit))) saturate(1.4);
+  }
+  :is(.hw, .hw-capsule-shadow):where([data-surface="glass"][data-theme="light"]) {
+    --hw-satin-top: #ffffffd9; --hw-satin-bottom: #ffffffd9;
+    --hw-rim-start: white; --hw-rim-mid: #ffffff80; --hw-rim-end: #ffffffe6;
+    --hw-shadow: 0 6px 14px -2px #0000001a;
+    --hw-highlight: #ffffff80;
+  }
+}
+
+/* Tinted follows the host's key. Full colour keeps the resolved palette.
+   Mix the accent towards the foreground for readable small labels. */
+.hw[data-tinted="true"] {
+  --hw-wash: color-mix(in srgb, var(--hw-color) 6%, transparent);
+  --hw-surface: linear-gradient(var(--hw-wash), var(--hw-wash)), var(--hw-satin);
+}
+.hw [data-accent="true"] { color: color-mix(in srgb, var(--hw-color) 35%, var(--hw-ink)); }
+
+/* A physical transparent border keeps both edges even at fractional device
+   coordinates. Without mask compositing keep a plain, transparent hairline. */
+.hw::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  border: 1.5px solid var(--hw-highlight);
+  border-radius: inherit;
+  corner-shape: inherit;
+}
+@supports (mask-composite: exclude) {
+  .hw::before {
+    border-color: transparent;
+    background: var(--hw-rim) border-box;
+    mask: linear-gradient(black 0 0) padding-box exclude, linear-gradient(black 0 0) border-box;
+  }
+}
+
+/* Controls remain operable at the full host bounds. The topmost rim and
+   pointer feedback are passive. Smaller controls retain local focus cues. */
+.hw > .hw-control {
+  border-radius: inherit;
+  corner-shape: inherit;
+}
+/* A switch's face is drawn from colour stops (control-motion.css) so on and off glide: clear off, lit on. */
+.hw > .hw-control[role="switch"]:not([data-plain="true"]) {
+  background: linear-gradient(var(--hw-face-top), var(--hw-face-bottom));
+}
+.hw > .hw-control[aria-checked="true"]:not([data-plain="true"]) {
+  --hw-secondary: #252832;
+  --hw-ink: black;
+  color: #101214;
+  --hw-face-top: color-mix(in srgb, var(--hw-color) 48%, white);
+  --hw-face-bottom: color-mix(in srgb, var(--hw-color) 38%, #ecedef);
+  background: linear-gradient(var(--hw-face-top), var(--hw-face-bottom));
+  box-shadow: inset 0 1px #ffffffb3;
+}
+@supports selector(:has(*)) {
+  .hw:has(> .hw-control[aria-checked="true"]:not([data-plain="true"])) {
+    --hw-rim-start: white; --hw-rim-mid: #ffffff59; --hw-rim-end: #ffffffb3;
+    box-shadow: var(--hw-shadow), var(--hw-glow);
+  }
+}
+.hw > .hw-control:active:not(:disabled, [aria-disabled="true"])::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background-color: #00000018;
+  border-radius: inherit;
+  corner-shape: inherit;
+  z-index: -1;
+}
+.hw .hw-fill {
+  background: linear-gradient(to right,
+    color-mix(in srgb, var(--hw-color) 4%, transparent),
+    color-mix(in srgb, var(--hw-color) 18%, transparent));
+  pointer-events: none;
+}
+.hw .hw-fill[data-positive="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 2px;
+  background: var(--hw-color);
+  box-shadow: var(--hw-glow);
+  mask-image: linear-gradient(black 8%, #0002 30% 70%, black 92%);
+}
+.hw-entry > .hw-row {
+  background: color-mix(in srgb, var(--hw-color) 10%, transparent);
+  border-radius: min(var(--hw-concentric), calc(8 * var(--hw-radius-unit)));
+  corner-shape: var(--hw-corner-shape);
+}
+
+/* Bare tiles (doc 31 §3): the Owner turned the surface off. No fill, rim, blur or shadow, so no clip either; the content
+   keeps its inset. The renderer already gives a bare tile the page's tone, and a soft halo of the opposite tone keeps
+   text readable over busy patches of a page image. Low power keeps one layer of it. */
+.hw[data-bare] {
+  --hw-halo: 0 1px 2px #00000066, 0 0 12px #00000059;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  text-shadow: var(--hw-halo);
+}
+.hw[data-bare][data-theme="light"] { --hw-halo: 0 1px 2px #ffffff80, 0 0 12px #ffffff73; }
+.hw[data-bare][data-quiet="true"] { --hw-halo: 0 1px 3px #00000080; }
+.hw[data-bare][data-quiet="true"][data-theme="light"] { --hw-halo: 0 1px 3px #ffffff99; }
+.hw[data-bare]::before { content: none; }
+
+/* Full Page backgrounds (doc 35). A page never draws the tile surface. With the page's wallpaper it is bare (above).
+   Otherwise the host draws what it asks for behind it, in the wallpaper's place: the plain display canvas, for faces that
+   must read at once (alarms, the plain cover), or a shader (page-background.tsx). */
+.hw:is([data-page-background="theme"], [data-page-background="shader"]) {
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.hw:is([data-page-background="theme"], [data-page-background="shader"])::before { content: none; }
+
+/* Keep surface geometry independent from the power setting. */
+:is(.hw, .hw-capsule-shadow)[data-quiet="true"] {
+  --hw-blur: none;
+  --hw-glow: 0 0 0 transparent;
+  --hw-shadow: 0 2px 4px #00000029;
+}
+/* Low power trades glass blur for the dense scrim. Kept at the plain glass weight so a lit tile (below) keeps its fill. */
+.hw[data-quiet="true"]:where([data-surface="glass"]) { --hw-satin-top: var(--hw-scrim); --hw-satin-bottom: var(--hw-scrim); }
+@media (prefers-reduced-motion: reduce) {
+  :is(.hw, .hw-capsule-shadow) {
+    --hw-blur: none;
+    --hw-glow: 0 0 0 transparent;
+    --hw-shadow: 0 2px 4px #00000029;
+  }
+  .hw:where([data-surface="glass"]) { --hw-satin-top: var(--hw-scrim); --hw-satin-bottom: var(--hw-scrim); }
+}
+@media (forced-colors: active) {
+  .hw::before { background: none; mask: none; border-color: CanvasText; }
+  .hw .hw-fill { border-color: Highlight; }
+}
+
+/* v2's lit tile (HAK-291), declared by a layout's `lit`: the key colour (or a light's warmth, as --hw-lit-key) at mid
+   lightness, dark lit ink and a faint key glow, from v2's litColors in OKLCH. A partly-on group is half lit instead:
+   a key wash over the satin and a key outline, keeping the theme's ink. */
+.hw {
+  --hw-lit-key: var(--hw-color);
+  --hw-lit-top: color-mix(in srgb, var(--hw-lit-key) 30%, white);
+  --hw-lit-bottom: color-mix(in srgb, var(--hw-lit-key) 45%, white);
+  --hw-lit-ink: color-mix(in srgb, var(--hw-lit-key) 20%, black);
+  --hw-lit-icon: color-mix(in srgb, var(--hw-lit-key) 55%, black);
+  --hw-lit-edge: var(--hw-lit-key);
+  --hw-lit-fill: color-mix(in srgb, var(--hw-lit-key) 55%, black);
+  --hw-chip-off: #ffffff1f;
+}
+.hw:where([data-theme="light"]) { --hw-chip-off: #1012140f; }
+@supports (color: oklch(from red l c h)) {
+  .hw {
+    --hw-lit-top: oklch(from var(--hw-lit-key) .881 min(c, .062) h);
+    --hw-lit-bottom: oklch(from var(--hw-lit-key) .811 min(c, .086) h);
+    --hw-lit-ink: oklch(from var(--hw-lit-key) .2 min(c, .03) h);
+    --hw-lit-icon: oklch(from var(--hw-lit-key) .425 min(c, .1) h);
+    --hw-lit-chip: oklch(from var(--hw-lit-key) .894 min(c, .06) h);
+    --hw-lit-fill: oklch(from var(--hw-lit-key) .5 min(c, .12) h);
+  }
+  .hw:where([data-theme="light"]) {
+    --hw-lit-top: oklch(from var(--hw-lit-key) .894 min(c, .062) h);
+    --hw-lit-bottom: oklch(from var(--hw-lit-key) .822 min(c, .086) h);
+    --hw-lit-edge: oklch(from var(--hw-lit-key) .67 min(c, .14) h);
+  }
+}
+.hw[data-lit="on"] {
+  --hw-primary: var(--hw-lit-ink);
+  --hw-secondary: color-mix(in srgb, var(--hw-lit-ink) 70%, transparent);
+  --hw-ink: var(--hw-lit-ink);
+  --hw-highlight: #ffffffb3;
+  --hw-rim-start: #ffffff; --hw-rim-mid: #ffffff59; --hw-rim-end: #ffffffb3;
+  --hw-satin-top: var(--hw-lit-top); --hw-satin-bottom: var(--hw-lit-bottom);
+  --hw-surface: var(--hw-satin);
+  color-scheme: light;
+  box-shadow: 0 0 22px color-mix(in srgb, var(--hw-lit-edge) 40%, transparent), 0 2px 4px #00000080, inset 0 1px var(--hw-highlight);
+}
+/* As v2: a lit tile's glyphs take the lit icon ink, and a range on it is drawn in the lit edge colour (a light's
+   warmth), never the display key. */
+.hw[data-lit="on"] svg[fill="currentColor"]:not(.hw-disc *) { color: var(--hw-lit-icon); }
+/* The lit tile is pale, so the level is a darker wash of the light's own hue (--hw-lit-fill, mid lightness) that is
+   strongest at its end: a light at 5,350 K still shows where its level ends, in every theme and in Low power. The
+   ruler and hairline (below) are drawn in the lit ink. */
+.hw[data-lit="on"] .hw-control[role="slider"] {
+  --hw-track-strong: color-mix(in srgb, var(--hw-lit-fill) 34%, transparent);
+  --hw-track-faint: color-mix(in srgb, var(--hw-lit-fill) 20%, transparent);
+}
+.hw[data-lit="on"] .hw-control[role="slider"] > .hw-fill {
+  background: linear-gradient(to right, var(--hw-track-faint), var(--hw-track-strong));
+}
+.hw:where([data-theme="light"])[data-lit="on"] {
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--hw-lit-edge) 35%, transparent), 0 1px 2px #0000001f, inset 0 1px var(--hw-highlight);
+}
+.hw:where([data-surface="glass"])[data-lit="on"] {
+  --hw-satin-top: color-mix(in srgb, var(--hw-lit-top) 92%, transparent); --hw-satin-bottom: color-mix(in srgb, var(--hw-lit-bottom) 88%, transparent);
+}
+.hw[data-quiet="true"][data-lit="on"] { box-shadow: 0 2px 4px #00000040, inset 0 1px var(--hw-highlight); }
+.hw[data-lit="mixed"] {
+  --hw-surface: linear-gradient(color-mix(in srgb, var(--hw-lit-edge) 18%, transparent), color-mix(in srgb, var(--hw-lit-edge) 18%, transparent)), var(--hw-satin);
+  box-shadow: var(--hw-shadow), inset 0 1px var(--hw-highlight), inset 0 0 0 1.5px var(--hw-lit-edge);
+}
+.hw:where([data-theme="light"])[data-lit="mixed"] {
+  --hw-surface: linear-gradient(color-mix(in srgb, var(--hw-lit-edge) 24%, transparent), color-mix(in srgb, var(--hw-lit-edge) 24%, transparent)), var(--hw-satin);
+}
+/* v2's icon switch chip (HAK-291): a disc with `lit` is the state, a faint chip off and the lit key chip on. */
+.hw .hw-disc[data-lit] { background: var(--hw-chip-off); color: var(--hw-secondary); }
+.hw .hw-disc[data-lit="true"] { background: var(--hw-lit-chip, var(--hw-lit-top)); color: var(--hw-lit-icon); }
+/* v2's Warmth tile (HAK-292): a range with `gradient: 'warmth'` paints the tile warm to cool across its range, muted
+   under a dark wash, in white ink; the level is a glowing white edge rather than a fill. */
+.hw .hw-control[data-gradient="warmth"] {
+  background: linear-gradient(#0000004d, #00000026), var(--hw-range-gradient);
+  border-radius: inherit; corner-shape: inherit;
+  --hw-primary: #ffffff; --hw-secondary: #ffffffcc; --hw-ink: #ffffff; color: #ffffff;
+}
+/* No fill, whatever the drag mode or direction paints (composition.css): the gradient is the track. Its level is the
+   H1 hairline and ruler below, in white. */
+:is(.hw, .hw[dir]) .hw-control[data-gradient="warmth"][data-axis][data-drag-mode] > .hw-fill { background: none; }
+
+/* A tile slider's level (HAK-360, Jimmy's pick "H1" after a scrubber mock): the wash, a 1 px hairline across the tile at
+   its end, and a tick ruler along the bottom (the trailing edge when vertical), like a camera or photo editor's dial:
+   dim ticks across, bright ones up to the level, a tall tick at the level. All in the tile's ink, so a lit tile draws
+   them in its lit ink and Warmth in white. The ruler sits clear of the text; the hairline is thin enough to pass under it. */
+.hw .hw-control[role="slider"]:not([data-track]) {
+  --hw-tick: currentColor; --hw-tick-gap: calc(7 * var(--u)); --hw-tick-size: calc(5 * var(--u)); --hw-tick-inset: calc(4 * var(--u));
+}
+.hw .hw-control[role="slider"][data-axis="vertical"]:not([data-track]) { --hw-tick-to: to top; }
+.hw[dir="rtl"] .hw-control[role="slider"][data-axis="horizontal"]:not([data-track]) { --hw-tick-to: to left; }
+.hw .hw-control[role="slider"]:not([data-track]) > .hw-ruler,
+.hw .hw-control[role="slider"]:not([data-track]) > .hw-fill::before {
+  content: ""; position: absolute; pointer-events: none;
+  background: repeating-linear-gradient(var(--hw-tick-to, to right), var(--hw-tick-ink) 0 1px, transparent 1px var(--hw-tick-gap));
+}
+.hw .hw-control[role="slider"]:not([data-track]) > .hw-ruler { z-index: -1; --hw-tick-ink: color-mix(in srgb, var(--hw-tick) 28%, transparent); }
+.hw .hw-control[role="slider"]:not([data-track]) > .hw-fill::before { --hw-tick-ink: color-mix(in srgb, var(--hw-tick) 75%, transparent); }
+.hw .hw-control[role="slider"][data-axis="horizontal"]:not([data-track]) > .hw-ruler,
+.hw .hw-control[role="slider"][data-axis="horizontal"]:not([data-track]) > .hw-fill::before {
+  inset-inline: 0; bottom: var(--hw-tick-inset); height: var(--hw-tick-size);
+}
+.hw .hw-control[role="slider"][data-axis="vertical"]:not([data-track]) > .hw-ruler,
+.hw .hw-control[role="slider"][data-axis="vertical"]:not([data-track]) > .hw-fill::before {
+  inset-block: 0; inset-inline-end: var(--hw-tick-inset); width: var(--hw-tick-size);
+}
+/* The hairline at the level and the tall tick on the ruler, drawn as two layers of one 3 px strip centred on the fill's
+   edge, so both land on the same pixel column however the edge rounds. */
+.hw .hw-control[role="slider"]:not([data-track]) {
+  --hw-hairline: color-mix(in srgb, var(--hw-tick) 38%, transparent);
+  --hw-tick-tall: calc(var(--hw-tick-size) + 8 * var(--u));
+  --hw-tick-tall-at: calc(var(--hw-tick-inset) - 1.5 * var(--u));
+}
+.hw .hw-control[role="slider"]:not([data-track]) > .hw-fill[data-positive="true"] { box-shadow: none; }
+.hw .hw-control[role="slider"]:not([data-track]) > .hw-fill[data-positive="true"]::after {
+  content: ""; position: absolute; border-radius: 0; mask-image: none; box-shadow: none; filter: none;
+  background-color: transparent; background-repeat: no-repeat;
+}
+.hw .hw-control[role="slider"][data-axis="horizontal"]:not([data-track]) > .hw-fill[data-positive="true"]::after {
+  inset: 0 auto; inset-inline-end: -1.5px; width: 3px; height: auto;
+  /* The tall tick is a body with a round cap at each end (a pill), over the hairline. */
+  background-image: radial-gradient(circle closest-side, var(--hw-tick) 99%, transparent), radial-gradient(circle closest-side, var(--hw-tick) 99%, transparent), linear-gradient(var(--hw-tick), var(--hw-tick)), linear-gradient(var(--hw-hairline), var(--hw-hairline));
+  background-size: 3px 3px, 3px 3px, 3px calc(var(--hw-tick-tall) - 3px), 1px 100%;
+  background-position: center bottom var(--hw-tick-tall-at), center bottom calc(var(--hw-tick-tall-at) + var(--hw-tick-tall) - 3px),
+    center bottom calc(var(--hw-tick-tall-at) + 1.5px), center;
+}
+.hw .hw-control[role="slider"][data-axis="vertical"]:not([data-track]) > .hw-fill[data-positive="true"]::after {
+  inset: -1.5px 0 auto; height: 3px; width: auto;
+  background-image: radial-gradient(circle closest-side, var(--hw-tick) 99%, transparent), radial-gradient(circle closest-side, var(--hw-tick) 99%, transparent), linear-gradient(var(--hw-tick), var(--hw-tick)), linear-gradient(var(--hw-hairline), var(--hw-hairline));
+  background-size: 3px 3px, 3px 3px, calc(var(--hw-tick-tall) - 3px) 3px, 100% 1px;
+  background-position: right var(--hw-tick-tall-at) center, right calc(var(--hw-tick-tall-at) + var(--hw-tick-tall) - 3px) center,
+    right calc(var(--hw-tick-tall-at) + 1.5px) center, center;
+}
+.hw[dir="rtl"] .hw-control[role="slider"][data-axis="vertical"]:not([data-track]) > .hw-fill[data-positive="true"]::after {
+  background-position: left var(--hw-tick-tall-at) center, left calc(var(--hw-tick-tall-at) + var(--hw-tick-tall) - 3px) center,
+    left calc(var(--hw-tick-tall-at) + 1.5px) center, center;
+}
+/* Warmth's tile is the scale itself: no wash, a white hairline and tick lifted by a soft glow. */
+.hw .hw-control[data-gradient="warmth"]:not([data-track]) { --hw-hairline: #ffffff8c; }
+.hw .hw-control[data-gradient="warmth"] > .hw-fill[data-positive="true"]::after { filter: drop-shadow(0 0 3px #ffffff99); }
+.hw .hw-drawer .hw-ruler, .hw-drawer .hw-ruler { display: none; }
+
+/* v2's attention tone (HAK-310), declared by a layout's `attention`: an amber wash over the finish with an amber rim;
+   discs turn amber with a dark glyph. Text keeps the theme's ink, so it reads in every appearance. */
+.hw {
+  --hw-attention: #f2b45a;
+  --hw-attention-tint: #f2b45a2e;
+  --hw-attention-edge: #f2b45a8c;
+  --hw-attention-glyph: #2b1c05;
+}
+.hw:where([data-theme="light"]) { --hw-attention: #e09a2c; --hw-attention-tint: #f5b2473d; --hw-attention-edge: #d98f1fa6; }
+.hw[data-tone="attention"] {
+  --hw-surface: linear-gradient(var(--hw-attention-tint), var(--hw-attention-tint)), var(--hw-satin);
+  box-shadow: var(--hw-shadow), inset 0 1px var(--hw-highlight), inset 0 0 0 1.5px var(--hw-attention-edge);
+}
+.hw[data-tone="attention"] .hw-disc { background: var(--hw-attention); color: var(--hw-attention-glyph); }
+/* A continuous capsule is clipped to its own path, but an inset ring is drawn on the round pill, so the clip shaved
+   the mixed and attention outlines thin at the shoulders. There the outline is drawn in the rim's ring instead, which
+   is cut from the same path, under the rim's own sheen as before. */
+/* Likewise the top highlight: an inset shadow follows the round pill, so past the shoulders the clip cut it off the
+   outline. A continuous tile draws no box shadow of its own (its pill draws the outer ones, which the clip would cut
+   anyway); the highlight is a sliver of the continuous path laid over the surface instead. */
+.hw[data-continuous] { box-shadow: none !important; }
+.hw[data-continuous]::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: var(--hw-highlight);
+  clip-path: var(--hw-capsule-highlight);
+}
+.hw[data-continuous][data-lit="mixed"]::before { background: var(--hw-rim), linear-gradient(var(--hw-lit-edge), var(--hw-lit-edge)); }
+.hw[data-continuous][data-tone="attention"]::before {
+  background: var(--hw-rim), linear-gradient(var(--hw-attention-edge), var(--hw-attention-edge));
+}
+
+/* v2's progress ring around a chip (HAK-310): 4 units outside the chip, which keeps its place in the row. A known
+   position fills it in the key colour; none turns a quarter arc, still under reduced motion and Low power. */
+.hw .hw-ring {
+  position: relative; display: grid; flex: none; place-items: center;
+  width: calc(48 * var(--u)); height: calc(48 * var(--u)); margin: calc(-4 * var(--u));
+}
+.hw .hw-ring > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hw .hw-ring circle { fill: none; stroke: var(--hw-color); stroke-width: 2; stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; }
+.hw .hw-ring[data-indeterminate] > svg { animation: hw-ring-spin 1.4s linear infinite; }
+.hw[data-quiet="true"] .hw-ring[data-indeterminate] > svg { animation: none; }
+@media (prefers-reduced-motion: reduce) { .hw .hw-ring[data-indeterminate] > svg { animation: none; } }
+@keyframes hw-ring-spin { to { transform: rotate(1turn); } }
+
+/* v2's filled buttons (HAK-310). Round: a 44-unit circle. Pill: a 30-unit capsule around its glyph and label, keeping a
+   44 px target by reaching past its edges. Wide: a 30-unit capsule sharing the row's free width. Accent lights it, as
+   Stop while a cover moves. */
+.hw .hw-control[data-shape] {
+  position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; align-self: center;
+  min-width: 0; min-height: 0; border: 0; border-radius: 999px; corner-shape: round; padding: 0;
+  color: var(--hw-primary); font: inherit; background: var(--hw-fill-strong);
+  --hw-fill: #ffffff14; --hw-fill-strong: #ffffff1f;
+}
+.hw:where([data-theme="light"]) .hw-control[data-shape] { --hw-fill: #1012140f; --hw-fill-strong: #10121426; }
+.hw .hw-control[data-shape="round"] { width: calc(44 * var(--u)); height: calc(44 * var(--u)); }
+.hw .hw-control[data-shape="wide"] { flex: 1; height: max(24px, calc(30 * var(--u))); }
+/* A wide or pill button's tap area is at least 44 px tall; it is drawn over the button and takes no room. */
+.hw .hw-control[data-shape="pill"] {
+  height: calc(30 * var(--u)); gap: calc(9 * var(--u)); padding-inline: calc(14 * var(--u)) calc(16 * var(--u));
+  background: var(--hw-fill);
+}
+.hw .hw-control:is([data-shape="pill"],[data-shape="wide"])::before { width: 100%; height: max(100%, 44px); }
+.hw .hw-control[data-shape]:active:not(:disabled) { filter: brightness(.92); }
+.hw .hw-control[data-shape][data-emphasis="accent"] {
+  --hw-primary: var(--hw-lit-ink); --hw-secondary: var(--hw-lit-ink);
+  color: var(--hw-lit-ink); background: linear-gradient(var(--hw-lit-top), var(--hw-lit-bottom));
+}
+.hw .hw-control[data-shape][data-emphasis="accent"] svg[fill="currentColor"] { color: var(--hw-lit-icon); }
+
+/* A turning glyph (HAK-311): one turn every 2.4 s while a fan is on, still in Low power and under reduced motion. */
+/* The glyph turns inside its still box, so the tile's layout (and its fit check) never sees the turned corners. */
+.hw .hw-spin { display: inline-flex; flex: none; overflow: clip; }
+.hw .hw-spin svg { animation: hw-ring-spin 2.4s linear infinite; }
+.hw[data-quiet="true"] .hw-spin svg { animation: none; }
+@media (prefers-reduced-motion: reduce) { .hw .hw-spin svg { animation: none; } }
+

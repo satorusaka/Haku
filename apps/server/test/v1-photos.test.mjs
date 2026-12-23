@@ -16,7 +16,7 @@ import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts
 import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
 import { readSettingsVersions } from '../src/v1/modules/displays/settings.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
-import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
+import { seedBuiltins } from '../src/v1/modules/widgets/builtins.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
 import { githubExtensions } from '../test-support/fake-github-extensions.mjs'
@@ -121,7 +121,7 @@ test('a Photos background lists its photos, shows them only on its own display a
   await lifecycle.start()
   let ownerCookie
   async function call(method, path, payload, status = 200, cookie = ownerCookie) {
-    const response = await app.inject({ method, url: (path.startsWith('/api') ? '' : '/api/v1') + path, payload, headers: { origin, 'x-haku-widget-format': '3', ...(cookie ? { cookie } : {}) } })
+    const response = await app.inject({ method, url: (path.startsWith('/api') ? '' : '/api/v1') + path, payload, headers: { origin, 'x-haku-widget-format': '1', ...(cookie ? { cookie } : {}) } })
     assert.equal(response.statusCode, status, method + ' ' + path + ' ' + response.body.slice(0, 500))
     return response
   }
@@ -270,7 +270,7 @@ test('a Photos background lists its photos, shows them only on its own display a
   assert.equal((await pool.query("SELECT next_check_at = 'infinity' AS never FROM haku_v1.photo_playlists WHERE id = $1", [both.own.playlistId])).rows[0].never, true)
 
   // Photos widgets on the page join it, each with its own shuffle, sharing the list of anything that shows the same (HAK-548).
-  await seedV3Builtins(pool)
+  await seedBuiltins(pool)
   const { rows: [{ id: definitionId }] } = await pool.query("SELECT id FROM haku_v1.widget_definitions WHERE key = 'haku.photos'")
   const { type: _, ...selection } = holidays
   const shows = { ...selection, interval: 300, order: 'shuffle', orientation: 'match' }

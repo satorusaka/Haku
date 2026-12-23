@@ -3,7 +3,7 @@ import { fireEvent, render as renderBase, screen, within } from "@testing-librar
 import type { ReactElement, ReactNode } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest"
-import { previewData, standardRegistry, type V3Manifest } from "@haku/contracts/v3"
+import { previewData, standardRegistry, type WidgetManifest } from "@haku/contracts/widgets"
 import { newWidget, withPresets, type CatalogEntry } from "./catalog"
 import { presetSuggests, suggestionCandidate } from "./preset-suggestion"
 import { resourceGroups, suggestedGroup } from "./resource-list"
@@ -19,9 +19,9 @@ Element.prototype.getAnimations ??= () => []
 beforeAll(() => { vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} }) })
 afterAll(() => { vi.unstubAllGlobals() })
 
-// The Readout with its Humidity preset, as examples/widget-v3/readout.ts declares it.
+// The Readout with its Humidity preset, as examples/widgets/readout.ts declares it.
 const { presets: _built, ...plain } = builtin("haku.readout")
-const manifest: V3Manifest = { ...plain, presets: [{
+const manifest: WidgetManifest = { ...plain, presets: [{
   key: "humidity", title: "Humidity",
   settings: { label: "Humidity", icon: "humidity_percentage", digits: 0 },
   suggest: { deviceClass: ["humidity"], words: ["humidity"] },

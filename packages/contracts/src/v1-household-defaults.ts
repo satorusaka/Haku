@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { calendarColors } from './v3/calendar-range.ts'
+import { calendarColors } from './widgets/calendar-range.ts'
 
 // Household defaults (HAK-472, doc 00 in P-HAK-17): the sources that widgets following the household use.
 

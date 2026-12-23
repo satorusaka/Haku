@@ -90,7 +90,7 @@ function snapshot(display) {
 async function attach(display, { slow = false, measure = false } = {}) {
   const begin = performance.now()
   const origin = process.env.HAKU_ORIGIN
-  const url = new URL('/api/v1/runtime/stream?widgetFormat=3', origin)
+  const url = new URL('/api/v1/runtime/stream?widgetFormat=1', origin)
   url.protocol = 'wss:'
   const socket = new WebSocket(url, v1DisplaySubprotocol, {
     headers: { origin, cookie: display.cookie }, handshakeTimeout: 6000, perMessageDeflate: false,

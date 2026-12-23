@@ -12,7 +12,7 @@ import { test } from 'node:test'
 import pg from 'pg'
 import { WebSocket } from 'ws'
 import { createV1App } from '../src/v1/app.ts'
-import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
+import { seedBuiltins } from '../src/v1/modules/widgets/builtins.ts'
 import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
 import { hashPassword } from '../src/v1/modules/identity/password.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
@@ -61,7 +61,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
   serving.username = role
   serving.password = rolePassword
   const pool = new pg.Pool({ connectionString: serving.href })
-  await seedV3Builtins(pool)
+  await seedBuiltins(pool)
   const poolConnections = new Set()
   pool.on('connect', client => poolConnections.add(client))
   pool.on('remove', client => poolConnections.delete(client))
@@ -77,7 +77,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
     announceSetupCode: code => announced.push(code) })
   const request = (method, path, { session, payload, requestOrigin = origin, server = app, remoteAddress } = {}) => server.inject({
     method, url: '/api/v1' + path, payload, remoteAddress,
-    headers: { origin: requestOrigin, 'x-haku-widget-format': '3', ...(session ? { cookie: session } : {}) },
+    headers: { origin: requestOrigin, 'x-haku-widget-format': '1', ...(session ? { cookie: session } : {}) },
   })
   const authCookie = response => response.headers['set-cookie'].split(';')[0]
   const bootstrapPayload = { username: 'HomeOwner', password, code: setupCode }
@@ -978,7 +978,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const display = (await owner('POST', spacePath + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Snapshot screen' })).json()
           const displayPath = '/displays/' + display.id
           const registration = {
-            formatVersion: 3, kind: 'widget', key: 'fixture.snapshot-power', release: '1.0.0', title: 'Snapshot power',
+            formatVersion: 1, kind: 'widget', key: 'fixture.snapshot-power', release: '1.0.0', title: 'Snapshot power',
             inputs: { light: { capability: 'light.power.v1' } }, settings: {},
             layouts: [{ footprint: '1x1', root: { type: 'toggle', value: { ref: 'light.isOn' }, action: { input: 'light', name: 'setPower' }, arg: 'isOn', label: 'Power' } }],
           }
@@ -1074,7 +1074,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await send(commandRequest(true, { revisionId: randomUUID() }))).json().code, 'REVISION_CHANGED')
 
           const baseUrl = await server.listen({ host: '127.0.0.1', port: 0 })
-          const streamUrl = 'ws' + baseUrl.slice(4) + '/api/v1/runtime/stream?widgetFormat=3'
+          const streamUrl = 'ws' + baseUrl.slice(4) + '/api/v1/runtime/stream?widgetFormat=1'
           const refused = (cookie, originHeader, protocol) => new Promise(resolve => {
             const socket = new WebSocket(streamUrl, protocol, { headers: { cookie, origin: originHeader } })
             socket.once('error', error => resolve(error.message))
@@ -1370,7 +1370,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
 
     await t.test('the Owner stages immutable widget packages and Editors can read only active versions', async () => {
       const manifest = {
-        formatVersion: 3, kind: 'widget', key: 'fixture.sensor-panel', release: '1.0.0', title: 'Fixture sensor panel',
+        formatVersion: 1, kind: 'widget', key: 'fixture.sensor-panel', release: '1.0.0', title: 'Fixture sensor panel',
         inputs: { sensor: { capability: 'sensor.number.v1' } }, settings: { label: { kind: 'text', label: 'Label', default: 'Temperature' } },
         layouts: [{ footprint: '2x2', root: { type: 'column', children: [
           { type: 'text', text: { ref: '$settings.label' } }, { type: 'value', value: { ref: 'sensor.value' } },
@@ -1438,7 +1438,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         session: ownerSession, payload: { versionId: first.id, expectedActiveVersionId: null },
       })).statusCode, 200)
       assert.deepEqual((await active()).find(definition => definition.id === first.definitionId), {
-        id: first.definitionId, key: manifest.key, title: manifest.title, activeVersionId: first.id, formatVersion: 3, retired: false, extension: null,
+        id: first.definitionId, key: manifest.key, title: manifest.title, activeVersionId: first.id, formatVersion: 1, retired: false, extension: null,
       })
       assert.deepEqual((await request('GET', path + '/' + first.id, { session: editorCookie })).json(), first)
       assert.equal((await request('GET', path + '/' + second.id, { session: editorCookie })).statusCode, 404)
@@ -1447,7 +1447,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
     await t.test('an assigned Editor publishes an active widget with a compatible Space resource', async t => {
       const owner = (method, path, payload) => request(method, path, { session: ownerSession, payload })
       const manifest = {
-        formatVersion: 3, kind: 'widget', key: 'fixture.binding-panel', release: '1.0.0', title: 'Binding panel',
+        formatVersion: 1, kind: 'widget', key: 'fixture.binding-panel', release: '1.0.0', title: 'Binding panel',
         inputs: { power: { capability: 'light.power.v1' } }, settings: { label: { kind: 'text', label: 'Label', default: 'Light' } },
         layouts: [{ footprint: '2x2', root: { type: 'toggle', value: { ref: 'power.isOn' }, action: { input: 'power', name: 'setPower' }, arg: 'isOn', label: 'Power' } }],
       }
@@ -1663,7 +1663,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
     await t.test('widget upgrade and rollback republish across Spaces atomically without editing drafts', async () => {
       const owner = (method, path, payload) => request(method, path, { session: ownerSession, payload })
       const manifest = {
-        formatVersion: 3, kind: 'widget', key: 'fixture.shared-caption', release: '1.0.0', title: 'First presentation',
+        formatVersion: 1, kind: 'widget', key: 'fixture.shared-caption', release: '1.0.0', title: 'First presentation',
         inputs: {}, settings: { caption: { kind: 'text', label: 'Caption', default: 'Default' } },
         layouts: ['2x2', '3x2'].map(footprint => ({ footprint, root: { type: 'text', text: { ref: '$settings.caption' } } })),
       }

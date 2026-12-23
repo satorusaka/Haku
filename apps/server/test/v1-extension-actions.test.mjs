@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import pg from 'pg'
 import { v1RuntimeSnapshotSchema } from '@haku/contracts'
 import { createV1App } from '../src/v1/app.ts'
-import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
+import { seedBuiltins } from '../src/v1/modules/widgets/builtins.ts'
 import { acquireV1Database } from '../src/v1/database.ts'
 import { sha256 } from '@haku/extension-host/release'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
@@ -37,7 +37,7 @@ const graph = {
   },
 }
 const widget = {
-  formatVersion: 3, kind: 'widget', key: 'example.contrib.graph', release: '1.0.0', title: 'Contributions',
+  formatVersion: 1, kind: 'widget', key: 'example.contrib.graph', release: '1.0.0', title: 'Contributions',
   inputs: { contrib: { capability: graph.name } }, settings: {},
   layouts: [{
     footprint: '4x2', root: { type: 'column', children: [
@@ -125,7 +125,7 @@ test('extension modules serve their own capabilities and actions for linked conn
   url.username = role
   url.password = rolePassword
   pool = new pg.Pool({ connectionString: url.href })
-  await seedV3Builtins(pool)
+  await seedBuiltins(pool)
 
   // The same code as a development module, whose connection isn't linked to the extension.
   const runtimeModules = new Map([['plain', { name: 'plain', code, trustedCertificates: {}, runtime: runtimeDeclarationSchema.parse({ refreshSeconds: 15 }) }]])
@@ -139,7 +139,7 @@ test('extension modules serve their own capabilities and actions for linked conn
   })
   await lifecycle.start()
   await commands.start()
-  const inject = (method, path, payload, cookie) => app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '3', ...(cookie ? { cookie } : {}) } })
+  const inject = (method, path, payload, cookie) => app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '1', ...(cookie ? { cookie } : {}) } })
   const login = await inject('POST', '/auth/bootstrap', { code: setupCode, username: 'Owner', password })
   const ownerCookie = login.headers['set-cookie'].split(';')[0]
   async function owner(method, path, payload, status = 200) {

@@ -20,7 +20,7 @@ import { createRuntimeCommands } from './modules/runtime/commands.ts'
 import { pruneExpiredAudit } from './modules/operations/audit.ts'
 import { pruneUnusedImages } from './modules/backgrounds/images.ts'
 import { invalidateV1RestoredAccess } from './restore.ts'
-import { seedV3Builtins } from './modules/widgets/v3-builtins.ts'
+import { seedBuiltins } from './modules/widgets/builtins.ts'
 
 export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-v1' | 'invalidate-restored-access-v1', env: NodeJS.ProcessEnv) {
   const migrations = await readV1Migrations()
@@ -73,8 +73,6 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
   const builtAt = env.HAKU_BUILD_DATE?.trim() || null
   if (builtAt && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(builtAt)) throw new V1StartupError('Invalid Haku build date.')
   requireArgon2()
-  // Widget format 2 is gone (HAK-329); a leftover setting that asks for it is a deployment to fix, not to ignore.
-  if (env.HAKU_WIDGET_FORMAT && env.HAKU_WIDGET_FORMAT !== '3') throw new V1StartupError('Haku runs widget format 3 only. Remove HAKU_WIDGET_FORMAT.')
   let ready = false
   let maintenanceAt = 0
   let timer: NodeJS.Timeout | undefined
@@ -137,7 +135,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     const config = typeof connection === 'string' ? { connectionString: connection } : connection
     pool = new pg.Pool({ ...config, max: 8, connectionTimeoutMillis: 5000, statement_timeout: 4000 })
     pool.on('error', () => app?.log.warn('An idle Haku v1 database connection closed'))
-    await seedV3Builtins(pool)
+    await seedBuiltins(pool)
     await syncBundledExtensions(pool, (id, error) => console.warn(`Haku v1 could not update ${id}, so its earlier version keeps running.`, error),
       { homeAssistant: homeAssistantExtensionOn(env) })
     await switchHomeAssistant(pool, secret, homeAssistantExtensionOn(env) ? 'extension' : 'built-in',

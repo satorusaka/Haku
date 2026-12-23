@@ -11,7 +11,7 @@ import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts
 import { activeCatalogIdentities, beginCatalogConnection, registerIntegration, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
 import { integrationCredentialCipher } from '../src/v1/modules/integrations/credentials.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
-import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
+import { seedBuiltins } from '../src/v1/modules/widgets/builtins.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
 
@@ -102,7 +102,7 @@ async function setup(t) {
   url.username = role
   url.password = rolePassword
   pool = new pg.Pool({ connectionString: url.href })
-  await seedV3Builtins(pool)
+  await seedBuiltins(pool)
 
   const key = randomBytes(32)
   const cipher = integrationCredentialCipher(key)
@@ -133,7 +133,7 @@ async function setup(t) {
   app = createV1App(() => true, false, { pool, origin, cursorKey: randomBytes(32), integrations: lifecycle, setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 } })
   let ownerCookie
   async function call(method, path, payload, status = 200, cookie = ownerCookie) {
-    const response = await app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '3', ...(cookie ? { cookie } : {}) } })
+    const response = await app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '1', ...(cookie ? { cookie } : {}) } })
     assert.equal(response.statusCode, status, method + ' ' + path + ' ' + response.body)
     return response
   }

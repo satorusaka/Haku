@@ -2,9 +2,9 @@
 // kind's newest occurrence as a cover, the widget's presenting input is bound to that occurrence's resource. Nothing
 // is stored for it; the snapshot and command checks ask the display events engine which resource fills it now.
 import type { V1Configuration, V1DisplayEvent } from '@haku/contracts'
-import { placedGrants, type V3Manifest } from '@haku/contracts/v3'
+import { placedGrants, type WidgetManifest } from '@haku/contracts/widgets'
 import type { PoolClient } from 'pg'
-import { readV3Registry } from '../widgets/format.ts'
+import { readWidgetRegistry } from '../widgets/format.ts'
 
 /** The resource each cover page's widget presents now, by instance: the newest event of the page's kind. */
 export function presentedResources(configuration: V1Configuration, events: readonly V1DisplayEvent[]) {
@@ -25,6 +25,6 @@ export function presentingInput(manifest: unknown, kind: string): string | undef
 
 /** The actions a cover's presenting input may send: what its page layout sends to that input. */
 export async function coverGrants(db: PoolClient, manifest: unknown, input: string) {
-  const grants = placedGrants(manifest as V3Manifest, ['page'], await readV3Registry(db))
+  const grants = placedGrants(manifest as WidgetManifest, ['page'], await readWidgetRegistry(db))
   return grants[input] ?? []
 }

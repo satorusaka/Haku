@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import pg from 'pg'
 import { v1WidgetVersionSchema } from '@haku/contracts'
 import { createV1App } from '../src/v1/app.ts'
-import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
+import { seedBuiltins } from '../src/v1/modules/widgets/builtins.ts'
 import { acquireV1Database } from '../src/v1/database.ts'
 import { sha256 } from '@haku/extension-host/release'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
@@ -35,7 +35,7 @@ const feed = {
   actions: {},
 }
 const widget = (key, release, capability = graph.name) => ({
-  formatVersion: 3, kind: 'widget', key, release, title: 'Graph', inputs: { contrib: { capability } }, settings: {},
+  formatVersion: 1, kind: 'widget', key, release, title: 'Graph', inputs: { contrib: { capability } }, settings: {},
   layouts: [{
     footprint: '4x2',
     root: capability === graph.name
@@ -106,7 +106,7 @@ test('extensions register capabilities that imported widgets can use, and names 
   url.username = role
   url.password = rolePassword
   pool = new pg.Pool({ connectionString: url.href })
-  await seedV3Builtins(pool)
+  await seedBuiltins(pool)
 
   const github = githubFixture()
   const contrib = 'example-public/contrib'
@@ -130,7 +130,7 @@ test('extensions register capabilities that imported widgets can use, and names 
   const listed = 'example-public/listed'
   const count = { name: 'example.listed.count.v1', report: { type: 'object', properties: { count: { type: 'integer', minimum: 0 } } }, actions: {} }
   const listedWidget = (release, favourites) => ({
-    formatVersion: 3, kind: 'widget', key: 'example.listed.count', release, title: 'Count',
+    formatVersion: 1, kind: 'widget', key: 'example.listed.count', release, title: 'Count',
     inputs: { counter: { capability: count.name, optional: true } }, settings: { favourites, size: { kind: 'text', label: 'Size', default: '' } },
     layouts: [{ footprint: '4x2', root: { type: 'value', value: { ref: 'counter.count' } } }],
   })
@@ -147,11 +147,11 @@ test('extensions register capabilities that imported widgets can use, and names 
   })
   let ownerCookie
   async function call(method, path, payload, status = 200) {
-    const response = await app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '3', ...(ownerCookie ? { cookie: ownerCookie } : {}) } })
+    const response = await app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '1', ...(ownerCookie ? { cookie: ownerCookie } : {}) } })
     assert.equal(response.statusCode, status, method + ' ' + path + ' ' + response.body)
     return response.body ? response.json() : undefined
   }
-  const login = await app.inject({ method: 'POST', url: '/api/v1/auth/bootstrap', headers: { origin, 'x-haku-widget-format': '3' }, payload: { code, username: 'Owner', password } })
+  const login = await app.inject({ method: 'POST', url: '/api/v1/auth/bootstrap', headers: { origin, 'x-haku-widget-format': '1' }, payload: { code, username: 'Owner', password } })
   ownerCookie = login.headers['set-cookie'].split(';')[0]
   const preview = (repository, version, status) => call('GET', `/extensions/catalog/release?repository=${repository}&version=${version}`, undefined, status)
   const approval = ({ repository, version, manifestDigest, githubId, commit }) => ({ repository, version, manifestDigest, githubId, commit })

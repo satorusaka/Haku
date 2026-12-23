@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useSearchParams } from "react-router"
-import type { CalendarColor } from "@haku/contracts/v3"
+import type { CalendarColor } from "@haku/contracts/widgets"
 import { SessionProvider } from "@/session/session"
 import { WidgetInspector, type BindableLight } from "@/features/editor/widget-inspector"
 import { useState } from "react"
@@ -16,7 +16,7 @@ import { addCoverPage, addFullPage } from "@/features/editor/model"
 import { removeOrientation } from "@/features/editor/screen"
 import { PublishReview, reviewIssues } from "@/features/editor/publish-review"
 import { catalogOf } from "@/features/editor/catalog"
-import type { V3Manifest } from "@haku/contracts/v3"
+import type { WidgetManifest } from "@haku/contracts/widgets"
 import listWidgets from "@/features/editor/sample-list-widgets.json"
 
 /** The Space's resources from the query cache, as the live editor has them, so a colour set from a chip shows at once. */
@@ -82,9 +82,9 @@ export default function EditorFixture() {
     // batteries (one renamed and recoloured), Power over a solar meter and a temperature (units that can't share a scale)
     // and Month over calendars, which keep their own colour.
     const id = (n: number) => `00000000-0000-4000-8000-0000000006${String(n).padStart(2, "0")}`
-    // examples/widget-v3/switch-grid.ts, and two list readouts (each entry's name and reading over a strip in its colour),
+    // examples/widgets/switch-grid.ts, and two list readouts (each entry's name and reading over a strip in its colour),
     // built with the SDK into sample-list-widgets.json.
-    const [switchGrid, batteriesList, powerList] = listWidgets as unknown as V3Manifest[]
+    const [switchGrid, batteriesList, powerList] = listWidgets as unknown as WidgetManifest[]
     const byKey = (key: string) => [...sampleCatalog.values()].find(entry => entry.key === key)!
     const month = byKey("haku.month")
     const catalog = new Map([...sampleCatalog, ...catalogOf([

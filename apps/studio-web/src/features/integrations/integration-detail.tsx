@@ -162,8 +162,8 @@ function IntegrationContent({ integration, heading, error }: {
           <TabsTab value="overview">Overview</TabsTab>
           {declared.length > 0 && <TabsTab value="settings">Settings</TabsTab>}
           <TabsTab value="resources">Resources</TabsTab>
-          {/* HAK-264: the kinds this integration raises, with Send test. Disabled until the v3 cutover. */}
-          <TabsTab value="events" disabled title="With SDK v3">Events</TabsTab>
+          {/* HAK-264: the kinds this integration raises, with Send test. Disabled until the cutover. */}
+          <TabsTab value="events" disabled title="With SDK">Events</TabsTab>
         </TabsList>
       </div>
       <TabsPanel value="overview">

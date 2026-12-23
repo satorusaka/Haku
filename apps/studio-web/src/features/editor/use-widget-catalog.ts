@@ -9,7 +9,7 @@ export function useWidgetCatalog(enabled = true) {
   const versions = useQueries({
     queries: (definitions.data ?? []).map(widget => ({
       queryKey: ["editor", "widgets", widget.id, widget.activeVersionId],
-      queryFn: ({ signal }: { signal: AbortSignal }) => studioApi.widgetVersionV3(widget.id, widget.activeVersionId, signal),
+      queryFn: ({ signal }: { signal: AbortSignal }) => studioApi.widgetVersion(widget.id, widget.activeVersionId, signal),
     })),
   })
   const versionsReady = versions.every(query => query.isSuccess)

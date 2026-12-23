@@ -4,14 +4,14 @@ import {
   householdDefaultCapabilities, v1BoundResourceIds, v1ConfigurationSchema, withoutBuiltInCovers,
   type V1Binding, type V1Configuration, type V1HouseholdDefaults, type V1IntegrationReplacement, type V1IntegrationReplacementPlan,
 } from '@haku/contracts'
-import { standardRegistry } from '@haku/contracts/v3'
+import { standardRegistry, type WidgetManifest } from '@haku/contracts/widgets'
 import type { Pool, PoolClient } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
 import { recordAudit, type AuditActor } from '../operations/audit.ts'
 import { displaysShowingPhotosSql } from '../photos/playlists.ts'
 import { lockSpace } from '../spaces/store.ts'
-import type { WidgetPackage, WidgetVersion } from '../widgets/catalog.ts'
+import type { WidgetVersion } from '../widgets/catalog.ts'
 import { readHouseholdDefaults, saveHouseholdDefaults } from './household-defaults.ts'
 import { refreshHouseholdFollowers } from './household-followers.ts'
 import { appendRevision, maximumDraftVersion } from './publications.ts'
@@ -236,7 +236,7 @@ const undoMs = 15 * 60_000
 
 /** Publishes one display again with the widget versions its revision pins. */
 async function republish(db: PoolClient, displayId: string, revisionId: string, configuration: V1Configuration, audit: AuditActor) {
-  const { rows: versions } = await db.query<WidgetVersion<WidgetPackage>>(`
+  const { rows: versions } = await db.query<WidgetVersion<WidgetManifest>>(`
     SELECT DISTINCT version.id, version.definition_id AS "definitionId", version.digest,
       version.artifact AS "package", version.created_at AS "createdAt"
     FROM haku_v1.display_revision_widgets AS widget

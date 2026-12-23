@@ -6,7 +6,7 @@ import { displayReport, spaceArtworkRoute, type ArtworkRoute } from '../runtime/
 import { servesArtworkSql } from '../integrations/providers.ts'
 import { convertReport, readHouseholdUnits } from '../runtime/units.ts'
 import type { V1HouseholdFormats } from '@haku/contracts'
-import type { CalendarColor } from '@haku/contracts/v3'
+import type { CalendarColor } from '@haku/contracts/widgets'
 import { requireSpaceAccess } from './store.ts'
 
 type ResourceSummary = {

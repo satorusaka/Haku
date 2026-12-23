@@ -1,7 +1,7 @@
-import { assetSource } from '@haku/browser/v3'
+import { assetSource } from '@haku/browser/widget-lab'
 import { useEffect, useState } from "react"
-import { type Connection, fixtureEnvironment, slotContent, type Revision } from "@haku/browser/v3"
-import { WidgetPage } from "@haku/renderer-react/v3"
+import { type Connection, fixtureEnvironment, slotContent, type Revision } from "@haku/browser/widget-lab"
+import { WidgetPage } from "@haku/renderer-react/widgets"
 
 export function DevelopmentPreview({ session }: { session: Connection }) {
   const [active, setActive] = useState<Revision>()

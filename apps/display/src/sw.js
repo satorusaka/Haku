@@ -18,7 +18,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    // The v3 Display (HAK-323) also clears the shells the v2 and v1 displays left behind.
+    // Also clears the shells that displays from before v0.1.0 left behind.
     const known = key => /^haku-display-(?:v1-|v3-)?[a-f0-9]{16}$/.test(key)
     await Promise.all((await caches.keys()).filter(key => key !== version && known(key)).map(key => caches.delete(key)))
     await self.clients.claim()

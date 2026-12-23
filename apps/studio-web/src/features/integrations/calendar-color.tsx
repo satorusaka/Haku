@@ -2,8 +2,8 @@
 // colour from the calendar palette, and every widget paints the calendar in it. The Owner sets it on the calendar in
 // the integration's Resources, or from a calendar chip in the widget inspector: both change the same colour.
 import type { CSSProperties } from "react"
-import { calendarColors, type CalendarColor } from "@haku/contracts/v3"
-import { toneDark, toneLight } from "@haku/renderer-react/v3"
+import { calendarColors, type CalendarColor } from "@haku/contracts/widgets"
+import { toneDark, toneLight } from "@haku/renderer-react/widgets"
 import { Button } from "@/components/ui/button"
 import { Menu, MenuGroup, MenuGroupLabel, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu"
 import { cn } from "@/lib/utils"

@@ -12,8 +12,8 @@ import "@/styles.css"
 const root = document.getElementById("root")
 if (!root) throw new Error("Studio needs a #root element.")
 
-// Studio edits v3 widgets only; a server on another widget format answers 409 CLIENT_UPDATE_REQUIRED.
-declareWidgetFormat(3)
+// Studio edits widgets only; a server on another widget format answers 409 CLIENT_UPDATE_REQUIRED.
+declareWidgetFormat(1)
 
 const queryClient = createQueryClient()
 const router = createBrowserRouter([{ path: "*", element: <App /> }], {

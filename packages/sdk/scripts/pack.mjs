@@ -18,7 +18,7 @@ const host = JSON.parse(await readFile(join(packages, 'extension-host/package.js
 const repository = JSON.parse(await readFile(join(packages, '../package.json'), 'utf8'))
 
 const entries = {
-  v3: 'src/v3/index.ts', runtime: 'src/runtime-module.ts', extension: 'src/extension.ts', testing: 'src/testing.ts', cli: 'src/cli/main.ts',
+  widgets: 'src/widgets/index.ts', runtime: 'src/runtime-module.ts', extension: 'src/extension.ts', testing: 'src/testing.ts', cli: 'src/cli/main.ts',
 }
 const { esbuild, 'playwright-core': playwright } = source.dependencies
 const { '@haku/contracts': _, ...engine } = host.dependencies
@@ -47,7 +47,7 @@ await writeFile(join(folder, 'lib/pages/page.css'), pages[0][1].css)
 const types = join(folder, 'types')
 execFileSync(process.execPath, [join(packages, '../node_modules/typescript/bin/tsc'), '-p', join(sdk, 'scripts/tsconfig.types.json'), '--outDir', types], { stdio: 'inherit' })
 const internal = [
-  [/^@haku\/contracts$/, 'contracts/src/index.js'], [/^@haku\/contracts\/v3$/, 'contracts/src/v3/index.js'], [/^@haku\/extension-host\/(.+)$/, 'extension-host/src/$1.js'],
+  [/^@haku\/contracts$/, 'contracts/src/index.js'], [/^@haku\/contracts\/widgets$/, 'contracts/src/widgets/index.js'], [/^@haku\/extension-host\/(.+)$/, 'extension-host/src/$1.js'],
 ]
 for (const file of (await readdir(types, { recursive: true })).filter(name => name.endsWith('.d.ts'))) {
   const text = await readFile(join(types, file), 'utf8')
@@ -68,7 +68,7 @@ await writeFile(join(folder, 'package.json'), JSON.stringify({
   repository: { type: 'git', url: 'git+https://github.com/satorusaka/Haku.git', directory: 'packages/sdk' },
   engines: repository.engines,
   bin: { haku: './lib/cli.js' },
-  exports: Object.fromEntries(['v3', 'runtime', 'extension', 'testing'].map(name => [`./${name}`, { types: typesOf(name), default: `./lib/${name}.js` }])),
+  exports: Object.fromEntries(['widgets', 'runtime', 'extension', 'testing'].map(name => [`./${name}`, { types: typesOf(name), default: `./lib/${name}.js` }])),
   dependencies,
 }, null, 2) + '\n')
 await cp(join(sdk, 'README.md'), join(folder, 'README.md'))

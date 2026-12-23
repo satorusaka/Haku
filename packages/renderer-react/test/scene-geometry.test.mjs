@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { arcPath, pathData, sceneNumber, transformMatrix } from '../src/v3/scene-geometry.ts'
-import { deriveSceneClock, clockWords, deriveSun, shortDuration, deriveSweepAngles, sweepPeriods } from '../src/v3/scene-time.ts'
-import { scenePaletteColors } from '../src/v3/model.ts'
+import { arcPath, pathData, sceneNumber, transformMatrix } from '../src/widgets/scene-geometry.ts'
+import { deriveSceneClock, clockWords, deriveSun, shortDuration, deriveSweepAngles, sweepPeriods } from '../src/widgets/scene-time.ts'
+import { scenePaletteColors } from '../src/widgets/model.ts'
 
 const scope={ '$clock':{hourAngle:304.5,minuteAngle:54,shortTime:'10:09'}, '$index':0 }
 const resolve=ref=>ref.split('.').reduce((value,key)=>value?.[key],scope)
@@ -58,7 +58,7 @@ test('manifest palette names resolve by theme and tinted key without replacing s
 })
 
 test('scene viewports contain fixed sizes and fill measured boxes', async ()=>{
-  const { sceneViewport }=await import('../src/v3/scene-geometry.ts')
+  const { sceneViewport }=await import('../src/widgets/scene-geometry.ts')
   assert.deepEqual(sceneViewport([100,100],undefined),{width:100,height:100,preserve:'xMidYMid meet'})
   assert.deepEqual(sceneViewport([100,100],{width:40,height:300}),{width:100,height:100,preserve:'xMidYMid meet'})
   assert.equal(sceneViewport('fill',undefined),undefined)
@@ -69,7 +69,7 @@ test('scene viewports contain fixed sizes and fill measured boxes', async ()=>{
 })
 
 test('expression repeat counts floor, clamp to max and suppress invalid input', async ()=>{
-  const { repeatCount }=await import('../src/v3/scene-geometry.ts')
+  const { repeatCount }=await import('../src/widgets/scene-geometry.ts')
   const size=ref=>({'$scene.height':88,'$scene.width':152})[ref]
   const pitch={count:{op:'div',args:[{ref:'$scene.height'},8]},max:60}
   assert.equal(repeatCount({count:10},size),10)
@@ -81,7 +81,7 @@ test('expression repeat counts floor, clamp to max and suppress invalid input', 
 })
 
 test('dash patterns resolve expressions and fall back to solid on invalid lengths', async ()=>{
-  const { dashArray }=await import('../src/v3/scene-geometry.ts')
+  const { dashArray }=await import('../src/widgets/scene-geometry.ts')
   const unit=ref=>ref==='$scene.width'?0.75:undefined
   assert.equal(dashArray(undefined,unit),undefined)
   assert.equal(dashArray([4,{op:'mul',args:[4,{ref:'$scene.width'}]}],unit),'4 3')
@@ -90,7 +90,7 @@ test('dash patterns resolve expressions and fall back to solid on invalid length
 })
 
 test('scene glides ease in and out and take the short way round a clock', async () => {
-  const { easeInOut, glideTarget, glideValue, glideDuration } = await import('../src/v3/glide-math.ts')
+  const { easeInOut, glideTarget, glideValue, glideDuration } = await import('../src/widgets/glide-math.ts')
   assert.equal(easeInOut(0), 0)
   assert.equal(easeInOut(1), 1)
   // cubic-bezier(0.77, 0, 0.175, 1) is 0.596 at the midpoint, checked by bisecting the curve directly.
@@ -214,7 +214,7 @@ test('waits read as hours and minutes', () => {
 })
 
 test('a fixed scene sits centred, or at the start or end of the spare axis with align (Year page bars)',async()=>{
-  const { sceneViewport }=await import('../src/v3/scene-geometry.ts')
+  const { sceneViewport }=await import('../src/widgets/scene-geometry.ts')
   assert.equal(sceneViewport([280,68],{width:700,height:400}).preserve,'xMidYMid meet')
   assert.equal(sceneViewport([280,68],{width:700,height:400},'end').preserve,'xMaxYMax meet')
   assert.equal(sceneViewport([280,68],{width:700,height:400},'start').preserve,'xMinYMin meet')

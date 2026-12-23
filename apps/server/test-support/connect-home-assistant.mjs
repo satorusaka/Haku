@@ -2,7 +2,7 @@
 // when HAKU_TEST_HOME_ASSISTANT is `extension` (v1-home-assistant-extension.test.mjs).
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { standardRegistry } from '@haku/contracts/v3'
+import { standardRegistry } from '@haku/contracts/widgets'
 import { runtimeDeclarationFromManifest } from '@haku/extension-host/registry'
 import { buildRelease } from '../../../packages/sdk/src/release-files.ts'
 import { connectHomeAssistant as connectBuiltIn } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'

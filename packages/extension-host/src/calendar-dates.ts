@@ -1,8 +1,8 @@
 // A module's events for exact dates (HAK-553), as Haku accepts them for calendar widgets. Shared by the server, the
 // testing kit and `haku dev`, so all three refuse the same answers.
 import { createHash } from 'node:crypto'
-import { civilDateOf, eventDays, isCivilDate, overlaps } from '@haku/contracts/v3'
-import type { CalendarIssue, CalendarRangeEvent, CalendarRangeReport, CivilRange } from '@haku/contracts/v3'
+import { civilDateOf, eventDays, isCivilDate, overlaps } from '@haku/contracts/widgets'
+import type { CalendarIssue, CalendarRangeEvent, CalendarRangeReport, CivilRange } from '@haku/contracts/widgets'
 
 export type CalendarDatesOutcome = { report: CalendarRangeReport; issue?: undefined } | { report?: undefined; issue: CalendarIssue }
 

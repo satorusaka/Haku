@@ -6,7 +6,7 @@ import {
   PaintBoardIcon, SquareRoundCornerIcon, Sun03Icon,
 } from "@hugeicons/core-free-icons"
 import { suggestedReaction, type V1DisplaySettings } from "@haku/contracts"
-import { v3EventKindNames as eventKindNames, v3EventKinds } from "@haku/contracts/v3"
+import { displayEventKindNames as eventKindNames, displayEventKinds } from "@haku/contracts/widgets"
 import { reactionHint, reactionOptions, type Reaction } from "@/features/editor/full-page/reactions"
 import { studioApi, type DisplaySettingsDocument } from "@/api/client"
 import { fieldIssues, problemMessage } from "@/api/errors"
@@ -193,7 +193,7 @@ function SettingsForm({ displayId, document, onDialog }: {
       {/* HAK-326: per-display Cover, Rotate or Off for each event kind (Extension Runtime doc 11). Unset kinds follow the
           kind's suggestion; only the Owner can turn an alarm off. */}
       {eventKindNames.map(kind => {
-        const item = v3EventKinds[kind]
+        const item = displayEventKinds[kind]
         const role = owner ? "owner" : "editor"
         const options = Object.fromEntries(reactionOptions(item.urgency, role).filter(option => !option.disabled)
           .map(option => [option.value, option.label])) as Record<Reaction, string>

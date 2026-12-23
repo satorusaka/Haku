@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { newWidget, type CatalogEntry } from "./catalog"
 import { bindResource, type BindableLight } from "./widget-inspector"
 import { builtin } from "./sample"
-import { settingDefaults } from "./settings/v3-setting"
+import { settingDefaults } from "./settings/widget-setting"
 
 const switchPackage = builtin("haku.switch")
 

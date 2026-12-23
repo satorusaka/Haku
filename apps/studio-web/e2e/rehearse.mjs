@@ -21,7 +21,7 @@ import { opaqueToken } from '../../../apps/server/src/v1/modules/identity/sessio
 import { createIntegrationLifecycle } from '../../../apps/server/src/v1/modules/integrations/lifecycle.ts'
 import { createRuntimeCommands } from '../../../apps/server/src/v1/modules/runtime/commands.ts'
 import { migrateV1Schema, readV1Migrations } from '../../../apps/server/src/v1/schema.ts'
-import { seedV3Builtins } from '../../../apps/server/src/v1/modules/widgets/v3-builtins.ts'
+import { seedBuiltins } from '../../../apps/server/src/v1/modules/widgets/builtins.ts'
 import { fakeGitHubDevice, fakeGitHubExtensions, githubRawFromContents } from '../../../apps/server/test-support/fake-github-extensions.mjs'
 import { fakeHomeAssistant } from '../../../apps/server/test-support/fake-ha-v1.mjs'
 import { fakeCalendar } from './fake-calendars.mjs'
@@ -52,7 +52,7 @@ try {
   database.password = rolePassword
   pool = new pg.Pool({ connectionString: database.href })
   // The built-in widgets, as the server installs them at startup (HAK-329).
-  await seedV3Builtins(pool)
+  await seedBuiltins(pool)
   await syncBundledExtensions(pool, (id, error) => console.warn(id, error))
   pool.on('error', () => {})
 

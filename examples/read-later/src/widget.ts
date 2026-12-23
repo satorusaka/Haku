@@ -1,4 +1,4 @@
-import { caption, input, preview, stack, value, widget } from 'haku-sdk/v3'
+import { caption, input, preview, stack, value, widget } from 'haku-sdk/widgets'
 
 const unread = input('unread', 'sensor.number.v1')
 

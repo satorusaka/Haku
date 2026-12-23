@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { v1ConfigurationSchema } from '@haku/contracts'
 import type { V1Configuration, V1DisplayEvent, V1Navigation } from '@haku/contracts'
-import { effectiveReaction, isEventKind, v3DisplayReactionsSchema, v3EventKinds } from '@haku/contracts/v3'
-import type { V3DisplayReactions, V3EventKind, V3Reaction } from '@haku/contracts/v3'
+import { effectiveReaction, isEventKind, displayReactionsSchema, displayEventKinds } from '@haku/contracts/widgets'
+import type { DisplayReactions, DisplayEventKind, DisplayReaction } from '@haku/contracts/widgets'
 import type { Pool } from 'pg'
 import type { ObservationCache } from '../integrations/observations.ts'
 import type { EventSink, RaisedEvent } from '@haku/extension-host/events'
@@ -17,11 +17,11 @@ import type { EventSink, RaisedEvent } from '@haku/extension-host/events'
 const media = 'media.playback.v1'
 const calendar = 'calendar.events.v1'
 /** The capabilities whose resources an event can be about. */
-const eventCapabilities = [...new Set(Object.values(v3EventKinds).map(spec => spec.capability))]
+const eventCapabilities = [...new Set(Object.values(displayEventKinds).map(spec => spec.capability))]
 /** An observed signal must hold this long before displays react to it. */
 export const holdMs = 3000
 /** Media ends after this long without playing (the kind's linger). */
-export const mediaEndMs = v3EventKinds['media.playing'].lingerMs
+export const mediaEndMs = displayEventKinds['media.playing'].lingerMs
 /** A calendar event is starting for its first 10 minutes. */
 export const calendarWindowMs = 10 * 60_000
 /** A media rotation still showing after this long ends, as a backstop the display enforces too. */
@@ -31,7 +31,7 @@ const targetsRefreshMs = 15_000
 const coverLimit = 8
 
 type Occurrence = {
-  id: string; kind: V3EventKind; resourceId: string; dedupe: string
+  id: string; kind: DisplayEventKind; resourceId: string; dedupe: string
   /** When it started (ms). */
   since: number; heldFrom: number; lastSeen: number
   /** Observed signals hold before they count; raised ones count at once. */
@@ -41,16 +41,16 @@ type Occurrence = {
   /** When it resolved; it lingers for its kind's linger after. */
   resolvedAt: number | null
   /** The integration's reaction (its declaration's suggestion), which caps every display's. */
-  integration?: V3Reaction
+  integration?: DisplayReaction
   observed: boolean
 }
 type Target = { resourceId: string; capability: string; pageId: string; footprint: number; order: number }
 type Source = { resourceId: string; capability: string; integrationId: string; generation: string | null; connected: boolean }
 type Display = {
-  revisionId: string; spaceId: string; configuration: V1Configuration; reactions: V3DisplayReactions
+  revisionId: string; spaceId: string; configuration: V1Configuration; reactions: DisplayReactions
   targets: Target[]; covers: Map<string, string>
 }
-type Rotation = { occurrenceId: string; kind: V3EventKind; revisionId: string; pageId: string; returnPageId: string; navigationId: string; expiresAt: number }
+type Rotation = { occurrenceId: string; kind: DisplayEventKind; revisionId: string; pageId: string; returnPageId: string; navigationId: string; expiresAt: number }
 
 type TargetRow = {
   displayId: string; spaceId: string; revisionId: string; document: unknown; reactions: unknown
@@ -92,7 +92,7 @@ async function readTargets(pool: Pool) {
     if (!display) {
       const parsed = v1ConfigurationSchema.safeParse(row.document)
       if (!parsed.success) continue
-      const reactions = v3DisplayReactionsSchema.safeParse(row.reactions ?? {})
+      const reactions = displayReactionsSchema.safeParse(row.reactions ?? {})
       const covers = new Map(parsed.data.pages.flatMap(page => page.cover ? [[page.cover, page.id] as const] : []))
       display = { revisionId: row.revisionId, spaceId: row.spaceId, configuration: parsed.data, reactions: reactions.success ? reactions.data : {}, targets: [], covers }
       displays.set(row.displayId, display)
@@ -127,7 +127,7 @@ export async function resolveEventResource(pool: Pool, integrationId: string, ke
 }
 
 /** The navigation label older displays show: what chose the page. */
-const signalOf = (kind: V3EventKind) => kind === 'media.playing' ? 'mediaPlaying' as const : kind === 'calendar.starting' ? 'calendarEvent' as const : undefined
+const signalOf = (kind: DisplayEventKind) => kind === 'media.playing' ? 'mediaPlaying' as const : kind === 'calendar.starting' ? 'calendarEvent' as const : undefined
 
 type Options = {
   now?: () => number; tickMs?: number; reportFailure?: () => void
@@ -162,12 +162,12 @@ export function createDisplayEvents(pool: Pool, observations: ObservationCache, 
   function live(item: Occurrence, at: number) {
     if (!item.active) return false
     if (item.endsAt !== null && at >= item.endsAt) return false
-    return item.resolvedAt === null || at < item.resolvedAt + v3EventKinds[item.kind].lingerMs
+    return item.resolvedAt === null || at < item.resolvedAt + displayEventKinds[item.kind].lingerMs
   }
 
   function observe(at: number) {
     const seen = new Set<string>()
-    const track = (dedupe: string, kind: V3EventKind, resourceId: string, since: number, endsAt: number | null) => {
+    const track = (dedupe: string, kind: DisplayEventKind, resourceId: string, since: number, endsAt: number | null) => {
       seen.add(dedupe)
       const item = occurrences.get(dedupe) ?? { id: randomUUID(), kind, resourceId, dedupe, since, heldFrom: at, lastSeen: at, active: false, endsAt, resolvedAt: null, observed: true }
       item.lastSeen = at
@@ -218,7 +218,7 @@ export function createDisplayEvents(pool: Pool, observations: ObservationCache, 
       const spaceResources = new Set([...targets.displays.values()].filter(other => other.spaceId === display.spaceId)
         .flatMap(other => other.targets.map(target => target.resourceId)))
       for (const item of active) {
-        const capability = v3EventKinds[item.kind].capability
+        const capability = displayEventKinds[item.kind].capability
         const shows = display.targets.filter(target => target.resourceId === item.resourceId && target.capability === capability)
         const reaction = effectiveReaction({
           kind: item.kind, integration: item.integration, display: display.reactions[item.kind],
@@ -240,7 +240,7 @@ export function createDisplayEvents(pool: Pool, observations: ObservationCache, 
     let changed = false
     const events: V1DisplayEvent[] = showing.sort((left, right) => right.item.since - left.item.since || (left.item.id < right.item.id ? -1 : 1))
       .slice(0, coverLimit).map(({ item, pageId }) => {
-        const spec = v3EventKinds[item.kind]
+        const spec = displayEventKinds[item.kind]
         const ends = [item.endsAt, item.resolvedAt === null ? null : item.resolvedAt + spec.lingerMs].filter((value): value is number => value !== null)
         return {
           id: item.id, kind: item.kind, title: spec.title, at: new Date(item.since).toISOString(),
@@ -328,8 +328,8 @@ export function createDisplayEvents(pool: Pool, observations: ObservationCache, 
         async raise(event: RaisedEvent) {
           if (!isEventKind(event.kind)) return 'Raise a host event kind, such as media.playing.'
           const kind = event.kind
-          const resource = await resolveKey?.(integrationId, event.key, v3EventKinds[kind].capability)
-          if (!resource) return `Name a resource of ${v3EventKinds[kind].capability} from this connection.`
+          const resource = await resolveKey?.(integrationId, event.key, displayEventKinds[kind].capability)
+          if (!resource) return `Name a resource of ${displayEventKinds[kind].capability} from this connection.`
           labels.set(resource.id, resource.label)
           const dedupe = 'raised:' + integrationId + ':' + event.dedupe
           const at = now()

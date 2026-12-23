@@ -5,7 +5,7 @@ Build and test extensions for [Haku](https://github.com/satorusaka/Haku) smart d
 | Import | For |
 | --- | --- |
 | `haku-sdk/extension` | `defineExtension`, the default export of `haku.config.ts` |
-| `haku-sdk/v3` | Widgets |
+| `haku-sdk/widgets` | Widgets |
 | `haku-sdk/runtime` | Types and helpers for the module Haku runs in its sandbox |
 | `haku-sdk/testing` | `startModule`, which runs that module in the same sandbox in your tests |
 

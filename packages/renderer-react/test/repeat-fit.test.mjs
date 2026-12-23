@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { repeatFitCount } from '../src/v3/repeat-model.ts'
+import { repeatFitCount } from '../src/widgets/repeat-model.ts'
 
 test('a fitting list keeps as many whole items as the room holds', () => {
   assert.equal(repeatFitCount([40, 40, 40, 40], 130, 4), 3)
@@ -29,8 +29,8 @@ test('equal rows each need the largest shown row', () => {
 })
 
 test('a repeat sorts by a field before its limit, and counts and sums the whole list (HAK-490)', async () => {
-  const { repeatedItems } = await import('../src/v3/repeat-model.ts')
-  const { environment } = await import('../src/v3/model.ts')
+  const { repeatedItems } = await import('../src/widgets/repeat-model.ts')
+  const { environment } = await import('../src/widgets/model.ts')
   const env = environment('4x2', { timeZone: 'UTC', locale: 'en-GB', hourCycle: 'h23', now: 0 })
   const entries = [{ value: 82 }, { value: 12 }, {}, { value: 41 }]
   const scope = { levels: { entries }, $settings: { order: 'ascending' } }

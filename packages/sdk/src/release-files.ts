@@ -6,12 +6,12 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { v2CapabilityRegistry } from '@haku/contracts'
 import type { V1ExtensionManifest, V2CapabilityDefinition } from '@haku/contracts'
-import { canonicalJson, guidelineHints, isWidget, previewHints, standardRegistry, validateManifest } from '@haku/contracts/v3'
-import type { V3Manifest, V3Registry } from '@haku/contracts/v3'
+import { canonicalJson, guidelineHints, isWidget, previewHints, standardRegistry, validateManifest } from '@haku/contracts/widgets'
+import type { WidgetManifest, WidgetRegistry } from '@haku/contracts/widgets'
 import { ExtensionReleaseError, manifestPath, validateExtensionRelease } from '@haku/extension-host/release'
 import type { ExtensionConfig } from './extension.ts'
 import { runtimeModuleBuildOptions } from './runtime-module.ts'
-import { captureSources, sourceMap } from './v3/sources.ts'
+import { captureSources, sourceMap } from './widgets/sources.ts'
 import { sdkVersion } from './version.ts'
 
 export const configNames = ['haku.config.ts', 'haku.config.mts', 'haku.config.mjs', 'haku.config.js']
@@ -29,13 +29,13 @@ export class ExtensionProblem extends Error {
 
 export type Release = {
   manifest: V1ExtensionManifest
-  widgets: V3Manifest[]
+  widgets: WidgetManifest[]
   capabilities: V2CapabilityDefinition[]
   /** The bundled runtime module, when the extension has one. */
   module?: string
   /** Every file by its path from the repository root, haku-extension.json included. */
   files: Map<string, Buffer>
-  registry: V3Registry
+  registry: WidgetRegistry
   hints: string[]
 }
 
@@ -72,7 +72,7 @@ async function bundleModule(root: string, entry: string) {
 }
 
 /** Widget problems with the line of the author's source they come from. */
-function widgetProblems(widget: V3Manifest, registry: V3Registry) {
+function widgetProblems(widget: WidgetManifest, registry: WidgetRegistry) {
   const errors = validateManifest(widget, registry).filter(({ severity }) => severity === 'error')
   if (!errors.length) return []
   const pointers = sourceMap(widget)
@@ -88,8 +88,8 @@ function widgetProblems(widget: V3Manifest, registry: V3Registry) {
 export async function buildRelease(root: string, given?: ExtensionConfig): Promise<Release> {
   const { widgets = [], capabilities = [], settings, apiKey, runtime, ...about } = given ?? await loadConfig(root)
   const notWidgets = widgets.filter(widget => !widget || typeof widget !== 'object' || !isWidget(widget))
-  if (notWidgets.length) throw new ExtensionProblem(['widgets: list widgets made with haku-sdk/v3. A complication or anything else can’t ship in an extension.'])
-  const registry: V3Registry = { ...v2CapabilityRegistry(capabilities), ...standardRegistry }
+  if (notWidgets.length) throw new ExtensionProblem(['widgets: list widgets made with haku-sdk/widgets. A complication or anything else can’t ship in an extension.'])
+  const registry: WidgetRegistry = { ...v2CapabilityRegistry(capabilities), ...standardRegistry }
   const problems = widgets.flatMap(widget => widgetProblems(widget, registry))
   if (problems.length) throw new ExtensionProblem(problems)
 

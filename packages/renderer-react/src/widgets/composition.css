@@ -1,0 +1,122 @@
+.hw :is(.hw-text,.hw-value)[data-sized="true"] { font-size: calc(var(--hw-type-size) * var(--u)); }
+.hw .hw-text:is([data-lines="2"],[data-lines="3"],[data-lines="4"],[data-lines="5"],[data-lines="6"],[data-lines="7"],[data-lines="8"]) { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; overflow-wrap:anywhere; }
+/* HAK-302: phrases such as the time in words take up to four lines. */
+.hw .hw-text[data-lines="3"] { -webkit-line-clamp:3; }
+.hw .hw-text[data-lines="4"] { -webkit-line-clamp:4; }
+.hw .hw-text[data-lines="5"] { -webkit-line-clamp:5; }
+.hw .hw-text[data-lines="6"] { -webkit-line-clamp:6; }
+.hw .hw-text[data-lines="7"] { -webkit-line-clamp:7; }
+.hw .hw-text[data-lines="8"] { -webkit-line-clamp:8; }
+.hw :is(.hw-text,.hw-value)[data-leading="normal"] { line-height:1.25; }
+.hw [data-case="uppercase"] { text-transform: uppercase; }
+.hw .hw-value[data-sized="true"] { line-height:1.25; }
+.hw :is(.hw-text,.hw-value)[data-sized][data-leading="tight"] { line-height:1.1; }
+/* Tight leading sets the line box inside the face's ascent and descent, and text clips its overflow, so a descender on
+   the last line ("Thursday" in Fraunces) or a tall accent on the first was cut. Like trimmed text, tight text keeps .1em
+   of padding above and below as room for that ink, and the matching negative margin keeps the layout on the line box.
+   .1em stays above the ascenders of a line that line clamping hides. The fit inspector takes the room away while it
+   reads a tile (layout.ts), and clips the ink to the line box so it doesn't count as its containers' overflow; the text's
+   own extent past its line box is allowed up to that room (HAK-459). */
+.hw :is(.hw-text,.hw-value)[data-sized][data-leading="tight"]:not([data-trim]) { padding-block:.1em; margin-block:-.1em; }
+.hw[data-inspecting] :is(.hw-text,.hw-value)[data-sized][data-leading="tight"]:not([data-trim]) { padding-block:0; margin-block:0; overflow-y:clip; }
+/* One line of a value set closer than its face (Google Sans Code at an arranged style's 1.1) has glyph boxes past its line
+   box that are never clipped; the inspector clips them while it reads so they don't count as its row's overflow. */
+.hw[data-inspecting] .hw-value:not([data-lines],[data-trim]) { overflow-y:clip; }
+.hw .hw-value[data-unit-style="compact"] { display:flex; align-items:baseline; gap:calc(3 * var(--u)); }
+.hw > .hw-value[data-unit-style="compact"] { justify-content:center; }
+.hw .hw-value[data-value-length="long"] { zoom:.8; }
+.hw .hw-value[data-value-length="longer"] { zoom:.64; }
+.hw .hw-unit { line-height:1; color: var(--hw-secondary); font-size: calc(13 * var(--u)); font-weight: 400; }
+.hw .hw-unit[data-sized="true"] { font-size: calc(var(--hw-type-size) * var(--u)); }
+
+.hw [data-arranged] { line-height: 1.1; }
+.hw [data-arranged] > :is(.hw-column,.hw-row) { flex: none; }
+/* Beside a glyph, a column of text gives way rather than run past the tile, so a name can wrap to its lines (v2). */
+.hw .hw-row[data-arranged] > .hw-column:not([data-fill="true"],[data-give]) { flex: 0 1 auto; min-width: 0; }
+.hw [data-align="start"] { align-items: flex-start; }
+.hw [data-align="end"] { align-items: flex-end; }
+.hw [data-align="center"] { align-items: center; }
+/* A centred column centres the lines of its wrapping text too, so a two-line name sits under its icon (2×2 Button). */
+.hw .hw-column[data-align="center"] > .hw-text { text-align: center; }
+.hw [data-align="stretch"] { align-items: stretch; }
+.hw [data-align="baseline"] { align-items: baseline; }
+.hw [data-justify="start"] { justify-content: flex-start; }
+.hw [data-justify="center"] { justify-content: center; }
+.hw [data-justify="end"] { justify-content: flex-end; }
+.hw [data-justify="between"] { justify-content: space-between; }
+.hw [data-fill="true"] { flex: 1; align-self: stretch; min-height: 0; }
+.hw [data-arranged] > [data-fill="true"] { flex: 1; }
+.hw [data-arranged] svg { flex: none; }
+.hw [data-arranged] > .hw-scene { flex:1 1 0; align-self:stretch; min-width:0; min-height:0; max-width:100%; }
+.hw [data-arranged]:is([data-justify="between"],[data-align="stretch"]) > .hw-row { align-self: stretch; }
+
+/* An arranged style receives the standard tile inset. The outer control still
+   owns its full gesture surface. Data and targets remain independent. */
+.hw > .hw-control > [data-arranged] {
+  margin: calc(14 * var(--u));
+  pointer-events: none;
+}
+.hw[data-shape="capsule"] > .hw-control > [data-arranged] {
+  margin: calc(16 * var(--u));
+}
+/* A layout's own `{vertical, start, end}` inset reaches the style too. */
+.hw[data-inset="split"] > .hw-control > [data-arranged] {
+  margin-block: var(--hw-inset-block); margin-inline: var(--hw-inset) var(--hw-inset-end);
+}
+.hw[data-shape="capsule"] > .hw-control > [data-arranged]:has(> .hw-disc) {
+  margin-block:0;
+  margin-inline-start:calc(15 * var(--u));
+}
+
+.hw .hw-control[data-axis="vertical"] > .hw-fill {
+  inset: auto 0 0;
+  background: linear-gradient(var(--hw-track-strong),var(--hw-track-faint));
+}
+.hw .hw-control[data-axis="vertical"] > .hw-fill[data-positive="true"]::after {
+  inset: 0 0 auto;
+  width: auto;
+  height: 2px;
+  mask-image: none;
+}
+.hw .hw-control {
+  --hw-track-strong: color-mix(in srgb,var(--hw-color) 22%,transparent);
+  --hw-track-faint: color-mix(in srgb,var(--hw-color) 9%,transparent);
+}
+.hw .hw-control[data-axis="horizontal"][data-drag-mode="relative"] > .hw-fill {
+  inset-inline: 0 auto;
+  background: linear-gradient(to right,var(--hw-track-faint),var(--hw-track-strong));
+}
+.hw[dir="rtl"] .hw-control[data-axis="horizontal"] > .hw-fill {
+  inset-inline: 0 auto;
+  background: linear-gradient(to left,var(--hw-track-faint),var(--hw-track-strong));
+}
+.hw[dir="rtl"] .hw-control[data-axis="horizontal"] > .hw-fill::after { inset-inline: auto 0; }
+
+/* A preferred line in a filled column can ellipsize to its allocated width.
+   Its unbroken string must not force a wider minimum track. */
+.hw-column[data-fill="true"] > .hw-text[data-priority="preferred"] {
+  contain: inline-size;
+  width: 100%;
+}
+/* A modified scene or chart in a stack (for example a chart carrying corner overlays) grows like a bare one. */
+.hw [data-arranged] > .hw-modifier[data-graphic],
+.hw [data-arranged] .hw-modifier[data-graphic] > .hw-modifier[data-graphic] { display: flex; flex: 1 1 0; align-self: stretch; min-width: 0; min-height: 0; }
+.hw .hw-modifier[data-graphic] > .hw-scene { flex: 1 1 0; align-self: stretch; }
+/* A framed scene keeps the size its frame names instead of growing (HAK-273). */
+.hw [data-arranged] .hw-modifier[data-graphic][data-op="frame"] { flex: none; align-self: center; }
+/* …except on an axis it fills: a chart lane or a split bar framed to a height and filling its column's width (P-HAK-18). */
+/* The stack may be the tile's root, so its own data-arranged counts as well as an ancestor's. */
+.hw :is(.hw-column[data-arranged], [data-arranged] .hw-column) > .hw-modifier[data-graphic][data-op="frame"][data-fill-width]:not([data-frame-width]) { align-self: stretch; }
+.hw :is(.hw-row[data-arranged], [data-arranged] .hw-row) > .hw-modifier[data-graphic][data-op="frame"][data-fill-width]:not([data-frame-width]) { flex: 1 1 0; }
+/* In a stretching stack, a padded group spans the cross axis like an unmodified one would. */
+.hw [data-arranged][data-align="stretch"] > .hw-modifier { align-self: stretch; }
+.hw [data-arranged][data-align="stretch"] > .hw-modifier > :is(.hw-row, .hw-column) { flex: 1 1 auto; }
+/* Whole-tile buttons chosen by state (HAK-310, Garage door 2×2): a root column whose only shown child is a plain button
+   hands it the tile, as a root control: the full gesture surface, its style at the standard inset. */
+.hw > .hw-column > .hw-control[data-plain="true"]:only-child {
+  position: absolute; inset: 0; min-width: 0; min-height: 0; border-radius: inherit; corner-shape: inherit; background: transparent;
+}
+.hw > .hw-column > .hw-control[data-plain="true"]:only-child::before { content: none; }
+.hw > .hw-column > .hw-control[data-plain="true"]:only-child > [data-arranged] { margin: calc(14 * var(--u)); pointer-events: none; align-self: stretch; }
+/* HAK-460: while a grid measures its cells' smallest width, text capped at a number of lines counts as none: it truncates. */
+.hw .hw-grid[data-measuring="minimum"] .hw-text[data-lines] { contain:inline-size; }

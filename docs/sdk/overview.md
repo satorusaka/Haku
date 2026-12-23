@@ -1,6 +1,6 @@
 # Haku SDK
 
-See the [v3 UI contract](v3/README.md) for the isolated SDK redesign.
+See the [widget SDK](widgets/README.md) for how widgets are written.
 
 **Preferred direction.** First-party and community extensions share the public SDK, component contracts, primitives, validation, and state model. First-party widgets should exercise public capabilities instead of relying on private presentation features. Trust and deployment policy can differ for executable adapters. Core infrastructure such as display pairing and authorization remains internal.
 

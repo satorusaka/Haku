@@ -3,8 +3,8 @@
 import { createHash } from 'node:crypto'
 import { fieldIssues, v1ExtensionManifestSchema, v2CapabilityDefinitionSchema, v2CapabilityRegistry, v2StandardCapabilities } from '@haku/contracts'
 import type { FieldIssue, V1ExtensionManifest, V2CapabilityDefinition } from '@haku/contracts'
-import { developmentEnvelope, isWidget, parseManifest, standardRegistry } from '@haku/contracts/v3'
-import type { V3Diagnostic, V3Manifest } from '@haku/contracts/v3'
+import { developmentEnvelope, isWidget, parseManifest, standardRegistry } from '@haku/contracts/widgets'
+import type { WidgetDiagnostic, WidgetManifest } from '@haku/contracts/widgets'
 
 /** Haku's own repository: the extensions that come with Haku are built there, and only it may name one `haku.<name>`. */
 export const hakuRepository = 'satorusaka/haku'
@@ -45,8 +45,8 @@ function fileIssue(file: string, message: string, code = 'INVALID') {
   return fileIssues(file, [{ path: '', code, message }])
 }
 
-/** A v3 diagnostic as a field issue, with its JSON pointer, code and remedy. */
-export function diagnosticIssue(diagnostic: V3Diagnostic): FieldIssue {
+/** A diagnostic as a field issue, with its JSON pointer, code and remedy. */
+export function diagnosticIssue(diagnostic: WidgetDiagnostic): FieldIssue {
   return { path: diagnostic.path, code: diagnostic.code, message: diagnostic.hint }
 }
 
@@ -126,20 +126,20 @@ export async function validateExtensionRelease(
     }
     capabilities.push(result.data)
   }
-  // Widgets get the shared v3 parser over the standard capabilities and this release's own, so a widget may read only
+  // Widgets get the shared parser over the standard capabilities and this release's own, so a widget may read only
   // those (ADR-042). Its fit is checked when its author builds it (SDK CLI), never here.
   const registry = { ...v2CapabilityRegistry(capabilities), ...standardRegistry }
-  const widgets: V3Manifest[] = []
+  const widgets: WidgetManifest[] = []
   for (const ref of manifest.widgets) {
     const data = await verified(ref, developmentEnvelope.bytes)
-    if ((json(data) as { formatVersion?: unknown } | undefined)?.formatVersion !== 3) {
-      throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssue(ref.path, 'Haku runs widget format 3. Build the widget with the v3 SDK.'))
+    if ((json(data) as { formatVersion?: unknown } | undefined)?.formatVersion !== 1) {
+      throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssue(ref.path, 'Haku runs widget format 1. Build the widget with the current haku-sdk.'))
     }
     const parsed = parseManifest(new TextDecoder().decode(data), registry)
     const errors = parsed.diagnostics.filter(diagnostic => diagnostic.severity === 'error')
     if (errors.length || !parsed.manifest) throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssues(ref.path, errors.map(diagnosticIssue)))
     if (!isWidget(parsed.manifest)) throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssue(ref.path, 'An extension ships widgets, not complications.'))
-    const widget: V3Manifest = parsed.manifest
+    const widget: WidgetManifest = parsed.manifest
     if (!widget.key.startsWith(manifest.id + '.') || widgets.some(item => item.key === widget.key)) {
       throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssue(ref.path, `Give each widget a distinct key that starts with ${manifest.id}.`))
     }

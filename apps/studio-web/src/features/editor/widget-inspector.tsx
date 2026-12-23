@@ -8,11 +8,11 @@ import { StudioIcon } from "@/components/haku/icon"
 import { targetFloor, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1HouseholdBindingFor, v1HouseholdFollows, type GridProfile, type V1Binding } from "@haku/contracts"
 import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { useHouseholdDefaults } from "@/api/queries"
-import { alignListUnits, chosenPhotos, findPreset, isListInput, listInputLimit, listReport, v3EventKinds } from "@haku/contracts/v3"
+import { alignListUnits, chosenPhotos, findPreset, isListInput, listInputLimit, listReport, displayEventKinds } from "@haku/contracts/widgets"
 import { fieldLabel, isIconName, SettingField, type SettingContext } from "./settings/setting-field"
 import { InspectorSections } from "./inspector-sections"
 import { WidgetPhotos } from "@/features/backgrounds/photo-options"
-import { builtInIcons, fieldDeclaration, fieldValue, placedSettings, settingDefaults, settingInput, settingValue } from "./settings/v3-setting"
+import { builtInIcons, fieldDeclaration, fieldValue, placedSettings, settingDefaults, settingInput, settingValue } from "./settings/widget-setting"
 import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
 import { ComplicationCatalogContext, controlInputs, defaultFootprint, footprintsFor, presentedInput, presetEntry, sizeChoicesFor, type CatalogEntry, type SizeChoice, type WidgetCatalog } from "./catalog"
@@ -20,7 +20,7 @@ import { presetSuggests } from "./preset-suggestion"
 import { NumberField, NumberFieldDecrement, NumberFieldGroup, NumberFieldIncrement, NumberFieldInput } from "@/components/ui/number-field"
 import { useContext } from "react"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
-import type { CalendarColor } from "@haku/contracts/v3"
+import type { CalendarColor } from "@haku/contracts/widgets"
 import { choiceSizeNote } from "./choice-size-note"
 import { coverSuggestion } from "./cover-suggestion"
 import { fanSuggestion, lightSuggestion } from "./light-suggestion"
@@ -99,7 +99,7 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
     return coverSuggestion(entry?.key, bound) ?? lightSuggestion(entry?.key, bound) ?? fanSuggestion(entry?.key, bound)
   }
   const preferred = parked ?? defaultFootprint(footprints)
-  // v3 inputs bind one resource each (doc 33), or an ordered list with `multiple` (HAK-353). An optional input may stay empty.
+  // Inputs bind one resource each (doc 33), or an ordered list with `multiple` (HAK-353). An optional input may stay empty.
   const declaredInputs = entry?.manifest.inputs ?? {}
   const inputs = Object.entries(declaredInputs).map(([key, input]) => [key, input.capability] as const)
   const controls = entry ? controlInputs(entry.manifest) : new Set<string>()
@@ -201,7 +201,7 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
       if (key === presented && page.cover) return <Field key={key} className="items-stretch gap-1 wrap-anywhere">
         <FieldLabel className={fieldLabel}>{inputs.length > 1 ? `Resource · ${key}` : "Resource"}</FieldLabel>
         <p className="text-sm">Filled by the event</p>
-        <p className="text-xs text-haku-secondary" role="note">Shows the {capabilityLabel(capability) ?? "resource"} that {v3EventKinds[page.cover].title.toLowerCase()} came from.</p>
+        <p className="text-xs text-haku-secondary" role="note">Shows the {capabilityLabel(capability) ?? "resource"} that {displayEventKinds[page.cover].title.toLowerCase()} came from.</p>
       </Field>
       const multiple = declaredInputs[key]?.multiple
       // Calendars, weather and media can follow the household's defaults (P-HAK-17): Household, or resources chosen here.

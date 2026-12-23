@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
-import type { CalendarColor } from "@haku/contracts/v3"
+import type { CalendarColor } from "@haku/contracts/widgets"
 import { studioApi, type Integration, type IntegrationResource } from "@/api/client"
 import { fallbackPollMs } from "@/api/queries"
 

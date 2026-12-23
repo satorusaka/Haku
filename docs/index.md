@@ -22,7 +22,7 @@ Haku is a self-hosted platform for customizable smart displays. This is the init
 | [MVP development handoff](proposals/mvp-data-and-message-contracts.md) | Versioned data, HTTP and WebSocket messages, and first-slice acceptance checks |
 | [Server v1 architecture proposal](proposals/server-v1/README.md) | Requirements, APIs, data, security, deployment, and release gates for review |
 | [Architecture review](proposals/implementation-readiness.md) | Open decisions and checks for the first development slice |
-| [Widget SDK v3](sdk/v3/README.md) | UI contract, conformance vectors and milestone boundaries |
+| [Widget SDK](sdk/widgets/README.md) | UI contract, conformance vectors and milestone boundaries |
 | [SDK overview](sdk/overview.md) | Public contracts, presentation design, packaging, and tooling |
 | [Getting started with haku-sdk](sdk/getting-started.md) | Make, test and release an extension from an empty folder |
 | [Runtime modules](sdk/runtime-modules.md) | Ship an integration that Haku runs in its sandbox (ADR-041) |

@@ -1,6 +1,6 @@
 import { v1BoundResourceIds, v1FollowsHousehold, v1PublicationIssues, type FieldIssue, type Orientation, type V1Configuration } from "@haku/contracts"
 import { Upload04Icon } from "@hugeicons/core-free-icons"
-import { v3EventKinds } from "@haku/contracts/v3"
+import { displayEventKinds } from "@haku/contracts/widgets"
 import { orderedPages } from "@/features/displays/page-order"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
@@ -269,7 +269,7 @@ export function PublishReview({ name, configuration, live, resources, catalog, i
       <DialogPanel className="px-0">
         <dl className="divide-y border-y border-haku-divider-subtle text-sm">
           <ReviewRow label="Pages">{rotating.length} · {rotating.map(page => page.name).join(", ")}</ReviewRow>
-          {covers.length > 0 && <ReviewRow label="Covers">{covers.map(page => `${v3EventKinds[page.cover!].title}: ${widgetName(page.widgets[0]!, catalog)}`).join(", ")}</ReviewRow>}
+          {covers.length > 0 && <ReviewRow label="Covers">{covers.map(page => `${displayEventKinds[page.cover!].title}: ${widgetName(page.widgets[0]!, catalog)}`).join(", ")}</ReviewRow>}
           <ReviewRow label="Home">{home?.name ?? "Choose a Home page"}
             {home && live?.homePageId === home.id && <span className="ms-2 text-haku-secondary">Unchanged</span>}
           </ReviewRow>

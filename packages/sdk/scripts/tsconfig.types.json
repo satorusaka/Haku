@@ -9,10 +9,10 @@
     // By path, so TypeScript writes declarations for them too. It writes none for what it finds in node_modules.
     "paths": {
       "@haku/contracts": ["../../contracts/src/index.ts"],
-      "@haku/contracts/v3": ["../../contracts/src/v3/index.ts"],
+      "@haku/contracts/widgets": ["../../contracts/src/widgets/index.ts"],
       "@haku/extension-host/*": ["../../extension-host/src/*.ts"]
     }
   },
   "include": [],
-  "files": ["../src/v3/index.ts", "../src/runtime-module.ts", "../src/extension.ts", "../src/testing.ts"]
+  "files": ["../src/widgets/index.ts", "../src/runtime-module.ts", "../src/extension.ts", "../src/testing.ts"]
 }

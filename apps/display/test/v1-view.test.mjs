@@ -9,7 +9,7 @@ test('the Display Runtime allows the actions the server grants on inputs with a 
   const resource = randomUUID()
   const custom = randomUUID()
   const createdAt = new Date().toISOString()
-  const manifest = { formatVersion: 3, kind: 'widget', title: 'Fixture light', release: '1.0.0',
+  const manifest = { formatVersion: 1, kind: 'widget', title: 'Fixture light', release: '1.0.0',
     inputs: { light: { capability: 'light.power.v1' } }, settings: { label: { kind: 'text', label: 'Name', default: 'Bathroom' } },
     layouts: [{ footprint: '2x2', root: { type: 'toggle', value: { ref: 'light.isOn' }, action: { input: 'light', name: 'setPower' }, arg: 'isOn', label: 'Light' } }] }
   const definitions = ['haku.light', 'vendor.light'].map((key, index) => ({

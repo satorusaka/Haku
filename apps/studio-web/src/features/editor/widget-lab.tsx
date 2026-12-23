@@ -1,17 +1,17 @@
-import { assetSource } from '@haku/browser/v3'
+import { assetSource } from '@haku/browser/widget-lab'
 import { Field, FieldLabel } from "@/components/ui/field"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
-import { connect, fixtureEnvironment, documentClock, slotContent, type Artifact, type Connection, type LabReactions as LabReactionsState, type PublishedSlot, type Resource } from "@haku/browser/v3"
-import { guidelineHints, isWidget, previewHints, resolveComplication, v3EventKinds, v3FootprintCovers, v3FootprintSpan, v3PagePresets, worstCaseComplication, type V3ComplicationManifest, type V3Manifest } from "@haku/contracts/v3"
-import { WidgetPage, WidgetPreview, sceneClockDemand } from "@haku/renderer-react/v3"
-import "@haku/renderer-react/v3.css"
+import { connect, fixtureEnvironment, documentClock, slotContent, type Artifact, type Connection, type LabReactions as LabReactionsState, type PublishedSlot, type Resource } from "@haku/browser/widget-lab"
+import { guidelineHints, isWidget, previewHints, resolveComplication, displayEventKinds, widgetFootprintCovers, widgetFootprintSpan, widgetPagePresets, worstCaseComplication, type ComplicationManifest, type WidgetManifest } from "@haku/contracts/widgets"
+import { WidgetPage, WidgetPreview, sceneClockDemand } from "@haku/renderer-react/widgets"
+import "@haku/renderer-react/widgets.css"
 import { IconPicker } from "./settings/icon-picker"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { DevelopmentPreview } from "@/features/overview/development-preview"
 import { FitInspector } from "./fit-inspector"
-import { CatalogPreview, catalogFootprint } from "./v3-catalog-preview"
+import { CatalogPreview, catalogFootprint } from "./widget-catalog-preview"
 import { ComplicationsSection, SlotMenu } from "./full-page/complications"
 import { EventsSection } from "./full-page/events"
 import { slotsOf } from "./full-page/slots"
@@ -95,7 +95,7 @@ export default function WidgetLab() {
         : <ComplicationPreview key={artifact.digest} manifest={artifact.manifest} digest={artifact.digest} lab={lab} />}
     </div> : !problem && <div className="grid min-h-[65dvh] place-content-center gap-2 px-8 text-center">
       <h2 className="text-xl font-medium">{lab ? "Import your first widget" : "Connecting to the development server…"}</h2>
-      {lab && <p className="text-muted-foreground">Choose a compiled v3 JSON package to preview it with simulated data.</p>}
+      {lab && <p className="text-muted-foreground">Choose a compiled widget package to preview it with simulated data.</p>}
     </div>}
   </main>
 }
@@ -105,9 +105,9 @@ export default function WidgetLab() {
  * Studio gets this on the integration's Events tab (HAK-264).
  */
 function EventTester({ lab }: { lab: Lab }) {
-  const kinds = Object.entries(v3EventKinds)
+  const kinds = Object.entries(displayEventKinds)
   const [kind, setKind] = useState(kinds[0]![0])
-  const fitting = lab.resources.filter(r => r.capability === v3EventKinds[kind as keyof typeof v3EventKinds].capability)
+  const fitting = lab.resources.filter(r => r.capability === displayEventKinds[kind as keyof typeof displayEventKinds].capability)
   const [resource, setResource] = useState<string>()
   const [status, setStatus] = useState("")
   const chosen = resource ?? fitting[0]?.id
@@ -152,7 +152,7 @@ function LabReactions({ lab }: { lab: Lab }) {
 
 // Doc 29: a complication has no layouts, so the lab shows what a face would receive for it: the resolved content at the
 // fixture clock, and the worst case that slots are measured with.
-function ComplicationPreview({ manifest, digest, lab }: { manifest: V3ComplicationManifest; digest: string; lab: Lab }) {
+function ComplicationPreview({ manifest, digest, lab }: { manifest: ComplicationManifest; digest: string; lab: Lab }) {
   const { session } = lab
   const [bindings, setBindings] = useState<Record<string, string>>({})
   const hours = new URLSearchParams(location.search).get("hours") === "12" ? "h12" as const : "h23" as const
@@ -201,19 +201,19 @@ function ComplicationPreview({ manifest, digest, lab }: { manifest: V3Complicati
 }
 
 /** Every exact size a layout key covers: `4x2..5x3` is 4x2, 4x3, 5x2, 5x3; one size or `page` is itself. */
-function v3FootprintSizes(key: string): string[] {
-  const span = v3FootprintSpan(key)
+function widgetFootprintSizes(key: string): string[] {
+  const span = widgetFootprintSpan(key)
   if (!span) return [key]
   const sizes: string[] = []
   for (let cols = span.cols[0]; cols <= span.cols[1]; cols++) for (let rows = span.rows[0]; rows <= span.rows[1]; rows++) sizes.push(`${cols}x${rows}`)
   return sizes
 }
 
-function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V3Manifest }; lab: Lab }) {
+function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: WidgetManifest }; lab: Lab }) {
   const { manifest, digest } = artifact
   const { session } = lab
   // A placed tile has one exact size: a range layout (doc 36) offers every size it covers, smallest first.
-  const footprints = [...new Set(manifest.layouts.flatMap(l => v3FootprintSizes(l.footprint)))]
+  const footprints = [...new Set(manifest.layouts.flatMap(l => widgetFootprintSizes(l.footprint)))]
   const [footprint, setFootprint] = useState(footprints[0]!)
   const [options, setOptions] = useState(() => new URLSearchParams(location.search))
   const [bindings, setBindings] = useState<Record<string, string>>({})
@@ -283,9 +283,9 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
           {env.pageSize ? env.pageSize[0]!.toUpperCase() + env.pageSize.slice(1) : ""} · {env.width} × {env.height}</span>}
         {Object.entries({ zoom: page ? ["100","75","125","150","200"] : ["100","75"], theme: ["dark","light","tinted"], key: ["jade","iris"], power: ["normal","low"], locale: ["en-GB","ja-JP"], week: ["mon","sun","sat"], orientation: ["landscape","portrait"], font: ["sans","mono"],
           // Doc 32: a Full Page previews at a named display shape, at real size; zoom moves it between size classes.
-          ...page ? { size: v3PagePresets.map(preset => preset.width + "x" + preset.height) } : {} }).map(([name, items]) =>
+          ...page ? { size: widgetPagePresets.map(preset => preset.width + "x" + preset.height) } : {} }).map(([name, items]) =>
           <Choice key={name} name={name} options={items.map(value => ({ value, label: name === "zoom" ? value + "%"
-            : name === "size" ? (v3PagePresets.find(preset => preset.width + "x" + preset.height === value)?.label ?? value) + " · " + value.replace("x", " × ") : value }))}
+            : name === "size" ? (widgetPagePresets.find(preset => preset.width + "x" + preset.height === value)?.label ?? value) + " · " + value.replace("x", " × ") : value }))}
             value={options.get(name) ?? items[0]} change={value => {
               const next = new URLSearchParams(options)
               next.set(name, value)
@@ -355,7 +355,7 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
       {(() => {
         // Spacing and type guideline (doc 24): advice only, never a reason to block publishing.
         // A missing preview (doc 30) is advice too: the catalog draws a generated sample instead.
-        const hints = [...guidelineHints(manifest).filter(h => h.footprint !== undefined && v3FootprintCovers(h.footprint, footprint)),
+        const hints = [...guidelineHints(manifest).filter(h => h.footprint !== undefined && widgetFootprintCovers(h.footprint, footprint)),
           ...previewHints(manifest).filter(h => h.actual.split(/, | /).includes(footprint))]
         return hints.length > 0 && <section aria-label="Guideline hints" className="space-y-1.5 text-xs text-muted-foreground">
           <h3 className="font-medium text-foreground">Hints</h3>

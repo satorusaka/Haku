@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import pg from 'pg'
 import { v1LargestResourcePage, v1ResourcePageSchema, v1SpaceResourcePageSchema } from '@haku/contracts'
 import { createV1App } from '../src/v1/app.ts'
-import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
+import { seedBuiltins } from '../src/v1/modules/widgets/builtins.ts'
 import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
 import { activeCatalogIdentities, beginCatalogConnection, registerIntegration, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
 import { integrationCredentialCipher } from '../src/v1/modules/integrations/credentials.ts'
@@ -95,13 +95,13 @@ async function server(t) {
   serving.username = role
   serving.password = rolePassword
   const pool = state.pool = new pg.Pool({ connectionString: serving.href })
-  await seedV3Builtins(pool)
+  await seedBuiltins(pool)
   const code = opaqueToken()
   const app = state.app = createV1App(() => true, process.env.HAKU_TEST_LOG === "1", { pool, origin, cursorKey: randomBytes(32), setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 } })
 
   let ownerCookie
   async function call(method, path, payload, status = 200, cookie = ownerCookie) {
-    const response = await app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '3', ...(cookie ? { cookie } : {}) } })
+    const response = await app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '1', ...(cookie ? { cookie } : {}) } })
     assert.equal(response.statusCode, status, method + ' ' + path + ' ' + response.body)
     return response
   }

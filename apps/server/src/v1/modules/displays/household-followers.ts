@@ -1,9 +1,10 @@
+import type { WidgetManifest } from '@haku/contracts/widgets'
 import { v1ConfigurationSchema } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import { afterCommit, inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
 import { lockSpace } from '../spaces/store.ts'
-import type { WidgetPackage, WidgetVersion } from '../widgets/catalog.ts'
+import type { WidgetVersion } from '../widgets/catalog.ts'
 import { appendRevision } from './publications.ts'
 import { prepareRevisionBindings } from './revision-bindings.ts'
 
@@ -33,7 +34,7 @@ export async function refreshHouseholdFollowers(db: PoolClient): Promise<string[
     const { rows: [revision] } = await db.query<{ document: unknown }>(
       'SELECT document FROM haku_v1.display_revisions WHERE display_id = $1 AND id = $2', [display.id, display.active_revision_id])
     const configuration = v1ConfigurationSchema.parse(revision!.document)
-    const { rows: versions } = await db.query<WidgetVersion<WidgetPackage>>(`
+    const { rows: versions } = await db.query<WidgetVersion<WidgetManifest>>(`
       SELECT DISTINCT version.id, version.definition_id AS "definitionId", version.digest,
         version.artifact AS "package", version.created_at AS "createdAt"
       FROM haku_v1.display_revision_widgets AS widget

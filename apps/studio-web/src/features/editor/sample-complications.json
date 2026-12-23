@@ -1,6 +1,6 @@
 [
   {
-    "formatVersion": 3,
+    "formatVersion": 1,
     "kind": "complication",
     "key": "demo.date",
     "release": "1.0.0",
@@ -44,7 +44,7 @@
     }
   },
   {
-    "formatVersion": 3,
+    "formatVersion": 1,
     "kind": "complication",
     "key": "demo.sunset",
     "release": "1.0.0",
