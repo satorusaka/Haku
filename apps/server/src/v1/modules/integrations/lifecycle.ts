@@ -34,7 +34,7 @@ import { createSignInCoordinator, providerCode, signInRedirectUri } from './sign
 import type { PendingSignIn } from './sign-in.ts'
 import { connectRuntimeModule, moduleProblem } from './runtime/session.ts'
 import type { RuntimeHistoryOutcome, RuntimeOptions, RuntimeStatus } from './runtime/session.ts'
-import { standardRegistry } from '@haku/contracts/widgets'
+import { providerRegistry } from '@haku/contracts/widgets'
 import type { CivilRange, HistoryRequest } from '@haku/contracts/widgets'
 import type { CalendarRangeOutcome } from '../runtime/calendar-range.ts'
 import { createRuntimeStore } from './runtime/store.ts'
@@ -271,7 +271,7 @@ export function createIntegrationLifecycle(
       return { status: 'incompatible', reachedBaseline: false } as const
     }
     const provider = providerOf(stored.kind)
-    const capabilities = provider.capabilities === 'extension' ? await connectionCapabilities(pool, stored.extensionId) : standardRegistry
+    const capabilities = provider.capabilities === 'extension' ? await connectionCapabilities(pool, stored.extensionId) : providerRegistry
     const context = provider.settings === 'extension'
       ? await connectionContext(pool, await readConnectionDeclaration(pool, stored.extensionId), stored.settings) : undefined
     const runtimeModule = provider.execution === 'sandbox' ? await readRuntimeModule(pool, stored.endpoint, stored.extensionId)
@@ -464,7 +464,7 @@ export function createIntegrationLifecycle(
 
   /** The capabilities a new or edited connection may serve; only providers with extension capabilities link one. */
   async function enrollmentCapabilities(input: ExternalEnrollment) {
-    if (!input.extensionId) return standardRegistry
+    if (!input.extensionId) return providerRegistry
     if (providerOf(input.kind).capabilities !== 'extension') throw new V1Problem(422, 'EXTENSION_LINK_UNSUPPORTED', 'Unprocessable Content')
     await getExtension(pool, input.extensionId)
     return connectionCapabilities(pool, input.extensionId)

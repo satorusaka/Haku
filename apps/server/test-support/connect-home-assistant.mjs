@@ -2,7 +2,7 @@
 // when HAKU_TEST_HOME_ASSISTANT is `extension` (v1-home-assistant-extension.test.mjs).
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { standardRegistry } from '@haku/contracts/widgets'
+import { providerRegistry } from '@haku/contracts/widgets'
 import { runtimeDeclarationFromManifest } from '@haku/extension-host/registry'
 import { buildRelease } from '../../../packages/sdk/src/release-files.ts'
 import { connectHomeAssistant as connectBuiltIn } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
@@ -19,7 +19,7 @@ async function connectExtension({ endpoint, credential, generation, settings }, 
   const used = new Set()
   const results = new Map()
   const session = await connectRuntimeModule({
-    integrationId: randomUUID(), generation, endpoint: 'haku-runtime://' + name, capabilities: standardRegistry, used: async () => used,
+    integrationId: randomUUID(), generation, endpoint: 'haku-runtime://' + name, capabilities: providerRegistry, used: async () => used,
     context: { settings: { url: endpoint, token: credential, ...settings }, household: null, timeZone: 'Europe/London' },
   }, async (update, signal) => {
     if (update.type === 'result') results.set(update.invocationId, update.outcome)

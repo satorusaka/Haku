@@ -1,4 +1,4 @@
-import { capsule, icon, input, level, paint, preview, stack, text, when, widget } from 'haku-sdk/widgets'
+import { capsule, icon, input, level, paint, preview, stack, text, textSetting, when, widget } from 'haku-sdk/widgets'
 import type { WidgetNode } from 'haku-sdk/widgets'
 import { between, col, count, hakuPalette, is, itemLine, lines, listOf, onBaseline, quiet, row, strong } from './haku-parts.ts'
 import { moment } from './samples.ts'
@@ -26,9 +26,9 @@ const base = widget('demo.haku-server-status', '1.0.0', 'Haku status', [status],
     when(listOf(field('items'), { limit: 6, air: 4, one: 'more', many: 'more' }, itemLine), is(field('ok'), false)),
     when(stack({ axis: 'horizontal', align: 'start', justify: 'between', gap: 8 },
       stat('Integrations', 'ready', 'integrations'), stat('Displays online', 'online', 'displays'), stat('Updates', 'updates')), is(field('ok'), true))),
-}, {}, hakuPalette)
+}, { label: textSetting('Name', 'Haku status') }, hakuPalette)
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30).
-export default preview(base, { ...moment, reports: { status: {
+export default preview(base, { ...moment, settings: { label: 'Haku status' }, reports: { status: {
   ok: true, trouble: 0, headline: 'All good', detail: 'Haku 0.2.0', ready: 6, integrations: 6, online: 4, displays: 4, updates: 1, version: '0.2.0', items: [],
 } } })

@@ -42,3 +42,28 @@ test("the Add widgets picker keeps its footer in view on a short window and list
   await expect(picker.getByRole("region", { name: "Sample temperature readout · Extension 1.1.0" })).toBeVisible()
   await expect(picker.getByRole("region")).toHaveCount(1)
 })
+
+test("the Add widgets sidebar groups widgets by connected integration, then built-in ones by kind", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1440", "Editing starts at 1024 CSS pixels.")
+  const integration = (id: string, title: string, icon: string, capabilities: string[], photos = false) => ({ id, title, icon, capabilities, photos })
+  await page.route("**/api/v1/widget-integrations", route => route.fulfill({ json: { items: [
+    integration("home", "Home Assistant", "home", ["calendar.range.v1", "climate.control.v1", "control.level.v1", "control.mode.v1", "control.number.v1",
+      "control.power.v1", "control.press.v1", "cover.position.v1", "fan.control.v1", "history.delta.v1", "history.envelope.v1", "history.sample.v1",
+      "history.state.v1", "light.control.v1", "light.power.v1", "light.warmth.v1", "media.playback.v1", "sensor.number.v1", "sensor.state.v1", "weather.forecast.v1"]),
+    integration("immich", "Immich", "photo_library", [], true),
+    integration("open-meteo", "Weather", "partly_cloudy_day", ["weather.forecast.v1"]),
+  ] } }))
+  await page.goto("__editor")
+  await page.getByRole("button", { name: "Add widget", exact: true }).click()
+  const picker = page.getByRole("dialog", { name: "Add widgets" })
+  const integrations = picker.getByRole("group", { name: "Integrations" })
+  await expect(integrations.getByRole("button")).toHaveCount(4)
+  await page.screenshot({ path: info.outputPath("all.png"), animations: "disabled" })
+  await integrations.getByRole("button", { name: /^Immich/ }).click()
+  await expect(picker.getByRole("region")).toHaveCount(1)
+  await expect(picker.getByRole("group", { name: "Photos" })).toBeVisible()
+  await page.screenshot({ path: info.outputPath("immich.png"), animations: "disabled" })
+  await integrations.getByRole("button", { name: /^Home Assistant/ }).click()
+  await expect(picker.getByRole("region", { name: "Lights" })).toBeVisible()
+  await page.screenshot({ path: info.outputPath("home-assistant.png"), animations: "disabled" })
+})

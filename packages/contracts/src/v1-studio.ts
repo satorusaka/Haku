@@ -70,8 +70,19 @@ export const v1ResourceEnablementSchema = z.object({ id, enabled: z.boolean() })
 export const v1InstalledWidgetPageSchema = page(z.object({
   id, key: z.string(), title: name, activeVersionId: id, retired: z.literal(false),
   // Older servers omit it; Studio treats a missing extension as built-in.
-  extension: z.object({ title: name, version: z.string().min(1).max(64) }).nullable().default(null),
+  extension: z.object({ id, title: name, version: z.string().min(1).max(64) }).nullable().default(null),
 }))
+/**
+ * An integration the household has connected, as the Add widgets picker groups by it: its extension's id (or the
+ * built-in provider's kind), what its resources offer, and whether it offers photos. Several connections of one
+ * provider are one item.
+ */
+export const v1WidgetIntegrationSchema = z.object({
+  id: z.string().min(1).max(64), title: name, icon: iconNameSchema.nullable().catch(null),
+  capabilities: z.array(z.string().max(128)), photos: z.boolean(),
+})
+export type V1WidgetIntegration = z.infer<typeof v1WidgetIntegrationSchema>
+export const v1WidgetIntegrationListSchema = z.object({ items: z.array(v1WidgetIntegrationSchema) })
 export const v1IntegrationWriteImpactPageSchema = page(z.object({
   id, displayName: name, spaceName: name,
   controls: z.array(z.object({ instanceId: id, inputKey: z.string(), resourceId: id, resourceLabel: name, action: v2ActionNameSchema })),

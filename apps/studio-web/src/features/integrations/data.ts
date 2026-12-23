@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import type { CalendarColor } from "@haku/contracts/widgets"
 import { studioApi, type Integration, type IntegrationResource } from "@/api/client"
-import { fallbackPollMs } from "@/api/queries"
+import { fallbackPollMs, keys } from "@/api/queries"
 
 export const integrationKeys = {
   list: ["integrations"] as const,
@@ -125,6 +125,7 @@ export function refreshIntegrations(client: QueryClient) {
     client.invalidateQueries({ queryKey: integrationKeys.list, exact: true }),
     client.invalidateQueries({ queryKey: integrationKeys.providers }),
     client.invalidateQueries({ predicate: availableResources }),
+    client.invalidateQueries({ queryKey: keys.widgetIntegrations }),
   ])
 }
 

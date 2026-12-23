@@ -89,6 +89,7 @@ test('Haku reports its integrations, displays and updates through a connection t
 
   // To the Owner there is no such integration.
   assert.deepEqual((await owner('GET', '/integrations')).items, [])
+  assert.deepEqual((await owner('GET', '/widget-integrations')).items, [])
   for (const [method, path, payload] of [['GET', ''], ['GET', '/resources'], ['GET', '/impact'], ['DELETE', ''], ['POST', '/reconnect']]) {
     await owner(method, `/integrations/${haku.id}${path}`, 404, payload)
   }

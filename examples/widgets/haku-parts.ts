@@ -30,7 +30,7 @@ export const count = (field: WidgetRef, { size = 13, weight = 'medium', ...look 
 export const ago = (field: WidgetRef) => ({ ...value(field, { format: 'elapsed', typography: { size: 12 } }), level: 'tertiary' }) as WidgetNode
 
 /** The title row, with something at its end. The title keeps its width first. */
-export const heading = (glyph: Glyph, title: string, ...end: WidgetNode[]) =>
+export const heading = (glyph: Glyph, title: Text, ...end: WidgetNode[]) =>
   between(8, row(6, level(icon(glyph, undefined, 16), 'secondary'), level(modify(strong(title), layoutPriority(1)), 'secondary')), ...end)
 
 /** An item's icon, in the colour of its trouble. */

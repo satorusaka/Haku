@@ -1,15 +1,17 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type RefObject } from "react"
 import { flushSync } from "react-dom"
 import { SearchField } from "@/components/haku/search-field"
-import { hakuCapabilities, referenceProfile } from "@haku/contracts"
+import { hakuCapabilities, referenceProfile, type V1WidgetIntegration } from "@haku/contracts"
 import { DisplaySurface } from "@haku/renderer-react"
 import { WidgetPreview as PackagePreview } from "@haku/renderer-react/widgets"
-import { BulbIcon, Cancel01Icon, Clock01Icon, SlidersHorizontalIcon, DashboardSquare01Icon, GridViewIcon, MusicNote01Icon, PuzzleIcon, ServerStack01Icon, SnowflakeIcon, SunCloud01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
+import { BulbIcon, Cancel01Icon, Clock01Icon, SlidersHorizontalIcon, DashboardSquare01Icon, GridViewIcon, MusicNote01Icon, ServerStack01Icon, SnowflakeIcon, SunCloud01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 import { StudioIcon } from "@/components/haku/icon"
+import { useWidgetIntegrations } from "@/api/queries"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogClose, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog"
+import { ProviderIcon } from "@/features/integrations/provider-icon"
 import { cn } from "@/lib/utils"
 import { defaultFootprint, footprintKey, footprintsFor, isFullPageWidget, isPhotoWidget, isTimeWidget, lightKey, placementSizes, sizeChoicesFor, tileEnvironment, withPresets, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import type { Footprint } from "./placement"
@@ -34,8 +36,30 @@ export const categories: Category[] = [
   { id: "other", label: "Other", icon: DashboardSquare01Icon },
 ]
 
-/** Each installed extension gets its own nav entry and section (K20). */
-const extensionCategory = (entry: CatalogEntry) => entry.extension ? `extension:${entry.extension.title}` : undefined
+/** An installed extension's own widgets have a section of their own (K20). */
+const extensionCategory = (entry: CatalogEntry) => entry.extension ? `extension:${entry.extension.id}` : undefined
+
+/** A connected integration, or an installed extension with widgets, as the picker groups by it. */
+type WidgetIntegration = Pick<V1WidgetIntegration, "id" | "title" | "icon"> & Partial<V1WidgetIntegration>
+
+/**
+ * Whether a widget goes under an integration: an extension's own widgets under that extension, and a built-in one under
+ * every integration that can fill it. A widget that needs no integration, such as a clock, is under none.
+ */
+export function worksWith(entry: CatalogEntry, { id, capabilities = [], photos = false }: WidgetIntegration) {
+  if (entry.extension) return entry.extension.id === id
+  if (isPhotoWidget(entry.manifest)) return photos
+  const inputs = Object.values(entry.manifest.inputs)
+  const filled = inputs.filter(input => capabilities.includes(input.capability))
+  return filled.length > 0 && inputs.every(input => input.optional || filled.includes(input))
+}
+
+/** The connected integrations, and the extensions whose widgets are installed but not connected, by name. */
+export function integrationsOf(entries: CatalogEntry[], connected: V1WidgetIntegration[]): WidgetIntegration[] {
+  const all = new Map<string, WidgetIntegration>(connected.map(item => [item.id, item]))
+  for (const { extension } of entries) if (extension && !all.has(extension.id)) all.set(extension.id, { id: extension.id, title: extension.title, icon: null })
+  return [...all.values()].sort((a, b) => a.title.localeCompare(b.title))
+}
 
 export function categoryOf(entry: CatalogEntry) {
   const extension = extensionCategory(entry)
@@ -134,7 +158,7 @@ function useNearView(ref: RefObject<HTMLElement | null>) {
 }
 
 /**
- * Add widgets (Haku Flows E1): browse installed widgets by category, search them, pick several at once and add them
+ * Add widgets (Haku Flows E1): browse installed widgets by integration or by category, search them, pick several at once and add them
  * together. Each widget shows every size it offers, its default first; a widget is added at the size picked. New
  * widgets go on the target page where they fit; any that don't fit land in Unplaced.
  */
@@ -145,11 +169,13 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
   pageName?: string
   onAdd: (choices: WidgetChoice[]) => void
 }) {
+  // Read before the picker opens, so its groups are there from the start.
+  const integrations = useWidgetIntegrations().data ?? noIntegrations
   // The picker's contents are only built while it is open: the editor redraws often, and building every card each
   // time cost the canvas more than anything but the widgets themselves.
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogPopup showCloseButton={false} className="max-w-[min(960px,calc(100vw-2rem))] gap-0 overflow-hidden p-0 sm:max-w-[min(960px,calc(100vw-2rem))]">
-      <PickerContents catalog={catalog} pageName={pageName} onAdd={onAdd} close={() => onOpenChange(false)} />
+      <PickerContents catalog={catalog} connected={integrations} pageName={pageName} onAdd={onAdd} close={() => onOpenChange(false)} />
     </DialogPopup>
   </Dialog>
 }
@@ -193,9 +219,11 @@ function WidgetRow({ entry, chosen, toggle }: { entry: CatalogEntry; chosen: str
   </div>
 }
 
+const noIntegrations: V1WidgetIntegration[] = []
+
 /** Everything inside the open picker; its search, category and choices start afresh each time the picker opens. */
-function PickerContents({ catalog, pageName, onAdd, close }: {
-  catalog: WidgetCatalog; pageName?: string; onAdd: (choices: WidgetChoice[]) => void; close: () => void
+function PickerContents({ catalog, connected, pageName, onAdd, close }: {
+  catalog: WidgetCatalog; connected: V1WidgetIntegration[]; pageName?: string; onAdd: (choices: WidgetChoice[]) => void; close: () => void
 }) {
   const [query, setQuery] = useState("")
   const [category, setCategory] = useState<string>("all")
@@ -209,20 +237,26 @@ function PickerContents({ catalog, pageName, onAdd, close }: {
     const retired = all.some(entry => entry.key === "haku.slider") ? new Set([lightKey]) : new Set<string>()
     return all.filter(entry => !retired.has(entry.key)).flatMap(withPresets).sort((a, b) => a.title.localeCompare(b.title))
   }, [catalog])
-  const extensionCategories: (Category & { section: string })[] = [...new Map(entries.flatMap(entry => entry.extension ? [[extensionCategory(entry)!, {
-    id: extensionCategory(entry)!, label: entry.extension.title, icon: PuzzleIcon,
-    section: `${entry.extension.title} · Extension ${entry.extension.version}`,
-  }] as const] : [])).values()].sort((a, b) => a.label.localeCompare(b.label))
-  const allCategories = [...categories, ...extensionCategories]
-  const counts = new Map(allCategories.map(item => [item.id, entries.filter(entry => categoryOf(entry) === item.id).length]))
+  const integrations = integrationsOf(entries, connected).map(item => ({ id: `integration:${item.id}`, label: item.title,
+    icon: <ProviderIcon provider={item} />, entries: entries.filter(entry => worksWith(entry, item)) }))
+  const builtIn = categories.map(item => ({ id: item.id, label: item.label, icon: <StudioIcon icon={item.icon} />,
+    entries: entries.filter(entry => categoryOf(entry) === item.id) }))
+  const groups = [
+    { label: undefined, items: [{ id: "all", label: "All widgets", icon: <StudioIcon icon={GridViewIcon} />, entries }] },
+    { label: "Integrations", items: integrations.filter(item => item.entries.length) },
+    { label: "Built in", items: builtIn.filter(item => item.entries.length) },
+  ].filter(group => group.items.length)
+  // An integration that is disconnected while picked falls back to every widget.
+  const picked = groups.flatMap(group => group.items).find(item => item.id === category) ?? groups[0]!.items[0]!
   const term = query.trim().toLowerCase()
-  const visible = entries.filter(entry => (category === "all" || categoryOf(entry) === category)
-    && (!term || `${entry.title} ${entry.preset?.widget ?? ""} ${entry.extension?.title ?? ""}`.toLowerCase().includes(term) || entry.key.includes(term)))
+  const visible = picked.entries.filter(entry => !term
+    || `${entry.title} ${entry.preset?.widget ?? ""} ${entry.extension?.title ?? ""}`.toLowerCase().includes(term) || entry.key.includes(term))
   // Extension widgets come first, one section per extension (K20); built-in widgets follow by category.
+  const extensions = new Map(entries.flatMap(({ extension }) => extension ? [[extension.id, extension] as const] : []))
   const sections = [
-    ...extensionCategories.map(item => ({ id: item.id, label: item.section, entries: visible.filter(entry => categoryOf(entry) === item.id) })),
-    ...categories.map(item => ({ ...item, entries: visible.filter(entry => categoryOf(entry) === item.id) })),
-  ].filter(section => section.entries.length)
+    ...[...extensions.values()].sort((a, b) => a.title.localeCompare(b.title)).map(item => ({ id: `extension:${item.id}`, label: `${item.title} · Extension ${item.version}` })),
+    ...categories,
+  ].map(({ id, label }) => ({ id, label, entries: visible.filter(entry => categoryOf(entry) === id) })).filter(section => section.entries.length)
   const selection = !chosen.length ? [] : entries.flatMap(choices).filter(choice => chosen.includes(choice.id))
 
   function toggle(id: string) {
@@ -234,15 +268,18 @@ function PickerContents({ catalog, pageName, onAdd, close }: {
     <div className="grid h-[min(1100px,calc(100dvh-4rem))] grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
       <nav aria-label="Widget categories" className="grid min-h-0 content-start gap-1 overflow-x-hidden overflow-y-auto border-e border-haku-divider-subtle bg-shell p-3">
         <SearchField label="Search widgets" value={query} onSearch={setQuery} className="mb-2" />
-        {[{ id: "all", label: "All widgets", icon: GridViewIcon }, ...allCategories].map(item => {
-          const count = item.id === "all" ? entries.length : counts.get(item.id) ?? 0
-          if (item.id !== "all" && !count) return null
-          return <Button key={item.id} variant={category === item.id ? "secondary" : "ghost"} aria-pressed={category === item.id}
-            className="w-full min-w-0 justify-start gap-2.5 px-2 font-normal aria-pressed:text-active-tool" onClick={() => setCategory(item.id)}>
-            <StudioIcon icon={item.icon} className={category === item.id ? "text-active-tool" : "text-haku-secondary"} /><span className="min-w-0 truncate" title={item.label}>{item.label}</span>
-            <span className="ms-auto font-mono text-xs text-haku-secondary">{count}</span>
-          </Button>
-        })}
+        {groups.map(group => <div key={group.label ?? "all"} role="group" aria-label={group.label} className="grid min-w-0 gap-1">
+          {group.label && <h3 aria-hidden className="px-2 pt-3 pb-1 text-xs text-haku-secondary">{group.label}</h3>}
+          {group.items.map(item => {
+            const on = item === picked
+            return <Button key={item.id} variant={on ? "secondary" : "ghost"} aria-pressed={on}
+              className="w-full min-w-0 justify-start gap-2.5 px-2 font-normal aria-pressed:text-active-tool" onClick={() => setCategory(item.id)}>
+              <span aria-hidden className={cn("grid size-5 shrink-0 place-items-center", on ? "text-active-tool [&_svg]:text-active-tool" : "text-haku-secondary")}>{item.icon}</span>
+              <span className="min-w-0 truncate" title={item.label}>{item.label}</span>
+              <span className="ms-auto font-mono text-xs text-haku-secondary">{item.entries.length}</span>
+            </Button>
+          })}
+        </div>)}
       </nav>
       <div className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto]">
         <PickerHeader title="Add widgets" description={`Choose widgets for ${pageName ?? "this display"}.`} />

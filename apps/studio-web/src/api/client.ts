@@ -26,6 +26,7 @@ import {
   type V1HouseholdFormats,
   type V1HouseholdLocation,
   v1InstalledWidgetPageSchema,
+  v1WidgetIntegrationListSchema,
   v1WidgetVersionSchema, v1CapabilityListSchema,
   type V1DraftParking,
   v1DisplayPageSchema,
@@ -192,6 +193,8 @@ export const studioApi = {
   saveDraft: (displayId: string, expectedVersion: number, configuration: Configuration, parking: V1DraftParking) =>
     apiV1(`/displays/${path(displayId)}/draft`, v1DisplayDraftSchema, { method: "PUT", body: { expectedVersion, configuration, parking } }),
   widgets: (signal?: AbortSignal) => all("/widgets", v1InstalledWidgetPageSchema, signal),
+  /** The connected integrations and what each can feed a widget, for the Add widgets picker's groups. */
+  widgetIntegrations: async (signal?: AbortSignal) => (await apiV1("/widget-integrations", v1WidgetIntegrationListSchema, { signal })).items,
   /** The capabilities installed extensions define, for drawing their widgets (HAK-362). */
   capabilities: (signal?: AbortSignal) => apiV1("/capabilities", v1CapabilityListSchema, { signal }),
   widgetVersion: (id: string, version: string, signal?: AbortSignal) =>
