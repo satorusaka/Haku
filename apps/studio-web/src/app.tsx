@@ -26,6 +26,7 @@ const AddIntegration = lazy(() => import("@/features/integrations/add-integratio
 const SetupEntry = lazy(() => import("@/features/setup/setup").then(module => ({ default: module.SetupEntry })))
 const Setup = lazy(() => import("@/features/setup/setup"))
 const Overview = lazy(() => import("@/features/overview/overview"))
+const RedesignMock = lazy(() => import("@/features/extensions/mock/redesign"))
 const Extensions = lazy(() => import("@/features/extensions/extensions").then(module => ({ default: () => <module.default /> })))
 const InstalledExtensions = lazy(() => import("@/features/extensions/extensions").then(module => ({ default: module.InstalledExtensions })))
 const ExtensionUpdates = lazy(() => import("@/features/extensions/extensions").then(module => ({ default: module.ExtensionUpdatesPage })))
@@ -111,6 +112,7 @@ export function App() {
         <Route path="/integrations/new" element={<OwnerRoute screen={AddIntegration} />} />
         <Route path="/integrations/:integrationId/replace" element={<OwnerRoute screen={ReplaceIntegration} />} />
         <Route path="/integrations/:integrationId" element={<OwnerRoute screen={IntegrationDetail} />} />
+        {["discover", "installed", "updates", "sources", "extension", "extension-releases", "extension-table", "extension-dialog"].map(page => <Route key={page} path={`/extensions-mock/${page}`} element={<RedesignMock page={page} />} />)}
         <Route path="/extensions" element={<OwnerRoute screen={Extensions} />} />
         <Route path="/extensions/installed" element={<OwnerRoute screen={InstalledExtensions} />} />
         <Route path="/extensions/updates" element={<OwnerRoute screen={ExtensionUpdates} />} />
