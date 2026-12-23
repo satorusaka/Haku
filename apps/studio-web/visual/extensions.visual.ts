@@ -46,7 +46,7 @@ const display = { id: uuid("21"), spaceId: uuid("11"), name: "Climate panel", ar
 // A bus arrivals extension that ships a runtime module (ADR-041, HAK-207).
 const busRepository = "example-public/haku-bus-arrivals"
 const busManifest = (version: string) => ({
-  formatVersion: 1, id: "example.bus", title: "Bus arrivals", repository: busRepository, version, compatibility: { serverMajor: 1 },
+  formatVersion: 1, id: "example.bus", title: "Bus arrivals", iconFile: { path: "release/icon.png", sha256: "f".repeat(64) }, repository: busRepository, version, compatibility: { serverMajor: 1 },
   widgets: [{ path: "arrivals.widget.json", sha256: "c".repeat(64) }],
   connection: { household: true, settings: [{ key: "accountKey", label: "LTA account key", secret: true, required: true, maxLength: 256 }] },
   runtime: {
@@ -111,6 +111,9 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
     }
     if (path === "/extensions/installed") return route.fulfill({ json: list(extensions ?? (busWidening ? [busInstalled] : isInstalled ? [installed] : [])) })
     if (path === "/notifications") return route.fulfill({ json: { items: notifications, unreadCount: notifications.length, readThrough: null } })
+    // A 192 px stand-in for the icon the server draws (HAK-592).
+    if (path === "/extensions/icon") return route.fulfill({ contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192"><rect width="192" height="192" fill="#0b8f5a"/><rect x="48" y="40" width="96" height="104" rx="20" fill="#fff"/><rect x="60" y="56" width="72" height="42" rx="8" fill="#0b8f5a"/></svg>' })
     if (path === "/extensions/update-policy") return route.fulfill({ json: { policy: householdPolicy } })
     const named = extensions?.find(item => path.startsWith(`/extensions/installed/${(item as { id: string }).id}`)) as typeof installed | undefined
     if (named && path.endsWith("/check")) return route.fulfill({ json: named.update })
@@ -303,6 +306,7 @@ test("an update that asks for nothing new applies without asking again", async (
   await page.getByRole("table", { name: "Installed extensions" }).getByRole("button", { name: "Bus arrivals actions" }).click()
   await page.getByRole("menuitem", { name: "Update to 1.1.0" }).click()
   const update = page.getByRole("dialog", { name: "Update Bus arrivals to 1.1.0?" })
+  await expect.poll(() => update.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(192)
   const access = update.getByRole("button", { name: "Access Nothing new" })
   await expect(update.getByRole("region", { name: "Runs on your Haku server" })).toHaveCount(0)
   await access.click()

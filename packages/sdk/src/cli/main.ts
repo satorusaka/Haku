@@ -27,7 +27,7 @@ const usage = `haku ${sdkVersion}: build and test Haku extensions
 The folder is the one with haku.config.ts: the current one by default.`
 
 const out = (line: string) => console.log(line)
-const generated = /\.(widget|capability)\.json$|^runtime\.js$/
+const generated = /\.(widget|capability)\.json$|^runtime\.js$|^icon\.png$/
 const summary = ({ manifest, widgets, capabilities, module }: Release) => [
   `${manifest.title} ${manifest.version}`, `${widgets.length} widget${widgets.length === 1 ? '' : 's'}`,
   ...(capabilities.length ? [`${capabilities.length} capabilit${capabilities.length === 1 ? 'y' : 'ies'}`] : []),

@@ -1,7 +1,7 @@
 import type { WidgetManifest } from '@haku/contracts/widgets'
 import type { V1ExtensionManifest, V2CapabilityDefinition } from '@haku/contracts'
 import { hakuRepository } from '@haku/extension-host/release'
-import type { validateExtensionRelease } from '@haku/extension-host/release'
+import type { ExtensionRelease } from './icons.ts'
 import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { activateExtensionWidgets, widgetUsage } from '../widgets/activation.ts'
@@ -13,7 +13,6 @@ import type { StagedExtension } from './github.ts'
 
 type Source = { id: string; repository: string; githubId: string }
 /** A release that passed the release check, wherever it came from. */
-export type ExtensionRelease = Awaited<ReturnType<typeof validateExtensionRelease>>
 /** `githubId` is null for an extension that comes with Haku (HAK-521). */
 type Installed = { id: string; packageKey: string; repository: string; githubId: string | null; curated: boolean; activeVersion: string | null; previousVersion: string | null }
 type Release = {
@@ -88,6 +87,15 @@ export async function listInstalledExtensions(db: Pool) {
     WHERE NOT extension.bundled ORDER BY extension.package_key
   `)
   return rows
+}
+
+/** The icon stored with an installed release, when it was drawn from the file with this digest. */
+export async function storedExtensionIcon(db: Pool, repository: string, digest: string) {
+  const { rows: [row] } = await db.query<{ icon: Buffer }>(`
+    SELECT release.icon FROM haku_v1.extension_releases AS release JOIN haku_v1.extensions AS extension ON extension.id = release.extension_id
+    WHERE extension.repository = $1 AND release.manifest #>> '{iconFile,sha256}' = $2 AND release.icon IS NOT NULL LIMIT 1
+  `, [repository, digest])
+  return row?.icon
 }
 
 async function widgetReferences(db: PoolClient, id: string, version: string | null) {
@@ -242,9 +250,9 @@ async function knownOrStageRelease(db: PoolClient, extension: Installed, staged:
 async function stageRelease(db: PoolClient, id: string, version: string, staged: ExtensionRelease, commit: string | null) {
   await registerCapabilities(db, id, staged.capabilities)
   await db.query(`
-    INSERT INTO haku_v1.extension_releases (extension_id, version, commit_sha, manifest_digest, manifest, capabilities, runtime_module)
-    VALUES ($1, $2, $3, $4, $5, $6, $7)
-  `, [id, version, commit, staged.manifestDigest, staged.manifest, JSON.stringify(staged.capabilities), staged.runtimeModule ?? null])
+    INSERT INTO haku_v1.extension_releases (extension_id, version, commit_sha, manifest_digest, manifest, capabilities, runtime_module, icon)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+  `, [id, version, commit, staged.manifestDigest, staged.manifest, JSON.stringify(staged.capabilities), staged.runtimeModule ?? null, staged.icon ?? null])
   for (const widget of staged.widgets.slice().sort((a, b) => a.key.localeCompare(b.key))) {
     const stored = await stageWidgetVersion(db, widget, id)
     await db.query(`

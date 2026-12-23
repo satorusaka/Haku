@@ -315,6 +315,13 @@ const artifact = z.strictObject({
   path: z.string().max(180).regex(/^(?:[a-z0-9][a-z0-9_-]*\/)*[a-z0-9][a-z0-9_.-]*\.json$/),
   sha256: extensionDigestSchema,
 })
+/** The side in pixels of an extension's square icon file, and the most bytes it may have. */
+export const extensionIconPixels = 512
+export const extensionIconMaxBytes = 256 * 1024
+const iconArtifact = z.strictObject({
+  path: z.string().max(180).regex(/^(?:[a-z0-9][a-z0-9_-]*\/)*[a-z0-9][a-z0-9_.-]*\.png$/),
+  sha256: extensionDigestSchema,
+})
 export const extensionCreditSchema = z.strictObject({
   label: extensionLabelSchema.max(40), url: z.url({ protocol: /^https$/ }).max(200),
 })
@@ -326,6 +333,8 @@ export const v1ExtensionManifestSchema = z.strictObject({
   description: extensionLabelSchema.max(160).optional(),
   /** The card's icon: a Material Symbols Rounded name, such as `directions_bus`. */
   icon: iconNameSchema.optional(),
+  /** The extension's own icon, a square PNG (HAK-592). Studio shows it in place of `icon`, from a copy the server draws. */
+  iconFile: iconArtifact.optional(),
   /** A service whose terms ask to be credited, linked on the connection's page. */
   credit: extensionCreditSchema.optional(),
   repository: extensionRepositorySchema,

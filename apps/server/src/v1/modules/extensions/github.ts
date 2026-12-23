@@ -3,7 +3,8 @@ import type { V1ReleaseNote } from '@haku/contracts'
 import { z } from 'zod'
 import { V1Problem } from '../../problem.ts'
 import { HttpReadError, readHttpBytes, readHttpJson } from '../integrations/bounded-http.ts'
-import { ExtensionReleaseError, manifestMaxBytes, manifestPath, releaseCompatibility, sha256, validateExtensionRelease } from '@haku/extension-host/release'
+import { ExtensionReleaseError, manifestMaxBytes, manifestPath, readIconFile, readManifest, releaseCompatibility, sha256, validateExtensionRelease } from '@haku/extension-host/release'
+import { createIconCache, drawIcon, withDrawnIcon } from './icons.ts'
 import { releaseNotes } from './release-notes.ts'
 
 const commitSha = z.string().regex(/^[a-f0-9]{40}$/)
@@ -60,6 +61,13 @@ const unavailable = () => new V1Problem(503, 'EXTENSION_CATALOG_UNAVAILABLE', 'S
 const rateLimited = (retryAt: number, githubConnected: boolean) => new V1Problem(429, 'GITHUB_RATE_LIMITED', 'Too Many Requests',
   Math.max(1, Math.ceil((retryAt - Date.now()) / 1000)), { retryAt: new Date(retryAt).toISOString(), githubConnected })
 
+/** A failed release check as a problem that says which file was wrong. */
+function releaseProblem(error: unknown) {
+  if (!(error instanceof ExtensionReleaseError)) return error
+  const details = error.artifact ? { artifact: error.artifact } : error.issues ? { issues: error.issues } : undefined
+  return new V1Problem(422, error.code, 'Unprocessable Content', undefined, details)
+}
+
 export type GitHubExtensionOptions = {
   curatedRepository?: string
   read?: GitHubReader
@@ -83,6 +91,7 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
   const releaseLists = new Map<string, { time: number; value: ExtensionReleaseSummary[] }>()
   const compatibilities = new Map<string, { time: number; value: ReturnType<typeof releaseCompatibility> }>()
   const repositories = new Map<string, { time: number; value: { repository: string; githubId: string; branch: string } }>()
+  const icons = createIconCache()
   const tagCommits = new Map<string, { time: number; value: string }>()
   // When GitHub takes requests again, separately for anonymous reads and a connected account's: they have their own limits.
   const limitedUntil = { anonymous: 0, account: 0 }
@@ -230,6 +239,21 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
       if (cache && Date.now() < cache.time + retainCatalogFor) return { curatedStatus: 'stale', items: cache.value } as const
       return { curatedStatus: 'unavailable', items: [] } as const
     },
+    /**
+     * A release's own icon, drawn by this server, when its file has this digest. It reads only raw files, one icon at
+     * a time, so it takes nothing from GitHub's API limit or from the reads an install or update check needs.
+     */
+    icon(repository: string, version: string, digest: string) {
+      return icons([repository, version, digest].join('\n'), async () => {
+        const signal = AbortSignal.timeout(15000)
+        const load = (path: string, limit: number) => contents(repository, 'v' + version, path, limit, signal)
+        try {
+          const { iconFile } = readManifest(await load(manifestPath, manifestMaxBytes), repository, version)
+          if (iconFile?.sha256 !== digest) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+          return await drawIcon(await readIconFile(iconFile, load), iconFile.path)
+        } catch (error) { throw releaseProblem(error) }
+      })
+    },
     stage(repository: string, version: string, approvedDigest?: string, readAgain = false) {
       return bounded(async signal => {
         // Installing (an approved digest) reads the repository and tag again: a repository recreated under the same
@@ -257,14 +281,8 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
         // or a manifest rewritten, no longer matches: say so, and let the caller refuse it.
         const pinned = curatedRepository ? (await api.browse()).items.find(item => item.repository === repository && item.version === version) : undefined
         const pin = pinned ? (pinned.commit === commit && pinned.manifestDigest === sha256(manifest) ? 'match' as const : 'mismatch' as const) : null
-        try { return { ...await validateExtensionRelease(manifest, repository, version, load), source, commit, pin } }
-        catch (error) {
-          if (error instanceof ExtensionReleaseError) {
-            const details = error.artifact ? { artifact: error.artifact } : error.issues ? { issues: error.issues } : undefined
-            throw new V1Problem(422, error.code, 'Unprocessable Content', undefined, details)
-          }
-          throw error
-        }
+        try { return { ...await withDrawnIcon(await validateExtensionRelease(manifest, repository, version, load)), source, commit, pin } }
+        catch (error) { throw releaseProblem(error) }
       })
     },
   }
