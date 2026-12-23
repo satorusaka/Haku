@@ -37,6 +37,7 @@ import { useCommand } from './command.ts'
 import { HoldContext, nextHeld, overlayHeld, type Held } from './held.ts'
 import { choiceChips } from './choice-model.ts'
 import { Control } from './control.tsx'
+import { ListPages, Pager, PagesContext } from './paged-list.tsx'
 import { FittedList } from './fitted-list.tsx'
 import { DateGrid, DayColumns } from './calendar-views.tsx'
 import { itemTone } from './tones.ts'
@@ -167,6 +168,9 @@ function render(node: WidgetNode, scope: Scope, context: Context, key: number|st
     case 'more':
       return context.drawer ? <MoreButton key={key} title={context.drawer.title} disabled={!context.drawer.open} outset={node.outset}
         onOpen={() => context.drawer?.open?.()}/> : null
+    case 'pager':
+      return <Pager key={key} count={node.count !== false} locale={context.env.locale} path={path} placed
+        live={!!(context.env.active && context.variant !== 'ambient' && context.onIntent)}/>
     case 'disc':
     {
       const disc = <span className="hw-disc" key={key} {...common} data-lit={node.lit === undefined ? undefined : read(node.lit,scope) === true}>{child(node.content,0,path+'/content')}</span>
@@ -352,6 +356,7 @@ function render(node: WidgetNode, scope: Scope, context: Context, key: number|st
       // The host clock's week (HAK-302) is always whole: seven days, no resource behind it.
       const exact = !window || (!!report && rangeCoverage(report, window).exact)
       return <FittedList key={key} {...{node,scope,path}} env={context.env} until={window?.end}
+        live={!!(context.env.active && context.variant !== 'ambient' && context.onIntent)}
         complete={alias === '$clock' || (resource?.availability === 'ready' && resource.complete && exact)}
         render={(item,itemScope,itemPath)=>render(item,itemScope,rows(node.source,context),itemPath,itemPath)}/>
     }
@@ -596,6 +601,7 @@ function WidgetBody(props: WidgetProps & { morph?: string }) {
     return () => cancelAnimationFrame(frame)
   }, [props.manifest, props.footprint, props.variant])
   const [notice, explain] = useNotice()
+  const [pages] = useState(() => new ListPages())
   const onIntent = useFailureFeedback(props.onIntent)
   // HAK-376: values controls hold under optimistic feedback, laid over the reports the tile reads.
   const [held,setHeld] = useState<Held>(() => new Map())
@@ -761,7 +767,7 @@ function WidgetBody(props: WidgetProps & { morph?: string }) {
   const tinted = layout.tint ? clampBackground(mappedTint(layout.tint.map, read(layout.tint.value, scope))) : undefined
   if (tinted && !art) (style as Record<string,string>)['--hw-brand'] = tinted
   const paint = tilePaint({ artwork:art, conditionTint:tinted, surface:layout.surface, tinted:env.tinted })
-  return <HoldContext.Provider value={hold}><NoticeContext.Provider value={explain}>
+  return <HoldContext.Provider value={hold}><NoticeContext.Provider value={explain}><PagesContext.Provider value={pages}>
   {/* The clip would cut the tile's shadow and focus ring, so this pill under the tile draws them (ADR-032). */}
   {continuous && <span className="hw-capsule-shadow" aria-hidden="true" data-theme={env.theme} data-surface={env.surface ?? 'solid'}
     data-quiet={env.lowPower || env.reducedMotion} style={{'--hw-color':style['--hw-color' as never]} as CSSProperties} />}
@@ -809,7 +815,7 @@ function WidgetBody(props: WidgetProps & { morph?: string }) {
     {manifest.drawer && <MoreDrawer title={titles.title} subtitle={titles.subtitle} sections={sections}
       context={{scope:raw,resources,env,onIntent:env.active && variant!=='ambient' ? onIntent.send : undefined}}
       open={drawerOpen && canOpen.current} onOpenChange={setDrawerOpen} dismissible={!pressing}/>}
-  </NoticeContext.Provider></HoldContext.Provider>
+  </PagesContext.Provider></NoticeContext.Provider></HoldContext.Provider>
 }
 export type { WidgetPhoto, WidgetPhotoDetails } from './photo.ts'
 export { samplePhoto } from './photo.ts'

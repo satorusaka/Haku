@@ -1340,6 +1340,16 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await result(replaced.commandId, renewed)).json().status, 'canceled')
           await commandStore.expire(true)
 
+          // Buttons in a list's rows (HAK-616): quick taps on two rows both wait, and a second tap replaces only its own row's.
+          const [tapWeb, tapDb, tapWebAgain] = ['web', 'db', 'web'].map(row => commandRequest(true, { row }))
+          await commandStore.submit(pairedToken, tapWeb)
+          assert.deepEqual((await submitNow(pairedToken, tapDb)).superseded, [])
+          assert.deepEqual((await commandStore.submit(pairedToken, tapWebAgain)).superseded.map(notice => notice.commandId), [tapWeb.commandId])
+          assert.deepEqual((await commandStore.queued()).map(command => command.commandId), [tapDb.commandId, tapWebAgain.commandId])
+          await assert.rejects(submitNow(pairedToken, commandRequest(true, { row: 'web' })), { code: 'TRY_LATER' })
+          await assert.rejects(submitNow(pairedToken, { ...tapWebAgain, row: 'db' }), { code: 'COMMAND_ID_REUSED' })
+          await commandStore.expire(true)
+
           const interrupted = commandRequest(false)
           await commandStore.submit(pairedToken, interrupted)
           const [interruption] = await commandStore.queued()
