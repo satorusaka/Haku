@@ -92,7 +92,12 @@ export function readManifest(bytes: Uint8Array, repository: string, version: str
     throw new ExtensionReleaseError('INCOMPATIBLE_EXTENSION')
   }
   const parsed = v1ExtensionManifestSchema.safeParse(input)
-  if (!parsed.success) throw new ExtensionReleaseError('INVALID_EXTENSION_MANIFEST', undefined, fileIssues(manifestPath, fieldIssues(parsed.error)))
+  if (!parsed.success) {
+    // Settings this server doesn't know, with nothing else wrong, mean the release was made for a newer Haku (HAK-603).
+    // `connector` is one Haku retired (HAK-235), so it says the opposite.
+    const newer = parsed.error.issues.every(issue => issue.code === 'unrecognized_keys' && !issue.keys.includes('connector'))
+    throw new ExtensionReleaseError(newer ? 'INCOMPATIBLE_EXTENSION' : 'INVALID_EXTENSION_MANIFEST', undefined, fileIssues(manifestPath, fieldIssues(parsed.error)))
+  }
   const manifest = parsed.data
   if (manifest.repository !== repository || manifest.version !== version) throw new ExtensionReleaseError('EXTENSION_SOURCE_MISMATCH')
   // An icon alone is not an extension, so it doesn't count here. Its .png can't share a path with the others.

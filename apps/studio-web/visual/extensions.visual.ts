@@ -71,7 +71,7 @@ type Widening = { kind: string; text: string }[]
 
 async function mockExtensions(page: Page, { installed: isInstalled = false, curatedStatus = "ready", codeNoticeSeen = false,
   busWidening = undefined as Widening | undefined, extensions = undefined as unknown[] | undefined, householdPolicy = "notify",
-  notifications = [] as unknown[] } = {}) {
+  notifications = [] as unknown[], rcFrom = {} } = {}) {
   const list = (items: unknown[]) => ({ items, nextCursor: null })
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
   await page.route("**/api/v1/**", route => {
@@ -109,7 +109,7 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
       const release = (version: string, day: number, extra = {}) => ({ version, publishedAt: `2026-11-${day}T09:00:00.000Z`,
         prerelease: false, compatibility: "compatible", serverMajor: 1, notes: [], ...extra })
       return route.fulfill({ json: { latestCompatible: "1.1.0", items: [
-        release("2.0.0", 21, { compatibility: "incompatible", serverMajor: 2 }), release("1.2.0-rc.1", 19, { prerelease: true }),
+        release("2.0.0", 21, { compatibility: "incompatible", serverMajor: 2 }), release("1.2.0-rc.1", 19, { prerelease: true, ...rcFrom }),
         release("1.1.0", 18, { notes: [
           { kind: "text", text: "The temperature widget now fits a single cell." }, { kind: "item", text: "Temperature adds a 1×1 size" }, { kind: "item", text: "Clearer message when the thermometer can’t be reached" },
         ] }), release("1.0.1", 12, { notes: [{ kind: "text", text: "Fixes readings below zero." }] }), release("1.0.0", 10),
@@ -289,6 +289,14 @@ test("releases that fail their checks or need another server can't be installed"
   // Installing the newest compatible release instead checks it, then opens its install preview.
   await page.getByRole("button", { name: "Install 1.1.0 instead" }).click()
   await expect(page.getByRole("dialog", { name: "Install Sample temperature readout 1.1.0?" })).toBeVisible()
+})
+
+test("a release with settings this server doesn't know says it needs a newer Haku (HAK-603)", async ({ page }, info) => {
+  await mockExtensions(page, { rcFrom: { compatibility: "incompatible", serverMajor: 1 } })
+  await page.goto(`extensions/${repository}?version=1.0.0`)
+  await page.getByRole("tab", { name: "Releases · 5" }).click()
+  await expect(page.getByRole("list", { name: "Releases" }).locator(":scope > li").filter({ hasText: "1.2.0-rc.1" })).toContainText("Needs a newer Haku")
+  await capture(page, info, "HAK-603-releases")
 })
 
 test("Installed shows updates and the update, rollback and removal previews", async ({ page }, info) => {
