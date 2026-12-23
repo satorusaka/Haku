@@ -267,21 +267,21 @@ test('Home Assistant serves media players and calendars, reports playback change
   fixture.playerToken = 'secret-token'
   fixture.images.set(path, { type: 'image/png', body: Buffer.from('picture') })
   const signal = AbortSignal.timeout(2000)
-  assert.deepEqual(await session.fetchArtwork(playerId, reference, signal), Buffer.from('picture'))
+  assert.deepEqual(await session.fetchPicture(playerId, reference, signal), Buffer.from('picture'))
   assert.equal(fixture.httpRequests.at(-1).authorization, extension ? undefined : 'Bearer ' + fixture.credential)
   // The artwork route only asks an extension for the reference it reported last.
-  if (!extension) assert.equal(await session.fetchArtwork(playerId, '/api/media_player_proxy/media_player.kitchen?cache=other', signal), undefined)
-  assert.equal(await session.fetchArtwork(playerId, '/api/config', signal), undefined)
-  if (!extension) assert.equal(await session.fetchArtwork(calendarId, reference, signal), undefined)
+  if (!extension) assert.equal(await session.fetchPicture(playerId, '/api/media_player_proxy/media_player.kitchen?cache=other', signal), undefined)
+  assert.equal(await session.fetchPicture(playerId, '/api/config', signal), undefined)
+  if (!extension) assert.equal(await session.fetchPicture(calendarId, reference, signal), undefined)
   assert.equal(fixture.httpRequests.length, 1, 'nothing else was requested')
   // Home Assistant can send a cover without saying it is an image (HAK-537). Decoding it decides, not its type.
   for (const type of ['', 'application/octet-stream']) {
     fixture.images.set(path, { type, body: Buffer.from('picture') })
-    assert.deepEqual(await session.fetchArtwork(playerId, reference, signal), Buffer.from('picture'))
+    assert.deepEqual(await session.fetchPicture(playerId, reference, signal), Buffer.from('picture'))
   }
   fixture.images.delete(path)
-  if (extension) assert.equal(await session.fetchArtwork(playerId, reference, signal), undefined)
-  else await assert.rejects(session.fetchArtwork(playerId, reference, signal), { code: 'httpStatus' })
+  if (extension) assert.equal(await session.fetchPicture(playerId, reference, signal), undefined)
+  else await assert.rejects(session.fetchPicture(playerId, reference, signal), { code: 'httpStatus' })
 
   // An action the player doesn't support is refused before Home Assistant is called.
   fixture.stateChange('media_player.kitchen', speaker('playing', { supported_features: 1 }, '2026-11-30T09:00:03.000000+00:00'))

@@ -1027,7 +1027,7 @@ export async function connectHomeAssistant(
    * Fetches a media player's cover art through Home Assistant's image proxy. Only the reference this player last
    * reported is fetched, so the credential can't be used to read anything else.
    */
-  async function fetchArtwork(key: string, reference: string, signal: AbortSignal) {
+  async function fetchPicture(key: string, reference: string, signal: AbortSignal) {
     if (!live || status) return undefined
     const found = [...known].find(([, resource]) => resource.descriptor.key === key && resource.capability === media)
     if (!found) return undefined
@@ -1089,7 +1089,7 @@ export async function connectHomeAssistant(
 
   void initialize()
   return {
-    closed, invoke, fetchArtwork, calendarRange: answerCalendarRange, history: answerHistory, close: () => close('stopped'),
+    closed, invoke, fetchPicture, calendarRange: answerCalendarRange, history: answerHistory, close: () => close('stopped'),
     options: (key: string, query: string) => searchOptions(key, query),
   }
 }

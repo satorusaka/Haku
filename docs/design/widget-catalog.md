@@ -122,6 +122,8 @@ In Studio, **Show** selects **Both** (icon and label, the default), **Label**, o
 | Recipe | Candidate footprints | Visual brief |
 | --- | --- | --- |
 | Photo of the moment | M, L, XL, Full Page | full-bleed image, tasteful crop, optional filename/album/date in corner. Immich a candidate provider. Photo is the focus; chrome almost invisible. Full Page may allow small complication slots. |
+| Photo library | XS Wide, S, M, L | photos, videos, albums and named people from Immich, photos taken this month and free storage; Large adds the last twelve months. Ships with the Immich extension (HAK-605). |
+| Photos by month | S, M | photos taken in each of the last twelve months, this month in the key colour. Ships with the Immich extension (HAK-605). |
 | Photo collage | L, XL, Full Page | deterministic curated collage with clear gaps and border control; avoid random changing layouts that disrupt glanceability. |
 | Ambient clock face | Full Page | editorial time, date, subtle horizon/gradient or image background, named slots top/bottom/corners, high contrast, optional burn-in-safe movement policies. |
 | Weather landscape | Full Page | large conditions, horizon/sky illustration or appropriate photo, time and forecast summary; data-driven atmosphere should degrade to neutral theme when absent. |

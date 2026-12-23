@@ -2,10 +2,12 @@ import { refreshHouseholdFollowersLater } from '../displays/household-followers.
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
-import { displayReport, spaceArtworkRoute, type ArtworkRoute } from '../runtime/artwork.ts'
-import { managedIntegrationSql, servesArtworkSql } from '../integrations/providers.ts'
+import { displayReport, spacePictureRoute, type PictureRoute } from '../runtime/pictures.ts'
+import { managedIntegrationSql, servesPicturesSql } from '../integrations/providers.ts'
+import { readCapabilityRegistry } from '../extensions/capabilities.ts'
 import { convertReport, readHouseholdUnits } from '../runtime/units.ts'
-import type { V1HouseholdFormats } from '@haku/contracts'
+import { v2StandardCapabilities } from '@haku/contracts'
+import type { V1HouseholdFormats, V2CapabilityRegistry } from '@haku/contracts'
 import type { CalendarColor } from '@haku/contracts/widgets'
 import { requireSpaceAccess } from './store.ts'
 
@@ -20,7 +22,7 @@ type ResourceSummary = {
 
 type ResourceRow = Omit<ResourceSummary, 'availability'> & {
   color: CalendarColor | null; automaticColor: CalendarColor | null; colorChosen: boolean
-  servesArtwork: boolean; partOf: string | null; order: number | null; retired: boolean; enabled: boolean; resourceEnabled: boolean; connected: boolean; generation: string | null
+  servesPictures: boolean; partOf: string | null; order: number | null; retired: boolean; enabled: boolean; resourceEnabled: boolean; connected: boolean; generation: string | null
 }
 type CatalogRow = ResourceRow & { key: string; disabledAt: Date | null; publishedWidgetCount: number }
 type AvailableRow = ResourceRow & { integrationName: string; icon: string | null; requestedIcon: string | null; deviceClass: string | null }
@@ -34,7 +36,7 @@ export const calendarColor = `CASE WHEN 'calendar.range.v1' = ANY(resource.capab
   THEN COALESCE(resource.color, resource.reported_color, resource.auto_color) END`
 
 const resourceSummary = `resource.id, resource.integration_id AS "integrationId",
-  ${servesArtworkSql} AS "servesArtwork", resource.label, resource.capabilities,
+  ${servesPicturesSql} AS "servesPictures", resource.label, resource.capabilities,
   integration.write_policy_id IS NOT NULL AS "allowDeviceControl",
   resource.retired_at IS NOT NULL AS retired, integration.enabled, resource.enablement_id IS NOT NULL AS "resourceEnabled",
   integration.status = 'ready' AS connected, integration.connection_generation AS generation,
@@ -52,7 +54,7 @@ const publishedWidgetCount = `(
   WHERE binding.resource_id = resource.id AND NOT display.archived
 ) AS "publishedWidgetCount"`
 
-function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEnabled, connected, generation, partOf, order, servesArtwork, color, automaticColor, colorChosen, ...resource }: Row, observations?: ObservationCache, withValues = false, units: V1HouseholdFormats['units'] = 'auto', artworkRoute?: ArtworkRoute) {
+function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEnabled, connected, generation, partOf, order, servesPictures, color, automaticColor, colorChosen, ...resource }: Row, observations?: ObservationCache, withValues = false, units: V1HouseholdFormats['units'] = 'auto', pictureRoute?: PictureRoute, contracts: V2CapabilityRegistry = v2StandardCapabilities) {
   let availability: ResourceSummary['availability'] = retired ? 'retired' : 'unavailable'
   const values: Record<string, unknown> = {}
   if (observations && enabled && resourceEnabled && !retired) {
@@ -62,7 +64,7 @@ function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEn
       const value = observations.read(resource.integrationId, generation, resource.id, capability, connected)
       if (value.availability === 'ready') availability = 'ready'
       else if (value.availability === 'stale' && availability !== 'ready') availability = 'stale'
-      if (withValues && value.availability !== 'unavailable') values[capability] = studioValue(capability, convertReport(capability, value.value, units), resource.id, servesArtwork, artworkRoute)
+      if (withValues && value.availability !== 'unavailable') values[capability] = studioValue(contracts[capability], convertReport(capability, value.value, units), resource.id, servesPictures, pictureRoute)
     }
   }
   // A part names its device's resource while the catalog lists the device (ADR-036).
@@ -72,11 +74,11 @@ function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEn
 }
 
 /**
- * A report as Studio's editor preview shows it. Media artwork is the provider's own reference, so the preview gets
- * the Space's artwork route instead, which the server resolves through the connection as it does for displays.
+ * A report as Studio's editor preview shows it. A picture is the provider's own reference, so the preview gets
+ * the Space's picture route instead, which the server resolves through the connection as it does for displays.
  */
-function studioValue(capability: string, value: unknown, resourceId: string, servesArtwork: boolean, artworkRoute?: ArtworkRoute) {
-  return displayReport(capability, value, resourceId, servesArtwork && artworkRoute !== undefined, artworkRoute)
+function studioValue(contract: V2CapabilityRegistry[string] | undefined, value: unknown, resourceId: string, servesPictures: boolean, pictureRoute?: PictureRoute) {
+  return displayReport(contract?.report, value, resourceId, servesPictures && pictureRoute !== undefined, pictureRoute)
 }
 
 function likePattern(text: string) {
@@ -96,6 +98,10 @@ export async function listIntegrationResources(db: PoolClient, integrationId: st
   `, [integrationId, after, limit])
   return rows.map(row => ({ ...presentResource(row, observations), enabled: row.resourceEnabled }))
 }
+
+/** The contracts of the capabilities these resources offer, read only when one isn't standard. */
+const contractsOf = async (db: Pick<PoolClient, 'query'>, rows: Pick<ResourceRow, 'capabilities'>[]) =>
+  rows.every(row => row.capabilities.every(name => Object.hasOwn(v2StandardCapabilities, name))) ? v2StandardCapabilities : await readCapabilityRegistry(db)
 
 /** Every enabled resource from an enabled integration, for anyone who can edit displays in the Space. */
 export async function listSpaceResources(
@@ -117,10 +123,11 @@ export async function listSpaceResources(
   `, [after, limit, filter.capability ?? null, filter.q ? likePattern(filter.q) : null])
   // Studio's previews show values in the household's Units, as displays do (ADR-040).
   const units = filter.values ? await readHouseholdUnits(db) : 'auto'
+  const contracts = filter.values ? await contractsOf(db, rows) : undefined
   // requestedIcon is sent only when the integration asked for an icon Haku can't draw (HAK-305).
   // deviceClass is sent when the provider gave one (HAK-491).
   return rows.map(({ requestedIcon, deviceClass, ...row }) => ({
-    ...presentResource(row, observations, filter.values, units, spaceArtworkRoute(spaceId)), ...(requestedIcon ? { requestedIcon } : {}),
+    ...presentResource(row, observations, filter.values, units, spacePictureRoute(spaceId), contracts), ...(requestedIcon ? { requestedIcon } : {}),
     ...(deviceClass ? { deviceClass } : {}),
   }))
 }
@@ -142,8 +149,9 @@ export async function readSpaceResourceValues(
     ORDER BY resource.id
   `, [resourceIds])
   const units = await readHouseholdUnits(db)
+  const contracts = await contractsOf(db, rows)
   return rows.map(row => {
-    const { id, availability, values } = presentResource(row, observations, true, units, spaceArtworkRoute(spaceId))
+    const { id, availability, values } = presentResource(row, observations, true, units, spacePictureRoute(spaceId), contracts)
     return { id, availability, values: values ?? {} }
   })
 }

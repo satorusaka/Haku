@@ -376,11 +376,12 @@ true
 "integer" | "number"
 "map"
 "object"
+"picture"
 "string"
 { actions, name, report }
 { additionalProperties, propertyNames, type }
 { args }
-{ enum, maxLength, nullable, type }
+{ enum, format, maxLength, nullable, type }
 { items, maxItems, nullable, type }
 { maxEntries, nullable, type, values }
 { maximum, minimum, nullable, type }

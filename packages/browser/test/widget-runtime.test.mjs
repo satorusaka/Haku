@@ -64,9 +64,9 @@ test('the registry adds the extension capabilities a snapshot carries, never ove
 })
 
 test('hosts load pictures from this server only, such as media artwork (HAK-362)', () => {
-  const artwork = '/api/v1/spaces/00000000-0000-4000-8000-000000000001/media-artwork/00000000-0000-4000-8000-000000000002?v=0123456789abcdef'
+  const artwork = '/api/v1/spaces/00000000-0000-4000-8000-000000000001/pictures/00000000-0000-4000-8000-000000000002?v=0123456789abcdef'
   assert.equal(serverAsset(artwork), artwork)
-  assert.equal(serverAsset('/api/v1/runtime/media-artwork/x?v=1'), '/api/v1/runtime/media-artwork/x?v=1')
+  assert.equal(serverAsset('/api/v1/runtime/pictures/x?v=1'), '/api/v1/runtime/pictures/x?v=1')
   for (const source of ['https://cdn.example/a.jpg', '//evil.example/a.jpg', '/api/v1/../../etc', 'javascript:alert(1)', '/studio/a.png', 42, null]) {
     assert.equal(serverAsset(source), undefined, String(source))
   }

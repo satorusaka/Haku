@@ -315,9 +315,30 @@ For a provider that can't send the Owner back to a local address, or signs in TV
 
 Haku keeps, for each connection, what the Owner approved for its code (HAK-511): the hosts and local devices, where each secret may go, location precision, the sign-in, controls, events, storage and the repository. Studio lists it under **Access** on the connection's page. It is the union of every release the Owner allowed, so a rollback to code they approved before asks nothing, while an automatic update or a rollback that needs more stops for them. A release can't send a secret setting the Owner already entered to a new destination, even with their allowance: declare a new setting instead, which the Owner fills in knowingly. API keys and bearer tokens need no sign-in flow: they are secret settings with `sendTo`, and the module only holds handles to them.
 
-### Cover art and other pictures
+### Pictures
 
-A `media.playback.v1` report's `artwork` is a URL the module chooses, such as an album cover on Jellyfin or Plex (HAK-210). Displays never load it: they get a path on the Haku server, and Haku fetches the picture itself when a display asks, under the same rules as the module's own requests. The host must be a declared `network` host or a `local` device, and a secret handle in the URL, such as `?api_key=${ctx.secret('apiKey')}`, is filled in only where that setting may go. The fetch counts against the module's rate limit. Haku keeps the picture only when it answers 200 with an `image/` type, or without saying what it is, re-encodes it as a 512-pixel WebP, and caches it for an hour. Report a new URL when the picture changes. The bytes never pass through the sandbox.
+A widget can show pictures the provider has, such as album covers, posters and avatars. Mark the field in your capability with `format: 'picture'`, and report a URL in it:
+
+```ts
+const shelf = { name: 'example.films.shelf.v1', actions: {}, report: { type: 'object', required: ['items'], properties: {
+  items: { type: 'array', maxItems: 20, items: { type: 'object', required: ['title', 'poster'], properties: {
+    title: { type: 'string', maxLength: 80 },
+    poster: { type: 'string', maxLength: 300, format: 'picture', nullable: true },
+  } } },
+} } }
+// In the widget
+image(item.poster, icon('movie'), 'Poster')
+```
+
+A picture field may sit anywhere in a report, lists and maps included. `media.playback.v1`'s `artwork` is one (HAK-210). An image, an artwork surface and a shader's `image` colours draw only picture fields; validation refuses any other text with `PICTURE_FIELD`.
+
+- **Displays never load the URL.** They get a path on the Haku server, or null when the picture can't be served, and Haku fetches it when a display asks. An image without a picture draws its fallback.
+- **The module's network rules apply.** The host must be a declared `network` host or a `local` device, and a secret handle in the URL, such as `?api_key=${ctx.secret('apiKey')}`, is filled in only where that setting may go. Headers can't be sent with a picture.
+- **Pictures don't use the module's rate limit.** Haku fetches four at a time for each connection, and the rest wait their turn.
+- **Size.** Haku accepts an answer of up to 2 MB with status 200 and an `image/` type, or one that doesn't say what it is. It re-encodes the picture as WebP of at most 512 pixels a side and keeps it for an hour after its last use. Ask the provider for a small version when it has one.
+- **Report a new URL when the picture changes.** Only pictures in the current report load.
+
+The bytes never pass through the sandbox. In previews, `demo.picture.1` to `demo.picture.8` and `demo.cover` name sample pictures; a preview Haku makes from the schema uses them.
 
 ### History from the provider
 

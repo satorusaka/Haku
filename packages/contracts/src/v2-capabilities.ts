@@ -21,7 +21,8 @@ export const v2CapabilityLimits = {
 export type V2ScalarSchema =
   | { type: 'boolean'; nullable?: boolean }
   | { type: 'number' | 'integer'; minimum?: number; maximum?: number; nullable?: boolean }
-  | { type: 'string'; maxLength: number; enum?: string[]; nullable?: boolean }
+  /** `format: 'picture'`: the text names a picture. Displays never see it: Haku fetches it and gives them its own path, or null. */
+  | { type: 'string'; maxLength: number; enum?: string[]; format?: 'picture'; nullable?: boolean }
 export type V2ObjectSchema = { type: 'object'; properties: Record<string, V2ValueSchema>; required?: string[]; nullable?: boolean }
 export type V2ArraySchema = { type: 'array'; items: V2ValueSchema; maxItems: number; nullable?: boolean }
 /** Values under text keys, such as an icon per option: keys are 1 to 64 characters without control characters. */
@@ -47,7 +48,7 @@ const scalarShapes = [
   z.strictObject({ type: z.enum(['number', 'integer']), minimum: finite.optional(), maximum: finite.optional(), nullable: z.boolean().optional() }),
   z.strictObject({
     type: z.literal('string'), maxLength: z.int().min(1).max(v2CapabilityLimits.maxStringLength),
-    enum: z.array(enumValue).min(1).max(v2CapabilityLimits.maxEnumValues).optional(), nullable: z.boolean().optional(),
+    enum: z.array(enumValue).min(1).max(v2CapabilityLimits.maxEnumValues).optional(), format: z.literal('picture').optional(), nullable: z.boolean().optional(),
   }),
 ] as const
 const scalarSchema: z.ZodType<V2ScalarSchema> = z.discriminatedUnion('type', [...scalarShapes])
@@ -79,6 +80,7 @@ function checkSchema(schema: V2ValueSchema, path: (string | number)[], invalid: 
         invalid(at, 'Integer bounds must be safe integers.')
       }
     }
+    if (item.type === 'string' && item.format && item.enum) invalid([...at, 'format'], 'A picture is any address, so it takes no enum.')
     if (item.type === 'string' && item.enum) {
       if (new Set(item.enum).size !== item.enum.length) invalid([...at, 'enum'], 'List each enum value once.')
       if (item.enum.some(value => value.length > item.maxLength)) invalid([...at, 'enum'], 'Enum values must fit maxLength.')
@@ -181,6 +183,7 @@ export function v2SampleValue(schema: V2ValueSchema, path = 'value'): unknown {
       return schema.type === 'integer' ? Math.min(high, Math.max(low, Math.round(value))) : Math.round(value * 10) / 10
     }
     case 'string': {
+      if (schema.format === 'picture') return 'demo.picture.' + (1 + Math.floor(noise(path) * 8))
       if (schema.enum) return schema.enum[Math.floor(noise(path) * schema.enum.length)]
       const text = name.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()
       return (text.charAt(0).toUpperCase() + text.slice(1)).slice(0, schema.maxLength)
@@ -541,7 +544,7 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
         shuffle: { type: 'boolean', nullable: true },
         repeat: { type: 'string', maxLength: 8, enum: ['off', 'all', 'one'], nullable: true },
         repeatModes: { type: 'array', maxItems: 3, items: { type: 'string', maxLength: 8, enum: ['off', 'all', 'one'] } },
-        artwork: { type: 'string', maxLength: 1024, nullable: true },
+        artwork: { type: 'string', maxLength: 1024, format: 'picture', nullable: true },
         duration: { type: 'number', minimum: 0, maximum: 604800, nullable: true },
         position: { type: 'number', minimum: 0, maximum: 604800, nullable: true },
         positionAt: { type: 'string', maxLength: 40, nullable: true },

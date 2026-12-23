@@ -2,16 +2,31 @@
   "formatVersion": 1,
   "id": "haku.immich",
   "title": "Immich",
-  "description": "Photo backgrounds from your own Immich server.",
+  "description": "Photo backgrounds and library stats from your own Immich server.",
   "icon": "photo_library",
   "repository": "satorusaka/haku",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "compatibility": {
     "serverMajor": 1,
     "haku": "0.2.0"
   },
   "sdk": "0.2.1",
-  "widgets": [],
+  "widgets": [
+    {
+      "path": "release/haku.immich.library.widget.json",
+      "sha256": "79017a2862d73ee8e3121c2d50e6222dee260c05f8e13a4dd04fab08986c0ce8"
+    },
+    {
+      "path": "release/haku.immich.months.widget.json",
+      "sha256": "8be9b1d1e62b4aae668103089ab56714576ea1ec47028f29a1fdf269417a47cd"
+    }
+  ],
+  "capabilities": [
+    {
+      "path": "release/haku.immich.library.v1.capability.json",
+      "sha256": "97c2eff75661a01c1eff905ba533c8e1115143dda5e480b02194ffece2ad166c"
+    }
+  ],
   "connection": {
     "settings": [
       {
@@ -43,7 +58,7 @@
   "runtime": {
     "module": {
       "path": "release/runtime.js",
-      "sha256": "b6656bbc9553048f485237e280d6d32f418551688b966217fa12c3466aa23ade"
+      "sha256": "be7bb0ed7a6776d316d3df398c539fd32d5ec35a09b21a74245338143a295e9c"
     },
     "refreshSeconds": 3600,
     "local": [
@@ -53,7 +68,7 @@
           "http",
           "https"
         ],
-        "purpose": "Shows your photos"
+        "purpose": "Shows and counts your photos"
       }
     ],
     "sendTo": {

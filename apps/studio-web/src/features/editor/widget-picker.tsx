@@ -39,6 +39,12 @@ export const categories: Category[] = [
 /** An installed extension's own widgets have a section of their own (K20). */
 const extensionCategory = (entry: CatalogEntry) => entry.extension ? `extension:${entry.extension.id}` : undefined
 
+/** The installed extensions these entries come from, by name, with the id of each one's section. */
+export function extensionsOf(entries: CatalogEntry[]) {
+  const all = new Map(entries.flatMap(({ extension }) => extension ? [[extension.id, extension] as const] : []))
+  return [...all.values()].sort((a, b) => a.title.localeCompare(b.title)).map(item => ({ id: `extension:${item.id}`, title: item.title, version: item.version }))
+}
+
 /** A connected integration, or an installed extension with widgets, as the picker groups by it. */
 type WidgetIntegration = Pick<V1WidgetIntegration, "id" | "title" | "icon"> & Partial<V1WidgetIntegration>
 
@@ -252,9 +258,8 @@ function PickerContents({ catalog, connected, pageName, onAdd, close }: {
   const visible = picked.entries.filter(entry => !term
     || `${entry.title} ${entry.preset?.widget ?? ""} ${entry.extension?.title ?? ""}`.toLowerCase().includes(term) || entry.key.includes(term))
   // Extension widgets come first, one section per extension (K20); built-in widgets follow by category.
-  const extensions = new Map(entries.flatMap(({ extension }) => extension ? [[extension.id, extension] as const] : []))
   const sections = [
-    ...[...extensions.values()].sort((a, b) => a.title.localeCompare(b.title)).map(item => ({ id: `extension:${item.id}`, label: `${item.title} · Extension ${item.version}` })),
+    ...extensionsOf(entries).map(item => ({ id: item.id, label: `${item.title} · Extension ${item.version}` })),
     ...categories,
   ].map(({ id, label }) => ({ id, label, entries: visible.filter(entry => categoryOf(entry) === id) })).filter(section => section.entries.length)
   const selection = !chosen.length ? [] : entries.flatMap(choices).filter(choice => chosen.includes(choice.id))

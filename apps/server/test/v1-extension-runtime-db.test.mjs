@@ -21,9 +21,10 @@ const database = process.env.HAKU_V1_TEST_DATABASE_URL
 const password = 'test-only-runtime-store-password'
 const jsonBytes = value => Buffer.from(JSON.stringify(value))
 const fromFile = bytes => ({ type: 'file', size: bytes.length, encoding: 'base64', content: bytes.toString('base64') })
+const stopPhoto = 'https://api.example.com/stop.png'
 const arrivals = {
   name: 'example.buses.arrivals.v1',
-  report: { type: 'object', required: ['stop', 'starts'], properties: { stop: { type: 'string', maxLength: 64 }, starts: { type: 'number' }, lat: { type: 'number' } } },
+  report: { type: 'object', required: ['stop', 'starts'], properties: { stop: { type: 'string', maxLength: 64 }, starts: { type: 'number' }, lat: { type: 'number' }, photo: { type: 'string', maxLength: 200, format: 'picture' } } },
   actions: {},
 }
 
@@ -38,7 +39,7 @@ const code = `globalThis.__module = {
   },
   refresh: async (ctx, keys) => {
     const starts = await ctx.store.get('starts');
-    return keys.map(key => ({ key, capability: 'example.buses.arrivals.v1', value: { stop: key, starts, lat: ctx.household?.latitude ?? 0 } }));
+    return keys.map(key => ({ key, capability: 'example.buses.arrivals.v1', value: { stop: key, starts, lat: ctx.household?.latitude ?? 0, photo: '${stopPhoto}' } }));
   },
 }`
 
@@ -190,12 +191,27 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
       JOIN haku_v1.resources AS resource ON resource.integration_id = integration.id WHERE integration.id = $1`, [created.id])
     return lifecycle.observations.read(created.id, row.generation, row.resource, arrivals.name, true)
   }
-  assert.deepEqual((await waitFor(async () => { const state = await report(); return state.value && state })).value, { stop: '59009', starts: 1, lat: 1.35214 })
+  assert.deepEqual((await waitFor(async () => { const state = await report(); return state.value && state })).value, { stop: '59009', starts: 1, lat: 1.35214, photo: stopPhoto })
   // It refreshes every 15 seconds, so its report is fresh for a minute after the next one was due.
   const { performance } = globalThis, elapsed = performance.now.bind(performance)
   const late = t.mock.method(performance, 'now', () => elapsed() + 70_000)
   assert.equal((await report()).availability, 'ready')
   late.mock.restore()
+
+  // An extension's own picture field reaches Studio as a server path, which loads it through the connection.
+  const [space] = (await owner('GET', '/spaces')).items
+  const [listed] = (await owner('GET', `/spaces/${space.id}/resources?values=true&capability=${arrivals.name}`)).items
+  const photo = listed.values[arrivals.name].photo
+  assert.match(photo, new RegExp(`^/api/v1/spaces/${space.id}/pictures/${listed.id}\\?v=[0-9a-f]{16}$`))
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64')
+  const asked = []
+  const realPicture = lifecycle.picture
+  lifecycle.picture = async (id, at, key, reference) => { asked.push([id, key, reference]); return png }
+  const shownPhoto = await inject('GET', photo.slice('/api/v1'.length), undefined, ownerCookie)
+  assert.equal((await inject('GET', photo.slice('/api/v1'.length).replace(/v=.*/, 'v=0000000000000000'), undefined, ownerCookie)).statusCode, 404)
+  lifecycle.picture = realPicture
+  assert.deepEqual([shownPhoto.statusCode, shownPhoto.headers['content-type']], [200, 'image/webp'], shownPhoto.body)
+  assert.deepEqual(asked, [[created.id, '59009', stopPhoto]])
 
   // The Owner's status page reads the live module's counters and its own log lines.
   const status = await owner('GET', `/integrations/${created.id}/runtime`)
@@ -210,7 +226,7 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   // The Owner can give a module that asks for a precise location an approximate one; it restarts with it.
   assert.deepEqual(status.location, { asked: 'precise', approximate: false })
   assert.deepEqual(await owner('PUT', `/integrations/${created.id}/runtime/location`, { approximate: true }), { asked: 'precise', approximate: true })
-  assert.deepEqual((await waitFor(async () => { const state = await report(); return state.value?.lat === 1.35 && state })).value, { stop: '59009', starts: 2, lat: 1.35 })
+  assert.deepEqual((await waitFor(async () => { const state = await report(); return state.value?.lat === 1.35 && state })).value, { stop: '59009', starts: 2, lat: 1.35, photo: stopPhoto })
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM haku_v1.audit_history WHERE action = 'integration.runtime-location'")).rows[0].n, 1)
 
   // The Owner can trust a local device's self-signed certificate for this connection, and forget it again.
@@ -249,12 +265,11 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
     const { rows: [{ generation }] } = await pool.query('SELECT connection_generation AS generation FROM haku_v1.integrations WHERE id = $1', [player.id])
     await waitFor(async () => lifecycle.observations.read(player.id, generation, speaker.id, 'media.playback.v1', true).value)
     const fetched = []
-    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64')
-    const realArtwork = lifecycle.artwork
-    lifecycle.artwork = async (id, at, key, reference) => { fetched.push([id, key, reference]); return png }
-    const { artworkVersion } = await import('../src/v1/modules/runtime/artwork.ts')
-    const response = await inject('GET', `/owner/media-artwork/${speaker.id}?v=${artworkVersion(cover)}`, undefined, ownerCookie)
-    lifecycle.artwork = realArtwork
+    const realCover = lifecycle.picture
+    lifecycle.picture = async (id, at, key, reference) => { fetched.push([id, key, reference]); return png }
+    const { pictureVersion } = await import('../src/v1/modules/runtime/pictures.ts')
+    const response = await inject('GET', `/owner/pictures/${speaker.id}?v=${pictureVersion(cover)}`, undefined, ownerCookie)
+    lifecycle.picture = realCover
     assert.equal(response.statusCode, 200, response.body)
     assert.equal(response.headers['content-type'], 'image/webp')
     assert.deepEqual(fetched, [[player.id, 'kitchen', cover]])
@@ -267,7 +282,7 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   await lifecycle.close()
   lifecycle = createIntegrationLifecycle(pool, key, options)
   await lifecycle.start()
-  assert.deepEqual((await waitFor(async () => { const state = await report(); return state.value?.starts === before + 1 && state })).value, { stop: '59009', starts: before + 1, lat: 1.35 })
+  assert.deepEqual((await waitFor(async () => { const state = await report(); return state.value?.starts === before + 1 && state })).value, { stop: '59009', starts: before + 1, lat: 1.35, photo: stopPhoto })
 
   if (installed) {
     // An update that asks for nothing new applies without asking again (HAK-213).

@@ -1,0 +1,134 @@
+{
+  "name": "haku.immich.library.v1",
+  "report": {
+    "type": "object",
+    "required": [
+      "needs",
+      "owner",
+      "photos",
+      "videos",
+      "albums",
+      "people",
+      "month",
+      "year",
+      "early",
+      "late",
+      "free",
+      "freeUnit",
+      "usedShare"
+    ],
+    "properties": {
+      "needs": {
+        "type": "string",
+        "maxLength": 40,
+        "nullable": true
+      },
+      "owner": {
+        "type": "string",
+        "maxLength": 80,
+        "nullable": true
+      },
+      "photos": {
+        "type": "number",
+        "minimum": 0,
+        "nullable": true
+      },
+      "videos": {
+        "type": "number",
+        "minimum": 0,
+        "nullable": true
+      },
+      "albums": {
+        "type": "number",
+        "minimum": 0,
+        "nullable": true
+      },
+      "people": {
+        "type": "number",
+        "minimum": 0,
+        "nullable": true
+      },
+      "month": {
+        "type": "number",
+        "minimum": 0,
+        "nullable": true
+      },
+      "year": {
+        "type": "number",
+        "minimum": 0,
+        "nullable": true
+      },
+      "early": {
+        "type": "array",
+        "maxItems": 6,
+        "items": {
+          "type": "object",
+          "required": [
+            "label",
+            "count",
+            "share"
+          ],
+          "properties": {
+            "label": {
+              "type": "string",
+              "maxLength": 4
+            },
+            "count": {
+              "type": "number",
+              "minimum": 0
+            },
+            "share": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        }
+      },
+      "late": {
+        "type": "array",
+        "maxItems": 6,
+        "items": {
+          "type": "object",
+          "required": [
+            "label",
+            "count",
+            "share"
+          ],
+          "properties": {
+            "label": {
+              "type": "string",
+              "maxLength": 4
+            },
+            "count": {
+              "type": "number",
+              "minimum": 0
+            },
+            "share": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        }
+      },
+      "free": {
+        "type": "number",
+        "minimum": 0,
+        "nullable": true
+      },
+      "freeUnit": {
+        "type": "string",
+        "maxLength": 2,
+        "nullable": true
+      },
+      "usedShare": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 100,
+        "nullable": true
+      }
+    }
+  },
+  "actions": {}
+}

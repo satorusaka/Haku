@@ -139,10 +139,10 @@ export function createBroker(options: BrokerOptions) {
 
   /** An image, or an answer that doesn't say what it is (HAK-537): whoever shows it decodes it first. */
   const maybeImage = /^(image\/.*|application\/octet-stream.*|)$/i
-  async function fetchImage(raw: string, signal: AbortSignal, photo = false) {
+  async function fetchImage(raw: string, signal: AbortSignal, maxBytes: number) {
     if (signal.aborted) return undefined
     try {
-      const response = await requestFor(raw, photo)
+      const response = await requestFor(raw, true, maxBytes)
       return response.status === 200 && maybeImage.test(response.headers['content-type'] ?? '') ? response.body : undefined
     } catch (error) {
       if (error instanceof Refused) refuse(raw)
@@ -168,7 +168,7 @@ export function createBroker(options: BrokerOptions) {
     }
   }
 
-  async function requestFor(raw: string, photo = false, maxBytes = photo ? limits.photoBytes : limits.responseBytes): Promise<RawResponse> {
+  async function requestFor(raw: string, photo = false, maxBytes = limits.responseBytes): Promise<RawResponse> {
     const request = JSON.parse(raw) as { url?: unknown; method?: unknown; headers?: unknown; body?: unknown }
     stats.requests++
     const given = typeof request.url === 'string' ? request.url : ''
@@ -182,7 +182,7 @@ export function createBroker(options: BrokerOptions) {
     const method = String(request.method ?? 'GET').toUpperCase()
     if (!methods.has(method)) throw new Refused(`Method ${method} is not allowed.`)
     if (!photo && inFlight >= limits.inFlight) throw new Refused('Too many requests in flight.')
-    // Haku asks for photos, not the module, as a grid scrolls or a display plays. Their turns pace them (HAK-558).
+    // Haku asks for photos and pictures, not the module, as a grid scrolls or a display plays. Their turns pace them (HAK-558).
     if (!photo) take()
     if (!photo) inFlight++
     try {
@@ -487,18 +487,22 @@ export function createBroker(options: BrokerOptions) {
     take,
     substitute,
     /**
-     * Fetches the picture a media report's `artwork` names (HAK-210): a URL under the same rules as the module's own
-     * requests, secret handles included, from the module's rate budget. Undefined unless it answers 200 with an image.
-     * The bytes never pass through the sandbox.
+     * Fetches a picture a report names (HAK-210): a URL under the same rules as the module's own requests, secret
+     * handles included. Undefined unless it answers 200 with an image. Displays ask for these, a wall of posters at once,
+     * so they wait their turn as photos do instead of using the module's rate budget. The bytes never pass through the sandbox.
      */
-    image: (reference: string, signal: AbortSignal) => fetchImage(JSON.stringify({ url: reference }), signal),
+    async image(reference: string, signal: AbortSignal) {
+      const done = await photoTurn()
+      try { return await fetchImage(JSON.stringify({ url: reference }), signal, limits.responseBytes) }
+      finally { done() }
+    },
     /**
      * A photo a photo source named (HAK-542), under the same rules as `image` but up to `photoBytes`. A few at once;
      * the rest wait their turn.
      */
     async photo(image: PhotoImage, signal: AbortSignal) {
       const done = await photoTurn()
-      try { return await fetchImage(JSON.stringify(typeof image === 'string' ? { url: image } : image).replace(savedHandle, `$1${nonce}`), signal, true) }
+      try { return await fetchImage(JSON.stringify(typeof image === 'string' ? { url: image } : image).replace(savedHandle, `$1${nonce}`), signal, limits.photoBytes) }
       finally { done() }
     },
     /** What a module answered, with its secret handles made to outlive this run, so `photo` can use them after a restart. */
