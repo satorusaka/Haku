@@ -26,6 +26,14 @@ async function approvedRequest(owner, displayId) {
   await expect(await owner('/display-requests/approve', 'POST', { code: asked.code, target: { kind: 'existing', displayId } }), 200)
   return asked.secret
 }
+const snapshotOf = async (revisionId, cookie) => {
+  const snapshot = await expect(await request('/runtime/snapshot?revisionId=' + revisionId, 'GET', undefined, cookie), 200)
+  assert.equal(snapshot.revisionId, revisionId)
+  return snapshot
+}
+/** What the display shows, whichever versions of the widgets it uses. */
+const shown = ({ configuration }) => configuration.pages.map(({ id, name, widgets }) =>
+  ({ id, name, widgets: widgets.map(widget => ({ id: widget.id, definitionId: widget.definitionId })) }))
 const signIn = async () => {
   const response = await request('/auth/session', 'POST', { username, password })
   assert.equal((await expect(response, 200)).role, 'owner')
@@ -43,17 +51,20 @@ if (mode === 'prepare') {
     { expectedVersion: draft.version, expectedRevisionId: null }), 201)
   const redeemed = await claim(await approvedRequest(owner, display.id))
   assert.equal((await expect(redeemed, 201)).activeRevisionId, revision.id)
+  const displayCookie = cookieFrom(redeemed)
+  const pages = shown(await snapshotOf(revision.id, displayCookie))
+  assert.ok(pages.some(page => page.widgets.length), 'The display needs a widget, for an upgrade to update.')
   // An approval nobody has collected yet: the restored server must not hand it out.
   const unusedRequest = await approvedRequest(owner, display.id)
   const invitation = await expect(await owner('/invitations', 'POST', { spaceIds: [spaceId] }), 201)
-  console.log(JSON.stringify({ ownerCookie, displayCookie: cookieFrom(redeemed), displayId: display.id,
-    revisionId: revision.id, unusedRequest, invitation: invitation.code }))
-} else if (mode === 'continuity') {
-  const { ownerCookie, displayCookie, displayId, revisionId } = JSON.parse(process.env.HAKU_SMOKE_RESTORE_FIXTURE)
+  console.log(JSON.stringify({ ownerCookie, displayCookie, displayId: display.id,
+    revisionId: revision.id, pages, unusedRequest, invitation: invitation.code }))
+} else if (mode === 'continuity' || mode === 'upgrade') {
+  const { ownerCookie, displayCookie, displayId, revisionId, pages } = JSON.parse(process.env.HAKU_SMOKE_RESTORE_FIXTURE)
   const display = await expect(await request('/displays/' + displayId, 'GET', undefined, ownerCookie), 200)
-  assert.equal(display.activeRevisionId, revisionId)
-  const snapshot = await expect(await request('/runtime/snapshot?revisionId=' + revisionId, 'GET', undefined, displayCookie), 200)
-  assert.equal(snapshot.revisionId, revisionId)
+  // Another release can have newer built-in widgets. Its server publishes the display again with them when it starts.
+  if (mode === 'continuity') assert.equal(display.activeRevisionId, revisionId)
+  assert.deepEqual(shown(await snapshotOf(display.activeRevisionId, displayCookie)), pages)
 } else {
   assert.equal(mode, 'verify')
   const { ownerCookie, displayCookie, displayId, revisionId, unusedRequest, invitation } = JSON.parse(process.env.HAKU_SMOKE_RESTORE_FIXTURE)
@@ -73,8 +84,7 @@ if (mode === 'prepare') {
   assert.equal(display.activeRevisionId, revisionId)
   const newPairing = await claim(await approvedRequest(owner, displayId))
   assert.equal((await expect(newPairing, 201)).activeRevisionId, revisionId)
-  const snapshot = await expect(await request('/runtime/snapshot?revisionId=' + revisionId, 'GET', undefined, cookieFrom(newPairing)), 200)
-  assert.equal(snapshot.revisionId, revisionId)
+  await snapshotOf(revisionId, cookieFrom(newPairing))
 
   const { HAKU_SMOKE_PROVIDER_ID: integrationId, HAKU_SMOKE_RESOURCE_ID: resourceId, HAKU_SMOKE_PROVIDER_TOKEN: credential, HAKU_SMOKE_PROVIDER_ENDPOINT: endpoint } = process.env
   const integration = '/integrations/' + integrationId

@@ -35,9 +35,11 @@ migrations() {
   compose exec -T db psql -X -U haku_bootstrap -d haku_v1 -At -c 'SELECT count(*) FROM haku_v1.migrations'
 }
 
-verify_unchanged() {
+# continuity: the display has the revision it was published with. upgrade: it shows the same pages, maybe published
+# again by a release with other built-in widgets.
+verify() {
   compose exec -T -e HAKU_SMOKE_RESTORE_FIXTURE="$fixture" -e HAKU_SMOKE_UPSTREAM=http://127.0.0.1:8080 \
-    haku node --input-type=module - continuity < deploy/smoke-v1-restore.mjs
+    haku node --input-type=module - "$1" < deploy/smoke-v1-restore.mjs
 }
 
 install -d -m 0700 "$workspace/secrets" "$workspace/backups"
@@ -62,14 +64,14 @@ backup=$(basename "$workspace"/backups/*.dump)
 echo "Upgrade to $new_image the way the notes say."
 install_release compose.yaml "$new_image"
 compose up -d --wait --wait-timeout 90
-verify_unchanged
+verify upgrade
 new_migrations=$(migrations)
 
 echo 'Undo the upgrade.'
 install_release "$old_compose" "$old_image"
 if [[ $new_migrations == "$old_migrations" ]]; then
   compose up -d --wait --wait-timeout 90
-  verify_unchanged
+  verify upgrade
 elif compose up -d haku; then
   echo 'The previous release started on a newer database.' >&2
   exit 1
@@ -77,6 +79,6 @@ fi
 compose stop haku
 compose run --rm -T restore "$backup"
 compose up -d --wait --wait-timeout 90
-verify_unchanged
+verify continuity
 test "$(migrations)" = "$old_migrations"
 echo "Upgrade from $old_migrations to $new_migrations migrations and back passed."
