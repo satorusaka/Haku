@@ -14,7 +14,7 @@
     "serverMajor": 1,
     "haku": "0.2.0"
   },
-  "sdk": "0.2.1",
+  "sdk": "0.2.2",
   "widgets": [],
   "connection": {
     "household": true,
