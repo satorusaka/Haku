@@ -1,0 +1,141 @@
+// What a release is made of, read from its tag, CHANGELOG.md and the changes since the last stable release.
+//
+//   node deploy/release.mjs changes              settings and migrations since the last stable release, for writing the notes
+//   node deploy/release.mjs check <version>      whether the version and its notes can be released; prints the workflow's outputs
+//   node deploy/release.mjs assets <version> <folder>   compose.yaml, example.env, notes.md and SHA256SUMS
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const image = 'ghcr.io/satorusaka/haku'
+const migrationsFolder = 'apps/server/migrations/v1/'
+const headings = ['Breaking changes', 'New or changed settings', 'Migration steps', 'What’s new', 'Fixes']
+const maxHighlights = 6
+
+export function parseVersion(text) {
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-rc\.([1-9]\d*))?$/.exec(text)
+  if (!match) return
+  const [major, minor, patch] = match.slice(1, 4).map(Number)
+  return { text, major, minor, patch, candidate: match[4] ? Number(match[4]) : undefined, stable: `${major}.${minor}.${patch}` }
+}
+
+export function compareVersions(a, b) {
+  return a.major - b.major || a.minor - b.minor || a.patch - b.patch || (a.candidate ?? Infinity) - (b.candidate ?? Infinity) || 0
+}
+
+/** The stable release a version follows, and the image tags it moves. A tag never moves back to an older release. */
+export function releasePlan(version, released) {
+  const stable = released.filter(item => item.candidate === undefined && item.text !== version.text).toSorted(compareVersions)
+  const previous = stable.findLast(item => compareVersions(item, version) < 0)
+  const latest = version.candidate === undefined && !stable.some(item => compareVersions(item, version) > 0)
+  const newestPatch = version.candidate === undefined
+    && !stable.some(item => item.major === version.major && item.minor === version.minor && item.patch > version.patch)
+  return {
+    previous, latest,
+    tags: [version.text, ...(newestPatch ? [`${version.major}.${version.minor}`] : []), ...(latest ? ['latest'] : [])],
+  }
+}
+
+/** The notes under a version's heading, such as `## 0.1.0`. A release candidate uses the notes of the version it is for. */
+export function releaseNotes(changelog, version) {
+  const lines = changelog.split(/\r?\n/)
+  const start = lines.findIndex(line => line.trim() === '## ' + version.stable)
+  if (start < 0) return
+  const end = lines.findIndex((line, index) => index > start && /^## /.test(line))
+  return lines.slice(start + 1, end < 0 ? undefined : end).join('\n').trim()
+}
+
+export function noteProblems(notes) {
+  const found = [...notes.matchAll(/^### (.+)$/gm)].map(match => match[1].trim())
+  const problems = found.filter(heading => !headings.includes(heading)).map(heading => `"${heading}" is not one of the headings: ${headings.join(', ')}.`)
+  const known = found.filter(heading => headings.includes(heading)).map(heading => headings.indexOf(heading))
+  if (known.some((place, index) => index && place <= known[index - 1])) problems.push(`Put the headings in this order: ${headings.join(', ')}.`)
+  if (!found.length) problems.push('The notes have no headings.')
+  const highlights = notes.split(/^### /m).find(part => part.startsWith('What’s new'))?.match(/^[-*] /gm) ?? []
+  // Studio's About page shows this many.
+  if (highlights.length > maxHighlights) problems.push(`Keep What’s new to ${maxHighlights} points.`)
+  return problems
+}
+
+/** Every setting a person can put in `.env`, with how Compose reads it. */
+export function settings(compose, example) {
+  const found = new Map([...example.matchAll(/^#? ?(HAKU_[A-Z0-9_]+)=/gm)].map(match => [match[1], '']))
+  for (const [, name, use] of compose.matchAll(/\$\{(HAKU_[A-Z0-9_]+)([^}]*)\}/g)) found.set(name, use)
+  // Its default is the release's own image, so it differs in every release.
+  if (found.has('HAKU_IMAGE')) found.set('HAKU_IMAGE', '')
+  return found
+}
+
+export function settingChanges(before, after) {
+  return [
+    ...[...after.keys()].filter(name => !before.has(name)).map(name => ({ name, change: 'added' })),
+    ...[...before.keys()].filter(name => !after.has(name)).map(name => ({ name, change: 'removed' })),
+    ...[...after].filter(([name, use]) => before.has(name) && before.get(name) !== use).map(([name]) => ({ name, change: 'changed' })),
+  ]
+}
+
+/** The repository's compose.yaml, running this release's image unless `.env` names another. */
+export function releasedCompose(compose, version) {
+  const source = '${HAKU_IMAGE:-haku:local}'
+  if (!compose.includes(source)) throw Error('compose.yaml no longer uses ' + source)
+  return compose.replaceAll(source, `\${HAKU_IMAGE:-${image}:${version.text}}`)
+}
+
+const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+const releasedVersions = () => git('tag', '--list', 'v*').split('\n').flatMap(tag => parseVersion(tag.slice(1)) ?? [])
+
+function changesSince(previous) {
+  if (!previous) return { settings: [], migrations: [] }
+  const tag = 'v' + previous.text
+  const at = path => git('show', `${tag}:${path}`)
+  const differences = git('diff', '--no-renames', '--name-status', tag, 'HEAD', '--', migrationsFolder).split('\n').filter(Boolean).map(line => line.split('\t'))
+  const edited = differences.filter(([status]) => status !== 'A')
+  if (edited.length) throw Error('A released migration can’t change: ' + edited.map(([, path]) => path.slice(migrationsFolder.length)).join(', '))
+  return {
+    settings: settingChanges(settings(at('compose.yaml'), at('example.env')), settings(readFileSync('compose.yaml', 'utf8'), readFileSync('example.env', 'utf8'))),
+    migrations: differences.map(([, path]) => path.slice(migrationsFolder.length)),
+  }
+}
+
+export function releaseProblems(version, previous, changes, notes) {
+  if (!notes) return [`CHANGELOG.md has no notes under "## ${version.stable}".`]
+  const problems = noteProblems(notes)
+  if (previous && previous.major === version.major && previous.minor === version.minor && changes.migrations.length) {
+    problems.push(`A patch release has no migrations, so that it can be undone without a backup. Release this as ${version.major}.${version.minor + 1}.0: ${changes.migrations.join(', ')}`)
+  }
+  for (const { name, change } of changes.settings) {
+    if (!new RegExp(`\\b${name}\\b`).test(notes)) problems.push(`The notes don’t mention ${name}, which was ${change} since ${previous.text}.`)
+  }
+  return problems
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.chdir(fileURLToPath(new URL('..', import.meta.url)))
+  const [command, text, folder] = process.argv.slice(2)
+  if (command === 'changes') {
+    const previous = releasedVersions().filter(item => item.candidate === undefined).toSorted(compareVersions).at(-1)
+    const { settings: changed, migrations } = changesSince(previous)
+    console.log(previous ? `Since ${previous.text}` : 'There is no stable release yet.')
+    for (const { name, change } of changed) console.log(`Setting ${change}: ${name}`)
+    for (const name of migrations) console.log('Migration: ' + name)
+  } else {
+    const version = parseVersion(text ?? '')
+    if (!version || !['check', 'assets'].includes(command)) throw Error('Usage: node deploy/release.mjs changes, check <version> or assets <version> <folder>. A version is 0.1.0 or 0.1.0-rc.1.')
+    const notes = releaseNotes(readFileSync('CHANGELOG.md', 'utf8'), version)
+    if (command === 'check') {
+      const { previous, latest, tags } = releasePlan(version, releasedVersions())
+      const problems = releaseProblems(version, previous, changesSince(previous), notes)
+      for (const problem of problems) console.error(problem)
+      if (problems.length) process.exitCode = 1
+      else console.log([`version=${version.text}`, `previous=${previous?.text ?? ''}`, `latest=${latest}`, `prerelease=${version.candidate !== undefined}`, `tags=${tags.join(' ')}`].join('\n'))
+    } else {
+      mkdirSync(folder)
+      const files = { 'compose.yaml': releasedCompose(readFileSync('compose.yaml', 'utf8'), version), 'example.env': readFileSync('example.env', 'utf8') }
+      for (const [name, content] of Object.entries(files)) writeFileSync(join(folder, name), content)
+      writeFileSync(join(folder, 'SHA256SUMS'), Object.entries(files).map(([name, content]) => `${createHash('sha256').update(content).digest('hex')}  ${name}\n`).join(''))
+      writeFileSync(join(folder, 'notes.md'), notes + '\n')
+    }
+  }
+}

@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 const { HAKU_ORIGIN: origin, HAKU_SMOKE_OWNER_PASSWORD: password, HAKU_SMOKE_OWNER_USER: username = 'compose-owner' } = process.env
 const fixtureName = 'Restore rehearsal'
 const mode = process.argv[2]
-const upstream = mode === 'continuity' ? origin : 'http://127.0.0.1:8080'
+const upstream = process.env.HAKU_SMOKE_UPSTREAM ?? (mode === 'continuity' ? origin : 'http://127.0.0.1:8080')
 const request = (path, method = 'GET', input, cookie) => fetch(upstream + '/api/v1' + path, {
   method,
   headers: { origin, 'x-haku-widget-format': '1', ...(cookie ? { cookie } : {}), ...(input ? { 'content-type': 'application/json' } : {}) },

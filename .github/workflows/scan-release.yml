@@ -1,0 +1,47 @@
+name: Scan the newest release
+
+# New vulnerabilities turn up in images that were clean when they were released.
+on:
+  schedule:
+    - cron: '17 1 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Find the newest stable release
+        id: release
+        run: |
+          version=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName \
+            --jq '[.[].tagName | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))] | sort_by(ltrimstr("v") | split(".") | map(tonumber)) | last // ""')
+          echo "version=${version#v}" >> "$GITHUB_OUTPUT"
+      - name: Scan it, and open an issue for what an update fixes
+        if: steps.release.outputs.version != ''
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          image="ghcr.io/satorusaka/haku:$VERSION"
+          docker pull --quiet "$image"
+          status=0
+          bash deploy/scan-image.sh "$image" "$RUNNER_TEMP/findings.txt" || status=$?
+          if (( status == 0 )); then exit 0; fi
+          if (( status != 9 )); then exit "$status"; fi
+          title="Haku $VERSION has vulnerabilities that an update fixes"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 200 --json title --jq '.[].title')
+          if grep -Fxq "$title" <<< "$open"; then exit 0; fi
+          {
+            printf 'The weekly scan of `%s` found:\n\n' "$image"
+            head -n 100 "$RUNNER_TEMP/findings.txt"
+          } > "$RUNNER_TEMP/issue.md"
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/issue.md"

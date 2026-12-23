@@ -4,7 +4,7 @@ RC.2 passed the full eight-hour workload and recovery qualification on the refer
 
 ## Candidate
 
-`v1.0.0-rc.2` uses source commit `2095410ab0fd45bd6f2c1dd777ecb00960c2bc23`. Two independent builds matched all four OCI manifests and config digests. Each passed native amd64 and arm64 image scans and the Compose rehearsal against its own extracted archives. [Primary build](https://github.com/satorusaka/Haku/actions/runs/44881069197) · [Independent rebuild](https://github.com/satorusaka/Haku/actions/runs/44881174873) · [Candidate verification guide](../../deployment/candidate.md)
+`v1.0.0-rc.2` uses source commit `2095410ab0fd45bd6f2c1dd777ecb00960c2bc23`. Two independent builds matched all four OCI manifests and config digests. Each passed native amd64 and arm64 image scans and the Compose rehearsal against its own extracted archives. [Primary build](https://github.com/satorusaka/Haku/actions/runs/44881069197) · [Independent rebuild](https://github.com/satorusaka/Haku/actions/runs/44881174873)
 
 | Architecture | Image | OCI manifest digest |
 | --- | --- | --- |
