@@ -198,6 +198,25 @@ test("Browse lists curated and custom extensions and keeps the saved catalog whe
   await expect(page.getByRole("heading", { name: "No extensions match" })).toBeVisible()
 })
 
+test("Refresh in Discover reads the catalog, then the releases that aren't installed (HAK-601)", async ({ page }, info) => {
+  await mockExtensions(page)
+  await page.goto("extensions")
+  const cards = page.getByRole("list", { name: "Extensions" })
+  await expect(cards.getByRole("list", { name: "Widget previews" })).toHaveCount(2)
+  const read: string[] = []
+  page.on("request", request => { if (request.url().includes("refresh=true")) read.push(new URL(request.url()).searchParams.get("repository") ?? "catalog") })
+  const button = page.getByRole("button", { name: "Refresh extensions" })
+  await capture(page, info, "HAK-601-discover-refresh")
+  await button.click()
+  await expect.poll(() => read).toEqual(["catalog", repository, "kai-lab/haku-extras"])
+  await expect(button).toBeEnabled()
+  await expect(cards.getByRole("list", { name: "Widget previews" })).toHaveCount(2)
+  await page.route("**/api/v1/extensions/catalog?refresh=true", route => route.fulfill({ status: 503 }))
+  await button.click()
+  await expect(page.getByText("Couldn’t refresh extensions")).toBeVisible()
+  await expect(cards.getByRole("listitem").first()).toBeVisible()
+})
+
 test("Install in Discover opens the extension with its install dialog, once (HAK-594)", async ({ page }) => {
   await mockExtensions(page)
   await page.goto("extensions")
