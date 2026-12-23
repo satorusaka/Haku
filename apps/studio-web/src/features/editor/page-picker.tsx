@@ -59,9 +59,10 @@ function PickerContents({ catalog, covers, add }: { catalog: WidgetCatalog; cove
     choices: fullChoices.filter(choice => categoryOf(choice.entry) === item.id) as PageChoice[] })).filter(section => section.choices.length)
   const all = [
     { id: "grid", label: "Grid page", icon: SquareIcon, choices: [grid] },
-    ...fullSections.map(section => ({ ...section, label: `Full Page · ${section.label}` })),
+    // The sidebar names just the kind; the list's headings say Full Page.
+    ...fullSections.map(section => ({ ...section, heading: `Full Page · ${section.label}` })),
     { id: "covers", label: "Covers", icon: Notification01Icon, choices: coverChoices as PageChoice[] },
-  ].filter(section => section.choices.length)
+  ].filter(section => section.choices.length).map(section => ({ heading: section.label, ...section }))
   const label = (choice: PageChoice) => choice.type === "grid" ? "Grid page" : choice.type === "full" ? choice.entry.title : `${displayEventKinds[choice.kind].title} · ${choice.entry.title}`
   const sections = all.filter(section => category === "all" || section.id === category)
     .map(section => ({ ...section, choices: section.choices.filter(choice => matches(choice.type === "grid" ? label(choice) : `${label(choice)} ${choice.entry.extension?.title ?? ""}`)) }))
@@ -82,8 +83,8 @@ function PickerContents({ catalog, covers, add }: { catalog: WidgetCatalog; cove
     <div className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto]">
       <PickerHeader title="Add page" description={coverChoices.length ? "Choose a grid page, a Full Page widget, or a cover." : "Choose a grid page or a Full Page widget."} />
       <RadioGroup aria-label="Pages" value={chosen ?? ""} onValueChange={id => setChosen(id as string)} className="block min-h-0 overflow-y-auto px-7 py-4">
-        {!ready ? null : sections.length ? sections.map(section => <section key={section.id} aria-label={section.label} className="mb-6">
-          <h3 className="mb-3 font-mono text-xs tracking-wider text-haku-secondary uppercase">{section.label}</h3>
+        {!ready ? null : sections.length ? sections.map(section => <section key={section.id} aria-label={section.heading} className="mb-6">
+          <h3 className="mb-3 font-mono text-xs tracking-wider text-haku-secondary uppercase">{section.heading}</h3>
           <div className="flex flex-wrap items-start gap-x-5 gap-y-4">
             {section.choices.map(choice => {
               const id = choiceId(choice)
