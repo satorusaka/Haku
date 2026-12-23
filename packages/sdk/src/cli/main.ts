@@ -7,7 +7,8 @@ import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { standardRegistry } from '@haku/contracts/widgets'
 import type { WidgetManifest, WidgetRegistry } from '@haku/contracts/widgets'
-import { ExtensionProblem, buildRelease, manifestPath, releaseFolder } from '../release-files.ts'
+import { extensionFileName, packExtensionFile, readExtensionFile } from '@haku/extension-host/extension-file'
+import { ExtensionProblem, buildRelease, manifestPath, openRelease, releaseFolder } from '../release-files.ts'
 import type { Release } from '../release-files.ts'
 import { sdkVersion } from '../version.ts'
 
@@ -22,6 +23,8 @@ const usage = `haku ${sdkVersion}: build and test Haku extensions
                           --refreshes 2  --key <resource>  --search <setting>:<query>
                           --history sample:6h:raw:72  --photos <path, or '' for the top>
                           --calendar 2026-12-01:2027-01-01  --check
+  haku pack [folder]      Write one .haku file, to try the extension on your own Haku
+                          before you publish it
   haku verify [folder]    Check a release is ready to publish. Needs Chromium or Google Chrome
 
 The folder is the one with haku.config.ts: the current one by default.`
@@ -55,6 +58,18 @@ async function build(root: string) {
     await writeFile(join(root, path), bytes)
   }
   out(`✓ Built ${summary(release)}`)
+}
+
+/** Packs what the source builds now, so a file never holds an old build. release/ is left as it is. */
+async function pack(root: string) {
+  const release = await openRelease(root)
+  for (const hint of release.hints) out(`! ${hint}`)
+  const file = packExtensionFile(release.files)
+  await readExtensionFile(file)
+  const name = extensionFileName(release.manifest)
+  await writeFile(join(root, name), file)
+  out(`✓ Packed ${summary(release)}`)
+  out(`  ${name} · ${Math.ceil(file.length / 1024)} KB`)
 }
 
 async function verify(root: string) {
@@ -134,6 +149,7 @@ async function run([command, ...rest]: string[]) {
   const root = resolve(positionals[0] ?? '.')
   if (command === 'check') return out(`✓ ${summary(await check(root))}`)
   if (command === 'build') return build(root)
+  if (command === 'pack') return pack(root)
   if (command === 'verify') { if (!await verify(root)) process.exitCode = 1; return }
   throw new ExtensionProblem([`There is no "haku ${command}".\n\n${usage}`])
 }

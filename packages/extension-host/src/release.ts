@@ -15,7 +15,7 @@ export const capabilityMaxBytes = 64 * 1024
 export const runtimeModuleMaxBytes = 1024 * 1024
 
 type ReleaseErrorCode = 'INVALID_EXTENSION_MANIFEST' | 'INCOMPATIBLE_EXTENSION' | 'EXTENSION_SOURCE_MISMATCH'
-  | 'EXTENSION_ARTIFACT_MISMATCH' | 'INVALID_EXTENSION_ARTIFACT' | 'INVALID_EXTENSION_CAPABILITY'
+  | 'EXTENSION_ARTIFACT_MISMATCH' | 'INVALID_EXTENSION_ARTIFACT' | 'INVALID_EXTENSION_CAPABILITY' | 'INVALID_EXTENSION_FILE'
 
 /** The release file whose bytes didn't match the digest its manifest lists (K10). */
 export type ArtifactMismatch = { path: string; expectedSha256: string; receivedSha256: string }

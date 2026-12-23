@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { readExtensionFile } from '@haku/extension-host/extension-file'
 import { guideFiles } from '../scripts/guide.mjs'
 
 const repository = fileURLToPath(new URL('../../..', import.meta.url))
@@ -58,6 +59,16 @@ test('build copies the icon into the release, and refuses one that is missing or
   assert.equal((await haku('build')).code, 0)
   assert.deepEqual(await readFile(join(root, 'release/icon.png')), icon)
   assert.equal(JSON.parse(await readFile(join(root, 'haku-extension.json'), 'utf8')).iconFile.path, 'release/icon.png')
+})
+
+test('pack writes one file a Haku server can read, and leaves the release alone', async t => {
+  const { root, haku } = await sample(t)
+  const { code, stdout, stderr } = await haku('pack')
+  assert.equal(code, 0, stderr)
+  assert.match(stdout, /^✓ Packed Air quality 1\.0\.0 · 1 widget · module 4 KB\n  air-quality-1\.0\.0\.haku · \d+ KB\n$/)
+  assert.ok(!(await readdir(root)).includes('release'))
+  const { manifest, widgets, runtimeModule } = await readExtensionFile(await readFile(join(root, 'air-quality-1.0.0.haku')))
+  assert.deepEqual([manifest.id, widgets.length, typeof runtimeModule], ['demo.air-quality', 1, 'string'])
 })
 
 test('check points at the author’s line, and writes nothing', async t => {
