@@ -13,8 +13,11 @@ const date = z.iso.datetime()
 const count = z.int().nonnegative()
 const name = z.string().min(1).max(120)
 
-function page<T>(item: z.ZodType<T>) {
-  return z.object({ items: z.array(item).max(100), nextCursor: z.string().min(1).max(512).nullable() })
+/** A connection can list 10,000 resources (HAK-561), so the server sends them and Studio reads them in larger pages than other lists. */
+export const v1LargestResourcePage = 1000
+
+function page<T>(item: z.ZodType<T>, largest = 100) {
+  return z.object({ items: z.array(item).max(largest), nextCursor: z.string().min(1).max(512).nullable() })
 }
 
 export const v1DisplaySummarySchema = z.object({
@@ -37,7 +40,7 @@ const resourceSummary = z.object({
   /** The device's resource when this one is a part of it (ADR-036). */
   partOf: id.optional(),
   /** The resource's place in pickers when its provider gives one, lowest first; others follow by label. */
-  order: z.int().min(0).max(1999).optional(),
+  order: z.int().min(0).max(9999).optional(),
   /**
    * A calendar's colour in every widget (HAK-371): the Owner's choice when colorChosen, else automaticColor (its
    * provider's, or the one it was given). Only calendars have one.
@@ -51,7 +54,7 @@ export const v1ResourceColorSchema = z.object({ id, color: z.enum(calendarColors
 // key is the provider's own name for the resource, so Studio can match it to a setting's item (a bus stop's code).
 export const v1ResourcePageSchema = page(resourceSummary.extend({
   key: z.string().max(128).optional(), enabled: z.boolean().default(true), disabledAt: date.nullable().optional(), publishedWidgetCount: z.int().nonnegative().optional(),
-}))
+}), v1LargestResourcePage)
 // Every enabled resource a Space's Editors can bind (ADR-025).
 // With values=true each row carries its capabilities' current reports, for the editor's live preview.
 // icon is the integration's suggestion; an icon this Studio doesn't know reads as none. requestedIcon is the provider's
@@ -62,7 +65,7 @@ export const v1SpaceResourcePageSchema = page(resourceSummary.extend({
   requestedIcon: z.string().max(128).nullable().optional().catch(null),
   /** The provider's kind of device, such as Home Assistant's `battery` device class (HAK-491); older servers omit it. */
   deviceClass: z.string().max(32).nullable().optional().catch(null), values: z.record(z.string().max(128), z.unknown()).optional(),
-}))
+}), v1LargestResourcePage)
 export const v1ResourceEnablementSchema = z.object({ id, enabled: z.boolean() })
 export const v1InstalledWidgetPageSchema = page(z.object({
   id, key: z.string(), title: name, activeVersionId: id, retired: z.literal(false),
