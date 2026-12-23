@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
-import type { Client } from 'pg'
+import pg from 'pg'
+import type { Client, PoolConfig } from 'pg'
 import { V1StartupError, verifyV1Lock } from './database.ts'
 
 const migrationsDirectory = new URL('../../migrations/v1/', import.meta.url)
@@ -40,6 +41,23 @@ export async function checkV1Schema(client: Client, migrations: Migration[]) {
   const applied = await readApplied(client)
   verifyHistory(applied, migrations)
   if (applied.length !== migrations.length) throw new V1StartupError('Run the Haku v1 migrations before serving.')
+}
+
+/** Whether the database already has exactly these migrations. Reads only, so it needs no ownership of the database. */
+export async function v1SchemaIsCurrent(connection: string | PoolConfig, migrations: Migration[]) {
+  const client = new pg.Client({
+    ...(typeof connection === 'string' ? { connectionString: connection } : connection), connectionTimeoutMillis: 5000, query_timeout: 5000,
+  })
+  try {
+    await client.connect()
+    await checkV1Schema(client, migrations)
+    return true
+  } catch (error) {
+    if (error instanceof V1StartupError) return false
+    throw error
+  } finally {
+    await client.end()
+  }
 }
 
 export async function checkV1ServingPrivileges(client: Client) {

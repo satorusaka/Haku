@@ -2,8 +2,8 @@ import { join } from 'node:path'
 import pg from 'pg'
 import type { FastifyInstance } from 'fastify'
 import { databaseConnection, secretValue, serverOptions } from '../config.ts'
-import { acquireV1Database, V1StartupError, verifyV1Lock } from './database.ts'
-import { checkV1Schema, checkV1ServingPrivileges, migrateV1Schema, readV1Migrations } from './schema.ts'
+import { acquireV1Database, V1DatabaseBusyError, V1StartupError, verifyV1Lock } from './database.ts'
+import { checkV1Schema, checkV1ServingPrivileges, migrateV1Schema, readV1Migrations, v1SchemaIsCurrent } from './schema.ts'
 import { parseRepositoryUrl } from './modules/extensions/github.ts'
 import { syncBundledExtensions } from './modules/extensions/bundled.ts'
 import { createV1App } from './app.ts'
@@ -72,7 +72,15 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
         console.info('Haku v1 database logins created.')
       }
     }
-    const lock = await acquireV1Database(connection, 'migrate', () => undefined)
+    const lock = await acquireV1Database(connection, 'migrate', () => undefined).catch(async error => {
+      // `docker compose up` runs this job again beside a Haku that is already serving, which is fine with nothing to do.
+      if (error instanceof V1DatabaseBusyError && await v1SchemaIsCurrent(connection, migrations)) return
+      throw error
+    })
+    if (!lock) {
+      console.info('The Haku v1 database is up to date.')
+      return
+    }
     try {
       await migrateV1Schema(lock.client, migrations, servingRole)
       console.info('Haku v1 database migrations applied.')

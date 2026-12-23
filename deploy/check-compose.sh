@@ -280,14 +280,14 @@ read -r enrolled_provider_id enrolled_resource_id <<< "$provider_ids"
 docker restart "$provider_container" >/dev/null
 provider_check "$enrolled_provider_id" "$enrolled_resource_id" >/dev/null
 
-echo 'Verify the serving lock protects migrations and restored-access invalidation.'
-for action in migrate-v1 invalidate-restored-access-v1; do
-  if compose run --rm --no-deps -T migrate "$action" >"$workspace/rejected.log" 2>&1; then
-    echo "Expected $action to refuse a database that is serving." >&2
-    exit 1
-  fi
-  grep -q 'Another Haku v1 server or migration owns this database' "$workspace/rejected.log"
-done
+echo 'Verify starting again changes nothing, and the serving lock protects restored-access invalidation.'
+compose up -d --wait --wait-timeout 90
+test "$(compose ps -q haku)" = "$app_id"
+if compose run --rm --no-deps -T migrate invalidate-restored-access-v1 >"$workspace/rejected.log" 2>&1; then
+  echo 'Expected invalidate-restored-access-v1 to refuse a database that is serving.' >&2
+  exit 1
+fi
+grep -q 'Another Haku v1 server or migration owns this database' "$workspace/rejected.log"
 
 echo 'Verify lock loss shuts down Haku, then recover the Owner password offline.'
 docker update --restart=no "$app_id" >/dev/null

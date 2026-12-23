@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import pg from 'pg'
 import { acquireV1Database } from '../src/v1/database.ts'
 import { provisionV1Database } from '../src/v1/provision.ts'
-import { checkV1ServingPrivileges, migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
+import { checkV1ServingPrivileges, migrateV1Schema, readV1Migrations, v1SchemaIsCurrent } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
 
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
@@ -30,7 +30,14 @@ test('the migration job creates both logins on a new database and leaves existin
   assert.equal(await provisionV1Database({ ...connection, password: 'other' }, owner, servingLogin), false)
 
   const lock = await acquireV1Database(connection, 'migrate', () => undefined)
-  try { await migrateV1Schema(lock.client, await readV1Migrations(), serving) } finally { await lock.close() }
+  try {
+    const migrations = await readV1Migrations()
+    await migrateV1Schema(lock.client, migrations.slice(0, -1), serving)
+    assert.equal(await v1SchemaIsCurrent(connection, migrations), false)
+    await migrateV1Schema(lock.client, migrations, serving)
+    // Readable while another process owns the database, as when Compose runs the job beside a serving Haku.
+    assert.equal(await v1SchemaIsCurrent(connection, migrations), true)
+  } finally { await lock.close() }
   const client = new pg.Client({ ...connection, ...servingLogin })
   await client.connect()
   try { await checkV1ServingPrivileges(client) } finally { await client.end() }
