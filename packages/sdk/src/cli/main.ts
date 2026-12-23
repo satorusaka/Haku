@@ -14,6 +14,8 @@ import { sdkVersion } from '../version.ts'
 
 const usage = `haku ${sdkVersion}: build and test Haku extensions
 
+  haku init <folder>      Start a new extension: a small one that works, to change into yours
+                          --name "Bus times"  --repository example/haku-bus-times
   haku check [folder]     Check haku.config.ts, widgets, capabilities and module
   haku build [folder]     Write ${manifestPath} and ${releaseFolder}/
   haku preview [folder]   Show the widgets in a browser, following your edits
@@ -27,7 +29,7 @@ const usage = `haku ${sdkVersion}: build and test Haku extensions
                           before you publish it
   haku verify [folder]    Check a release is ready to publish. Needs Chromium or Google Chrome
 
-The folder is the one with haku.config.ts: the current one by default.`
+For the other commands, the folder is the one with haku.config.ts: the current one by default.`
 
 const out = (line: string) => console.log(line)
 const generated = /\.(widget|capability)\.json$|^runtime\.js$|^icon\.png$/
@@ -134,6 +136,11 @@ async function run([command, ...rest]: string[]) {
   if (command === '--version' || command === '-v') return out(sdkVersion)
   if (!command || command === 'help' || command === '--help' || rest.includes('--help')) return out(usage)
   if (command === 'describe' && process.send) return describe(resolve(rest[0]!), rest[1])
+  if (command === 'init') {
+    const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { name: { type: 'string' }, repository: { type: 'string' } } })
+    const { init } = await import('../init.ts')
+    return init(positionals[0], values, out)
+  }
   if (command === 'dev') {
     const { runDev } = await import('./dev.ts')
     if (await runDev(rest, out)) process.exitCode = 1
