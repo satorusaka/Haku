@@ -13,7 +13,7 @@ Haku runs with Docker Compose on Linux, on amd64 or arm64, behind an HTTPS rever
 
 Then copy `secrets/encryption/key` somewhere safe, away from the server. [Install and settings](docs/deployment/compose.md) has the details.
 
-To upgrade, read the top of the [release notes](CHANGELOG.md), run `docker compose run --rm backup`, replace `compose.yaml` with the new one, and run `docker compose up -d --wait` again. [Operations](docs/deployment/operations.md) covers undoing an upgrade, backup and restore.
+To get fixes, run `docker compose pull` and `docker compose up -d --wait`. [Update](docs/deployment/compose.md#update) covers moving to a new minor version. [Operations](docs/deployment/operations.md) covers undoing an upgrade, backup and restore.
 
 Report a security problem [privately](SECURITY.md).
 

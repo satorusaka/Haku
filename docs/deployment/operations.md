@@ -22,11 +22,12 @@ Haku retains active publications and protects history referenced by retained com
 
 ## Upgrade and rollback
 
-Read the top of the [release notes](../../CHANGELOG.md) first: breaking changes, settings and any steps for you. Back up, replace `compose.yaml` with the new release’s, and start.
+[Update](compose.md#update) covers getting fixes with a pull and choosing a version. For a new minor version, read the top of the [release notes](../../CHANGELOG.md) first: breaking changes, settings and any steps for you. Back up, replace `compose.yaml` with the new release’s, pull, and start.
 
 ```sh
 haku_compose run --rm backup
 # Replace compose.yaml here.
+haku_compose pull
 haku_compose up -d --wait
 ```
 
@@ -35,6 +36,8 @@ Your settings stay in `.env`. Skipping versions works, because every image has e
 Check that kiosks open `/display`, current Owner and display sessions, and WebSocket reconnect. An image refuses to serve an unexpected migration history. A failed migration rolls back as one transaction. Put the old image back to resume service after a failure. Plan PostgreSQL major upgrades separately.
 
 ### Undo an upgrade
+
+To go back to an earlier fix, set `HAKU_IMAGE` in `.env` to its exact version, such as `ghcr.io/satorusaka/haku:0.1.0`, and start again. The database stays the same.
 
 When the upgrade ran migrations, the older image refuses to start on the newer database. Put back the old `compose.yaml` or `HAKU_IMAGE`, and restore the backup from before the upgrade. Changes made since that backup are lost.
 

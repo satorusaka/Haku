@@ -13,9 +13,49 @@ docker compose logs haku
 
 Open the setup link from the logs. It carries the one-time Owner setup code, which works for ten minutes, and Studio takes you from the account to a published first page. If the code has expired, **Print a new code** on the setup page writes a new one to the logs. Protect access to those logs.
 
-The released `compose.yaml` runs exactly its own version. To upgrade, replace the file. Put changes of your own in a `compose.override.yaml`, which Docker Compose reads too.
+Put changes of your own in a `compose.override.yaml`, which Docker Compose reads too. Then you can replace `compose.yaml` when you update.
 
-### Build from source
+## Update
+
+Haku never updates itself. Studio’s About page says when a new version is out and what’s new in it.
+
+### Get fixes
+
+The released `compose.yaml` runs the newest fixes of its minor version. The one from 0.1.0 runs `ghcr.io/satorusaka/haku:0.1`, which moves to 0.1.1, 0.1.2 and so on. These have no migrations.
+
+```sh
+docker compose pull
+docker compose up -d --wait
+```
+
+`pull` downloads the new version, and `up` switches to it.
+
+### Move to a new minor version
+
+A version such as 0.2.0 can have breaking changes and migrations. Read the top of its [release notes](../../CHANGELOG.md) first, then back up and replace `compose.yaml`.
+
+```sh
+docker compose run --rm backup
+curl -fLO https://github.com/satorusaka/Haku/releases/latest/download/compose.yaml
+docker compose pull
+docker compose up -d --wait
+```
+
+Your `.env`, `secrets` and `compose.override.yaml` stay. [Undo an upgrade](operations.md#undo-an-upgrade) covers going back.
+
+### Choose another version
+
+Set `HAKU_IMAGE` in `.env` to use another tag, then pull and start as above.
+
+| Tag | A pull brings |
+| --- | --- |
+| `ghcr.io/satorusaka/haku:0.1` | Fixes only. This is the default. |
+| `ghcr.io/satorusaka/haku:0.1.0` | Nothing. It stays on that exact version. |
+| `ghcr.io/satorusaka/haku:latest` | Every stable release, with its breaking changes and migrations. Read the notes and back up before each pull. |
+
+With any of them, `compose.yaml` itself doesn’t change. The release notes say when a new version needs the new file.
+
+## Build from source
 
 From a checkout, build the image and use the repository’s `compose.yaml`, which runs `haku:local`.
 
@@ -35,7 +75,7 @@ To try main without building it, set `HAKU_IMAGE=ghcr.io/satorusaka/haku:edge` a
 | Setting | Value |
 | --- | --- |
 | `HAKU_ORIGIN` | Required. The stable trusted HTTPS origin for Studio, display launch, and OIDC |
-| `HAKU_IMAGE` | The Haku image. Defaults to the release’s own, or `haku:local` in a checkout. |
+| `HAKU_IMAGE` | The Haku image. Defaults to the release’s minor version, such as `ghcr.io/satorusaka/haku:0.1`, or `haku:local` in a checkout. [Choose another version](#choose-another-version) |
 | `HAKU_EXTENSION_CATALOG` | Optional public GitHub repository URL for the curated extension catalog |
 | `HAKU_GITHUB_CLIENT_ID` | Optional client id of a GitHub OAuth app with device flow enabled. Studio then offers "Connect GitHub", which raises extension reads from 60 GitHub API calls an hour for the network to the account's limit. No client secret is needed. |
 | `HAKU_EXTENSION_AUTO_UPDATES` | Optional. `off` stops extensions updating on their own, whatever the Owner's update rule says. Haku still checks for updates every day and lists them in Studio's notifications. |
