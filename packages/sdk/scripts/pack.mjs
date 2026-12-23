@@ -42,6 +42,8 @@ const pages = await Promise.all(pageNames.map(async name => [name, await buildPa
 for (const [name, { js }] of pages) await writeFile(join(folder, `lib/pages/${name}.js`), js)
 if (new Set(pages.map(([, { css }]) => css)).size !== 1) throw Error('The pages have different styles, and the package ships one stylesheet.')
 await writeFile(join(folder, 'lib/pages/page.css'), pages[0][1].css)
+// The preview page has the fit page's libraries and more.
+await writeFile(join(folder, 'LIBRARY_LICENSES.md'), pages.find(([name]) => name === 'preview')[1].licenses)
 
 // Types: one .d.ts per source file, with Haku's internal packages addressed by path.
 const types = join(folder, 'types')
@@ -64,7 +66,7 @@ for (const file of (await readdir(types, { recursive: true })).filter(name => na
 
 const typesOf = name => `./types/${relative(packages, join(sdk, entries[name])).replace(/\.ts$/, '.d.ts')}`
 await writeFile(join(folder, 'package.json'), JSON.stringify({
-  name: source.name, version: source.version, description: 'Build and test extensions for Haku smart displays.', type: 'module',
+  name: source.name, version: source.version, description: 'Build and test extensions for Haku smart displays.', license: 'MIT', type: 'module',
   repository: { type: 'git', url: 'git+https://github.com/satorusaka/Haku.git', directory: 'packages/sdk' },
   engines: repository.engines,
   bin: { haku: './lib/cli.js' },

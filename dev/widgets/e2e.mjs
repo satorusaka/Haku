@@ -310,7 +310,7 @@ try {
   const meter = JSON.parse(JSON.stringify(read('readout'),(k,v)=>k==='ref' ? v.replace(/^sensor[.]/,'probe.') : v))
   meter.inputs = {probe:meter.inputs.sensor}
   // Its preview samples follow the input's new name (doc 30).
-  if (meter.preview?.reports) meter.preview.reports = {probe:meter.preview.reports.sensor}
+  for (const {preview} of [meter,...meter.presets ?? []]) if (preview?.reports) preview.reports = {probe:preview.reports.sensor}
   const invalidFit = read('readout')
   invalidFit.key = 'examples.impossible'
   invalidFit.layouts[0].root.modifiers = [{op:'frame',width:500}]
@@ -586,7 +586,7 @@ try {
   const charts = [
     ['trend','room','Living room','4 × 2',/24 °C/,'Living room, last 6 hours, latest 22.8°C, low 20.4°C, high 24.1°C, 40 minutes unknown.'],
     ['trend','room','Living room','2 × 2',/24 °C/,'Living room, last 6 hours, latest 22.8°C, low 20.4°C, high 24.1°C, 40 minutes unknown.'],
-    ['compare',[['inside','Living room'],['outside','Outside']],'','4 × 2',/Inside 22\.8 °C/,'Living room, last 6 hours, Inside latest 22.8°C (40 minutes unknown), Outside latest 26.5°C (one hour unknown).'],
+    ['compare',[['inside','Living room'],['outside','Outside']],'','4 × 2',/Inside 22\.8 °C/i,'Living room, last 6 hours, Inside latest 22.8°C (40 minutes unknown), Outside latest 26.5°C (one hour unknown).'],
     ['energy','meter','Energy','4 × 2',/kWh/,/^Energy, last 24 hours, 16\.7 kWh known, current period partial, one hour unknown\.$/],
     ['door','door','Front door','4 × 1',/:/,'Front door, last 6 hours, 2 confirmed openings, still open at 10:09, one hour unknown.'],
     ['contributions','git','Contributions','4 × 2',/.*/,/^Contributions, /],

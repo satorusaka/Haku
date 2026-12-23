@@ -10,7 +10,7 @@ This page builds a widget that shows the fine dust in the air around the home. T
 mkdir haku-air-quality && cd haku-air-quality
 npm init --yes
 npm pkg set type=module
-npm install --save-dev https://github.com/satorusaka/Haku/releases/download/haku-sdk-v0.1.0/haku-sdk-0.1.0.tgz typescript @types/node
+npm install --save-dev haku-sdk typescript @types/node
 ```
 
 Node runs TypeScript files as they are, so imports name the `.ts` file. `tsconfig.json`:
