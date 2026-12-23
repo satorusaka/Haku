@@ -260,11 +260,11 @@ Read-only sensor reports use `sensor.number.v1` for a numeric `value` with optio
 | `object` | `properties` (at most 32), `required`, `nullable` |
 | `array` | `items`, `maxItems` (required, at most 400), `nullable` |
 | `map` | `values`, `maxEntries` (required, at most 400), `nullable` |
-| `string` | `maxLength` (required, at most 4,096), `enum` (at most 32 values), `nullable` |
+| `string` | `maxLength` (required, at most 4,096), `enum` (at most 32 values), `format: "picture"`, `nullable` |
 | `number`, `integer` | `minimum`, `maximum`, `nullable` |
 | `boolean` | `nullable` |
 
-A `map` holds values of one schema under keys the report chooses, such as an icon per option: keys are text of 1 to 64 characters without control characters. Objects, arrays and maps nest at most 6 levels, and a schema declares at most 256 fields in all. No other keyword is accepted. The largest report a schema allows must fit in 64 KB, so every report that passes validation fits. Action names are camelCase, an action takes at most 8 arguments, and arguments are scalars.
+A `map` holds values of one schema under keys the report chooses, such as an icon per option: keys are text of 1 to 64 characters without control characters. Objects, arrays and maps nest at most 6 levels, and a schema declares at most 256 fields in all. No other keyword is accepted. The largest report a schema allows must fit in 64 KB, so every report that passes validation fits. A `string` with `format: "picture"` names a picture, which only an image, an artwork surface or a shader's `image` colours can draw ([Pictures](runtime-modules.md#pictures)). Action names are camelCase, an action takes at most 8 arguments, and arguments are scalars.
 
 Controls are checked against the action. A button's literal arguments must match their types, and it must pass every required argument. A toggle, slider or stepper sends one value, so the action needs one required argument of that type: a boolean for a toggle, a number for a slider or stepper. A slider's or stepper's range must sit inside the argument's bounds, and an integer argument needs whole-number `min` and `step`.
 

@@ -416,7 +416,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   registerStudioStream(app, pool, origin, changes, options.integrations?.observations, options.integrations?.use)
   const integrations = options.integrations
   const socketCount = registerRuntimeRoutes(app, pool, origin, changes, integrations?.observations, options.commands,
-    integrations ? (...args) => integrations.artwork(...args) : undefined, options.displayEvents,
+    integrations ? (...args) => integrations.picture(...args) : undefined, options.displayEvents,
     integrations ? (...args) => integrations.history(...args) : undefined,
     integrations ? (...args) => integrations.calendarRange(...args) : undefined)
   registerOwnerDiagnostics(app, pool, options.serverVersion ?? 'dev', socketCount, options.integrations?.rejectedReports,

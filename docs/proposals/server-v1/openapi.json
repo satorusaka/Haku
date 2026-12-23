@@ -1468,7 +1468,7 @@
                 "false"
               ]
             },
-            "description": "true adds `values`: each capability's current report (media artwork omitted), for the editor's live preview"
+            "description": "true adds `values`: each capability's current report (pictures as paths on this server), for the editor's live preview"
           },
           {
             "$ref": "#/components/parameters/QueryCursor"
@@ -8569,10 +8569,10 @@
         }
       }
     },
-    "/api/v1/runtime/media-artwork/{resourceId}": {
+    "/api/v1/runtime/pictures/{resourceId}": {
       "get": {
-        "operationId": "getRuntimeMediaArtwork",
-        "summary": "Download the cover art of a media resource the display's active revision binds",
+        "operationId": "getRuntimePicture",
+        "summary": "Download a picture named by a report of a resource the display's active revision binds",
         "tags": [
           "runtime"
         ],
@@ -8596,7 +8596,7 @@
             "name": "v",
             "in": "query",
             "required": true,
-            "description": "The version from the artwork path in the display's snapshot. It changes with the picture.",
+            "description": "The version from the picture's path in the display's snapshot. It changes with the picture.",
             "schema": {
               "type": "string",
               "pattern": "^[0-9a-f]{16}$"
@@ -8605,7 +8605,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The player's current cover art from its Home Assistant connection, at most 512 px on each side. Cached as private and immutable. A version that no longer matches the player's report is not found.",
+            "description": "A picture the resource's current report names, such as cover art, fetched through its connection, at most 512 px on each side. Cached as private and immutable. A version that no longer matches the resource's report is not found.",
             "content": {
               "image/webp": {
                 "schema": {
@@ -8642,10 +8642,10 @@
         }
       }
     },
-    "/api/v1/spaces/{spaceId}/media-artwork/{resourceId}": {
+    "/api/v1/spaces/{spaceId}/pictures/{resourceId}": {
       "get": {
-        "operationId": "getSpaceMediaArtwork",
-        "summary": "Download the cover art of a media resource for Studio's editor preview",
+        "operationId": "getSpacePicture",
+        "summary": "Download a picture named by a resource's report for Studio's editor preview",
         "tags": [
           "spaces"
         ],
@@ -8678,7 +8678,7 @@
             "name": "v",
             "in": "query",
             "required": true,
-            "description": "The version from the artwork path in the Space's resource values. It changes with the picture.",
+            "description": "The version from the picture's path in the Space's resource values. It changes with the picture.",
             "schema": {
               "type": "string",
               "pattern": "^[0-9a-f]{16}$"
@@ -8687,7 +8687,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The player's current cover art from its Home Assistant connection, at most 512 px on each side, for any enabled media resource the Space's editors can bind. Cached as private and immutable. A version that no longer matches the player's report is not found.",
+            "description": "A picture the resource's current report names, such as cover art, fetched through its connection, at most 512 px on each side, for any enabled resource the Space's editors can bind. Cached as private and immutable. A version that no longer matches the resource's report is not found.",
             "content": {
               "image/webp": {
                 "schema": {
@@ -8721,10 +8721,10 @@
         }
       }
     },
-    "/api/v1/owner/media-artwork/{resourceId}": {
+    "/api/v1/owner/pictures/{resourceId}": {
       "get": {
-        "operationId": "getOwnerMediaArtwork",
-        "summary": "Download the cover art of a media resource for the Overview's live displays",
+        "operationId": "getOwnerPicture",
+        "summary": "Download a picture named by a resource's report for the Overview's live displays",
         "tags": [
           "owner"
         ],
@@ -8748,7 +8748,7 @@
             "name": "v",
             "in": "query",
             "required": true,
-            "description": "The version from the artwork path in a live display snapshot. It changes with the picture.",
+            "description": "The version from the picture's path in a live display snapshot. It changes with the picture.",
             "schema": {
               "type": "string",
               "pattern": "^[0-9a-f]{16}$"
@@ -8757,7 +8757,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The player's current cover art from its Home Assistant connection, at most 512 px on each side. Cached as private and immutable. A version that no longer matches the player's report is not found.",
+            "description": "A picture the resource's current report names, such as cover art, fetched through its connection, at most 512 px on each side. Cached as private and immutable. A version that no longer matches the resource's report is not found.",
             "content": {
               "image/webp": {
                 "schema": {
@@ -12500,7 +12500,7 @@
           },
           "values": {
             "type": "object",
-            "description": "Only with values=true: the current report of each capability that has one, keyed by capability. Media artwork is null.",
+            "description": "Only with values=true: the current report of each capability that has one, keyed by capability. Pictures, such as media artwork, are paths on this server, or null.",
             "additionalProperties": true
           },
           "order": {
