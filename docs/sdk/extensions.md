@@ -120,6 +120,9 @@ A test build is an unpublished extension installed from a file (HAK-600). `haku 
 
 - **It can change without a new version.** Haku stores a test build under its version and digest. Its widget versions reserve nothing, and a capability only test builds have had may change its schema. Both become final with the published release that brings them. A capability a published release already defined can't change, in a test build either.
 - **It replaces the installed version at once**, on every display. A build that a published display can't take is refused with `EXTENSION_UPDATE_BLOCKED`, as earlier test builds aren't kept for a display to stay on.
+- **Only a change to the code restarts a connection.** Replacing a test build with one whose module, `runtime`, `connection` and capabilities are the same leaves its connections running.
+- **What the Owner chose comes back.** When a build no longer has a widget's setting or input, its value is set aside. It returns, on displays and in their drafts, with a later build or the published version that has it again. Installing a published version, or going back to one, ends this.
+- **It takes one place in a display's history**, however many builds follow each other.
 - **The first one asks for all its permissions**, even when a published version had them, and later ones only for what they add. What was allowed ends with the test builds: the published version runs with what the Owner allowed before them.
 - **Going back** (`POST /installed/{packageId}/rollback`) returns to the published version it replaced, however many test builds followed, with the data its module had stored before the first.
 - **Haku never updates one.** `GET /installed/{packageId}/update` answers with the published version to take instead, older or newer, or `null` when the repository has none.

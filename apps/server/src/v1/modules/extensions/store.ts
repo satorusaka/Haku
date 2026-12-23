@@ -6,6 +6,7 @@ import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { activateExtensionWidgets, widgetUsage } from '../widgets/activation.ts'
 import { stageWidgetVersion } from '../widgets/catalog.ts'
+import { forgetKeptValues } from '../widgets/kept-values.ts'
 import { displaysLosingPhotos, displaysShowingPhotosSql } from '../photos/playlists.ts'
 import { applyGrants, connectionsBeforeTestBuilds, readGrants, refuseRedefinedSecrets, restorePublishedGrants, savePublishedGrants } from './grants.ts'
 import { checkWidgetCapabilities, dropTestCapabilities, readCapabilityRegistry, registerCapabilities, requireCapabilitiesUnused } from './capabilities.ts'
@@ -175,6 +176,20 @@ async function executableChange(db: PoolClient, id: string, from: string | null,
 }
 
 /**
+ * Whether a connection must start again to run another release: its code, or anything it read when it started, differs.
+ * A build that only changes widgets leaves it running, so trying layouts doesn't ask the service for everything again.
+ */
+async function connectionChange(db: PoolClient, id: string, from: string | null, to: string | null) {
+  if (await executableChange(db, id, from, to)) return true
+  const { rows: [row] } = await db.query<{ changed: boolean }>(`
+    SELECT a.manifest -> 'connection' IS DISTINCT FROM b.manifest -> 'connection' AS changed
+    FROM haku_v1.extension_releases AS a JOIN haku_v1.extension_releases AS b ON b.extension_id = a.extension_id
+    WHERE a.extension_id = $1 AND a.version = $2 AND b.version = $3
+  `, [id, from, to])
+  return row?.changed ?? true
+}
+
+/**
  * Module storage across an update (HAK-513). Going forward, each runtime connection's store is copied as it stands;
  * going back to the release it was copied from, the copy comes back, unless both releases declare the same
  * `runtime.storageVersion`, which says the newer data still suits the older code. Runs before connections restart.
@@ -237,7 +252,8 @@ async function activateRelease(
   `, [id, next, previous])
   const registry = await readCapabilityRegistry(db)
   checkWidgetCapabilities(await widgetPackages(db, id, next), registry)
-  const { affectedDisplayIds, heldDisplayIds } = await activateExtensionWidgets(db, id, index(before), index(after), index(rollback))
+  const { affectedDisplayIds, heldDisplayIds } = await activateExtensionWidgets(db, id, index(before), index(after), index(rollback),
+    wasTest || isTest ? { toTest: isTest } : undefined)
   // A display held on old widgets would read new code's reports: such an update waits until every display can take it.
   // A test build's widgets aren't kept once it is replaced, so no display may stay behind either (HAK-600).
   if (heldDisplayIds.length && !holdDisplays && (isTest || await executableChange(db, id, extension.activeVersion, next))) {
@@ -260,13 +276,16 @@ async function activateRelease(
   }
   // Each connection's code may do only what the Owner approved for it (HAK-511).
   if (next) await applyGrants(db, runtimeIds, extension.repository, next, release?.manifest.runtime, approved)
+  // Between test builds only: any other switch also changes what the connection may do, or the data it starts with.
+  const restart = !(wasTest && isTest) || await connectionChange(db, id, extension.activeVersion, next)
+  if (wasTest && !isTest) await forgetKeptValues(db, id)
   if (wasTest && next !== extension.activeVersion) {
     const stale = [id, extension.activeVersion]
     await db.query('DELETE FROM haku_v1.extension_release_widgets WHERE extension_id = $1 AND release_version = $2', stale)
     await db.query('DELETE FROM haku_v1.extension_releases WHERE extension_id = $1 AND version = $2', stale)
     await dropTestCapabilities(db, id, release?.capabilities ?? [])
   }
-  if (attached.length) {
+  if (attached.length && restart) {
     // Fence old reports in the transaction. Workers restart only after commit.
     await db.query(`
       UPDATE haku_v1.integrations
@@ -276,7 +295,7 @@ async function activateRelease(
   }
   return {
     extension: { ...extension, activeVersion: next, previousVersion: previous },
-    release, affectedDisplayIds, heldDisplayIds, integrationIds: attached.map(connection => connection.id),
+    release, affectedDisplayIds, heldDisplayIds, integrationIds: restart ? attached.map(connection => connection.id) : [],
   }
 }
 

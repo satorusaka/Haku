@@ -8,6 +8,8 @@ import { prepareRevisionBindings } from '../displays/revision-bindings.ts'
 import { lockSpace } from '../spaces/store.ts'
 import { builtInLightKey } from './catalog.ts'
 import type { WidgetVersion } from './catalog.ts'
+import { inputKind, readKeptValues, sameInput, updateKeptValues } from './kept-values.ts'
+import type { KeptValue } from './kept-values.ts'
 
 async function lockDefinition(db: PoolClient, id: string) {
   const { rows: [definition] } = await db.query<{ id: string; key: string; activeVersionId: string | null; extensionId: string | null }>(`
@@ -38,51 +40,78 @@ const outdatedUse = `NOT display.archived AND EXISTS (
     )
 )`
 
+/** A switch to or from an extension's test build (HAK-618). `from` has the packages it replaces, by definition. */
+type TestSwitch = { extensionId: string; toTest: boolean; from: Map<string, WidgetManifest> }
+type PlacedItem = { definitionId: string; settings: Record<string, unknown>; bindings: Record<string, unknown> }
+
 /**
  * A new widget version may change a setting's kind (such as text to a list) or drop an input. A placed widget's value
  * for a setting the new version no longer accepts is dropped, so the widget uses that setting's default, and a binding
- * to an input the new version doesn't declare is dropped too, instead of refusing the update.
+ * to an input the new version doesn't declare is dropped too, instead of refusing the update. `kept` values, which an
+ * earlier test build dropped, go back where the new version accepts them and nothing was chosen since.
  */
-function repairForTargets(configuration: V1Configuration, targets: Map<string, WidgetVersion<WidgetManifest>>) {
-  let changed = false
-  const clean = <T extends { definitionId: string; settings: Record<string, unknown>; bindings: Record<string, unknown> }>(item: T): T => {
-    const target = targets.get(item.definitionId)
-    if (!target) return item
-    const refused = new Set(validateSettings(target.package as unknown as WidgetManifest, item.settings)
+function repairForTargets(
+  configuration: V1Configuration, targets: Map<string, WidgetVersion<WidgetManifest>>, kept: KeptValue[] = [], from?: Map<string, WidgetManifest>,
+) {
+  const dropped: KeptValue[] = []
+  const settled: KeptValue[] = []
+  let restored = false
+  const clean = <T extends PlacedItem>(placed: T, at: string): T => {
+    const target = targets.get(placed.definitionId)
+    if (!target) return placed
+    const manifest = target.package
+    const inputs = manifest.inputs as Record<string, { capability: string; multiple?: unknown }>
+    const settings = { ...placed.settings }
+    const bindings = { ...placed.bindings }
+    for (const value of kept.filter(({ item }) => item === at)) {
+      const chosen = value.kind === 'setting' ? settings : bindings
+      if (!Object.hasOwn(chosen, value.key)) {
+        const accepted = value.kind === 'setting' ? !validateSettings(manifest, { [value.key]: value.value }).length
+          : Object.hasOwn(inputs, value.key) && sameInput(inputKind(inputs[value.key]), value.input)
+        if (!accepted) continue
+        chosen[value.key] = value.value
+        restored = true
+      }
+      settled.push(value)
+    }
+    const refused = new Set(validateSettings(manifest, settings)
       .map(issue => issue.path.match(/^\/settings\/([^/]+)$/)?.[1]?.replaceAll('~1', '/').replaceAll('~0', '~'))
       .filter(key => key !== undefined))
-    const inputs = target.package.inputs as Record<string, unknown>
-    const unknown = Object.keys(item.bindings).filter(key => !Object.hasOwn(inputs, key))
-    if (!refused.size && !unknown.length) return item
-    changed = true
-    return {
-      ...item,
-      settings: Object.fromEntries(Object.entries(item.settings).filter(([key]) => !refused.has(key))),
-      bindings: Object.fromEntries(Object.entries(item.bindings).filter(([key]) => !unknown.includes(key))),
+    const before = from?.get(placed.definitionId)?.inputs as typeof inputs | undefined
+    const missing = Object.keys(bindings).filter(key => !Object.hasOwn(inputs, key))
+    for (const key of refused) {
+      dropped.push({ item: at, kind: 'setting', key, value: settings[key], input: null })
+      delete settings[key]
     }
+    for (const key of missing) {
+      dropped.push({ item: at, kind: 'binding', key, value: bindings[key], input: inputKind(before?.[key]) })
+      delete bindings[key]
+    }
+    return { ...placed, settings, bindings }
   }
   const pages = configuration.pages.map(page => ({
     ...page,
     widgets: page.widgets.map(widget => {
-      const repaired = clean(widget)
+      const repaired = clean(widget, widget.id)
       return repaired.complications
-        ? { ...repaired, complications: Object.fromEntries(Object.entries(repaired.complications).map(([slot, item]) => [slot, clean(item)])) }
+        ? { ...repaired, complications: Object.fromEntries(Object.entries(repaired.complications).map(([slot, item]) => [slot, clean(item, `${widget.id}/${slot}`)])) }
         : repaired
     }),
   }))
-  return changed ? { ...configuration, pages } as V1Configuration : configuration
+  return { configuration: dropped.length || restored ? { ...configuration, pages } as V1Configuration : configuration, dropped, settled, restored }
 }
 
 /** The display's draft gets the same repairs, so the next publish from Studio doesn't refuse them. */
-async function repairDraft(db: PoolClient, displayId: string, targets: Map<string, WidgetVersion<WidgetManifest>>) {
+async function repairDraft(db: PoolClient, displayId: string, targets: Map<string, WidgetVersion<WidgetManifest>>, tests?: TestSwitch) {
   const { rows: [draft] } = await db.query<{ document: unknown }>(
     'SELECT document FROM haku_v1.display_drafts WHERE display_id = $1 FOR UPDATE', [displayId],
   )
   const parsed = v1ConfigurationSchema.safeParse(draft?.document)
   if (!parsed.success) return
-  const cleaned = repairForTargets(parsed.data, targets)
-  if (cleaned === parsed.data) return
-  await db.query('UPDATE haku_v1.display_drafts SET document = $2, version = version + 1 WHERE display_id = $1', [displayId, cleaned])
+  const { configuration, dropped, settled } = repairForTargets(parsed.data, targets, tests && await readKeptValues(db, displayId, 'draft'), tests?.from)
+  if (tests) await updateKeptValues(db, tests.extensionId, displayId, 'draft', settled, tests.toTest ? dropped : [])
+  if (configuration === parsed.data) return
+  await db.query('UPDATE haku_v1.display_drafts SET document = $2, version = version + 1 WHERE display_id = $1', [displayId, configuration])
 }
 
 export type Republished = {
@@ -99,7 +128,7 @@ export type Republished = {
  * The hold is recorded with its issues for the notification tray, until the display is published again.
  */
 async function republishAffectedDisplays(
-  db: PoolClient, targets: WidgetVersion<WidgetManifest>[], { outdatedOnly = false } = {},
+  db: PoolClient, targets: WidgetVersion<WidgetManifest>[], { outdatedOnly = false, tests }: { outdatedOnly?: boolean; tests?: TestSwitch } = {},
 ): Promise<Republished> {
   if (!targets.length) return { affectedDisplayIds: [], heldDisplayIds: [] }
   const definitionIds = targets.map(target => target.definitionId)
@@ -124,8 +153,12 @@ async function republishAffectedDisplays(
       'SELECT document FROM haku_v1.display_revisions WHERE display_id = $1 AND id = $2',
       [display.id, display.active_revision_id],
     )
-    // A retired widget leaves the display here too, as it would on the next publish (HAK-442).
-    const configuration = await withoutRetiredWidgets(db, repairForTargets(v1ConfigurationSchema.parse(revision.document), byDefinition))
+    const published = v1ConfigurationSchema.parse(revision.document)
+    const kept = tests ? await readKeptValues(db, display.id, 'published') : []
+    const repaired = repairForTargets(published, byDefinition, kept, tests?.from)
+    // A device a test build dropped may no longer suit the display, such as one turned off since. Then it stays aside.
+    const attempts = repaired.restored
+      ? [repaired, repairForTargets(published, byDefinition, kept.filter(({ kind }) => kind === 'setting'), tests?.from)] : [repaired]
     const { rows: pinned } = await db.query<WidgetVersion<WidgetManifest>>(`
       SELECT DISTINCT version.id, version.definition_id AS "definitionId", version.digest,
         version.artifact AS "package", version.created_at AS "createdAt"
@@ -136,18 +169,33 @@ async function republishAffectedDisplays(
     const previous = new Map(pinned.map(version => [version.definitionId, version.id]))
     const versions = new Map(pinned.map(version => [version.definitionId, version]))
     for (const target of targets) if (versions.has(target.definitionId)) versions.set(target.definitionId, target)
-    await db.query('SAVEPOINT republish_display')
-    try {
-      const bindings = await prepareRevisionBindings(db, display.id, configuration, [...versions.values()])
-      await appendRevision(db, display.id, configuration, bindings)
-      await repairDraft(db, display.id, byDefinition)
-      await db.query('RELEASE SAVEPOINT republish_display')
+    let refusal: V1Problem | undefined
+    for (const attempt of attempts) {
+      await db.query('SAVEPOINT republish_display')
+      try {
+        // A retired widget leaves the display here too, as it would on the next publish (HAK-442).
+        const configuration = await withoutRetiredWidgets(db, attempt.configuration)
+        const bindings = await prepareRevisionBindings(db, display.id, configuration, [...versions.values()])
+        await appendRevision(db, display.id, configuration, bindings, tests?.toTest)
+        if (tests) {
+          await updateKeptValues(db, tests.extensionId, display.id, 'published', attempt.settled, tests.toTest ? attempt.dropped : [])
+          await db.query('SELECT haku_v1.drop_test_revision($1, $2)', [display.id, display.active_revision_id])
+        }
+        await repairDraft(db, display.id, byDefinition, tests)
+        await db.query('RELEASE SAVEPOINT republish_display')
+        refusal = undefined
+        break
+      } catch (error) {
+        if (!(error instanceof V1Problem) || error.status !== 422) throw error
+        await db.query('ROLLBACK TO SAVEPOINT republish_display')
+        refusal = error
+      }
+    }
+    if (!refusal) {
       await db.query('DELETE FROM haku_v1.display_widget_holds WHERE display_id = $1 AND definition_id = ANY($2::uuid[])', [display.id, definitionIds])
       republished.push(display.id)
-    } catch (error) {
-      if (!(error instanceof V1Problem) || error.status !== 422) throw error
-      await db.query('ROLLBACK TO SAVEPOINT republish_display')
-      const issues = (error.details?.issues ?? [{ path: '/configuration', code: error.code, message: 'Review this display configuration.' }]).slice(0, 20)
+    } else {
+      const issues = (refusal.details?.issues ?? [{ path: '/configuration', code: refusal.code, message: 'Review this display configuration.' }]).slice(0, 20)
       for (const target of targets) {
         const from = previous.get(target.definitionId)
         if (!from || from === target.id) continue
@@ -229,7 +277,9 @@ async function loadVersion(db: PoolClient, id: string, versionId: string) {
  * the old version when they can't take the new one.
  */
 export async function activateExtensionWidgets(
-  db: PoolClient, extensionId: string, current: Map<string, string>, next: Map<string, string>, rollback: Map<string, string>
+  db: PoolClient, extensionId: string, current: Map<string, string>, next: Map<string, string>, rollback: Map<string, string>,
+  /** Set when either release is a test build (HAK-600); `toTest` when the next one is. */
+  tests?: { toTest: boolean },
 ) {
   const changes: WidgetVersion<WidgetManifest>[] = []
   for (const [id, versionId] of next) {
@@ -238,7 +288,12 @@ export async function activateExtensionWidgets(
   for (const id of current.keys()) {
     if (!next.has(id)) await requireUnreferencedDefinition(db, id)
   }
-  const republished = await republishAffectedDisplays(db, changes)
+  const from = new Map<string, WidgetManifest>()
+  if (tests) for (const { definitionId } of changes) {
+    const versionId = current.get(definitionId)
+    if (versionId) from.set(definitionId, (await loadVersion(db, definitionId, versionId)).package)
+  }
+  const republished = await republishAffectedDisplays(db, changes, { tests: tests && { extensionId, toTest: tests.toTest, from } })
   const ids = new Set([...current.keys(), ...next.keys(), ...rollback.keys()])
   await db.query(`
     UPDATE haku_v1.widget_definitions SET active_version_id = NULL, previous_version_id = NULL

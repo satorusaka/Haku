@@ -366,3 +366,103 @@ test('a test build changes displays right away, and is refused when one can’t 
   assert.equal(await shown(), 'Changed')
   assert.equal((await call('GET', '/extensions/installed/' + extension.id)).extension.activeVersion, '1.0.0')
 })
+
+/** Publishes a display that shows the extension's widget once, 4×2. */
+async function place(call, { settings = {}, bindings = {} } = {}) {
+  const [definition] = (await call('GET', '/widgets?limit=100')).items
+  const spaceId = (await call('GET', '/spaces')).items[0].id
+  const display = await call('POST', `/spaces/${spaceId}/displays`, { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Kitchen' }, 201)
+  const { configuration } = await call('GET', `/displays/${display.id}/draft`)
+  const instanceId = randomUUID()
+  configuration.pages[0].widgets.push({ id: instanceId, definitionId: definition.id, settings, bindings })
+  configuration.pages[0].layouts.landscape.placements.push({ instanceId, col: 0, row: 0, cols: 4, rows: 2 })
+  await call('PUT', `/displays/${display.id}/draft`, { expectedVersion: 0, configuration })
+  await call('POST', `/displays/${display.id}/publications`, { expectedVersion: 1, expectedRevisionId: null }, 201)
+  return display
+}
+
+test('a test build restarts its connections only when what they run changed', options, async t => {
+  const { call, upload, developer, rows, until } = await server(t)
+  await developer()
+  const { extension } = await upload(release({ module: moduleWriting('one') }))
+  const connection = await call('POST', '/integrations', { name: 'Buses', kind: 'extension', endpoint: 'haku-runtime://example.buses', extensionId: extension.id, settings: { accountKey: 'k' } }, 201)
+  const ready = () => until(async () => (await call('GET', '/integrations/' + connection.id)).status === 'ready')
+  const generation = async () => (await rows('SELECT connection_generation AS id FROM haku_v1.integrations'))[0].id
+  await ready()
+  const before = await generation()
+  const widgets = [widget({ label: 'Next buses' })]
+  assert.deepEqual((await upload(release({ module: moduleWriting('one'), widgets }))).integrationIds, [])
+  assert.equal(await generation(), before)
+  for (const about of [{ module: moduleWriting('two') }, { module: moduleWriting('two'), runtime: { refreshSeconds: 30 } }, { module: moduleWriting('two'), capabilities: [arrivals(20)] }]) {
+    const last = await generation()
+    assert.deepEqual((await upload(release({ widgets, ...about }))).integrationIds, [connection.id])
+    await ready()
+    assert.notEqual(await generation(), last)
+  }
+})
+
+test('a setting or input that goes away and comes back keeps what the Owner chose', options, async t => {
+  const { github, call, upload, developer, installPublished, rows, until } = await server(t)
+  const shaped = (setting, input, label = 'Buses', kind = { kind: 'text', label: 'Note', default: '' }) => ({
+    ...widget({ label }), settings: { [setting]: kind }, inputs: { [input]: { capability, optional: true } },
+    layouts: [{ footprint: '4x2', root: { type: 'value', value: { ref: input + '.count' } } }],
+  })
+  const about = widgets => ({ module: moduleWriting('same'), widgets: [widgets] })
+  github.publish('1.0.0', about(shaped('note', 'buses')))
+  const { id } = await installPublished('1.0.0')
+  const connection = await call('POST', '/integrations', { name: 'Buses', kind: 'extension', endpoint: 'haku-runtime://example.buses', extensionId: id, settings: { accountKey: 'k' } }, 201)
+  await until(async () => (await call('GET', '/integrations/' + connection.id)).status === 'ready')
+  const [resource] = await rows('SELECT id FROM haku_v1.resources')
+  await call('PUT', `/integrations/${connection.id}/resources/${resource.id}/enabled`, { enabled: true })
+  const chosen = { settings: { note: 'By the door' }, bindings: { buses: resource.id } }
+  const display = await place(call, chosen)
+  const now = async () => {
+    const pick = ({ pages: [{ widgets: [{ settings, bindings }] }] }) => ({ settings, bindings })
+    const [{ document }] = await rows('SELECT revision.document FROM haku_v1.displays AS display JOIN haku_v1.display_revisions AS revision ON revision.id = display.active_revision_id')
+    return { published: pick(document), draft: pick((await call('GET', `/displays/${display.id}/draft`)).configuration) }
+  }
+  const all = { published: chosen, draft: chosen }, none = { published: { settings: {}, bindings: {} }, draft: { settings: {}, bindings: {} } }
+  assert.deepEqual(await now(), all)
+
+  await developer()
+  await upload(release(about(shaped('remark', 'stops'))))
+  assert.deepEqual(await now(), none)
+  await upload(release(about(shaped('remark', 'stops', 'Another'))))
+  // It has the name again, but takes something else.
+  await upload(release(about(shaped('note', 'stops', 'Third', { kind: 'toggle', label: 'Note', default: false }))))
+  assert.deepEqual(await now(), none)
+  await upload(release(about(shaped('note', 'buses', 'Fourth'))))
+  assert.deepEqual(await now(), all)
+  assert.deepEqual(await rows('SELECT * FROM haku_v1.extension_kept_values'), [])
+
+  // A device turned off since can't be chosen again, and doesn't refuse the build. It comes back with a later one.
+  const enable = enabled => call('PUT', `/integrations/${connection.id}/resources/${resource.id}/enabled`, { enabled })
+  await upload(release(about(shaped('remark', 'stops', 'Off'))))
+  await enable(false)
+  await upload(release(about(shaped('note', 'buses', 'Still off'))))
+  assert.deepEqual((await now()).published, { settings: chosen.settings, bindings: {} })
+  await enable(true)
+  await upload(release(about(shaped('note', 'buses', 'On again'))))
+  assert.deepEqual(await now(), all)
+
+  // Going back restores it too, and keeps nothing aside.
+  await upload(release(about(shaped('remark', 'stops', 'Fifth'))))
+  assert.deepEqual(await now(), none)
+  await call('POST', `/extensions/installed/${id}/rollback`, { expectedVersion: '1.0.0' })
+  assert.deepEqual(await now(), all)
+  assert.deepEqual(await rows('SELECT * FROM haku_v1.extension_kept_values'), [])
+})
+
+test('test builds take each other’s place in a display’s history', options, async t => {
+  const { github, call, upload, developer, installPublished, rows } = await server(t)
+  github.publish('1.0.0')
+  const { id } = await installPublished('1.0.0')
+  await place(call)
+  const history = async () => (await rows('SELECT test_build FROM haku_v1.display_revisions ORDER BY published_at')).map(row => row.test_build)
+  assert.deepEqual(await history(), [false])
+  await developer()
+  for (const label of ['One', 'Two', 'Three']) await upload(release({ widgets: [widget({ label })] }))
+  assert.deepEqual(await history(), [false, true])
+  await call('POST', `/extensions/installed/${id}/rollback`, { expectedVersion: '1.0.0' })
+  assert.deepEqual(await history(), [false, false])
+})
