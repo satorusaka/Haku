@@ -23,6 +23,7 @@ import { Band } from "@/features/overview/band"
 import { cn } from "@/lib/utils"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { sizeLabel } from "../data"
+import { Logo } from "./logo"
 import builtins from "../../../../../server/src/v1/modules/widgets/builtins.json"
 import storage from "./example.metrics.storage.widget.json"
 import capability from "./satorusaka.sgbus.arrivals.v1.capability.json"
@@ -32,17 +33,17 @@ import favourites from "./satorusaka.sgbus.favourites.widget.json"
 
 const as = (value: unknown) => value as WidgetManifest
 const builtin = (key: string) => as((builtins as { key: string }[]).find(item => item.key === key))
-const registry = registryOf({ capabilities: [capability] as never })
+export const registry = registryOf({ capabilities: [capability] as never })
 
-type Block = { kind: "text" | "item" | "heading"; text: string }
-type Release = { version: string; date: string; notes: Block[]; state?: "active" | "rollback" | "newest" | "incompatible"; prerelease?: boolean }
-type Ext = {
+export type Block = { kind: "text" | "item" | "heading"; text: string }
+export type Release = { version: string; date: string; notes: Block[]; state?: "active" | "rollback" | "newest" | "incompatible"; prerelease?: boolean }
+export type Ext = {
   repository: string; title: string; description: string; icon?: string; curated: boolean; version: string; contents: string
   installed?: string; status?: [string, string]; usedBy?: string; widgets: WidgetManifest[]
 }
 const t = (text: string): Block => ({ kind: "text", text }), i = (text: string): Block => ({ kind: "item", text })
 
-const exts: Ext[] = [
+export const exts: Ext[] = [
   { repository: "satorusaka/haku-sample-metrics", title: "Sample storage metrics", description: "Free space on the volumes a small server on your network lists.", icon: "hard_drive",
     curated: true, version: "3.1.0", contents: "1 integration · 1 widget", installed: "3.0.0", status: ["bg-warning", "3.1.0 available"], usedBy: "Not used", widgets: [as(storage)] },
   { repository: "satorusaka/haku-sg-bus-arrivals", title: "Singapore bus arrivals", description: "Live arrival times for the bus stops near you, from LTA DataMall.", icon: "directions_bus",
@@ -53,18 +54,18 @@ const exts: Ext[] = [
     curated: false, version: "2.4.1", contents: "1 widget", widgets: [builtin("haku.month")] },
 ]
 const [metrics, bus] = exts as [Ext, Ext, ...Ext[]]
-const busReleases: Release[] = [
+export const busReleases: Release[] = [
   { version: "2.5.0", date: "23 Dec 2026", state: "newest", notes: [t("For Haku 0.1.0, which can't install earlier versions. The widgets show and do the same as in 2.4.3.")] },
   { version: "2.4.3", date: "21 Dec 2026", notes: [i("Bus departures keeps its rows level when a stop has one service"), i("Clearer message when LTA refuses the account key")] },
   { version: "2.4.0", date: "19 Dec 2026", notes: [t("Every widget now stretches to more tile sizes."), i("Bus departures: 2×2 up to 8×8"), i("Favourite buses: 2×1 up to 8×8"), i("Pick favourite stops from a list instead of typing their codes")] },
   { version: "2.3.0", date: "18 Dec 2026", state: "active", notes: [i("Uses the household’s location to find stops near you"), i("Settings moved to the integration’s Settings tab")] },
   { version: "2.2.0", date: "16 Dec 2026", state: "rollback", notes: [] },
 ]
-const metricsNotes = [t("For Haku 0.1.0, which can't install earlier versions. The widget shows and does the same as in 3.0.0.")]
+export const metricsNotes = [t("For Haku 0.1.0, which can't install earlier versions. The widget shows and does the same as in 3.0.0.")]
 
-const line = "border-haku-divider-subtle", pad = "px-4 sm:px-6"
-const go = (page: string) => `/extensions-mock/${page}`
-const dots = "bg-haku-canvas bg-[radial-gradient(var(--haku-studio-divider)_1px,transparent_1px)] bg-size-[20px_20px]"
+export const line = "border-haku-divider-subtle", pad = "px-4 sm:px-6"
+export const go = (page: string) => `/extensions-mock/${page}`
+export const dots = "bg-haku-canvas bg-[radial-gradient(var(--haku-studio-divider)_1px,transparent_1px)] bg-size-[20px_20px]"
 
 function Icon({ name, big }: { name?: string; big?: boolean }) {
   useIconCatalog()
@@ -74,12 +75,12 @@ function Icon({ name, big }: { name?: string; big?: boolean }) {
     {name ? <HakuIcon name={name} width={px} height={px} /> : <StudioIcon icon={PuzzleIcon} size={px} />}
   </span>
 }
-const Status = ({ tone, children }: { tone: string; children: ReactNode }) =>
+export const Status = ({ tone, children }: { tone: string; children: ReactNode }) =>
   <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-haku-secondary"><span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", tone)} /><span className="truncate">{children}</span></span>
-const More = ({ label }: { label: string }) => <Button variant="outline" size="icon" aria-label={label}><StudioIcon icon={MoreHorizontalIcon} aria-hidden /></Button>
+export const More = ({ label }: { label: string }) => <Button variant="outline" size="icon" aria-label={label}><StudioIcon icon={MoreHorizontalIcon} aria-hidden /></Button>
 
 /** Release notes as plain text: paragraphs, headings and bullets, nothing else from the publisher's Markdown. */
-function Notes({ notes, className }: { notes: Block[]; className?: string }) {
+export function Notes({ notes, className }: { notes: Block[]; className?: string }) {
   if (!notes.length) return <p className={cn("text-sm text-haku-tertiary", className)}>No release notes</p>
   return <div className={cn("grid max-w-[68ch] gap-2 text-sm leading-5", className)}>
     {notes.map((note, index) => note.kind === "item"
@@ -87,7 +88,7 @@ function Notes({ notes, className }: { notes: Block[]; className?: string }) {
       : <p key={index}>{note.text}</p>)}
   </div>
 }
-const GitHubLink = () => <a href="#" className="inline-flex items-center gap-1 text-sm text-haku-secondary hover:text-foreground">Read on GitHub<StudioIcon icon={ArrowUpRight01Icon} aria-hidden className="size-4 text-haku-tertiary" /></a>
+export const GitHubLink = () => <a href="#" className="inline-flex items-center gap-1 text-sm text-haku-secondary hover:text-foreground">Read on GitHub<StudioIcon icon={ArrowUpRight01Icon} aria-hidden className="size-4 text-haku-tertiary" /></a>
 
 function Fact({ label, children, mono, className }: { label: string; children: ReactNode; mono?: boolean; className?: string }) {
   return <div className={cn("-mr-px -mb-px min-w-0 border-r border-b px-4 py-4 sm:px-6", line, className)}>
@@ -98,7 +99,7 @@ function Fact({ label, children, mono, className }: { label: string; children: R
 const Facts = ({ children, two }: { children: ReactNode; two?: boolean }) =>
   <dl className={cn("grid h-full grid-cols-2 overflow-hidden max-md:mt-4 max-md:border-t", line, two ? "xl:grid-cols-2" : "xl:grid-cols-3")}>{children}</dl>
 
-function Shell({ page, title, detail, children }: { page: string; title: string; detail?: boolean; children: ReactNode }) {
+export function Shell({ page, title, detail, children }: { page: string; title: string; detail?: boolean; children: ReactNode }) {
   return <LiveShell section="extensions" page={page} title={title} detail parent={detail ? { label: "Installed", to: go("installed") } : { label: "Extensions", to: go("discover") }}>{children}</LiveShell>
 }
 
@@ -145,11 +146,11 @@ function Installed() {
     <PageHeader title="Installed" />
     <Table className={tableClasses}>
       <TableHeader className={tableHeadClasses}><TableRow>
-        {head("Name", "w-[34%] ps-4 sm:ps-6 lg:ps-10")}{head("Version", "hidden sm:table-cell")}{head("Contents", "hidden lg:table-cell")}{head("Used by", "hidden md:table-cell")}{head("Memory", "hidden xl:table-cell")}{head("", "pe-4 sm:pe-6 lg:pe-10")}
+        {head("Name", "sm:w-[34%] ps-4 sm:ps-6 lg:ps-10")}{head("Version", "hidden sm:table-cell")}{head("Contents", "hidden lg:table-cell")}{head("Used by", "hidden md:table-cell")}{head("Memory", "hidden xl:table-cell")}{head("", "pe-4 sm:pe-6 lg:pe-10")}
       </TableRow></TableHeader>
       <TableBody className={cn(tableBodyClasses, "[&_td]:h-[4.5rem]!")}>
         {exts.filter(ext => ext.installed).map((ext, index) => <TableRow key={ext.repository} className="hover:bg-haku-raised">
-          <TableCell className="whitespace-normal ps-4 sm:ps-6 lg:ps-10"><div className="flex items-center gap-3"><Icon name={ext.icon} />
+          <TableCell className="w-full whitespace-normal ps-4 sm:w-auto sm:ps-6 lg:ps-10"><div className="flex items-center gap-3"><Logo ext={ext} size={40} />
             <div className="min-w-0"><Link to={go("extension")} className="block hover:underline">{ext.title}</Link><Status tone={ext.status![0]}>{ext.status![1]}</Status></div></div></TableCell>
           <TableCell className="hidden font-mono text-xs tabular-nums sm:table-cell">{ext.installed}</TableCell>
           <TableCell className="hidden text-haku-secondary lg:table-cell">{ext.contents}</TableCell>
