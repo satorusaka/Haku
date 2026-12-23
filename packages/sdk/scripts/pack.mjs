@@ -7,6 +7,7 @@ import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, posix, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
+import { readTemplate } from '../src/init.ts'
 import { buildPage, pageNames } from '../src/pages.ts'
 
 const sdk = fileURLToPath(new URL('..', import.meta.url))
@@ -37,6 +38,8 @@ await build({
   legalComments: 'none', logLevel: 'warning',
 })
 await cp(join(packages, 'extension-host/src/sandbox-globals.js'), join(folder, 'lib/sandbox-globals.js'))
+
+await writeFile(join(folder, 'lib/template.json'), JSON.stringify(readTemplate()))
 
 const pages = await Promise.all(pageNames.map(async name => [name, await buildPage(name)]))
 for (const [name, { js }] of pages) await writeFile(join(folder, `lib/pages/${name}.js`), js)
