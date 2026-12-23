@@ -2,14 +2,14 @@ import { useMemo, useState } from "react"
 import { SearchField } from "@/components/haku/search-field"
 import { referenceProfile } from "@haku/contracts"
 import { isEventKind, displayEventKinds, type DisplayEventKind, type DisplayEventKindSpec } from "@haku/contracts/widgets"
-import { GridViewIcon, Layers01Icon, Notification01Icon, SquareIcon } from "@hugeicons/core-free-icons"
+import { GridViewIcon, Layers01Icon, Notification01Icon, PuzzleIcon, SquareIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog"
 import { RadioGroup, RadioPrimitive } from "@/components/ui/radio-group"
 import { cn } from "@/lib/utils"
 import { fullPageFootprint, type CatalogEntry, type WidgetCatalog } from "./catalog"
-import { categories, categoryOf, PickerHeader, useCardsReady, WidgetThumbnail } from "./widget-picker"
+import { categories, categoryOf, extensionsOf, PickerHeader, useCardsReady, WidgetThumbnail } from "./widget-picker"
 
 /** What the page picker adds (doc 35): an empty grid page, a Full Page page for a widget, or the cover for an event. */
 export type PageChoice = { type: "grid" } | { type: "full"; entry: CatalogEntry } | { type: "cover"; entry: CatalogEntry; kind: DisplayEventKind }
@@ -54,8 +54,8 @@ function PickerContents({ catalog, covers, add }: { catalog: WidgetCatalog; cove
   const coverChoices = pageEntries.flatMap(entry => (entry.manifest.presents ?? []).flatMap(({ event }) =>
     isEventKind(event) && (displayEventKinds[event] as DisplayEventKindSpec).builtInCover !== entry.key ? [{ type: "cover" as const, entry, kind: event }] : []))
   const grid: PageChoice = { type: "grid" }
-  // Full Page widgets group by the widget picker's sections; grid and covers are sections of their own.
-  const fullSections = categories.map(item => ({ id: `full:${item.id}`, label: item.label, icon: item.icon,
+  // Full Page widgets group by the widget picker's sections, each extension's first; grid and covers are sections of their own.
+  const fullSections = [...extensionsOf(pageEntries).map(item => ({ id: item.id, label: item.title, icon: PuzzleIcon })), ...categories].map(item => ({ id: `full:${item.id}`, label: item.label, icon: item.icon,
     choices: fullChoices.filter(choice => categoryOf(choice.entry) === item.id) as PageChoice[] })).filter(section => section.choices.length)
   const all = [
     { id: "grid", label: "Grid page", icon: SquareIcon, choices: [grid] },
@@ -64,7 +64,7 @@ function PickerContents({ catalog, covers, add }: { catalog: WidgetCatalog; cove
   ].filter(section => section.choices.length)
   const label = (choice: PageChoice) => choice.type === "grid" ? "Grid page" : choice.type === "full" ? choice.entry.title : `${displayEventKinds[choice.kind].title} · ${choice.entry.title}`
   const sections = all.filter(section => category === "all" || section.id === category)
-    .map(section => ({ ...section, choices: section.choices.filter(choice => matches(label(choice))) }))
+    .map(section => ({ ...section, choices: section.choices.filter(choice => matches(choice.type === "grid" ? label(choice) : `${label(choice)} ${choice.entry.extension?.title ?? ""}`)) }))
     .filter(section => section.choices.length)
   const picked = all.flatMap(section => section.choices).find(choice => choiceId(choice) === chosen)
 

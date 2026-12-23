@@ -92,3 +92,14 @@ it("lists a cover another widget offers for the same event", async () => {
   expect(within(covers).getAllByRole("radio")).toHaveLength(1)
   expect(within(covers).getByText("Record player · Shows while it lasts")).toBeInTheDocument()
 })
+
+it("lists an extension's Full Page widgets in a section of their own", async () => {
+  const onAdd = vi.fn()
+  show(<PagePicker open onOpenChange={() => {}} catalog={sampleCatalog} covers={new Set()} onAdd={onAdd} />)
+  const extension = await screen.findByRole("region", { name: "Full Page · Sample weather station" }, { timeout: 4000 })
+  expect(within(extension).getAllByRole("radio")).toHaveLength(1)
+  expect(screen.getByRole("button", { name: /^Full Page · Sample weather station/ })).toBeInTheDocument()
+  fireEvent.click(within(extension).getByRole("radio"))
+  fireEvent.click(await screen.findByRole("button", { name: "Add page" }))
+  await waitFor(() => expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ type: "full", entry: expect.objectContaining({ key: "fixture.weather-station" }) })))
+})
