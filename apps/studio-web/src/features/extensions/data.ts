@@ -1,12 +1,14 @@
+import { RequestError } from "@haku/browser"
 import { extensionsV1 } from "@haku/browser/v1"
 import type {
-  V1ExtensionPreview, V1ExtensionReleaseList, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
+  V1ExtensionPreview, V1ExtensionReleaseList, V1ExtensionSummary, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
 } from "@haku/contracts"
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { widgetFootprintLabel, type WidgetManifest } from "@haku/contracts/widgets"
 import { studioApi } from "@/api/client"
 
 export type ExtensionPreview = V1ExtensionPreview
+export type ExtensionSummary = V1ExtensionSummary
 export type CatalogItem = ReturnType<typeof v1ExtensionBrowseSchema.parse>["items"][number]
 export type CuratedStatus = ReturnType<typeof v1ExtensionBrowseSchema.parse>["curatedStatus"]
 export type InstalledExtension = ReturnType<typeof v1ExtensionInstalledListSchema.parse>["items"][number]
@@ -23,6 +25,7 @@ export const extensionKeys = {
   impact: (id: string) => ["extensions", "installed", id, "impact"] as const,
   releases: (repository: string) => ["extensions", "releases", repository] as const,
   preview: (repository: string, version: string | undefined) => ["extensions", "preview", repository, version ?? "latest"] as const,
+  summary: (repository: string) => ["extensions", "summary", repository] as const,
   update: (id: string) => ["extensions", "installed", id, "update"] as const,
   github: ["extensions", "github"] as const,
   updatePolicy: ["extensions", "update-policy"] as const,
@@ -107,13 +110,29 @@ export function contentsLabel(widgetCount: number, hasIntegration: boolean) {
   return parts.join(" · ") || "Nothing"
 }
 
-let updateChecks: Promise<unknown> = Promise.resolve()
-/** Runs update checks and release lists one at a time: the server reads GitHub two requests at a time and refuses more (HAK-394). */
-function oneAtATime<T>(check: () => Promise<T>) {
-  const next = updateChecks.then(check, check)
-  updateChecks = next.catch(() => undefined)
-  return next
+function queue() {
+  let last: Promise<unknown> = Promise.resolve()
+  return function run<T>(read: () => Promise<T>) {
+    const next = last.then(read, read)
+    last = next.catch(() => undefined)
+    return next
+  }
 }
+/** Runs update checks and release lists one at a time: the server reads GitHub two requests at a time and refuses more (HAK-394). */
+const oneAtATime = queue()
+/** The server reads summaries one at a time too; waiting here keeps a long catalog from taking every connection. */
+const summaryAtATime = queue()
+
+/** What Discover and Sources show of extensions that aren't installed, by repository (HAK-594). */
+export const useSummaries = (repositories: string[]) => useQueries({
+  queries: repositories.map(repository => ({
+    queryKey: extensionKeys.summary(repository), staleTime: 3_600_000,
+    // A release that fails its checks is an answer; a busy server is worth asking again.
+    retry: (count: number, error: unknown) => count < 3 && error instanceof RequestError && error.problem?.code === "TRY_LATER",
+    queryFn: ({ signal }: { signal: AbortSignal }) => summaryAtATime(() => extensionsV1.summary(repository, signal)),
+  })),
+  combine: results => new Map(repositories.map((repository, index) => [repository, results[index]!])),
+})
 
 /**
  * The verified update an installed extension should take, or null when it's current: newer than the active release,

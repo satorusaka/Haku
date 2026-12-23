@@ -31,7 +31,7 @@ export async function fakeGitHubExtensions(releases, { catalog } = {}) {
       let bytes = await readFile(new URL(artifact.path, directory))
       artifact.sha256 = sha256(bytes)
       if (tamper && index === 0) bytes = Buffer.concat([bytes, Buffer.from(' ')])
-      files.set(manifest.repository + '/' + artifact.path + '?ref=' + sha, file(bytes))
+      for (const ref of [sha, 'v' + manifest.version]) files.set(manifest.repository + '/' + artifact.path + '?ref=' + ref, file(bytes))
     }
     const manifestBytes = Buffer.from(JSON.stringify(manifest, null, 2))
     pins.set(manifest.repository + '@' + manifest.version, { commit: sha, manifestDigest: sha256(manifestBytes) })

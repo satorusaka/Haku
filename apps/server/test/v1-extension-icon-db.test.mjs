@@ -34,6 +34,7 @@ test('an extension’s icon is redrawn by the server, before and after it is ins
   const files = new Map([sha, 'v1.0.0'].flatMap(ref => [...release.files].map(([path, bytes]) => [`/repos/${repository}/contents/${path}?ref=${ref}`, contents(bytes)])))
   files.set(`/repos/${repository}/git/ref/tags/v1.0.0`, { ref: 'refs/tags/v1.0.0', object: { type: 'commit', sha } })
   files.set(`/repos/${repository}`, { id: 592, full_name: repository, private: false, default_branch: 'main' })
+  files.set(`/repos/${repository}/releases?per_page=30`, [{ tag_name: 'v1.0.0', draft: false, prerelease: false, published_at: '2026-12-01T00:00:00Z', body: '' }])
   let online = true
   const read = async path => {
     if (!online || !files.has(path)) throw new HttpReadError('httpStatus', 404)
@@ -82,6 +83,16 @@ test('an extension’s icon is redrawn by the server, before and after it is ins
   assert.equal((await inject('POST', '/extensions/sources', { url: 'https://github.com/' + repository }, cookie)).statusCode, 201)
   await drawn()
   assert.equal((await icon('0'.repeat(64))).statusCode, 404)
+
+  // Discover reads what the release holds the same way, and nothing it could be installed from (HAK-594).
+  const summary = await inject('GET', `/extensions/catalog/summary?repository=${repository}`, undefined, cookie)
+  assert.equal(summary.statusCode, 200, summary.body)
+  const { manifest, capabilities, ...rest } = summary.json()
+  assert.deepEqual(rest, { repository, version: '1.0.0', widgets: [] })
+  assert.equal(manifest.iconFile.sha256, digest)
+  assert.equal(capabilities[0].name, 'demo.icon.count.v1')
+  assert.equal((await inject('GET', '/extensions/catalog/summary?repository=demo/other', undefined, cookie)).statusCode, 404)
+  assert.equal((await inject('GET', `/extensions/catalog/summary?repository=${repository}`)).statusCode, 401)
 
   const preview = (await inject('GET', `/extensions/catalog/release?repository=${repository}&version=1.0.0`, undefined, cookie)).json()
   const { version, manifestDigest, githubId, commit } = preview

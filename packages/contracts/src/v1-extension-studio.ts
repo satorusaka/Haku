@@ -65,9 +65,9 @@ export const v1GitHubDeviceStatusSchema = z.discriminatedUnion('status', [
   z.object({ status: z.enum(['expired', 'denied']) }),
 ])
 
-export const v1ExtensionPreviewSchema = releasePin.extend({
-  repository,
-  curated: z.boolean(),
+/** What a release holds, for drawing it before it's installed. */
+const releaseContents = z.object({
+  repository, version,
   manifest: v1ExtensionManifestSchema,
   widgets: z.array(z.object({
     key: z.string().min(1).max(128), title: extensionLabelSchema, release: z.string().min(1).max(64),
@@ -76,6 +76,15 @@ export const v1ExtensionPreviewSchema = releasePin.extend({
   })).max(8),
   /** The capabilities this release defines (ADR-031), so Studio draws its widgets' previews before it is installed. */
   capabilities: z.array(v2CapabilityDefinitionSchema).max(8).default([]),
+})
+
+/** The release Discover shows for a repository that isn't installed (HAK-594). It can't be installed from: it carries no pin. */
+export const v1ExtensionSummarySchema = releaseContents
+  .refine(release => release.version === release.manifest.version && release.repository === release.manifest.repository)
+export type V1ExtensionSummary = z.infer<typeof v1ExtensionSummarySchema>
+
+export const v1ExtensionPreviewSchema = releasePin.extend(releaseContents.shape).extend({
+  curated: z.boolean(),
   /** Whether the Owner has seen the one-time notice about extensions that run code. */
   codeNoticeSeen: z.boolean().default(false),
   /**

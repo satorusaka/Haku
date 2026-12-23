@@ -5649,6 +5649,70 @@
         }
       }
     },
+    "/api/v1/extensions/catalog/summary": {
+      "get": {
+        "operationId": "readExtensionSummary",
+        "summary": "Read what a repository's release holds, for browsing",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "description": "The curated version, or a custom repository's newest compatible stable release, kept for an hour. It carries no commit or digest, so nothing can be installed from it.",
+        "parameters": [
+          {
+            "name": "repository",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 140,
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,38})/[a-z0-9][a-z0-9_.-]{0,99}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
     "/api/v1/extensions/releases": {
       "get": {
         "operationId": "listExtensionReleases",
@@ -15180,6 +15244,69 @@
           "curated",
           "manifest",
           "widgets"
+        ],
+        "additionalProperties": false
+      },
+      "ExtensionSummary": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string",
+            "maxLength": 140,
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,38})/[a-z0-9][a-z0-9_.-]{0,99}$"
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$"
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/ExtensionManifest"
+          },
+          "widgets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "release": {
+                  "type": "string"
+                },
+                "package": {
+                  "$ref": "#/components/schemas/WidgetPackage"
+                }
+              },
+              "required": [
+                "key",
+                "title",
+                "release",
+                "package"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 8
+          },
+          "capabilities": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "repository",
+          "version",
+          "manifest",
+          "widgets",
+          "capabilities"
         ],
         "additionalProperties": false
       },

@@ -9,6 +9,14 @@ import { bytes, cpu } from "./runtime-permissions"
 
 const summary = (usage: { rss: number; cpuPercent: number }) => `${bytes(usage.rss)} RAM · ${cpu(usage.cpuPercent)} CPU`
 
+/** The memory an extension's running connections use together, or a dash when none runs. */
+export function ExtensionMemory({ extensionId }: { extensionId: string }) {
+  const integrations = useIntegrations()
+  const connections = (integrations.data ?? []).filter(item => item.kind === "extension" && item.extensionId === extensionId)
+  const used = useQueries({ queries: connections.map(({ id }) => runtimeQuery(id)) }).flatMap(({ data }) => data?.running && data.usage ? [data.usage.rss] : [])
+  return <>{used.length ? bytes(used.reduce((sum, rss) => sum + rss, 0)) : "—"}</>
+}
+
 /** An installed extension's connections, with the memory and CPU each one's code uses on the server now (HAK-516). */
 export function ExtensionConnections({ extensionId }: { extensionId: string }) {
   const integrations = useIntegrations()

@@ -11,7 +11,7 @@ import {
   InformationCircleIcon,
 } from "@hugeicons/core-free-icons"
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
-import { Link, useParams, useSearchParams } from "react-router"
+import { Link, useLocation, useParams, useSearchParams } from "react-router"
 import { problemMessage } from "@/api/errors"
 import { DetailRow } from "@/components/haku/detail-section"
 import { StudioIcon } from "@/components/haku/icon"
@@ -120,8 +120,9 @@ export default function ExtensionDetail() {
   const [tab, setTab] = useState("overview")
   const [installing, setInstalling] = useState(false)
   const [notice, setNotice] = useState("")
-  // Set by "Install … instead" (K11): opens the install dialog once that release passes its checks.
-  const [installAfterCheck, setInstallAfterCheck] = useState<string | null>(null)
+  // Set by "Install … instead" (K11) and by Install in Discover: opens the install dialog once that release passes its checks.
+  const { state } = useLocation() as { state: { install?: string } | null }
+  const [installAfterCheck, setInstallAfterCheck] = useState(state?.install ?? null)
   const installTrigger = useRef<HTMLButtonElement>(null)
   const releases = useReleases(repository)
 
@@ -145,8 +146,10 @@ export default function ExtensionDetail() {
     if (installAfterCheck && preview.data?.version === installAfterCheck && !installed) {
       setInstallAfterCheck(null)
       setInstalling(true)
+      // Forgets Discover's request, so a reload doesn't ask again.
+      if (state?.install) setParams(params, { replace: true })
     }
-  }, [installAfterCheck, preview.data, installed])
+  }, [installAfterCheck, preview.data, installed, state, params, setParams])
 
   return <LiveShell section="extensions" page={installed ? "installed" : "discover"} title={title} detail
     parent={installed ? { label: "Installed", to: "/extensions/installed" } : { label: "Discover", to: "/extensions" }}>
