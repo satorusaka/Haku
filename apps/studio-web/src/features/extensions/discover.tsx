@@ -19,7 +19,7 @@ import { WidgetRegistryContext } from "@/features/editor/registry"
 import { WidgetThumbnail } from "@/features/editor/widget-picker"
 import { cn } from "@/lib/utils"
 import {
-  extensionPath, releaseWidgets, useInstalledWidgets, useSummaries, type CatalogItem, type CuratedStatus, type InstalledExtension, type useCatalog,
+  extensionPath, releaseWidgets, useInstalledWidgets, useRefreshDiscover, useSummaries, type CatalogItem, type CuratedStatus, type InstalledExtension, type useCatalog,
 } from "./data"
 import { ExtensionIcon } from "./extension-icon"
 import { dotted, inset, Status } from "./updates"
@@ -82,6 +82,7 @@ export function Discover({ catalog, installed, addButton }: {
   const [origin, setOrigin] = useState<Origin>("all")
   const [view, setView] = useState(savedView)
   const entries = useEntries(catalog.data?.items ?? none, installed)
+  const refresh = useRefreshDiscover()
   function show(next: View) {
     setView(next)
     try { localStorage.setItem(viewKey, next) } catch { /* Private browsing: kept until the page closes. */ }
@@ -106,9 +107,14 @@ export function Discover({ catalog, installed, addButton }: {
             { value: "rows", title: "Rows", label: <StudioIcon icon={LayoutTwoRowIcon} aria-label="Rows" /> },
             { value: "grid", title: "Grid", label: <StudioIcon icon={GridViewIcon} aria-label="Grid" /> },
           ]} />
+          <Button variant="outline" size="icon" loading={refresh.isPending} disabled={!installed} aria-label="Refresh extensions"
+            onClick={() => installed && refresh.mutate(installed)}><StudioIcon icon={ReloadIcon} aria-hidden /></Button>
           {addButton()}
         </div>
       </div>}
+      {refresh.isError && <Alert variant="error" className="mt-4"><StudioIcon icon={AlertCircleIcon} aria-hidden />
+        <AlertTitle>Couldn’t refresh extensions</AlertTitle><AlertDescription>{problemMessage(refresh.error)}</AlertDescription>
+      </Alert>}
       {notice && <Alert variant="warning" className="mt-4"><StudioIcon icon={AlertCircleIcon} aria-hidden />
         <AlertTitle>{notice.title}</AlertTitle><AlertDescription>{notice.detail}</AlertDescription>
       </Alert>}

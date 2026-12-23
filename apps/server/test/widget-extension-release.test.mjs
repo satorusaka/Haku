@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ExtensionReleaseError, sha256, validateExtensionRelease } from '@haku/extension-host/release'
+import { ExtensionReleaseError, releaseCompatibility, sha256, validateExtensionRelease } from '@haku/extension-host/release'
 import { checkWidgetCapabilities } from '../src/v1/modules/extensions/capabilities.ts'
 
 // Extensions may ship widget format 1 (ADR-042): the release check runs the shared parser over the standard
@@ -54,6 +54,16 @@ test('a widget gets the diagnostics, with paths inside its release file', async 
   const error = await rejected(release([releaseWidget({ layouts: [{ footprint: '2x1', root: { type: 'text', text: { ref: 'arrivals.missing' } } }] })]),
     'INVALID_EXTENSION_ARTIFACT')
   assert.deepEqual(error.issues.map(issue => [issue.path, issue.code]), [['/release/widgets-0.json/layouts/0/root/text', 'FIELD_MISSING']])
+})
+
+test('a manifest with settings this server doesn’t know needs a newer Haku (HAK-603)', async () => {
+  const manifest = { formatVersion: 1, id: 'example.bus', title: 'Bus', repository, version: '2.0.0', compatibility: { serverMajor: 1 }, sparkle: true, widgets: [],
+    capabilities: [{ path: 'release/a.json', sha256: 'a'.repeat(64) }] }
+  const compatibility = value => releaseCompatibility(Buffer.from(JSON.stringify(value)), repository, '2.0.0')
+  assert.deepEqual(compatibility(manifest), { compatibility: 'incompatible', serverMajor: 1 })
+  assert.deepEqual(compatibility({ ...manifest, title: 7 }), { compatibility: 'invalid', serverMajor: 1 }, 'Something else is wrong too.')
+  const error = await rejected(validateExtensionRelease(Buffer.from(JSON.stringify(manifest)), repository, '2.0.0', async () => assert.fail('nothing is read')), 'INCOMPATIBLE_EXTENSION')
+  assert.match(error.issues[0].message, /sparkle/)
 })
 
 test('widgets keep the extension key rules and may not be complications', async () => {

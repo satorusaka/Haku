@@ -16,6 +16,8 @@ const repositoryRetainedFor = 60 * 60 * 1000
 const retainCatalogFor = 24 * 60 * 60 * 1000
 const releaseListSize = 10
 const summaryRetainedFor = 60 * 60 * 1000
+/** Refresh in Discover reads again only what is older than this, so repeated presses can't use up GitHub's limit (HAK-601). */
+const refreshedFor = 60 * 1000
 // GitHub lists releases by date, so read more than are shown: a run of prereleases or backports can't hide the newest stable.
 const releaseReadSize = 30
 const compatibilityRetainedFor = 24 * 60 * 60 * 1000
@@ -264,13 +266,14 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
      * files, one repository at a time, and kept for an hour, so a page of them hardly touches GitHub's API limit.
      * Never installed from: staging checks the release again at its commit.
      */
-    summary(repository: string, version?: string) {
+    summary(repository: string, version?: string, refresh = false) {
       const next = lastSummary.then(async () => {
         const known = summaries.get(repository)
         const same = known && known.version === version ? known : undefined
-        if (same && Date.now() < same.time + summaryRetainedFor) return same.value
+        if (same && Date.now() < same.time + (refresh ? refreshedFor : summaryRetainedFor)) return same.value
         try {
-          const wanted = version ?? (await api.newestRelease(repository))!
+          const listedAt = releaseLists.get(repository)?.time ?? 0
+          const wanted = version ?? (await api.newestRelease(repository, undefined, [], refresh && Date.now() >= listedAt + refreshedFor))!
           const signal = AbortSignal.timeout(15000)
           const load = (path: string, limit: number) => contents(repository, 'v' + wanted, path, limit, signal)
           const { manifest, widgets, capabilities } = await validateExtensionRelease(await load(manifestPath, manifestMaxBytes), repository, wanted, load)

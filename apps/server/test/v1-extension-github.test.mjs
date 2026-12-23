@@ -126,6 +126,27 @@ test('a repository’s summary is read once an hour, from raw files apart from i
   await assert.rejects(extensions.summary(repository + '-other'), { code: 'GITHUB_RATE_LIMITED' })
 })
 
+test('refreshing a summary reads the release list again, at most once a minute (HAK-601)', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  const github = await fakeGitHub()
+  const raw = (repo, ref, path) => ref !== 'v1.1.0' || path === 'haku-extension.json' ? github.raw(repo, ref, path)
+    : readFile(new URL('releases/1.1.0/' + path, sample))
+  const extensions = createGitHubExtensions({ read: github.read, raw })
+  const first = await extensions.summary(repository)
+  assert.equal(await extensions.summary(repository, undefined, true), first, 'Read moments ago.')
+  assert.equal(github.state.api.length, 1)
+  t.mock.timers.tick(61 * 1000)
+  assert.equal(await extensions.summary(repository), first)
+  assert.equal(github.state.api.length, 1)
+  assert.notEqual(await extensions.summary(repository, undefined, true), first)
+  assert.equal(github.state.api.length, 2)
+  await extensions.summary(repository, undefined, true)
+  assert.equal(github.state.api.length, 2)
+  // A curated version is given, so refreshing it makes no API call.
+  await extensions.summary(repository, '1.1.0', true)
+  assert.equal(github.state.api.length, 2)
+})
+
 test('versions sort by semantic version precedence, prereleases below their release (HAK-394)', () => {
   const sorted = ['1.0.0-alpha.beta', '1.0.0', '1.0.0-rc.10', '1.0.0-beta.2', '1.0.0-alpha', '1.0.0-rc.2', '1.0.0-beta.11',
     '1.0.0-alpha.1', '1.0.0-beta', '0.9.9', '1.10.0', '1.2.0'].sort(compareVersions)

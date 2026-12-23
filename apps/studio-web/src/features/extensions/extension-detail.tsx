@@ -81,9 +81,8 @@ function releaseProblem(error: unknown, version: string | undefined, release: Re
     const needs = release?.serverMajor && release.serverMajor !== serverMajor ? release.serverMajor : undefined
     return {
       tone: "warning" as const, incompatible: true,
-      title: needs && needs > serverMajor ? `${version ? `Version ${version}` : "This release"} needs a newer Haku.`
-        : "This release isn’t compatible with this server.",
-      description: needs ? `It needs Haku Server ${needs}; this server runs ${serverMajor}.` : problemMessage(error),
+      title: `${version ? `Version ${version}` : "This release"} needs a newer Haku.`,
+      description: needs ? `It needs Haku Server ${needs}; this server runs ${serverMajor}.` : "It uses settings this version doesn’t support yet.",
     }
   }
   if (code === "EXTENSION_ARTIFACT_MISMATCH") {
@@ -351,7 +350,7 @@ function Releases({ repository, releases, installed, rollback, inspected, onInsp
   function badge(item: ReleaseSummary) {
     return <>
       {item.prerelease && <StatusBadge>Prerelease</StatusBadge>}
-      {item.compatibility === "incompatible" && <StatusBadge tone="warning">{item.serverMajor ? `Needs Server ${item.serverMajor}` : "Incompatible"}</StatusBadge>}
+      {item.compatibility === "incompatible" && <StatusBadge tone="warning">{item.serverMajor && item.serverMajor !== serverMajor ? `Needs Server ${item.serverMajor}` : "Needs a newer Haku"}</StatusBadge>}
       {item.compatibility === "invalid" && <StatusBadge tone="danger">Not an extension</StatusBadge>}
       {item.version === inspected ? <StatusBadge tone="info">Viewing</StatusBadge>
         : !installed && item.version === releases.data?.latestCompatible && <StatusBadge>Newest compatible</StatusBadge>}
