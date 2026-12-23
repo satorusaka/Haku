@@ -104,21 +104,13 @@ export function Shell({ page, title, detail, children }: { page: string; title: 
 }
 
 const cols = "grid sm:grid-cols-2 xl:grid-cols-3", ruled = "border-e border-haku-divider-subtle"
-function Discover() {
+export function DiscoverGrid() {
   const missing = (count: number) => (count - exts.length % count) % count
-  return <Shell page="discover" title="Discover">
-    <PageHeader title="Discover">
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <SearchField label="Search extensions" value="" onSearch={() => {}} className="w-full md:w-80" />
-        <ChoiceSegments aria-label="Source" value="all" onChange={() => {}} options={[{ value: "all", label: "All" }, { value: "curated", label: "Curated" }, { value: "custom", label: "Custom" }]} />
-        <Button variant="outline" className="md:ms-auto"><StudioIcon icon={Add01Icon} />Add repository</Button>
-      </div>
-    </PageHeader>
-    <div className={cn("flex flex-1 flex-col overflow-x-clip border-t", line)}>
+  return <div className={cn("flex flex-1 flex-col overflow-x-clip border-t", line)}>
       <ul className={cn("-me-px", cols)}>
         {exts.map(ext => <li key={ext.repository} className={cn("group relative isolate flex min-w-0 flex-col border-b transition-colors hover:bg-haku-raised", ruled)}>
           <div className="flex items-center gap-3 px-4 pt-4 sm:ps-6">
-            <Icon name={ext.icon} />
+            <Logo ext={ext} size={40} />
             <div className="min-w-0 flex-1">
               <Link to={go("extension")} className="block truncate text-sm leading-5 after:absolute after:inset-0 after:z-10">{ext.title}</Link>
               {ext.installed ? <Status tone="bg-haku-positive">Installed</Status> : <span className="block truncate text-xs leading-4 text-haku-secondary">{ext.repository.split("/")[0]}</span>}
@@ -137,6 +129,17 @@ function Discover() {
       </ul>
       <div aria-hidden className={cn("-me-px flex-1 max-sm:hidden", cols)}><div className={ruled} /><div className={ruled} /><div className={cn(ruled, "max-xl:hidden")} /></div>
     </div>
+}
+function Discover() {
+  return <Shell page="discover" title="Discover">
+    <PageHeader title="Discover">
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <SearchField label="Search extensions" value="" onSearch={() => {}} className="w-full md:w-80" />
+        <ChoiceSegments aria-label="Source" value="all" onChange={() => {}} options={[{ value: "all", label: "All" }, { value: "curated", label: "Curated" }, { value: "custom", label: "Custom" }]} />
+        <Button variant="outline" className="md:ms-auto"><StudioIcon icon={Add01Icon} />Add repository</Button>
+      </div>
+    </PageHeader>
+    <DiscoverGrid />
   </Shell>
 }
 

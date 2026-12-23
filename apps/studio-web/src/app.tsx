@@ -114,7 +114,7 @@ export function App() {
         <Route path="/integrations/:integrationId/replace" element={<OwnerRoute screen={ReplaceIntegration} />} />
         <Route path="/integrations/:integrationId" element={<OwnerRoute screen={IntegrationDetail} />} />
         {["discover", "installed", "updates", "sources", "extension", "extension-releases", "extension-table", "extension-dialog"].map(page => <Route key={page} path={`/extensions-mock/${page}`} element={<RedesignMock page={page} />} />)}
-        {["r2-discover-a", "r2-discover-b", "r2-updates", "r2-sources", "r2-extension", "r2-releases"].map(page => <Route key={page} path={`/extensions-mock/${page}`} element={<Round2 page={page} />} />)}
+        {["r2-discover-a", "r2-discover-b", "r2-discover-grid", "r2-updates", "r2-sources", "r2-extension", "r2-releases"].map(page => <Route key={page} path={`/extensions-mock/${page}`} element={<Round2 page={page} />} />)}
         <Route path="/extensions" element={<OwnerRoute screen={Extensions} />} />
         <Route path="/extensions/installed" element={<OwnerRoute screen={InstalledExtensions} />} />
         <Route path="/extensions/updates" element={<OwnerRoute screen={ExtensionUpdates} />} />

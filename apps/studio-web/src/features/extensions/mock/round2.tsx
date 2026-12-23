@@ -1,7 +1,7 @@
 // THROWAWAY MOCK, round 2: hierarchy by icon, indent and rail instead of equal rows. Sample data.
 import { useState, type ReactNode } from "react"
 import { Link } from "react-router"
-import { Add01Icon, ArrowDown01Icon, ArrowRight01Icon, ArrowUpRight01Icon, CloudIcon, Database01Icon, Delete02Icon, GithubIcon, Key01Icon, Location01Icon, ReloadIcon, TouchInteraction01Icon } from "@hugeicons/core-free-icons"
+import { Add01Icon, ArrowDown01Icon, ArrowRight01Icon, ArrowUpRight01Icon, CloudIcon, Database01Icon, Delete02Icon, GithubIcon, GridViewIcon, Key01Icon, LayoutTwoRowIcon, Location01Icon, ReloadIcon, TouchInteraction01Icon } from "@hugeicons/core-free-icons"
 import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { StudioIcon, type StudioGlyph } from "@/components/haku/icon"
 import { PageHeader } from "@/components/haku/page-header"
@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils"
 import mark from "@/shell/haku-mark.svg"
 import { Carousel, type Slide } from "./carousel"
 import { Logo } from "./logo"
-import { busReleases, dots, exts, GitHubLink, go, line, metricsNotes, More, Notes, registry, Shell, Status, type Ext, type Release } from "./redesign"
+import { busReleases, DiscoverGrid, dots, exts, GitHubLink, go, line, metricsNotes, More, Notes, registry, Shell, Status, type Ext, type Release } from "./redesign"
 
 const [metrics, bus, solar, school] = exts as [Ext, Ext, Ext, Ext]
 const [departures, favourites, arrivals] = bus.widgets as [Ext["widgets"][0], Ext["widgets"][0], Ext["widgets"][0]]
@@ -109,11 +109,11 @@ function Sources() {
   </Shell>
 }
 
-function DiscoverHeader() {
+function DiscoverHeader({ view, onView }: { view?: string; onView?: (view: string) => void }) {
   return <PageHeader title="Discover"><div className="mt-4 flex flex-wrap items-center gap-2">
     <SearchField label="Search extensions" value="" onSearch={() => {}} className="w-full md:w-80" />
     <ChoiceSegments aria-label="Source" value="all" onChange={() => {}} options={[{ value: "all", label: "All" }, { value: "curated", label: "Curated" }, { value: "custom", label: "Custom" }]} />
-    <Button variant="outline" className="md:ms-auto"><StudioIcon icon={Add01Icon} />Add repository</Button></div></PageHeader>
+    <div className="flex items-center gap-2 md:ms-auto">{view && <ChoiceSegments aria-label="View" value={view} onChange={onView!} options={[{ value: "rows", title: "Rows", label: <StudioIcon icon={LayoutTwoRowIcon} aria-label="Rows" /> }, { value: "grid", title: "Grid", label: <StudioIcon icon={GridViewIcon} aria-label="Grid" /> }]} />}<Button variant="outline"><StudioIcon icon={Add01Icon} />Add repository</Button></div></div></PageHeader>
 }
 const facts = (ext: Ext) => [ext.curated ? "Curated" : "Custom", `${ext.widgets.length} ${ext.widgets.length === 1 ? "widget" : "widgets"}`, ext.version].join(" · ")
 /** A: one strip for the whole catalog, then the extensions. */
@@ -132,14 +132,18 @@ function DiscoverStrip() {
     </div></Shell>
 }
 /** B: each extension has its own strip. */
-function DiscoverRows() {
-  return <Shell page="discover" title="Discover"><DiscoverHeader /><ul className={cn("border-t", line)}>
+function DiscoverViews({ start }: { start: string }) {
+  const [view, setView] = useState(start)
+  return <Shell page="discover" title="Discover"><DiscoverHeader view={view} onView={setView} />{view === "grid" ? <DiscoverGrid /> : <Rows />}</Shell>
+}
+function Rows() {
+  return <ul className={cn("border-t", line)}>
     {[bus, solar, metrics, school].map(ext => <li key={ext.repository} className={cn("grid border-b md:grid-cols-[20rem_minmax(0,1fr)]", line)}>
       <div className={cn("flex min-w-0 flex-col px-4 py-6 sm:px-6 md:border-e lg:ps-10", line)}><Logo ext={ext} size={56} /><h2 className="mt-4 text-lg leading-6 font-medium"><Link to={go("r2-extension")} className="hover:underline">{ext.title}</Link></h2>
         <p className="mt-1 text-sm leading-5 text-haku-secondary">{ext.description}</p><p className="mt-3 text-xs text-haku-tertiary">{facts(ext)}</p>
         <div className="mt-5 md:mt-auto md:pt-5">{ext.installed ? <Status tone="bg-haku-positive">Installed</Status> : <Button variant="outline">Install</Button>}</div></div>
       <Carousel label={`${ext.title} widgets`} slides={slidesOf.get(ext)!} className={cn("h-56 py-8 md:h-72 md:py-12", dots)} />
-    </li>)}</ul></Shell>
+    </li>)}</ul>
 }
 
 function Heading({ title, detail, children }: { title: string; detail?: string; children?: ReactNode }) {
@@ -193,7 +197,7 @@ function Extension({ tab }: { tab: string }) {
 }
 export default function Round2({ page }: { page: string }) {
   return <WidgetRegistryContext.Provider value={registry}>{{
-    "r2-discover-a": <DiscoverStrip />, "r2-discover-b": <DiscoverRows />, "r2-updates": <Updates />, "r2-sources": <Sources />,
+    "r2-discover-a": <DiscoverStrip />, "r2-discover-b": <DiscoverViews start="rows" />, "r2-discover-grid": <DiscoverViews start="grid" />, "r2-updates": <Updates />, "r2-sources": <Sources />,
     "r2-extension": <Extension tab="overview" />, "r2-releases": <Extension tab="releases" />,
   }[page]}</WidgetRegistryContext.Provider>
 }
