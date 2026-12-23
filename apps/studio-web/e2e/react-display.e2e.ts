@@ -367,14 +367,14 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
     await expect(page.getByRole("button", { name: "Install 2.0.0" })).toBeDisabled()
     await expect(page.getByRole("button", { name: "Install 1.1.0 instead" })).toBeVisible()
     await page.getByRole("tab", { name: "Releases · 4" }).click()
-    const releaseRows = page.getByRole("table", { name: "Releases" }).getByRole("row")
+    const releaseRows = page.getByRole("list", { name: "Releases" }).getByRole("listitem")
     await expect(releaseRows.filter({ hasText: "2.0.0" })).toContainText("Needs Server 2")
     await expect(releaseRows.filter({ hasText: "1.1.0" })).toContainText("Newest compatible")
     await page.getByRole("tab", { name: "Overview" }).click()
 
     // Install the recommended release (K7–K9). Its widget previews in the shared renderer.
     await page.getByRole("link", { name: "View the recommended release" }).click()
-    await expect(page.getByRole("list", { name: "Widget previews" }).getByRole("article", { name: "Temperature" })).toBeVisible()
+    await expect(page.getByRole("list", { name: "Widget previews" }).getByRole("article", { name: "Temperature" }).first()).toBeVisible()
     await capture(page, info, "extension-detail")
     await page.getByRole("button", { name: "Install 1.0.0" }).click()
     // Its code runs on the server (ADR-041): the one-time notice first, then what it may reach.

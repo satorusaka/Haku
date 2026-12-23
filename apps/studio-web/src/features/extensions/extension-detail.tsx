@@ -1,18 +1,19 @@
 import { RequestError } from "@haku/browser"
-import type { V1ExtensionManifest } from "@haku/contracts"
+import { compareVersions, type V1ExtensionManifest } from "@haku/contracts"
 import type { WidgetManifest, WidgetRegistry } from "@haku/contracts/widgets"
 import { registryOf } from "@haku/browser/widget-runtime"
 import {
   Add01Icon,
   AlertCircleIcon,
+  ArrowRight01Icon,
   ArrowUpRight01Icon as ArrowUpRightIcon,
   CheckmarkCircle02Icon as CircleCheckIcon,
   InformationCircleIcon,
 } from "@hugeicons/core-free-icons"
-import { Fragment, useEffect, useRef, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { Link, useParams, useSearchParams } from "react-router"
 import { problemMessage } from "@/api/errors"
-import { DetailRow, DetailSection } from "@/components/haku/detail-section"
+import { DetailRow } from "@/components/haku/detail-section"
 import { StudioIcon } from "@/components/haku/icon"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -20,22 +21,23 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
-import { WidgetRegistryContext } from "@/features/editor/registry"
-import { WidgetThumbnail } from "@/features/editor/widget-picker"
 import { LiveShell } from "@/features/live-shell"
-import { columnLabel, tableBodyClasses, tableClasses, tableHeadClasses } from "@/features/integrations/integration-state"
+import { cn } from "@/lib/utils"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { StatusBadge } from "@/shell/status-badge"
 import {
-  contentsLabel, extensionPath, releaseWidgets, shortDigest, sizeLabel, useExtensionDetail, useInstall, useInstalledExtensions, useInstalledWidgets, useReleasePreview,
-  useReleases, type ExtensionPreview, type ReleaseSummary,
+  contentsLabel, extensionPath, releaseWidgets, shortDigest, useExtensionDetail, useExtensionImpact, useInstall, useInstalledExtensions, useInstalledWidgets,
+  useReleasePreview, useReleases, type ExtensionPreview, type InstalledExtension, type ReleaseSummary,
 } from "./data"
-import { ExtensionActions } from "./lifecycle"
-import { ExtensionUpdates } from "./updates"
-import { ExtensionUsage } from "./usage"
-import { accessRating, CodeNotice, RuntimePermissions } from "./runtime-permissions"
+import { AccessList } from "./access-list"
+import { ExtensionConnections } from "./connections"
+import { ExtensionIcon } from "./extension-icon"
+import { ExtensionActions, RollbackButton, UpdateNowButton, useDisplayNames } from "./lifecycle"
+import { GitHubReleaseLink, releaseDate, ReleaseNotes, Version, VersionLine, VersionsBetween } from "./release-notes"
+import { CodeNotice, RuntimePermissions } from "./runtime-permissions"
+import { candidateNote, dotted, inset, SkipButton, UpdateRule } from "./updates"
+import { WidgetStrip } from "./widget-strip"
 
 /** What the page shows about one release, whether it comes from GitHub (a preview) or from this server (installed). */
 type ReleaseView = {
@@ -52,10 +54,6 @@ type ReleaseView = {
   manifest: V1ExtensionManifest
   /** A release that isn't installed draws its widgets against its own capabilities (HAK-362); else the installed ones. */
   registry?: WidgetRegistry
-}
-
-function runtimeSummary(runtime: NonNullable<V1ExtensionManifest["runtime"]>) {
-  return `Runs on your Haku server · ${runtime.live ? "stays connected" : `refreshes every ${runtime.refreshSeconds} s`}`
 }
 
 function fromPreview(preview: ExtensionPreview): ReleaseView {
@@ -135,6 +133,8 @@ export default function ExtensionDetail() {
   } : undefined
   // A release checked from Releases replaces the installed one only when its checks pass.
   const view = wantsPreview && preview.data ? fromPreview(preview.data) : installedView
+  const inspecting = Boolean(installed) && wantsPreview
+  const candidate = installed?.update.candidate
   const loading = installedList.isPending || (wantsPreview ? preview.isPending : Boolean(installed) && detail.isPending)
   const failure = wantsPreview ? preview.error : installed ? detail.error : installedList.error
   const problem = failure ? releaseProblem(failure, version, releases.data?.items.find(item => item.version === version)) : null
@@ -150,79 +150,93 @@ export default function ExtensionDetail() {
 
   return <LiveShell section="extensions" page={installed ? "installed" : "discover"} title={title} detail
     parent={installed ? { label: "Installed", to: "/extensions/installed" } : { label: "Discover", to: "/extensions" }}>
-    <div className="px-4 pt-4 pb-10 sm:px-6 lg:px-10 lg:pt-7">
-      {justInstalled && installed && <Alert variant="success" role="status" className="mb-6">
-        <StudioIcon icon={CircleCheckIcon} aria-hidden />
-        <AlertTitle>{installed.manifest.title} {installed.activeVersion} is installed.</AlertTitle>
-        <AlertDescription>{installed.manifest.runtime
-          ? "Set up a connection so Editors can use the widgets with its resources."
-          : "Its widgets are in the editor’s Add widgets picker."}</AlertDescription>
-      </Alert>}
-      <header className="mb-6 sm:flex sm:items-center sm:justify-between sm:gap-4">
-        <div className="min-w-0">
-          <h1 className="wrap-anywhere text-2xl leading-8 font-normal">{title}</h1>
-          <p className="mt-1 text-sm text-haku-secondary sm:mt-2">
-            {[installed && `Installed ${installed.activeVersion}`, view ? (view.curated ? "Curated" : "Custom") : null, repository,
-              !installed && view ? view.version : null].filter(Boolean).join(" · ")}
+    <div className="flex-1 pb-10">
+      {((justInstalled && installed) || problem || notice) && <div className={cn("grid gap-3 border-b border-haku-divider-subtle py-4", inset)}>
+        {justInstalled && installed && <Alert variant="success" role="status">
+          <StudioIcon icon={CircleCheckIcon} aria-hidden />
+          <AlertTitle>{installed.manifest.title} {installed.activeVersion} is installed.</AlertTitle>
+          <AlertDescription>{installed.manifest.runtime
+            ? "Set up a connection so Editors can use the widgets with its resources."
+            : "Its widgets are in the editor’s Add widgets picker."}</AlertDescription>
+        </Alert>}
+        {notice && <p role="status" className="text-sm text-haku-secondary">{notice}</p>}
+        {problem && <Alert variant={problem.tone} role="alert">
+          <StudioIcon icon={AlertCircleIcon} aria-hidden />
+          <AlertTitle>{problem.title}</AlertTitle>
+          <AlertDescription className="wrap-anywhere">
+            <p>
+              <span title={problem.digests || undefined}>{problem.description}</span>
+              {fallback && <> {fallback} is the newest release that works on this server.</>}
+              {installed && fallback ? <> <Link className="underline underline-offset-2" to={extensionPath(repository, fallback)}>View {fallback}</Link></>
+                : version && <> <Link className="underline underline-offset-2" to={extensionPath(repository)}>View the recommended release</Link></>}
+            </p>
+          </AlertDescription>
+        </Alert>}
+      </div>}
+      <section aria-label="About" className={cn("grid border-b border-haku-divider-subtle", view?.widgetCount && "lg:grid-cols-[26rem_minmax(0,1fr)]")}>
+        <div className={cn("flex min-w-0 flex-col py-6 lg:py-8", inset, view?.widgetCount && "border-haku-divider-subtle lg:border-e")}>
+          <div className="flex items-center gap-4">
+            <ExtensionIcon size={64} manifest={view?.manifest ?? installed?.manifest ?? { repository, version: "" }} />
+            <div className="min-w-0">
+              <h1 className="wrap-anywhere text-2xl leading-7 font-normal">{title}</h1>
+              <a href={`https://github.com/${repository}`} target="_blank" rel="noreferrer" aria-label={`${repository} on GitHub`}
+                className="mt-1 inline-flex items-center gap-1 text-xs text-haku-secondary hover:text-foreground">
+                {owner.toLowerCase()}<StudioIcon icon={ArrowUpRightIcon} aria-hidden className="size-3.5" />
+              </a>
+            </div>
+          </div>
+          {view?.manifest.description && <p className="mt-5 text-sm leading-5 text-haku-secondary">{view.manifest.description}</p>}
+          <p className="mt-8 flex flex-wrap items-baseline gap-x-3 gap-y-1 font-mono tabular-nums lg:mt-auto lg:pt-8">
+            <span className="text-3xl leading-none">{view?.version ?? version ?? installed?.activeVersion ?? "—"}</span>
+            {installed && inspecting ? <span className="text-sm text-haku-secondary">{installed.activeVersion} installed</span>
+              : candidate && candidate.waiting !== "releaseRemoved" ? <span className="text-sm text-haku-secondary">→ {candidate.version} available</span> : null}
           </p>
-        </div>
-        <div className="mt-3 flex shrink-0 flex-wrap gap-2 sm:mt-0">
-          <Button variant="outline" render={<a href={`https://github.com/${repository}`} target="_blank" rel="noreferrer" />}>
-            View on GitHub<StudioIcon icon={ArrowUpRightIcon} />
-          </Button>
-          {installed ? <>
-            {installed.manifest.runtime && <Button variant="jade" render={<Link to={`/integrations/new?extension=${installed.id}`} />}>
-              <StudioIcon icon={Add01Icon} />Set up connection
-            </Button>}
-            <ExtensionActions extension={installed} onDone={message => {
-              setNotice(message)
-              // After removal the page shows the catalog release again.
-              if (message.endsWith("was removed.")) setParams({}, { replace: true })
-            }} />
-          </>
-            : <>
-              {fallback && <Button variant="outline" onClick={() => { setInstallAfterCheck(fallback); setParams({ version: fallback }, { replace: true }) }}>
-                Install {fallback} instead
+          <div className="mt-5 flex flex-wrap gap-2">
+            {installed ? <>
+              {inspecting ? <Button variant="outline" render={<Link to={extensionPath(repository)} />}>Back to {installed.activeVersion}</Button>
+                : candidate && candidate.waiting !== "releaseRemoved" && <UpdateNowButton extension={installed} onDone={setNotice} />}
+              {installed.manifest.runtime && <Button variant={candidate || inspecting ? "outline" : "jade"} className={cn((candidate || inspecting) && "max-sm:hidden")} render={<Link to={`/integrations/new?extension=${installed.id}`} />}>
+                <StudioIcon icon={Add01Icon} />Set up connection
               </Button>}
+              <ExtensionActions extension={installed} variant="outline" onDone={message => {
+                setNotice(message)
+                // After removal the page shows the catalog release again.
+                if (message.endsWith("was removed.")) setParams({}, { replace: true })
+              }} />
+            </> : <>
               <Button ref={installTrigger} variant="jade" disabled={!preview.data} onClick={() => setInstalling(true)}>
                 <StudioIcon icon={Add01Icon} />{preview.data ? `Install ${preview.data.version}` : version ? `Install ${version}` : "Install"}
               </Button>
+              {fallback && <Button variant="outline" onClick={() => { setInstallAfterCheck(fallback); setParams({ version: fallback }, { replace: true }) }}>
+                Install {fallback} instead
+              </Button>}
             </>}
+          </div>
         </div>
-      </header>
-      {notice && <p role="status" className="mb-4 text-sm text-haku-secondary">{notice}</p>}
-      {problem && <Alert variant={problem.tone} role="alert" className="mb-6">
-        <StudioIcon icon={AlertCircleIcon} aria-hidden />
-        <AlertTitle>{problem.title}</AlertTitle>
-        <AlertDescription className="wrap-anywhere">
-          <p>
-            <span title={problem.digests || undefined}>{problem.description}</span>
-            {fallback && <> {fallback} is the newest release that works on this server.</>}
-            {installed && fallback ? <> <Link className="underline underline-offset-2" to={extensionPath(repository, fallback)}>View {fallback}</Link></>
-              : version && <> <Link className="underline underline-offset-2" to={extensionPath(repository)}>View the recommended release</Link></>}
-          </p>
-        </AlertDescription>
-      </Alert>}
-      <Tabs value={tab} onValueChange={value => setTab(String(value))}>
-        <div className="border-b border-haku-divider-subtle">
+        {Boolean(view?.widgetCount) && <div className={cn("grid h-64 border-haku-divider-subtle max-lg:order-first max-lg:border-b sm:h-80 lg:h-[22rem]", dotted)}>
+          {!view?.widgets ? <p role="status" className="flex items-center gap-2 place-self-center text-sm"><Spinner />Loading previews…</p>
+            : view.widgets.length ? <WidgetStrip key={view.version} widgets={view.widgets} registry={view.registry} className="h-full py-7 lg:py-14" />
+            : <p className="place-self-center px-6 text-sm text-haku-secondary">{view.older.length ? "This release’s widgets use an older format." : "No previews"}</p>}
+        </div>}
+      </section>
+      <Tabs value={tab} onValueChange={value => setTab(String(value))} className="gap-0">
+        <div className="border-b border-haku-divider-subtle px-4 sm:px-6 lg:px-[1.875rem]">
           <TabsList variant="underline" aria-label="Extension details">
             <TabsTab value="overview">Overview</TabsTab>
-            <TabsTab value="contents">Contents{view && ` · ${view.widgetCount + (view.manifest.runtime ? 1 : 0)}`}</TabsTab>
             <TabsTab value="releases">Releases{releases.data && ` · ${releases.data.items.length}`}</TabsTab>
           </TabsList>
         </div>
         <TabsPanel value="overview">
-          {loading ? <p role="status" className="flex items-center gap-2 py-6"><Spinner />Checking the release…</p>
-            : view && <Overview view={view} repository={repository}
-              updates={installed && !wantsPreview ? <>
-                <ExtensionUpdates extension={installed} onDone={setNotice} />
-                {installed.manifest.runtime && <ExtensionUsage extensionId={installed.id} />}
-              </> : null} />}
+          {loading ? <p role="status" className={cn("flex items-center gap-2 py-6", inset)}><Spinner />Checking the release…</p>
+            : view && <Overview view={view} repository={repository} releases={releases.data?.items} installed={inspecting ? undefined : installed}
+              rollback={inspecting ? undefined : detail.data?.rollback?.version} onReleases={() => setTab("releases")} />}
         </TabsPanel>
-        <TabsPanel value="contents">{view && <Contents view={view} />}</TabsPanel>
         <TabsPanel value="releases">
-          <Releases repository={repository} releases={releases} detail={detail.data} inspected={wantsPreview ? version : undefined}
-            onInspect={next => setParams(next && next !== installed?.activeVersion ? { version: next } : {}, { replace: true })} />
+          <Releases repository={repository} releases={releases} installed={installed} rollback={detail.data?.rollback?.version} inspected={wantsPreview ? version : undefined}
+            onDone={setNotice} onInspect={next => {
+              setParams(next !== installed?.activeVersion ? { version: next } : {}, { replace: true })
+              setTab("overview")
+            }} />
         </TabsPanel>
       </Tabs>
     </div>
@@ -232,163 +246,148 @@ export default function ExtensionDetail() {
   </LiveShell>
 }
 
-function Overview({ view, repository, updates }: { view: ReleaseView; repository: string; updates?: React.ReactNode }) {
-  return <div className="mt-3 grid items-start gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
-    <div className="grid gap-6">
-      <DetailSection title="Contents">
-        <dl>
-          {view.manifest.runtime && <DetailRow label="Integration" meta={runtimeSummary(view.manifest.runtime)}>{view.title}</DetailRow>}
-          {view.widgets?.map(widget => <DetailRow key={widget.key} label="Widget"
-            meta={footprintList(widget).join(", ")}>{widget.title}</DetailRow>)}
-          {view.older.map(title => <DetailRow key={title} label="Widget" meta="Older widget format · not shown here">{title}</DetailRow>)}
-          {!view.widgets && view.widgetCount > 0 && <DetailRow label="Widgets">{view.widgetCount}</DetailRow>}
-        </dl>
-      </DetailSection>
-      <DetailSection title="Release">
-        <dl>
-          <DetailRow label="Version">{view.version}</DetailRow>
-          <DetailRow label="Compatibility" meta="Needs Haku Server 1"><StatusBadge tone="positive">Compatible</StatusBadge></DetailRow>
-          <DetailRow label="Source" meta={view.curated ? "Curated catalog" : "Repository you added"} mono>github.com/{repository}</DetailRow>
-          <DetailRow label="Release digest" meta="Checked before install" mono>{shortDigest(view.digest)}</DetailRow>
-        </dl>
-      </DetailSection>
-    </div>
-    <div className="grid gap-6">
-      {updates}
-      <DetailSection title="What it can do">
-        <dl>
-          {view.manifest.runtime ? <>
-            {/* Plain text, not badges: it has to wrap in the narrow column. */}
-            <DetailRow label="Runs code">{accessRating(view.manifest).join(" · ") || "In Haku’s sandbox"}</DetailRow>
-            <DetailRow label="Reaches">{view.manifest.runtime.network.length || view.manifest.runtime.local.length ? <ul>
-              {view.manifest.runtime.network.map(entry => <li key={entry.host}><Hostname host={entry.host} /></li>)}
-              {view.manifest.runtime.local.length > 0 && <li>A device you enter</li>}
-            </ul> : "Nothing outside Haku"}</DetailRow>
-            <DetailRow label="Writes">{view.manifest.runtime.actions ? "Responds to its widgets’ controls" : "Nothing · read-only"}</DetailRow>
-          </> : <>
-            <DetailRow label="Reads">Only resources you share with a Space</DetailRow>
-            <DetailRow label="Writes">Nothing · read-only</DetailRow>
-            <DetailRow label="Runs code">No · Haku runs it declaratively</DetailRow>
-          </>}
-        </dl>
-      </DetailSection>
-      {view.widgetCount > 0 && <DetailSection title="Widgets">
-        <div className="p-4">
-          {view.widgets ? <WidgetPreviews widgets={view.widgets} registry={view.registry} /> : <p role="status" className="flex items-center gap-2 text-sm"><Spinner />Loading previews…</p>}
-        </div>
-      </DetailSection>}
-    </div>
+const Heading = ({ title, detail, children }: { title: string; detail?: string | null; children?: ReactNode }) =>
+  <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1">
+    <h2 className="text-lg leading-6 font-medium">{title}</h2>
+    {detail && <span className="text-sm text-haku-secondary">{detail}</span>}
+    {children && <span className="ms-auto flex gap-1">{children}</span>}
   </div>
+
+const Side = ({ title, children }: { title: string; children: ReactNode }) =>
+  <section aria-label={title} className="border-b border-haku-divider-subtle px-4 py-6 last:border-b-0 sm:px-6">
+    <h2 className="mb-3 text-sm font-medium">{title}</h2>{children}
+  </section>
+
+const Fact = ({ label, mono, children }: { label: string; mono?: boolean; children: ReactNode }) =>
+  <><dt className="text-haku-secondary">{label}</dt><dd className={cn("min-w-0 wrap-anywhere", mono && "font-mono text-xs leading-5")}>{children}</dd></>
+
+function UsedOn({ extension }: { extension: InstalledExtension }) {
+  const impact = useExtensionImpact(extension.id)
+  const names = useDisplayNames(impact.data?.displayIds)
+  return <Side title="Used on">
+    {names.length ? <ul className="grid gap-2.5 text-sm">{names.map((name, index) => <li key={index} className="truncate">{name}</li>)}</ul>
+      : <p className="text-sm text-haku-secondary">{impact.isPending ? "Checking…" : impact.isError ? "Couldn’t check displays." : "No published displays"}</p>}
+  </Side>
 }
 
-/** A package's sizes, such as 2×2 or Full Page. */
-function footprintList(widget: WidgetManifest) {
-  return [...new Set(widget.layouts.map(({ footprint }) => sizeLabel(footprint)))]
-}
-
-/** Each widget at its default size, drawn from its own preview data, the same as in Add widgets (HAK-332). */
-function WidgetPreviews({ widgets, labelled, registry }: { widgets: WidgetManifest[]; labelled?: boolean; registry?: WidgetRegistry }) {
-  return <WidgetRegistryContext.Provider value={registry}><ul aria-label="Widget previews" className="flex flex-wrap items-start gap-4">
-    {widgets.map(widget => <li key={widget.key} className="grid justify-items-start gap-2">
-      <WidgetThumbnail entry={{ id: widget.key, key: widget.key, title: widget.title, manifest: widget }} scale={0.6} />
-      {labelled && <span className="text-sm">{widget.title}</span>}
-    </li>)}
-  </ul></WidgetRegistryContext.Provider>
-}
-
-function Contents({ view }: { view: ReleaseView }) {
-  return <div className="mt-3 grid gap-6">
-    {view.manifest.runtime && <DetailSection title="Integration">
-      <dl>
-        <DetailRow label="Name">{view.title}</DetailRow>
-        <DetailRow label="Runs">Extension code in Haku’s sandbox, on this server</DetailRow>
-        <DetailRow label="Refreshes">{view.manifest.runtime.live ? "As things change" : `Every ${view.manifest.runtime.refreshSeconds} seconds`}</DetailRow>
-      </dl>
-    </DetailSection>}
-    {view.widgets && view.widgets.length > 0 && <DetailSection title="Widgets">
-      <div className="p-4"><WidgetPreviews widgets={view.widgets} registry={view.registry} labelled /></div>
-      <dl>
-        {view.widgets.map(widget => <DetailRow key={widget.key} label={widget.title} mono
-          meta={Object.values(widget.inputs).map(input => input.capability).join(", ") || "No inputs"}>
-          {footprintList(widget).join(" · ")}
-        </DetailRow>)}
-      </dl>
-    </DetailSection>}
+/** What's new, what it can reach and its connections, with its rule, displays and release beside them. */
+function Overview({ view, repository, releases, installed, rollback, onReleases }: {
+  view: ReleaseView
+  repository: string
+  releases?: ReleaseSummary[]
+  /** The installed extension, unless the page shows another of its releases. */
+  installed?: InstalledExtension
+  rollback?: string
+  onReleases: () => void
+}) {
+  const candidate = installed?.update.candidate
+  const release = releases?.find(item => item.version === view.version)
+  return <div className="grid border-b border-haku-divider-subtle lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="min-w-0 divide-y divide-haku-divider-subtle border-haku-divider-subtle lg:border-e [&>section]:px-4 [&>section]:py-7 sm:[&>section]:px-6 lg:[&>section]:ps-10">
+      <section aria-label="What’s new">
+        <Heading title="What’s new" detail={candidate ? candidateNote(candidate) : release?.publishedAt && `${view.version} · ${releaseDate.format(new Date(release.publishedAt))}`}>
+          {installed && candidate && <SkipButton extension={installed} />}
+          <Button variant="ghost" className="-me-2" onClick={onReleases}>All releases<StudioIcon icon={ArrowRight01Icon} aria-hidden /></Button>
+        </Heading>
+        {installed && candidate
+          ? candidate.waiting !== "releaseRemoved" && <div className="-ms-3"><VersionsBetween repository={repository} installed={installed.activeVersion} target={candidate.version} openCount={1} /></div>
+          : release?.notes.length ? <ReleaseNotes notes={release.notes} className="mt-3" /> : <p className="mt-2 text-sm text-haku-secondary">No release notes</p>}
+      </section>
+      <section aria-label="Access">
+        <Heading title="Access" detail={view.manifest.runtime ? "Runs in Haku’s sandbox" : null} />
+        <AccessList manifest={view.manifest} />
+      </section>
+      {installed?.manifest.runtime && <ExtensionConnections extensionId={installed.id} />}
+    </div>
+    <aside className="max-lg:border-t max-lg:border-haku-divider-subtle">
+      {installed && <>
+        <Side title="Updates"><UpdateRule extension={installed} /></Side>
+        <UsedOn extension={installed} />
+      </>}
+      <Side title={installed ? "Installed release" : "Release"}>
+        <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-y-2.5 text-sm">
+          <Fact label="Version">{view.version}</Fact>
+          {release?.publishedAt && <Fact label="Released">{releaseDate.format(new Date(release.publishedAt))}</Fact>}
+          <Fact label="Contains">{contentsLabel(view.widgetCount, Boolean(view.manifest.runtime))}</Fact>
+          {view.manifest.runtime && <Fact label="Refreshes">{view.manifest.runtime.live ? "As things change" : `Every ${view.manifest.runtime.refreshSeconds} seconds`}</Fact>}
+          {view.older.length > 0 && <Fact label="Not shown">{view.older.join(", ")} (older format)</Fact>}
+          <Fact label="Source">{view.curated ? "Haku catalog" : "Your repository"}</Fact>
+          <Fact label="Repository">{repository}</Fact>
+          {rollback && <Fact label="Rollback">{rollback} kept</Fact>}
+          <Fact label="Digest" mono>{shortDigest(view.digest)}</Fact>
+          <Fact label="Commit" mono>{view.commit.slice(0, 7)}</Fact>
+        </dl>
+      </Side>
+    </aside>
   </div>
-}
-
-const releaseDate = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" })
-
-function Compatibility({ release }: { release: ReleaseSummary }) {
-  if (release.compatibility === "compatible") return <StatusBadge tone="positive">Compatible</StatusBadge>
-  if (release.compatibility === "incompatible") {
-    return <StatusBadge tone="warning">{release.serverMajor ? `Needs Server ${release.serverMajor}` : "Incompatible"}</StatusBadge>
-  }
-  if (release.compatibility === "invalid") return <StatusBadge tone="danger">Not an extension</StatusBadge>
-  return <StatusBadge>Not checked</StatusBadge>
 }
 
 /**
- * The repository's newest releases (K11): when each was published, whether it can run on this server, and which is
- * active. Check opens a release with every check, including its file digests; older tags can be checked by version.
+ * The repository's newest releases with their notes, grouped around the installed one. View opens a release with every
+ * check, including its file digests; older tags can be checked by version.
  */
-function Releases({ repository, releases, detail, inspected, onInspect }: {
+function Releases({ repository, releases, installed, rollback, inspected, onInspect, onDone }: {
   repository: string
   releases: ReturnType<typeof useReleases>
-  detail?: ReturnType<typeof useExtensionDetail>["data"]
+  installed?: InstalledExtension
+  rollback?: string
   inspected?: string
-  onInspect: (version: string | null) => void
+  onInspect: (version: string) => void
+  onDone: (message: string) => void
 }) {
   const [version, setVersion] = useState("")
-  const status = (item: ReleaseSummary) => item.version === detail?.release.version ? <StatusBadge tone="positive">Active</StatusBadge>
-    : item.version === detail?.rollback?.version ? <StatusBadge>Rollback</StatusBadge>
-    : item.version === inspected ? <StatusBadge tone="info">Checked</StatusBadge>
-    : item.version === releases.data?.latestCompatible ? <StatusBadge>Newest compatible</StatusBadge> : null
+  const items = releases.data?.items ?? []
+  const active = installed?.activeVersion
+  const candidate = installed?.update.candidate
+  // compareVersions sorts newest first, so a newer release compares below zero.
+  const groups = active === undefined ? [{ title: "Releases", items }] : [
+    { title: "Newer than yours", items: items.filter(item => compareVersions(item.version, active) < 0) },
+    { title: "Installed", items: items.filter(item => item.version === active) },
+    { title: "Older", items: items.filter(item => compareVersions(item.version, active) > 0) },
+  ].filter(group => group.items.length)
+  function badge(item: ReleaseSummary) {
+    return <>
+      {item.prerelease && <StatusBadge>Prerelease</StatusBadge>}
+      {item.compatibility === "incompatible" && <StatusBadge tone="warning">{item.serverMajor ? `Needs Server ${item.serverMajor}` : "Incompatible"}</StatusBadge>}
+      {item.compatibility === "invalid" && <StatusBadge tone="danger">Not an extension</StatusBadge>}
+      {item.version === inspected ? <StatusBadge tone="info">Viewing</StatusBadge>
+        : !installed && item.version === releases.data?.latestCompatible && <StatusBadge>Newest compatible</StatusBadge>}
+    </>
+  }
   function inspect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const next = version.trim().replace(/^v/, "")
     if (next) onInspect(next)
   }
-  return <div className="grid gap-4 pt-3">
-    {releases.isPending && <p role="status" className="flex items-center gap-2 py-3 text-sm"><Spinner />Listing releases…</p>}
-    {releases.isError && <p role="status" className="text-sm text-haku-secondary">
+  return <>
+    {releases.isPending && <p role="status" className={cn("flex items-center gap-2 py-6 text-sm", inset)}><Spinner />Listing releases…</p>}
+    {releases.isError && <p role="status" className={cn("py-6 text-sm text-haku-secondary", inset)}>
       Haku couldn’t list releases from GitHub right now. You can still check a release by its version.
     </p>}
-    {releases.data && (releases.data.items.length ? <Table aria-label="Releases" className={tableClasses}>
-      <TableHeader className={tableHeadClasses}>
-        <TableRow>
-          <TableHead scope="col" className={columnLabel}>Version</TableHead>
-          <TableHead scope="col" className={`hidden md:table-cell ${columnLabel}`}>Released</TableHead>
-          <TableHead scope="col" className={columnLabel}>Compatibility</TableHead>
-          <TableHead scope="col" className={`hidden sm:table-cell ${columnLabel}`}>Status</TableHead>
-          <TableHead scope="col" className="w-0"><span className="sr-only">Actions</span></TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody className={tableBodyClasses}>
-        {releases.data.items.map(item => <TableRow key={item.version}>
-          <TableCell>
-            <span className="flex flex-wrap items-center gap-2">{item.version}{item.prerelease && <StatusBadge>Prerelease</StatusBadge>}</span>
-          </TableCell>
-          <TableCell className="hidden text-haku-secondary md:table-cell">{item.publishedAt ? releaseDate.format(new Date(item.publishedAt)) : "—"}</TableCell>
-          <TableCell><Compatibility release={item} /></TableCell>
-          <TableCell className="hidden sm:table-cell">{status(item)}</TableCell>
-          <TableCell className="text-end">
-            {item.version !== detail?.release.version && item.version !== inspected && item.compatibility === "compatible" && <Button variant="outline" size="sm"
-              aria-label={`Check ${item.version}`} onClick={() => onInspect(item.version)}>Check</Button>}
-          </TableCell>
-        </TableRow>)}
-      </TableBody>
-    </Table> : <p className="text-sm text-haku-secondary">{repository} has no tagged releases on GitHub.</p>)}
-    <form onSubmit={inspect} aria-label="Check another release">
-      <Field className="gap-1.5">
-        <FieldLabel className="font-normal text-haku-secondary">Check an older tagged release of {repository}</FieldLabel>
-        <div className="flex flex-wrap items-center gap-2">
-          <Input value={version} onChange={event => setVersion(event.target.value)} placeholder="1.0.0" className="w-40" spellCheck={false} />
-          <Button variant="outline" type="submit">Check release</Button>
-        </div>
+    {releases.data && !items.length && <p className={cn("py-6 text-sm text-haku-secondary", inset)}>{repository} has no tagged releases on GitHub.</p>}
+    {items.length > 0 && groups.map(group => <section key={group.title} aria-label={group.title} className={cn("border-b border-haku-divider-subtle pt-6 pb-1", inset)}>
+      <Heading title={group.title}>
+        {group.title === "Newer than yours" && installed && candidate && candidate.waiting !== "releaseRemoved" && <UpdateNowButton extension={installed} onDone={onDone} />}
+      </Heading>
+      <div className="-ms-3"><VersionLine label={group.title}>
+        {group.items.map(item => <Version key={item.version} release={item} open={group.title !== "Older"} badge={badge(item)}
+          tone={item.version === active ? "installed" : item.version === candidate?.version ? "available" : "other"}
+          action={<>
+            <GitHubReleaseLink repository={repository} version={item.version} />
+            {item.version === rollback && installed ? <RollbackButton extension={installed} onDone={onDone} />
+              : item.version !== active && item.version !== inspected && item.compatibility === "compatible"
+                && <Button variant="ghost" size="sm" aria-label={`View ${item.version}`} onClick={() => onInspect(item.version)}>View</Button>}
+          </>} />)}
+      </VersionLine></div>
+    </section>)}
+    <form onSubmit={inspect} aria-label="Check another release" className={cn("border-b border-haku-divider-subtle py-5", inset)}>
+      <Field className="flex-row flex-wrap items-center gap-2">
+        <FieldLabel className="me-2 font-normal text-haku-secondary">Older release</FieldLabel>
+        <Input value={version} onChange={event => setVersion(event.target.value)} placeholder="1.0.0" className="w-32" spellCheck={false} />
+        <Button variant="outline" type="submit">Check</Button>
       </Field>
     </form>
-  </div>
+  </>
 }
 
 /** Install preview (K8): restates what changes; nothing reaches a display until someone publishes. */
@@ -441,10 +440,4 @@ function InstallDialog({ preview, open, onOpenChange, onInstalled, finalFocus }:
     </Alert>}
     </>}
   </ResponsiveOverlay>
-}
-
-/** A host name that, when it has to wrap, breaks after a dot rather than mid-word. */
-function Hostname({ host }: { host: string }) {
-  const parts = host.split(".")
-  return <>{parts.map((part, index) => <Fragment key={index}>{part}{index < parts.length - 1 && <>.<wbr /></>}</Fragment>)}</>
 }
