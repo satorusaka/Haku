@@ -88,9 +88,9 @@ export default function EditorFixture() {
     const byKey = (key: string) => [...sampleCatalog.values()].find(entry => entry.key === key)!
     const month = byKey("haku.month")
     const catalog = new Map([...sampleCatalog, ...catalogOf([
-      { id: id(80), key: "examples.switch-grid", title: "Switches", manifest: switchGrid!, extension: { title: "Examples", version: "1.0.0" } },
-      { id: id(81), key: "fixture.batteries", title: "Batteries", manifest: batteriesList!, extension: { title: "Examples", version: "1.0.0" } },
-      { id: id(82), key: "fixture.power", title: "Power", manifest: powerList!, extension: { title: "Examples", version: "1.0.0" } },
+      { id: id(80), key: "examples.switch-grid", title: "Switches", manifest: switchGrid!, extension: { id: "examples", title: "Examples", version: "1.0.0" } },
+      { id: id(81), key: "fixture.batteries", title: "Batteries", manifest: batteriesList!, extension: { id: "examples", title: "Examples", version: "1.0.0" } },
+      { id: id(82), key: "fixture.power", title: "Power", manifest: powerList!, extension: { id: "examples", title: "Examples", version: "1.0.0" } },
     ])])
     const light = (n: number, label: string, isOn: boolean) => ({ id: id(n), label, integrationName: "Home Assistant", availability: "ready",
       allowDeviceControl: true, capabilities: ["light.power.v1"], values: { "light.power.v1": { isOn } } })
