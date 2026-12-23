@@ -1,0 +1,74 @@
+{
+  "formatVersion": 1,
+  "id": "haku.feeds",
+  "title": "Feeds",
+  "description": "Headlines from news sites and blogs, by RSS.",
+  "icon": "rss_feed",
+  "repository": "satorusaka/haku",
+  "version": "1.0.0",
+  "compatibility": {
+    "serverMajor": 1,
+    "haku": "0.2.0"
+  },
+  "sdk": "0.2.1",
+  "widgets": [
+    {
+      "path": "release/haku.feeds.headlines.widget.json",
+      "sha256": "fccb6472075f1aff5bbe75cb8babeb331bbdb94c44e468ba1c332a306eb0500a"
+    },
+    {
+      "path": "release/haku.feeds.latest.widget.json",
+      "sha256": "c146cb0902a43f9c76fd2f351bc7f7969ba429002cdba015deca740bc48d5b45"
+    },
+    {
+      "path": "release/haku.feeds.top.widget.json",
+      "sha256": "1e698999f985fdd30e99f6e244eea36c85ac072bdceabedfde80e6981b0c185b"
+    }
+  ],
+  "capabilities": [
+    {
+      "path": "release/haku.feeds.headlines.v1.capability.json",
+      "sha256": "df167d07596637beb8ee09128d31a59056adc770fab728fd94991df6f29056b7"
+    }
+  ],
+  "connection": {
+    "settings": [
+      {
+        "key": "feeds",
+        "label": "Feeds",
+        "help": "Haku only reads it.",
+        "type": "addresses",
+        "maxItems": 20,
+        "addresses": {
+          "item": "feed",
+          "guides": [
+            {
+              "title": "RSS or Atom",
+              "field": "Feed link",
+              "steps": [
+                "Open the site and look for **RSS** or **Feed**, often at the bottom",
+                "Copy that link"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "runtime": {
+    "module": {
+      "path": "release/runtime.js",
+      "sha256": "6c8778684c9e9f079c82f247afe75e413aeb0c412f80acabf07bc09108c5ac7c"
+    },
+    "refreshSeconds": 300,
+    "addresses": [
+      {
+        "setting": "feeds",
+        "purpose": "Shows your feeds"
+      }
+    ],
+    "pictures": {
+      "purpose": "Shows the pictures in your feeds"
+    }
+  }
+}
