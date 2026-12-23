@@ -51,8 +51,8 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     return
   }
   if (command === 'migrate-v1') {
-    const servingRole = env.HAKU_V1_SERVING_ROLE
-    if (!servingRole) throw new V1StartupError('Set HAKU_V1_SERVING_ROLE to the Haku v1 serving login.')
+    const servingRole = env.HAKU_SERVING_ROLE
+    if (!servingRole) throw new V1StartupError('Set HAKU_SERVING_ROLE to the Haku v1 serving login.')
     const lock = await acquireV1Database(connection, 'migrate', () => undefined)
     try {
       await migrateV1Schema(lock.client, migrations, servingRole)
@@ -154,15 +154,15 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     integrations.use.events(displayEvents.resources)
     commands = createRuntimeCommands(pool, integrations, () => app?.log.warn('A display command worker could not update its state'),
       (displayId, revisionId) => displayEvents?.covers(displayId, revisionId) ?? [])
-    const catalogUrl = env.HAKU_V1_EXTENSION_CATALOG
+    const catalogUrl = env.HAKU_EXTENSION_CATALOG
     let curatedRepository: string | undefined
     try { curatedRepository = catalogUrl ? parseRepositoryUrl(catalogUrl) : undefined }
-    catch { throw new V1StartupError('HAKU_V1_EXTENSION_CATALOG must be a public GitHub repository URL.') }
+    catch { throw new V1StartupError('HAKU_EXTENSION_CATALOG must be a public GitHub repository URL.') }
     app = createV1App(() => ready, true, {
       pool, origin, cursorKey: secret, trustedProxies, oidc, integrations, commands, displayEvents, serverVersion, serverBuild: { commit, builtAt }, extensions: {
-        curatedRepository, githubClientId: env.HAKU_V1_GITHUB_CLIENT_ID?.trim() || undefined,
-        // Checks and notifies regardless; HAKU_V1_EXTENSION_AUTO_UPDATES=off stops Haku applying updates on its own.
-        updates: { intervalMs: 60_000, autoApply: env.HAKU_V1_EXTENSION_AUTO_UPDATES?.trim().toLowerCase() !== 'off' },
+        curatedRepository, githubClientId: env.HAKU_GITHUB_CLIENT_ID?.trim() || undefined,
+        // Checks and notifies regardless; HAKU_EXTENSION_AUTO_UPDATES=off stops Haku applying updates on its own.
+        updates: { intervalMs: 60_000, autoApply: env.HAKU_EXTENSION_AUTO_UPDATES?.trim().toLowerCase() !== 'off' },
       },
       serveDisplay: env.HAKU_REFERENCE_V1 === '1', serveStudio: env.HAKU_REFERENCE_V1 === '1',
       photos: { directory: env.HAKU_CACHE_DIR ? join(env.HAKU_CACHE_DIR, 'photos') : undefined },
@@ -185,15 +185,15 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
 
 /**
  * Runtime modules (ADR-041). Installed extensions ship them in a release; a development registry named by
- * HAKU_V1_EXTENSION_RUNTIME_DEV can add more by name. HAKU_V1_EXTENSION_RUNTIME=off turns them all off.
+ * HAKU_EXTENSION_RUNTIME_DEV can add more by name. HAKU_EXTENSION_RUNTIME=off turns them all off.
  */
 function runtimeOptions(env: NodeJS.ProcessEnv, connection: ReturnType<typeof databaseConnection>, origin: string) {
-  if (env.HAKU_V1_EXTENSION_RUNTIME === 'off') return { runtimeDisabled: true }
-  const path = env.HAKU_V1_EXTENSION_RUNTIME_DEV
+  if (env.HAKU_EXTENSION_RUNTIME === 'off') return { runtimeDisabled: true }
+  const path = env.HAKU_EXTENSION_RUNTIME_DEV
   let runtimeModules
   if (path) {
     try { runtimeModules = loadRuntimeModuleRegistry(path) }
-    catch (error) { throw new V1StartupError(error instanceof Error ? error.message : 'HAKU_V1_EXTENSION_RUNTIME_DEV is invalid.') }
+    catch (error) { throw new V1StartupError(error instanceof Error ? error.message : 'HAKU_EXTENSION_RUNTIME_DEV is invalid.') }
   }
   // A module may never use Haku's own database or server as a local device. Other services on the same machine are fine.
   const database = typeof connection === 'string' ? URL.parse(connection) : { hostname: connection.host, port: connection.port }

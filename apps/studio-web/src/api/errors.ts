@@ -91,9 +91,9 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return error.problem.githubConnected === false ? `${wait} Connecting a GitHub account under Sources raises the limit.` : wait
     }
     case "GITHUB_SIGN_IN_UNAVAILABLE":
-      return "This Haku server isn’t set up to connect a GitHub account. Set HAKU_V1_GITHUB_CLIENT_ID and restart it."
+      return "This Haku server isn’t set up to connect a GitHub account. Set HAKU_GITHUB_CLIENT_ID and restart it."
     case "GITHUB_APP_REFUSED":
-      return "GitHub refused this server’s GitHub app. In the app’s settings on GitHub, tick Enable Device Flow, and check HAKU_V1_GITHUB_CLIENT_ID."
+      return "GitHub refused this server’s GitHub app. In the app’s settings on GitHub, tick Enable Device Flow, and check HAKU_GITHUB_CLIENT_ID."
     case "GITHUB_UNREACHABLE":
       return "Haku couldn’t reach GitHub to connect your account. Try again in a moment."
     case "EXTENSION_CATALOG_UNAVAILABLE":
