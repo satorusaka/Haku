@@ -57,7 +57,7 @@ type SocketOptions = Parameters<typeof connectHomeAssistant>[2] & RuntimeOptions
   /** Tests only: how long Studio's use of values lasts after it last asked. */
   studioLingerMs?: number
 }
-/** A connection's session. Home Assistant also fetches media artwork (HAK-132). */
+/** A connection's session. Most also fetch the pictures their reports name (HAK-132). */
 type Session = {
   closed: Promise<ProviderSessionOutcome>
   invoke: (invocation: ProviderInvocation) => boolean
@@ -66,7 +66,7 @@ type Session = {
   reread?: (key: string) => void
   /** What displays or Studio use may have changed, for a provider that follows only that (HAK-564). */
   usageChanged?: () => void
-  fetchArtwork?: (key: string, reference: string, signal: AbortSignal) => Promise<Buffer | undefined>
+  fetchPicture?: (key: string, reference: string, signal: AbortSignal) => Promise<Buffer | undefined>
   /** Live diagnostics for an extension runtime module (HAK-207). */
   status?: () => Promise<RuntimeStatus>
   /** Bounded provider history from an extension runtime module (HAK-211). */
@@ -580,11 +580,11 @@ export function createIntegrationLifecycle(
       const connection = connected.get(id)
       if (connection?.generation === generation) connection.session.reread?.(key)
     },
-    /** A media resource's cover art from its connection, or undefined when the connection can't serve it. */
-    async artwork(id: string, generation: string, key: string, reference: string, signal: AbortSignal) {
+    /** A picture a resource's report names, from its connection, or undefined when the connection can't serve it. */
+    async picture(id: string, generation: string, key: string, reference: string, signal: AbortSignal) {
       const connection = connected.get(id)
       if (!connection || connection.generation !== generation || closing.signal.aborted) return undefined
-      return connection.session.fetchArtwork?.(key, reference, AbortSignal.any([signal, closing.signal]))
+      return connection.session.fetchPicture?.(key, reference, AbortSignal.any([signal, closing.signal]))
     },
     /** The photos a live connection offers, or undefined when it isn't live or offers none. */
     photos(id: string) {

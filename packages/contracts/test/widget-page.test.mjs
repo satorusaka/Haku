@@ -147,7 +147,8 @@ test('a shader takes its colours from an image or one value, mapped or not (HAK-
   const page = (colors, manifest = weather) => codes({ ...manifest, layouts: [{ footprint: 'page', root: text,
     background: { type: 'shader', preset: 'meshGradient', colors } }] })
   assert.deepEqual(page({ color: { ref: 'weather.condition' }, map: 'weather' }), [])
-  assert.deepEqual(page({ image: { ref: 'weather.location' } }), [])
+  assert.deepEqual(page({ image: { ref: 'player.artwork' } }, { ...bare, inputs: { player: { capability: 'media.playback.v1' } } }), [])
+  assert.deepEqual(page({ image: { ref: 'weather.location' } }), ['PICTURE_FIELD /layouts/0/background/colors/image'], 'text is no picture')
   assert.deepEqual(page({ color: { ref: 'weather.location' } }), [])
   assert.ok(page({ color: { ref: 'weather.temperature' } }).every(code => code.endsWith('/layouts/0/background/colors/color')))
   assert.ok(page({ color: { ref: 'weather.temperature' } }).length > 0, 'a number is no colour')

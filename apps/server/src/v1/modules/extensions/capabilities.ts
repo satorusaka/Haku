@@ -22,7 +22,7 @@ export function capabilityDigest(definition: V2CapabilityDefinition) {
 }
 
 /** The definitions of every installed extension's active release, without the standard capabilities. */
-async function activeDefinitions(db: Pool | PoolClient) {
+async function activeDefinitions(db: Pick<PoolClient, 'query'>) {
   const { rows } = await db.query<{ definition: V2CapabilityDefinition }>(`
     SELECT definition FROM haku_v1.extensions AS extension
     JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
@@ -38,7 +38,7 @@ export async function readExtensionCapabilities(db: Pool | PoolClient): Promise<
 }
 
 /** Standard capabilities plus those the installed extensions define. A standard name always keeps its standard contract. */
-export async function readCapabilityRegistry(db: Pool | PoolClient): Promise<V2CapabilityRegistry> {
+export async function readCapabilityRegistry(db: Pick<PoolClient, 'query'>): Promise<V2CapabilityRegistry> {
   const definitions = (await activeDefinitions(db)).map(({ name, ...contract }) => [name, contract] as const)
   return { ...Object.fromEntries(definitions), ...v2StandardCapabilities }
 }

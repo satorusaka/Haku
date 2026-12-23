@@ -34,8 +34,8 @@ export type ProviderDescriptor = {
   /** Settings for the connection's Settings tab: built in, or the linked extension's `connection.settings`. */
   settings: 'extension' | V1ExtensionConnectionSetting[] | null
   features: {
-    /** Serves media artwork through its session (HAK-504). */
-    artwork: boolean
+    /** Serves the pictures its reports name through its session (HAK-504). */
+    pictures: boolean
     /** Reports bounded history: for every resource it offers (a module's history handler), or per resource capability. */
     history: 'module' | 'capability' | false
     /** Answers calendar.range.v1 itself; otherwise Haku derives ranges from calendar.events.v1 reports. */
@@ -64,12 +64,12 @@ const providers: Record<ProviderKind, ProviderDescriptor> = {
     signIn: ['oauth-at-address', 'token'],
     token: { label: 'Long-lived access token', help: 'Create one under Security in your Home Assistant profile.' },
     capabilities: 'standard', settings: homeAssistantSettings,
-    features: { artwork: true, history: 'capability', calendarRanges: 'native', photos: false, slowFirstStart: false },
+    features: { pictures: true, history: 'capability', calendarRanges: 'native', photos: false, slowFirstStart: false },
   },
   extension: {
     kind: 'extension', title: 'Extension', execution: 'sandbox', description: null, icon: null, address: null,
     signIn: ['module'], token: null, capabilities: 'extension', settings: 'extension',
-    features: { artwork: true, history: 'module', calendarRanges: 'derived', photos: 'module', slowFirstStart: true },
+    features: { pictures: true, history: 'module', calendarRanges: 'derived', photos: 'module', slowFirstStart: true },
   },
 }
 
@@ -85,10 +85,10 @@ const kindsWith = (has: (provider: ProviderDescriptor) => boolean) =>
   providerKinds.filter(kind => has(providers[kind])).map(kind => `'${kind}'`).join(', ')
 
 /**
- * SQL over `integration` (a haku_v1.integrations row): whether the connection serves media artwork. One rule for
- * snapshots, Studio's resources and the artwork routes, so a report never names artwork its route then refuses.
+ * SQL over `integration` (a haku_v1.integrations row): whether the connection serves pictures. One rule for
+ * snapshots, Studio's resources and the picture routes, so a report never names a picture its route then refuses.
  */
-export const servesArtworkSql = `(integration.kind IN (${kindsWith(provider => provider.features.artwork)}))`
+export const servesPicturesSql = `(integration.kind IN (${kindsWith(provider => provider.features.pictures)}))`
 
 /** SQL over `integration`: whether the kind of connection can offer photos. Its release's manifest says if it does. */
 export const offersPhotosSql = `(integration.kind IN (${kindsWith(provider => provider.features.photos === 'module')}))`
