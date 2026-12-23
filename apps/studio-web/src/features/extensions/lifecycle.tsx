@@ -71,7 +71,7 @@ export function ExtensionActions({ extension, onDone, variant = "ghost" }: {
   function show(next: Action) { setAction(next); setOpen(true) }
   return <>
     <ActionMenu label={`${extension.manifest.title} actions`} variant={variant} triggerRef={trigger}>
-      {update && <MenuItem onClick={() => show("update")}><StudioIcon icon={ReloadIcon} aria-hidden />{extension.testBuild ? "Install published" : "Update to"} {update.version}</MenuItem>}
+      {update && update.version !== (extension.testBuild && extension.previousVersion) && <MenuItem onClick={() => show("update")}><StudioIcon icon={ReloadIcon} aria-hidden />{extension.testBuild ? "Install published" : "Update to"} {update.version}</MenuItem>}
       {extension.previousVersion && <MenuItem onClick={() => show("rollback")}>
         <StudioIcon icon={ArrowTurnBackwardIcon} aria-hidden />{extension.testBuild ? "Go back" : "Roll back"} to {extension.previousVersion}
       </MenuItem>}
@@ -173,7 +173,7 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
     },
     rollback: test ? {
       heading: `Go back to ${title} ${target}?`,
-      description: `It replaces your test build. What the extension stored goes back to before the first one.`,
+      description: "It replaces your test build, and the extension’s stored data goes back with it.",
       confirm: `Go back to ${target}`,
     } : {
       heading: `Roll back ${title} to ${target}?`,

@@ -375,7 +375,8 @@ function Releases({ repository, releases, installed, rollback, inspected, onInsp
   return <>
     {releases.isPending && <p role="status" className={cn("flex items-center gap-2 py-6 text-sm", inset)}><Spinner />Listing releases…</p>}
     {releases.isError && <p role="status" className={cn("py-6 text-sm text-haku-secondary", inset)}>
-      Haku couldn’t list releases from GitHub right now. You can still check a release by its version.
+      {installed?.testBuild && releases.error instanceof RequestError && releases.error.problem.code === "INVALID_EXTENSION_SOURCE" ? "Not on GitHub yet"
+        : "Haku couldn’t list releases from GitHub right now. You can still check a release by its version."}
     </p>}
     {releases.data && !items.length && <p className={cn("py-6 text-sm text-haku-secondary", inset)}>{repository} has no tagged releases on GitHub.</p>}
     {items.length > 0 && groups.map(group => <section key={group.title} aria-label={group.title} className={cn("border-b border-haku-divider-subtle pt-6 pb-1", inset)}>

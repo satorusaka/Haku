@@ -64,8 +64,9 @@ function Refused({ file, error, open, onOpenChange, trigger, onChoose }: DialogP
       <Button variant="outline" onClick={onChoose}>Choose another file</Button>
     </>}>
     <Alert variant="error" role="alert"><StudioIcon icon={AlertCircleIcon} aria-hidden />
-      <AlertTitle>{fileProblem(error)}</AlertTitle>
-      {issue ? <AlertDescription className="wrap-anywhere">{issue.path.slice(1)}: {issue.message}</AlertDescription>
+      {/* A file haku pack didn't write has one issue, about the whole of it. */}
+      <AlertTitle>{issue && !issue.path ? issue.message : fileProblem(error)}</AlertTitle>
+      {issue?.path ? <AlertDescription className="wrap-anywhere">{issue.path.slice(1)}: {issue.message}</AlertDescription>
         : affected.length > 0 && <AlertDescription>{affected.join(", ")}</AlertDescription>}
     </Alert>
   </ResponsiveOverlay>
@@ -152,12 +153,12 @@ function TestBuildDialog({ file, check, open, onOpenChange, trigger, onDone }: D
   </ResponsiveOverlay>
 }
 
-/** "Upload build" on a test build's page. Hidden while Developer mode is off, when the server refuses files. */
+/** "Upload" on a test build's page. Hidden while Developer mode is off, when the server refuses files. */
 export function UploadButton({ onDone }: { onDone: (message: string) => void }) {
   const upload = useUpload(onDone)
   if (!useDeveloperMode().data) return null
   return <>
-    <Button ref={upload.trigger} variant="jade" loading={upload.checking} onClick={upload.choose}><StudioIcon icon={FileUploadIcon} />Upload build</Button>
+    <Button ref={upload.trigger} variant="jade" aria-label="Upload build" loading={upload.checking} onClick={upload.choose}><StudioIcon icon={FileUploadIcon} />Upload</Button>
     {upload.element}
   </>
 }
@@ -166,12 +167,15 @@ export function UploadButton({ onDone }: { onDone: (message: string) => void }) 
 export function PublishedVersion({ extension, onDone }: { extension: InstalledExtension; onDone: (message: string) => void }) {
   const published = useAvailableUpdate(extension.id)
   const check = useCheckForUpdates()
+  // The version it replaced is a Go back away, which also brings back its data.
+  const other = published.data?.version === extension.previousVersion ? null : published.data
+  const none = extension.previousVersion ? "Nothing newer on GitHub" : "Not on GitHub yet"
   const row = "flex min-h-9 items-center justify-between gap-3 text-sm"
   return <div className="grid gap-2">
     <div className={row}>
-      {published.data ? <><span>{published.data.version} is on GitHub</span>
-        <UpdateNowButton extension={extension} label={`Install ${published.data.version}`} short onDone={onDone} /></>
-        : <><p role="status" className="text-haku-secondary">{published.isPending || check.isPending ? "Checking…" : published.isError ? "Couldn’t check GitHub" : "Not on GitHub yet"}</p>
+      {other ? <><span>{other.version} is on GitHub</span>
+        <UpdateNowButton extension={extension} label={`Install ${other.version}`} short onDone={onDone} /></>
+        : <><p role="status" className="text-haku-secondary">{published.isPending || check.isPending ? "Checking…" : published.isError ? "Couldn’t check GitHub" : none}</p>
           <Button variant="ghost" size="sm" className="-me-2" loading={check.isPending} onClick={() => check.mutate([extension.id])}>Check now</Button></>}
     </div>
     {extension.previousVersion && <div className={row}><span>{extension.previousVersion} was here before</span><RollbackButton extension={extension} onDone={onDone} /></div>}
