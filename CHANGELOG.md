@@ -12,7 +12,7 @@ Extensions have a new look, and show what an update brings before you install it
 ### What’s new
 
 - **Release notes before you update:** an extension update shows what’s new in every version it brings, and any new access it asks for.
-- **Discover:** browse extensions in a redesigned list or a grid, with their widgets shown before you install.
+- **Discover:** browse extensions in a redesigned list or a grid, with their widgets shown before you install. A refresh button checks for new releases.
 - **Extension pages:** see an extension’s widgets, access, connections and earlier versions in one place. Installed also shows memory use.
 - **Icons:** extensions can have their own icon. Haku 0.1 can’t install a release that includes one.
 - **About:** shows the database version. The Diagnostics page is gone, because Overview, Integrations and About cover it.
