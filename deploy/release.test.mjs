@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { releaseHighlights } from '../apps/server/src/v1/modules/operations/releases.ts'
+import { noteProblems, parseVersion, releaseNotes, releasePlan, releaseProblems, releasedCompose, settingChanges, settings } from './release.mjs'
+
+const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+const versions = (...list) => list.map(parseVersion)
+const plan = (version, ...released) => {
+  const { previous, ...rest } = releasePlan(parseVersion(version), versions(...released))
+  return { previous: previous?.text, ...rest }
+}
+
+test('a tag names a release or a release candidate', () => {
+  for (const text of ['0.1.0', '1.20.3', '0.1.0-rc.1']) assert.equal(parseVersion(text).text, text)
+  for (const text of ['0.1', '01.0.0', '0.1.0-rc.0', '0.1.0-beta.1', '0.1.0+x', 'v0.1.0', '']) assert.equal(parseVersion(text), undefined)
+})
+
+test('image tags only move forward, and a candidate moves none', () => {
+  assert.deepEqual(plan('0.1.0-rc.1'), { previous: undefined, latest: false, tags: ['0.1.0-rc.1'] })
+  assert.deepEqual(plan('0.1.0', '0.1.0-rc.1', '0.1.0'), { previous: undefined, latest: true, tags: ['0.1.0', '0.1', 'latest'] })
+  assert.deepEqual(plan('0.10.0', '0.9.0', '0.2.0'), { previous: '0.9.0', latest: true, tags: ['0.10.0', '0.10', 'latest'] })
+  assert.deepEqual(plan('0.1.2', '0.1.1', '0.2.0'), { previous: '0.1.1', latest: false, tags: ['0.1.2', '0.1'] })
+  assert.deepEqual(plan('0.1.1', '0.1.0', '0.1.2'), { previous: '0.1.0', latest: false, tags: ['0.1.1'] })
+  assert.deepEqual(plan('0.2.0-rc.2', '0.1.0', '0.2.0-rc.1'), { previous: '0.1.0', latest: false, tags: ['0.2.0-rc.2'] })
+})
+
+test('a release takes its own section of the changelog', () => {
+  const changelog = '# Changelog\n\n## 0.2.0\n\n### Fixes\n\n- Two\n\n## 0.1.0\n\n### What’s new\n\n- One\n'
+  assert.equal(releaseNotes(changelog, parseVersion('0.2.0-rc.1')), '### Fixes\n\n- Two')
+  assert.deepEqual(releaseHighlights(releaseNotes(changelog, parseVersion('0.1.0'))), ['One'])
+  assert.equal(releaseNotes(changelog, parseVersion('0.1.1')), undefined)
+})
+
+test('notes keep their headings in order and What’s new short', () => {
+  assert.deepEqual(noteProblems('### Breaking changes\n\n- A\n\n### What’s new\n\n- B'), [])
+  assert.match(noteProblems('### Fixes\n\n- A\n\n### Breaking changes\n\n- B').join(), /in this order/)
+  assert.match(noteProblems('### Features\n\n- A').join(), /not one of the headings/)
+  assert.match(noteProblems('### What’s new\n' + '\n- A'.repeat(7)).join(), /to 6 points/)
+  assert.match(noteProblems('- A').join(), /no headings/)
+})
+
+test('notes have to name each setting that changed, and a patch has no migrations', () => {
+  const before = settings('${HAKU_A:-1} ${HAKU_B:-} ${HAKU_IMAGE:-one}', '# HAKU_OLD=\n')
+  const after = settings('${HAKU_A:-2} ${HAKU_B:-} ${HAKU_IMAGE:-two}', 'HAKU_NEW=1\n')
+  const changed = settingChanges(before, after)
+  assert.deepEqual(changed, [{ name: 'HAKU_NEW', change: 'added' }, { name: 'HAKU_OLD', change: 'removed' }, { name: 'HAKU_A', change: 'changed' }])
+  const notes = '### New or changed settings\n\n- `HAKU_NEW` replaces `HAKU_OLD`.'
+  const problems = (version, migrations) => releaseProblems(parseVersion(version), parseVersion('0.1.0'), { settings: changed, migrations }, notes)
+  assert.deepEqual(problems('0.2.0', ['0200_x.sql']), ['The notes don’t mention HAKU_A, which was changed since 0.1.0.'])
+  assert.match(problems('0.1.1', ['0200_x.sql']).join(), /Release this as 0\.2\.0: 0200_x\.sql/)
+})
+
+test('the repository’s own files can be released', () => {
+  const compose = releasedCompose(read('compose.yaml'), parseVersion('0.1.0'))
+  assert.equal(compose.match(/ghcr\.io\/satorusaka\/haku:0\.1\.0\}/g).length, 3)
+  assert.ok(!compose.includes('haku:local'))
+  const template = [...read('example.env').matchAll(/^#? ?(HAKU_[A-Z0-9_]+)=/gm)].map(match => match[1])
+  assert.deepEqual(template.toSorted(), [...settings(compose, '').keys()].toSorted(), 'example.env and compose.yaml name the same settings')
+  const [, newest] = /^## (\S+)$/m.exec(read('CHANGELOG.md'))
+  assert.deepEqual(noteProblems(releaseNotes(read('CHANGELOG.md'), parseVersion(newest))), [])
+})

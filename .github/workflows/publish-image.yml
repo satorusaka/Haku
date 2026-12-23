@@ -1,6 +1,7 @@
 name: Publish image
 
-# Builds Haku for amd64 and arm64, then points the tags at the two images together.
+# Builds Haku for amd64 and arm64, then points the tags at the two images together. A release is scanned and
+# rehearsed in between, so a build that fails has no tag and nobody can pull it.
 on:
   workflow_call:
     inputs:
@@ -12,6 +13,18 @@ on:
         description: Image tags, separated by spaces
         required: true
         type: string
+      verify:
+        description: Scan and rehearse the images before tagging them
+        default: false
+        type: boolean
+      previous:
+        description: The stable release to rehearse an upgrade from, if there is one
+        default: ''
+        type: string
+    outputs:
+      digest:
+        description: The digest the tags point at
+        value: ${{ jobs.tag.outputs.digest }}
 
 permissions:
   contents: read
@@ -48,7 +61,6 @@ jobs:
           password: ${{ github.token }}
       - id: commit
         run: echo "date=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd)" >> "$GITHUB_OUTPUT"
-      # Pushed without a tag, so nothing can pull a build that fails halfway.
       - id: build
         uses: docker/build-push-action@v7
         with:
@@ -76,13 +88,70 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  verify:
+    name: Verify (${{ matrix.architecture }})
+    if: inputs.verify
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      matrix:
+        include:
+          - architecture: amd64
+            runner: ubuntu-24.04
+          - architecture: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/download-artifact@v8
+        with:
+          name: digest-${{ matrix.architecture }}
+          path: ${{ runner.temp }}
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Pull the image that was built
+        run: |
+          read -r digest < "$RUNNER_TEMP/digest-${{ matrix.architecture }}"
+          docker pull "$IMAGE@$digest"
+          docker tag "$IMAGE@$digest" haku:verify
+      - name: Scan it
+        run: bash deploy/scan-image.sh haku:verify "$RUNNER_TEMP/findings.txt"
+      - run: npm ci
+      - name: Rehearse install, failed upgrade, undo and restore
+        run: HAKU_VERIFY_APP_IMAGE=haku:verify bash deploy/check-compose.sh
+      - name: Rehearse the upgrade from the previous release
+        if: inputs.previous != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ inputs.previous }}
+        run: |
+          gh release download "v$PREVIOUS" --repo "$GITHUB_REPOSITORY" --pattern compose.yaml --dir "$RUNNER_TEMP/previous"
+          docker pull "$IMAGE:$PREVIOUS"
+          bash deploy/check-upgrade.sh "$RUNNER_TEMP/previous/compose.yaml" "$IMAGE:$PREVIOUS" haku:verify
+
   tag:
     name: Tag
-    needs: build
+    needs: [build, verify]
+    # Skipped is how verify ends when it wasn't asked for.
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.verify.result == 'success' || (!inputs.verify && needs.verify.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       packages: write
+    outputs:
+      digest: ${{ steps.tag.outputs.digest }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -96,6 +165,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
       - name: Point the tags at both images
+        id: tag
         env:
           TAGS: ${{ inputs.tags }}
         run: |
@@ -107,3 +177,4 @@ jobs:
           docker buildx imagetools inspect "$IMAGE:${TAGS%% *}" | tee "$RUNNER_TEMP/image"
           grep -q 'linux/amd64' "$RUNNER_TEMP/image"
           grep -q 'linux/arm64' "$RUNNER_TEMP/image"
+          echo "digest=$(docker buildx imagetools inspect "$IMAGE:${TAGS%% *}" --format '{{json .Manifest}}' | jq -er .digest)" >> "$GITHUB_OUTPUT"
