@@ -609,7 +609,7 @@ test("a runtime connection reads as its extension and edits only its name and se
   await expect(page.getByRole("button", { name: "Rotate token" })).toHaveCount(0)
   await page.getByRole("button", { name: "Edit connection" }).click()
   const dialog = page.getByRole("dialog", { name: "Edit connection" })
-  await expect(dialog.getByText("Rename this connection.")).toBeVisible()
+  await expect(dialog.getByLabel("Name")).toBeVisible()
   await expect(dialog.getByLabel("LTA account key")).toHaveCount(0)
   await expect(dialog.getByLabel("Address")).toHaveCount(0)
   await expect(dialog.getByLabel(/access token/)).toHaveCount(0)

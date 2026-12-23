@@ -490,7 +490,7 @@ test("Owner manages a display while Editors can inspect its pages and publicatio
     await reloaded
     await expect(activity).toContainText("Screen reloaded")
     await page.getByRole("link", { name: "See all" }).click()
-    await expect(page.getByText(`Recorded changes to ${renamed} from the last 30 days.`, { exact: false })).toBeVisible()
+    await expect(page.getByText(`${renamed}, last 30 days.`, { exact: false })).toBeVisible()
     await expect(page.getByRole("list", { name: "Audit events" })).toContainText("Screen reloaded")
     await expect(page.getByRole("list", { name: "Audit events" })).not.toContainText("Space created")
     await page.goBack()
@@ -706,7 +706,6 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
   const row = page.getByRole("row").filter({ hasText: "Fixture front light" })
   await expect(row).toContainText("1 widget")
   await expect(row).toContainText("Ready")
-  await expect(page.getByText("Editors can use every enabled resource on displays in their Spaces.", { exact: false })).toBeVisible()
   await capture(page, info, "I7-integration-resources")
   // Disabling a resource names the published widgets it affects, then marks it disabled for every Space.
   const resourceSwitch = row.getByRole("switch", { name: "Enable Fixture front light" })

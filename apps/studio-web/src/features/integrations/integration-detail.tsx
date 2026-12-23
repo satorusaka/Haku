@@ -1,11 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ParentCrumb } from "@/components/haku/parent-crumb"
 import {
-  InformationCircleIcon as InfoIcon,
   Plug01Icon as PlugIcon,
   ReloadIcon as RefreshIcon,
   Search01Icon as SearchIcon,
-  Alert02Icon as TriangleAlertIcon,
   ArrowLeft02Icon as ArrowLeftIcon,
   TouchInteraction01Icon,
   ArrowDataTransferHorizontalIcon,
@@ -19,7 +17,7 @@ import { DetailRow, DetailSection } from "@/components/haku/detail-section"
 import { EmptyState } from "@/components/haku/empty-state"
 import { ActionMenu } from "@/components/haku/action-menu"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { MenuItem } from "@/components/ui/menu"
 import { Spinner } from "@/components/ui/spinner"
@@ -127,7 +125,7 @@ function IntegrationContent({ integration, heading, error }: {
   const cap = [...new Set(catalog.data?.filter(resource => resource.availability !== "retired").flatMap(resource => resource.capabilities) ?? [])]
   // On the Settings tab, device control is one more settings row (HAK-390). The switch still asks first.
   const deviceControlSetting = <SettingsSection title="Device control">
-    <SettingsRow icon={TouchInteraction01Icon} label="Allow device control" note="Lets people use controls on paired displays.">
+    <SettingsRow icon={TouchInteraction01Icon} label="Allow device control">
       <Switch ref={policySwitch} aria-label="Device control" checked={integration.allowDeviceControl}
         onCheckedChange={checked => { setPolicyTarget(checked === true); setPolicyOpen(true) }} />
     </SettingsRow>
@@ -217,8 +215,6 @@ function IntegrationContent({ integration, heading, error }: {
         <div className="px-4 pb-4 sm:px-6 lg:px-10">
           <IntegrationToolbar label="Search resources" search={resourceSearch} onSearch={setResourceSearch}
             refreshing={catalog.isFetching} onRefresh={() => void catalog.refetch()} />
-          <p className="mt-3 text-sm text-haku-secondary">{editorReach} Disable a resource to keep it out of widget pickers and off every display.
-            {catalog.data?.some(resource => resource.color) ? " A calendar's swatch sets its colour in every widget." : ""}</p>
         </div>
         {catalog.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading resources…</p>
           : catalog.isError ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load resources" description={problemMessage(catalog.error)}
@@ -234,8 +230,6 @@ function IntegrationContent({ integration, heading, error }: {
       open={policyOpen} onOpenChange={setPolicyOpen} afterClose={() => setPolicyTarget(null)} finalFocus={() => policySwitch.current} />}
   </LiveShell>
 }
-
-const editorReach = "Editors can use every enabled resource on displays in their Spaces."
 
 const widgetCount = (count: number | undefined) => count === undefined ? "—" : count === 1 ? "1 widget" : `${count} widgets`
 
@@ -388,11 +382,6 @@ function DisableResourceDialog({ resource, phone, open, onOpenChange, pending, e
       <p className="text-sm">{count
         ? `${widgetCount(count)} on published displays ${count === 1 ? "uses" : "use"} this resource. ${count === 1 ? "It shows" : "They show"} as unavailable until you enable it again.`
         : "No published widgets use this resource."}</p>
-      <Alert variant="info">
-        <StudioIcon icon={InfoIcon} aria-hidden />
-        <AlertTitle>Nothing to republish.</AlertTitle>
-        <AlertDescription>Enabling it again restores those widgets on their displays.</AlertDescription>
-      </Alert>
       {error && <Alert variant="error">{problemMessage(error)}</Alert>}
     </div>
   </ResponsiveOverlay>
@@ -440,8 +429,8 @@ function PolicyDialog({ integration, enabled, phone, open, onOpenChange, afterCl
   return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!pending.current) onOpenChange(next) }}
     onOpenChangeComplete={next => { if (!next) afterClose() }} finalFocus={finalFocus}
     title={<span ref={title} tabIndex={-1} className="outline-none">{action} for {integration.name}?</span>}
-    description={enabled ? "Anyone at a paired display can use eligible published controls. Editors can publish more for any enabled resource."
-      : "Published controls become read-only. Resources still show state and commands waiting to be sent are cancelled."}
+    description={enabled ? "Anyone at a paired display can use its published controls."
+      : "Published controls become read-only and waiting commands are cancelled."}
     initialFocus={title}
     footer={phone ? <>{confirm}{cancel}</> : <>{cancel}{confirm}</>}>
     <div className="grid gap-4">
@@ -456,11 +445,6 @@ function PolicyDialog({ integration, enabled, phone, open, onOpenChange, afterCl
           <p className="text-sm text-haku-secondary">{display.controls.map(control => control.resourceLabel).join(", ")}</p>
         </li>)}
       </ul> : <p className="text-sm text-haku-secondary">No published controls currently use this connection.</p>)}
-      <Alert variant={enabled ? "info" : "warning"}>
-        {enabled ? <StudioIcon icon={InfoIcon} aria-hidden /> : <StudioIcon icon={TriangleAlertIcon} aria-hidden />}
-        <AlertTitle>{enabled ? "Nothing to republish." : "You can turn it back on at any time."}</AlertTitle>
-        <AlertDescription>{enabled ? "Eligible controls turn on once their resources report fresh state." : "Displays update without republishing."}</AlertDescription>
-      </Alert>
       {change.isError && <Alert variant="error">{problemMessage(change.error)}</Alert>}
     </div>
   </ResponsiveOverlay>

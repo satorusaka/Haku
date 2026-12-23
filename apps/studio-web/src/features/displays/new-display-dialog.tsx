@@ -6,7 +6,7 @@ import { keys } from "@/api/queries"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
+import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useMediaQuery } from "@/shell/use-media-query"
@@ -72,8 +72,7 @@ export function NewDisplayDialog({ spaces, defaultSpace, open, onOpenChange, onD
           <Input ref={input} name="name" type="text" value={name} maxLength={120}
             onChange={event => { setName(event.target.value); if (create.isError) create.reset() }}
             placeholder="Desk clock" required />
-          {nameError ? <FieldError match>{nameError}</FieldError> :
-            <FieldDescription>Shown in Studio. Renaming keeps its screen paired.</FieldDescription>}
+          {nameError && <FieldError match>{nameError}</FieldError>}
         </Field>
         {defaultSpace === null && <Field invalid={Boolean(spaceError)}>
           <FieldLabel>Space</FieldLabel>

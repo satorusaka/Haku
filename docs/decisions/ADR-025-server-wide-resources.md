@@ -33,6 +33,6 @@ Before an Editor can bind a widget, the Owner has to share each resource with a 
 
 ## Consequences
 
-- This is a deliberate change from ADR-015. Publishing a layout now gives any Editor working state and, on a write-enabled integration, working controls for every enabled resource. Studio states this when an Owner invites an Editor and on the integration page. A household that needs a stricter boundary can turn off device control or disable resources.
+- This is a deliberate change from ADR-015. Publishing a layout now gives any Editor working state and, on a write-enabled integration, working controls for every enabled resource. Studio states this when an Owner invites an Editor. A household that needs a stricter boundary can turn off device control or disable resources.
 - Context rules depend on shares today. Their replacement is decided separately ([HAK-101](https://linear.app/haku-displays/issue/HAK-101)), and the share foreign key is removed with that work.
 - Update the server security and realtime specifications, requirements R2, R5 and R6, OpenAPI, SDK action documentation, the operations guide and the reference clients during implementation. Verify Editor publishing across Spaces, disabled resources (picker, publish, runtime and commands), read-only connections, the default on create, restore with writes off, queued-command revocation, and forward upgrade with existing shares and bindings.

@@ -16,7 +16,7 @@ import { keys, useAuthState } from "@/api/queries"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardPanel } from "@/components/ui/card"
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
+import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
@@ -91,9 +91,6 @@ export function SignInPage() {
         <CardHeader className="gap-4 px-6 pt-6 sm:px-8 sm:pt-8">
           <Brand label="Haku" />
           <h1 className="text-2xl font-normal">Sign in to Haku</h1>
-          <p className="text-sm text-muted-foreground">
-            {auth.data.oidcAvailable ? "Use your Haku account or your identity provider." : "Use your Haku account."}
-          </p>
         </CardHeader>
         <CardPanel className="px-6 pb-6 sm:px-8 sm:pb-8">
           {accountNotice && !failure && <Alert variant="info" className="mb-5" role="status">{accountNotice}</Alert>}
@@ -110,7 +107,7 @@ export function SignInPage() {
               <Input ref={usernameRef} name="username" autoComplete="username" autoCapitalize="off" spellCheck={false}
                 maxLength={64} value={username} onChange={event => setUsername(event.target.value)}
                 onBlur={() => setTouched(value => ({ ...value, username: true }))} required />
-              {usernameError ? <FieldError match>Enter your Haku username.</FieldError> : <FieldDescription>Your Haku username.</FieldDescription>}
+              {usernameError && <FieldError match>Enter your Haku username.</FieldError>}
             </Field>
             <Field invalid={passwordError}>
               <FieldLabel>Password</FieldLabel>

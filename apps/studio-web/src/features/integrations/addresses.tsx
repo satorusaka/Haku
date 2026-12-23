@@ -87,7 +87,7 @@ function linksOnly(setting: ConnectionSetting): ConnectionSetting {
 function SavingDialog({ back, title, description, action, destructive, formId, ready, saving, error, onSubmit, onClosed, onOpenChange, initialFocus, children, ...overlay }: Dialog & {
   /** Goes to the step before, in place of Cancel. */
   back?: () => void
-  title: string; description: string; action: string; destructive?: boolean; formId: string; ready: boolean; saving: boolean; error: unknown
+  title: string; description?: string; action: string; destructive?: boolean; formId: string; ready: boolean; saving: boolean; error: unknown
   onSubmit: () => void; onClosed: () => void; initialFocus?: RefObject<HTMLInputElement | null>; children?: ReactNode
 }) {
   function submit(event: FormEvent) {
@@ -258,7 +258,7 @@ function PasswordDialog({ integration, setting, account, save, ...dialog }: Dial
     },
     onSuccess: answer => { if (answer.result === "found") dialog.onOpenChange(false) },
   })
-  return <SavingDialog {...dialog} title={`Replace the ${account.label} password`} description="Your calendars stay as they are." action="Replace password" initialFocus={input} formId={formId}
+  return <SavingDialog {...dialog} title={`Replace the ${account.label} password`} action="Replace password" initialFocus={input} formId={formId}
     ready={Boolean(password)} saving={change.isPending} error={null} onSubmit={() => change.mutate()}>
     <GuideSteps steps={guide?.steps ?? []} />
     <PasswordField inputRef={input} label={guide?.account?.password ?? "Password"} note={guide?.account?.note} value={password} disabled={change.isPending}
@@ -271,7 +271,7 @@ function RenameDialog({ item, save, onClosed, ...dialog }: Dialog & { item: V1Sh
   const input = useRef<HTMLInputElement>(null)
   const [label, setLabel] = useState(item.label)
   const saving = useMutation({ gcTime: 0, mutationFn: save, onSuccess: () => dialog.onOpenChange(false) })
-  return <SavingDialog {...dialog} title={`Rename ${item.label}`} description="" action="Rename" initialFocus={input} formId={formId}
+  return <SavingDialog {...dialog} title={`Rename ${item.label}`} action="Rename" initialFocus={input} formId={formId}
     ready={Boolean(label.trim())} saving={saving.isPending} error={saving.error} onSubmit={() => saving.mutate(label.trim())} onClosed={onClosed}>
     <Field>
       <FieldLabel>Name</FieldLabel>

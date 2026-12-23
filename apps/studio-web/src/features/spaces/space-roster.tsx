@@ -88,7 +88,6 @@ export function SpaceRoster<Item extends Row>({ label, primaryLabel, items, colu
         </li>)}
       </ul>
     </> : <EmptyState icon={<StudioIcon icon={SearchIcon} />} title={`No ${label.toLocaleLowerCase()} match your search`}
-      description="Check the spelling or clear your search."
       action={<Button variant="outline" onClick={() => { setSearch(""); input.current?.focus() }}>Clear search</Button>} />)}
   </>
 }

@@ -139,8 +139,7 @@ function SpaceDialog(props: SpaceAction & {
       }
     } }} title={archiveBlocked ? `${space?.name} still has displays` : action === "archive" ? `Archive ${space.name}?` : actionLabel[action]}
     description={archiveBlocked ? (blocker ? `Retire ${blocker.name} before archiving this Space.` : "Retire its active displays before archiving this Space.") :
-      action === "archive" ? "Archiving removes this Space from Studio and its Editors lose access to it." :
-      action === "create" ? "Use a Space to group displays and the Editors who edit them." : "The new name appears wherever this Space is listed."}
+      action === "archive" ? "Archiving removes this Space from Studio and its Editors lose access to it." : undefined}
     initialFocus={action === "archive" ? cancel : nameInput} finalFocus={finalFocus}
     footer={<>
       <Button ref={cancel} variant="ghost" disabled={change.isPending} onClick={() => setOpen(false)}>

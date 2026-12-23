@@ -5,7 +5,7 @@ import { problemMessage } from "@/api/errors"
 import { keys } from "@/api/queries"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogClose, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { OTPField, OTPFieldInput } from "@/components/ui/otp-field"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -38,7 +38,6 @@ export function PinDialog({ pinSet, open, onOpenChange }: {
       <form onSubmit={submit}>
         <DialogHeader>
           <DialogTitle>{pinSet ? "Change settings PIN" : "Set a settings PIN"}</DialogTitle>
-          <DialogDescription>Every display asks for it before its settings open.</DialogDescription>
           <div className="grid justify-items-start gap-4 pt-2">
           <ToggleGroup aria-label="PIN length" variant="outline" size="sm" value={[String(length)]}
             onValueChange={next => { const picked = Number(next.at(-1)); if (picked && picked !== length) { setLength(picked); setPin("") } }}>

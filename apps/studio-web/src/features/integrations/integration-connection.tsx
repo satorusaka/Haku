@@ -128,7 +128,6 @@ export function EditIntegrationConnection({ integration, provider, endpoint, pho
     onOpenChangeComplete={next => { if (!next) onDismissed() }} finalFocus={finalFocus}
     initialFocus={phone ? undefined : nameInput}
     title="Edit connection"
-    description={addressed ? `Rename it, or move it to the same ${title} at a new address.` : "Rename this connection."}
     footer={<>
       <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
       {needsSignIn
@@ -168,7 +167,7 @@ export function EditIntegrationConnection({ integration, provider, endpoint, pho
           : <FieldDescription>{!endpoint ? provider.token?.help : moved
             ? "Haku never sends a saved token to a different address, so enter it again."
             : signedIn ? `Enter a token to use it instead of the ${title} sign-in, which Haku then ends.`
-            : "Leave this empty to keep the saved token, or enter a new one to replace it."}</FieldDescription>}
+            : "Leave empty to keep the saved token."}</FieldDescription>}
         {provider.signsInAtAddress && <Button type="button" variant="link" size="sm" className="h-auto justify-self-start px-0" disabled={busy}
           onClick={() => { setMethod("sign-in"); save.reset() }}>Sign in with {title} instead</Button>}
       </Field>}

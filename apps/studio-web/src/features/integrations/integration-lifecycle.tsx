@@ -16,10 +16,10 @@ import { EditIntegrationConnection, useIntegrationConnection } from "./integrati
 import { useAddressSignIn } from "./address-sign-in"
 
 const actions = {
-  enable: { label: "Enable connection", description: "Haku reconnects to the provider. Its resources are available again when fresh data arrives." },
-  disable: { label: "Disable connection", description: "Haku pauses the connection. Its resources are unavailable until it is enabled and reports fresh data." },
-  rotate: { label: "Rotate token", description: "Haku verifies the new token with the original provider before saving it." },
-  retire: { label: "Retire connection", description: "Haku removes this connection, its saved token or sign-in, and its resources. Adding the provider again creates a new connection." },
+  enable: { label: "Enable connection", description: undefined },
+  disable: { label: "Disable connection", description: "Its resources are unavailable until you enable it again." },
+  rotate: { label: "Rotate token", description: undefined },
+  retire: { label: "Retire connection", description: "This removes its saved token or sign-in and its resources." },
 } as const
 
 type Action = keyof typeof actions
