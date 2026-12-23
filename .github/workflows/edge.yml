@@ -1,0 +1,40 @@
+name: Edge
+
+# Runs the pull request checks on main. When they pass, ghcr.io/satorusaka/haku:edge is that commit.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One at a time, so edge never moves back. A newer push replaces one that is still waiting.
+concurrency:
+  group: edge
+
+jobs:
+  tests:
+    name: Tests
+    uses: ./.github/workflows/build-and-contract-tests.yml
+  compose:
+    name: Install
+    uses: ./.github/workflows/compose-deployment.yml
+  version:
+    name: Version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - id: version
+        run: echo "version=edge-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+  publish:
+    name: Publish
+    needs: [tests, compose, version]
+    uses: ./.github/workflows/publish-image.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      version: ${{ needs.version.outputs.version }}
+      tags: edge

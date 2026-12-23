@@ -2,6 +2,8 @@ name: Build and contract tests
 
 on:
   pull_request:
+  # Edge runs this on main.
+  workflow_call:
   workflow_dispatch:
 
 permissions:
