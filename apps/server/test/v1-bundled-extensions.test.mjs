@@ -110,6 +110,17 @@ test('a bundled extension is offered as built in, and isn’t one the Owner inst
   await call('DELETE', `/extensions/installed/${id}`, undefined, 404)
 })
 
+test('the widgets of a bundled extension are offered under its name, and only a bundled one may use a haku. key', { skip: !database }, async t => {
+  const { pool, body } = await setup(t)
+  const immich = (await readBundledExtensions()).find(({ manifest }) => manifest.id === 'haku.immich')
+  await syncBundledExtension(pool, immich)
+  await syncBundledExtension(pool, immich)
+  const { items } = await body('GET', '/widgets')
+  assert.deepEqual(items.filter(({ extension }) => extension).map(({ key, extension }) => [key, extension.title]).sort(),
+    [['haku.immich.library', 'Immich'], ['haku.immich.months', 'Immich']])
+  assert.equal((await body('POST', '/widgets/imports', immich.widgets[0], 422)).code, 'RESERVED_WIDGET_KEY')
+})
+
 test('starting again changes nothing; an edited or older build replaces the running one', { skip: !database }, async t => {
   const { pool, active } = await setup(t)
   const weather = await readWeather()
@@ -157,11 +168,4 @@ test('Automatic weather stays with the connection that came first', { skip: !dat
   const { resolved, sources } = await body('GET', '/household/defaults')
   assert.equal(resolved.weather, first)
   assert.deepEqual(sources.weather.map(item => item.id), [first, second])
-})
-
-test('the widgets of a bundled extension are stored with their haku. keys', { skip: !database }, async t => {
-  const { pool, body } = await setup(t)
-  await syncBundledExtension(pool, (await readBundledExtensions()).find(({ manifest }) => manifest.id === 'haku.feeds'))
-  const { items } = await body('GET', '/widgets')
-  assert.deepEqual(items.filter(({ extension }) => extension?.title === 'Feeds').map(({ key }) => key).sort(), ['haku.feeds.headlines', 'haku.feeds.latest', 'haku.feeds.top'])
 })
