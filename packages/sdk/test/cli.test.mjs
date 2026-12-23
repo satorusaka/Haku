@@ -43,6 +43,23 @@ test('build writes the release, and removes only what an earlier build left', as
   assert.equal(await readFile(join(root, 'haku-extension.json'), 'utf8'), first)
 })
 
+test('build copies the icon into the release, and refuses one that is missing or the wrong size', async t => {
+  const { root, haku, edit } = await sample(t)
+  await edit('haku.config.ts', "version: '1.0.0'", "version: '1.0.0', iconFile: 'icon.png'")
+  assert.match((await haku('build')).stderr, /iconFile: there is no icon\.png/)
+  const icon = Buffer.alloc(33)
+  icon.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  icon.write('IHDR', 12, 'latin1')
+  icon.writeUInt32BE(512, 16)
+  await writeFile(join(root, 'icon.png'), icon)
+  assert.match((await haku('build')).stderr, /512×512 PNG of at most 256 KB/)
+  icon.writeUInt32BE(512, 20)
+  await writeFile(join(root, 'icon.png'), icon)
+  assert.equal((await haku('build')).code, 0)
+  assert.deepEqual(await readFile(join(root, 'release/icon.png')), icon)
+  assert.equal(JSON.parse(await readFile(join(root, 'haku-extension.json'), 'utf8')).iconFile.path, 'release/icon.png')
+})
+
 test('check points at the author’s line, and writes nothing', async t => {
   const { root, haku, edit } = await sample(t)
   await edit('src/widget.ts', "level.field('value')", "level.field('nope')")

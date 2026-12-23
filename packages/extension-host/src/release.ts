@@ -1,7 +1,7 @@
 // Checks an extension release: the manifest, its file digests, widgets, capabilities and module. The server runs this
 // before it installs anything, and `haku-sdk` runs the same code for authors.
 import { createHash } from 'node:crypto'
-import { fieldIssues, v1ExtensionManifestSchema, v2CapabilityDefinitionSchema, v2CapabilityRegistry, v2StandardCapabilities } from '@haku/contracts'
+import { extensionIconMaxBytes, extensionIconPixels, fieldIssues, v1ExtensionManifestSchema, v2CapabilityDefinitionSchema, v2CapabilityRegistry, v2StandardCapabilities } from '@haku/contracts'
 import type { FieldIssue, V1ExtensionManifest, V2CapabilityDefinition } from '@haku/contracts'
 import { developmentEnvelope, isWidget, parseManifest, standardRegistry } from '@haku/contracts/widgets'
 import type { WidgetDiagnostic, WidgetManifest } from '@haku/contracts/widgets'
@@ -59,7 +59,31 @@ function json(bytes: Uint8Array) {
   catch { return undefined }
 }
 
-function readManifest(bytes: Uint8Array, repository: string, version: string) {
+const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+
+/** A PNG's width and height from its header, or undefined when the bytes aren't a PNG. */
+function pngSize(bytes: Uint8Array) {
+  const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  if (data.length < 24 || !data.subarray(0, 8).equals(pngSignature) || data.toString('latin1', 12, 16) !== 'IHDR') return undefined
+  return { width: data.readUInt32BE(16), height: data.readUInt32BE(20) }
+}
+
+/** Reads the icon file a manifest lists and checks its digest, type and size. Drawing it is left to the server. */
+export async function readIconFile(ref: NonNullable<V1ExtensionManifest['iconFile']>, read: (path: string, maxBytes: number) => Promise<Uint8Array>) {
+  const data = await read(ref.path, extensionIconMaxBytes)
+  const received = sha256(data)
+  if (received !== ref.sha256) {
+    throw new ExtensionReleaseError('EXTENSION_ARTIFACT_MISMATCH', { path: ref.path, expectedSha256: ref.sha256, receivedSha256: received })
+  }
+  const size = pngSize(data)
+  if (data.length > extensionIconMaxBytes || size?.width !== extensionIconPixels || size.height !== extensionIconPixels) {
+    throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined,
+      fileIssue(ref.path, `The icon must be a ${extensionIconPixels}×${extensionIconPixels} PNG of at most ${extensionIconMaxBytes / 1024} KB.`))
+  }
+  return data
+}
+
+export function readManifest(bytes: Uint8Array, repository: string, version: string) {
   if (bytes.length > manifestMaxBytes) throw new ExtensionReleaseError('INVALID_EXTENSION_MANIFEST')
   const input = json(bytes)
   if (input && typeof input === 'object' && ('formatVersion' in input && input.formatVersion !== 1
@@ -71,6 +95,7 @@ function readManifest(bytes: Uint8Array, repository: string, version: string) {
   if (!parsed.success) throw new ExtensionReleaseError('INVALID_EXTENSION_MANIFEST', undefined, fileIssues(manifestPath, fieldIssues(parsed.error)))
   const manifest = parsed.data
   if (manifest.repository !== repository || manifest.version !== version) throw new ExtensionReleaseError('EXTENSION_SOURCE_MISMATCH')
+  // An icon alone is not an extension, so it doesn't count here. Its .png can't share a path with the others.
   const paths = [
     ...manifest.widgets.map(widget => widget.path), ...(manifest.capabilities ?? []).map(capability => capability.path),
     ...(manifest.runtime ? [manifest.runtime.module.path] : []),
@@ -156,5 +181,6 @@ export async function validateExtensionRelease(
     try { runtimeModule = new TextDecoder('utf-8', { fatal: true }).decode(data) }
     catch { throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssue(ref.path, 'The module is not UTF-8 text.')) }
   }
-  return { manifest, widgets, capabilities, runtimeModule, manifestDigest: sha256(bytes) }
+  const iconFile = manifest.iconFile && await readIconFile(manifest.iconFile, read)
+  return { manifest, widgets, capabilities, runtimeModule, iconFile, manifestDigest: sha256(bytes) }
 }

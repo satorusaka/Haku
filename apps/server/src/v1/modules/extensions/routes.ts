@@ -16,11 +16,12 @@ import { createGitHubExtensions, parseRepositoryUrl } from './github.ts'
 import type { GitHubRawReader, GitHubReader, StagedExtension } from './github.ts'
 import {
   addExtensionSource, extensionImpact, getInstalledExtension, getExtensionRelease, installExtension, listExtensionSources,
-  listInstalledExtensions, removeExtension, removeExtensionSource, rollbackExtension, updateExtension,
+  listInstalledExtensions, removeExtension, removeExtensionSource, rollbackExtension, storedExtensionIcon, updateExtension,
 } from './store.ts'
 import { createExtensionUpdates } from './updates.ts'
 import type { ExtensionUpdateOptions, ExtensionUpdates, UpdatePolicy } from './updates.ts'
 import { listUpdateStates, readUpdateState } from './update-state.ts'
+import { immutable } from '../backgrounds/routes.ts'
 import { noticeStudio } from '../studio/changes.ts'
 
 const base = '/api/v1/extensions'
@@ -32,6 +33,7 @@ const versionQuery = z.strictObject({ version: extensionVersionSchema.optional()
 const requiredVersionQuery = z.strictObject({ version: extensionVersionSchema })
 const repositoryQuery = z.strictObject({ repository: extensionRepositorySchema })
 const releaseQuery = versionQuery.extend(repositoryQuery.shape)
+const iconQuery = releaseQuery.extend({ version: extensionVersionSchema, digest: extensionDigestSchema })
 const approval = z.strictObject({
   version: extensionVersionSchema, manifestDigest: extensionDigestSchema,
   commit: z.string().regex(/^[a-f0-9]{40}$/), githubId: z.string().regex(/^[1-9][0-9]{0,15}$/),
@@ -192,6 +194,18 @@ export function registerExtensionRoutes(
     if (!(await listInstalledExtensions(pool)).some(item => item.repository === repository)) await sourceFor(repository)
     const items = await github.releases(repository)
     return { items, latestCompatible: items.find(item => !item.prerelease && item.compatibility === 'compatible')?.version ?? null }
+  })
+
+  // Named by its file's digest, so a browser can keep it for good.
+  app.get(base + '/icon', async (request, reply) => {
+    await requireOwner(pool, request)
+    const { repository, version, digest } = validate(iconQuery, request.query)
+    let icon = await storedExtensionIcon(pool, repository, digest)
+    if (!icon) {
+      if (!(await listInstalledExtensions(pool)).some(item => item.repository === repository)) await sourceFor(repository)
+      icon = await github.icon(repository, version, digest)
+    }
+    return reply.header('Cache-Control', immutable).type('image/webp').send(icon)
   })
 
   app.get(base + '/installed', async request => {

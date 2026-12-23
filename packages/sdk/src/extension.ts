@@ -11,6 +11,8 @@ export type ExtensionSetting = NonNullable<NonNullable<ManifestInput['connection
 export type CapabilityDefinition = V2CapabilityDefinition
 
 export type ExtensionConfig = Pick<ManifestInput, 'id' | 'title' | 'description' | 'icon' | 'credit' | 'repository' | 'version'> & {
+  /** The extension's own icon: a 512×512 PNG, relative to haku.config.ts. Studio shows it in place of `icon`. */
+  iconFile?: string
   /** Widgets built with `haku-sdk/widgets`. */
   widgets?: WidgetManifest[]
   capabilities?: CapabilityDefinition[]

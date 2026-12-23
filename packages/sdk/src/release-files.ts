@@ -86,7 +86,7 @@ function widgetProblems(widget: WidgetManifest, registry: WidgetRegistry) {
 
 /** Builds and checks a release. Throws `ExtensionProblem` with everything Haku would refuse. */
 export async function buildRelease(root: string, given?: ExtensionConfig): Promise<Release> {
-  const { widgets = [], capabilities = [], settings, apiKey, runtime, ...about } = given ?? await loadConfig(root)
+  const { widgets = [], capabilities = [], settings, apiKey, runtime, iconFile, ...about } = given ?? await loadConfig(root)
   const notWidgets = widgets.filter(widget => !widget || typeof widget !== 'object' || !isWidget(widget))
   if (notWidgets.length) throw new ExtensionProblem(['widgets: list widgets made with haku-sdk/widgets. A complication or anything else can’t ship in an extension.'])
   const registry: WidgetRegistry = { ...v2CapabilityRegistry(capabilities), ...standardRegistry }
@@ -105,9 +105,11 @@ export async function buildRelease(root: string, given?: ExtensionConfig): Promi
     widgets: byName(widgets, widget => widget.key).map(widget => add(`${widget.key}.widget.json`, Buffer.from(canonicalJson(widget)))),
     capabilities: byName(capabilities, capability => capability.name).map(capability => add(`${capability.name}.capability.json`, json(capability))),
   }
+  if (iconFile && !existsSync(resolve(root, iconFile))) throw new ExtensionProblem([`iconFile: there is no ${iconFile}.`])
   const module = runtime && await bundleModule(root, runtime.module)
   const manifestBytes = json({
     formatVersion: 1, ...about, compatibility: { serverMajor: 1 }, sdk: sdkVersion,
+    ...(iconFile ? { iconFile: add('icon.png', readFileSync(resolve(root, iconFile))) } : {}),
     widgets: listed.widgets, ...(capabilities.length ? { capabilities: listed.capabilities } : {}),
     ...(settings?.length || apiKey || runtime?.location
       ? { connection: { ...(runtime?.location ? { household: true } : {}), ...(settings?.length ? { settings } : {}), ...(apiKey ? { apiKey } : {}) } } : {}),

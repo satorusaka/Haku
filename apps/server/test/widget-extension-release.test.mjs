@@ -70,3 +70,27 @@ test('only Haku’s own repository can ship an extension named haku.', async () 
   assert.equal((await bundled('satorusaka/haku')).manifest.id, 'haku.weather')
   await rejected(bundled('example/bus'), 'INVALID_EXTENSION_MANIFEST')
 })
+
+test('an icon must be a 512 px PNG that matches its digest, and is not an extension alone', async () => {
+  const png = (width, height) => {
+    const bytes = Buffer.alloc(33)
+    bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    bytes.write('IHDR', 12, 'latin1')
+    bytes.writeUInt32BE(width, 16)
+    bytes.writeUInt32BE(height, 20)
+    return bytes
+  }
+  const definition = Buffer.from(JSON.stringify(capability))
+  const withIcon = (icon, digest = sha256(icon), capabilities = [{ path: 'release/count.json', sha256: sha256(definition) }], path = 'release/icon.png') =>
+    validateExtensionRelease(Buffer.from(JSON.stringify({
+      formatVersion: 1, id: 'example.bus', title: 'Bus', repository, version: '2.0.0', compatibility: { serverMajor: 1 }, widgets: [], capabilities,
+      iconFile: { path, sha256: digest },
+    })), repository, '2.0.0', async file => file === path ? icon : definition)
+  assert.deepEqual((await withIcon(png(512, 512))).iconFile, png(512, 512))
+  await rejected(withIcon(png(512, 256)), 'INVALID_EXTENSION_ARTIFACT')
+  await rejected(withIcon(Buffer.from('<svg/>')), 'INVALID_EXTENSION_ARTIFACT')
+  await rejected(withIcon(Buffer.concat([png(512, 512), Buffer.alloc(256 * 1024)])), 'INVALID_EXTENSION_ARTIFACT')
+  await rejected(withIcon(png(512, 512), '0'.repeat(64)), 'EXTENSION_ARTIFACT_MISMATCH')
+  await rejected(withIcon(png(512, 512), undefined, []), 'INVALID_EXTENSION_MANIFEST')
+  await rejected(withIcon(png(512, 512), undefined, undefined, 'release/icon.svg'), 'INVALID_EXTENSION_MANIFEST')
+})
