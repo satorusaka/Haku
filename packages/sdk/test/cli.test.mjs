@@ -152,6 +152,34 @@ test('preview serves the widgets to this machine only, and follows edits', async
   await reader.cancel()
 })
 
+test('init starts an extension that builds, with the author’s name and repository in it', async t => {
+  const { root, haku } = await sample(t)
+  const made = await haku('init', 'haku-bus-times', '--repository', 'https://github.com/Example/haku-bus-times')
+  assert.equal(made.code, 0, made.stderr)
+  assert.match(made.stdout, /Made Bus times in .*haku-bus-times\n[^]*cd haku-bus-times\n {2}npm install/)
+  assert.deepEqual(await haku('build', 'haku-bus-times'), { code: 0, stdout: '✓ Built Bus times 1.0.0 · 1 widget · module 4 KB\n', stderr: '' })
+  const manifest = JSON.parse(await readFile(join(root, 'haku-bus-times/haku-extension.json'), 'utf8'))
+  assert.deepEqual([manifest.id, manifest.title, manifest.repository, manifest.compatibility.haku], ['example.bus-times', 'Bus times', 'example/haku-bus-times', '0.2.0'])
+  const { name, devDependencies } = JSON.parse(await readFile(join(root, 'haku-bus-times/package.json'), 'utf8'))
+  assert.deepEqual([name, Object.keys(devDependencies)], ['haku-bus-times', ['typescript', '@types/node', 'haku-sdk']])
+  const again = await haku('init', 'haku-bus-times', '--repository', 'example/haku-bus-times')
+  assert.match(again.stderr, /already has an extension/)
+})
+
+test('init takes an odd name, and writes nothing over what is there or without a repository', async t => {
+  const { root, haku } = await sample(t)
+  assert.equal((await haku('init', 'one', '--name', "Bob's \\ buses", '--repository', 'haku/one')).code, 0)
+  assert.match((await haku('build', 'one')).stdout, /Built Bob's \\ buses 1\.0\.0/)
+  assert.equal(JSON.parse(await readFile(join(root, 'one/haku-extension.json'), 'utf8')).id, 'my.haku.one')
+  assert.match((await haku('init')).stderr, /Name a folder/)
+  assert.match((await haku('init', 'two')).stderr, /--repository: Name the GitHub repository/)
+  await mkdir(join(root, 'three'))
+  await writeFile(join(root, 'three/package.json'), '{}')
+  assert.match((await haku('init', 'three', '--repository', 'example/three')).stderr, /package\.json is already there\. Nothing was written/)
+  assert.deepEqual(await readdir(join(root, 'three')), ['package.json'])
+  assert.ok(!(await readdir(root)).includes('two'))
+})
+
 test('the getting started guide prints the sample extension', async () => {
   const files = await guideFiles()
   assert.deepEqual([...files.keys()].sort(), ['haku.config.ts', 'src/module.ts', 'src/widget.ts', 'test/module.test.ts', 'tsconfig.json'])

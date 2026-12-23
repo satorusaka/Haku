@@ -2,16 +2,17 @@
 
 An extension adds widgets to Haku, and can bring a small module that connects an outside service. It lives in its own GitHub repository. You need Node 22.18 or newer (24.0 or newer on the 24 line), and Google Chrome or Chromium for the last check.
 
-This page builds a widget that shows the fine dust in the air around the home. The finished files are in [examples/air-quality](../../examples/air-quality).
+This page builds a widget that shows the fine dust in the air around the home. `haku init` starts you with the same files, which are also in [examples/air-quality](../../examples/air-quality).
 
-## 1. Set up a folder
+## 1. Start the project
 
 ```sh
-mkdir haku-air-quality && cd haku-air-quality
-npm init --yes
-npm pkg set type=module
-npm install --save-dev haku-sdk typescript @types/node
+npx haku-sdk init haku-air-quality
+cd haku-air-quality
+npm install
 ```
+
+`init` asks for a name and the GitHub repository people will install the extension from. It writes a small extension that already works: the files this page explains, with your name and repository in them. Change them into your own. `haku.config.ts` gets the oldest Haku this SDK builds for, so the extension works for the most people.
 
 Node runs TypeScript files as they are, so imports name the `.ts` file. `tsconfig.json`:
 
@@ -138,8 +139,9 @@ import { startModule } from 'haku-sdk/testing'
 
 const household = { latitude: 1.29027, longitude: 103.85196, timeZone: 'Asia/Singapore' }
 
-test('reads the levels at the rounded location', async () => {
-  await using module = await startModule({ household, respond: () => Response.json({ current: { pm2_5: 12.4, pm10: null } }) })
+test('reads the levels at the rounded location', async t => {
+  const module = await startModule({ household, respond: () => Response.json({ current: { pm2_5: 12.4, pm10: null } }) })
+  t.after(() => module.stop())
   assert.deepEqual((await module.catalog()).map(({ label }) => label), ['PM2.5', 'PM10'])
   assert.deepEqual(await module.refresh(), [
     { key: 'pm2_5', capability: 'sensor.number.v1', value: { value: 12.4, unit: 'µg/m³', digits: 0 } },
@@ -148,14 +150,15 @@ test('reads the levels at the rounded location', async () => {
   assert.equal(module.requests[0]!.url.searchParams.get('latitude'), '1.29')
 })
 
-test('says so when the service is down', async () => {
-  await using module = await startModule({ household, respond: () => new Response('', { status: 503 }) })
+test('says so when the service is down', async t => {
+  const module = await startModule({ household, respond: () => new Response('', { status: 503 }) })
+  t.after(() => module.stop())
   await module.catalog()
   await assert.rejects(module.refresh(), /answered 503/)
 })
 ```
 
-`startModule` runs the module in the sandbox Haku uses, with the same request checks and limits. Your test answers its requests and sets the time.
+`startModule` runs the module in the sandbox Haku uses, with the same request checks and limits. Your test answers its requests and sets the time. Call `stop()` when the test ends.
 
 ```sh
 npx tsc && node --test
@@ -191,7 +194,7 @@ Use the address you open Studio at. `haku dev` shows a code the first time: ente
 
 The access is for this extension only. Haku ends it after 30 days without use, or when you remove the computer in Studio.
 
-A test build replaces the published version if you have it installed. The extension's page has **Go back** to return to it, with its data as it was. Add `*.haku` to your `.gitignore`.
+A test build replaces the published version if you have it installed. The extension's page has **Go back** to return to it, with its data as it was.
 
 ## 8. Release it
 

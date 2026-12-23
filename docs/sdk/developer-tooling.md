@@ -6,6 +6,7 @@ See the [widget SDK](widgets/README.md) for how widgets are written.
 
 | Command | What it does |
 | --- | --- |
+| `haku init` | [Starts a new extension](getting-started.md#1-start-the-project) from a small one that works, with your name and repository in it |
 | `haku check` | Builds in memory and runs the server's own release check, with the line of your source each widget problem comes from |
 | `haku build` | Writes `haku-extension.json` and `release/`, digests included |
 | `haku preview` | Draws every widget at every size with Haku's renderer in dark, light and tinted, and follows edits |

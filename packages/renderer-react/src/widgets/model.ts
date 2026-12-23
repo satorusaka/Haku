@@ -54,7 +54,7 @@ export interface WidgetResource {
 }
 
 /** `entry`: the key (resource id) of the list input entry whose control sent it (HAK-482). */
-export interface WidgetIntent { input: string; action: string; args: Record<string, number | boolean | string>; entry?: string }
+export interface WidgetIntent { input: string; action: string; args: Record<string, number | boolean | string>; entry?: string; /** The key of the list row whose button sent it (HAK-616). */ row?: string }
 export interface WidgetProps {
   resolveAsset?: (id:unknown)=>string | undefined
   manifest: WidgetManifest

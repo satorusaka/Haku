@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { button, fitList, input, pager, repeatList, stack, text, widget } from '../../sdk/src/widgets/index.ts'
+import { placedGrants, standardRegistry, validateManifest } from '../src/widgets/index.ts'
+
+const string = maxLength => ({ type: 'string', maxLength })
+const capability = { report: { type: 'object', required: ['items'], properties: { items: { type: 'array', maxItems: 40, items: { type: 'object', required: ['id', 'name', 'size', 'ready', 'long', 'note'],
+  properties: { id: string(64), name: string(64), size: { type: 'integer' }, ready: { type: 'boolean' }, long: string(400), note: { ...string(64), nullable: true } } } } } },
+actions: { update: { args: { type: 'object', required: ['container'], properties: { container: string(64), force: { type: 'boolean' } } } }, updateAll: { args: { type: 'object', required: [], properties: {} } } } }
+const registry = { ...standardRegistry, 'demo.updates.v1': capability }
+const updates = input('updates', 'demo.updates.v1'), other = input('other', 'demo.updates.v1')
+const update = (args, source = updates) => button(undefined, source.action('update'), { label: 'Update', shape: 'pill', size: 'small', icon: 'download', args })
+const list = (row, options = {}) => fitList(updates.field('items'), { limit: 40, key: item => item.id, overflow: 'page', row: item => stack({ axis: 'horizontal' }, text(item.name), row(item)), ...options })
+const tile = (...children) => widget('demo.rows', '1.0.0', 'Rows', [updates, other], { '4x4': stack({ axis: 'vertical', fill: true }, ...children) })
+const codes = (...children) => validateManifest(tile(...children), registry).map(issue => issue.code)
+
+test('a keyed list may hold buttons whose arguments read their row (HAK-616)', () => {
+  const manifest = tile(list(item => update({ container: item.id, force: true })))
+  assert.deepEqual(validateManifest(manifest, registry), [])
+  assert.deepEqual(manifest.layouts[0].root.children[0].key, { ref: '$item.id' })
+  // Fitted lists that say "N more" may hold them too, and publishing grants the action.
+  assert.deepEqual(codes(list(item => update({ container: item.id }), { overflow: undefined })), [])
+  assert.deepEqual(placedGrants(manifest, ['4x4'], registry), { updates: ['update'] })
+})
+
+test('a row button needs a key, a list that stays still, and its own input (HAK-616)', () => {
+  const row = item => update({ container: item.id })
+  assert.deepEqual(codes(list(row, { key: undefined })), ['LIST_KEY'])
+  assert.deepEqual(codes(list(row, { overflow: 'scroll' })), ['LIST_CONTROL'])
+  assert.deepEqual(codes(list(item => update({ container: item.id }, other))), ['ACTION_INPUT'])
+  assert.deepEqual(codes(repeatList(updates.field('items'), { limit: 4, item: row })), ['NESTED_CONTROL'])
+  for (const key of ['ready', 'note', 'long']) assert.ok(codes(list(row, { key: item => item[key] })).includes('LIST_KEY') || key === 'ready', key)
+  assert.deepEqual(codes(list(row, { key: item => item.ready })), ['FIELD_TYPE'])
+})
+
+test('row arguments must fit the action (HAK-616)', () => {
+  assert.deepEqual(codes(list(item => update({ container: item.size }))), ['FIELD_TYPE'])
+  assert.deepEqual(codes(list(item => update({ container: item.nope }))), ['FIELD_MISSING'])
+  assert.deepEqual(codes(list(item => update({ force: item.ready }))), ['ACTION_ARGUMENT'])
+  assert.deepEqual(codes(list(item => update({ container: item.id, extra: item.id }))), ['ACTION_ARGUMENT'])
+  assert.deepEqual(codes(list(() => update({ container: updates.field('items') }))), ['ACTION_ARGUMENT'])
+  // Outside a list there is no row to read.
+  assert.deepEqual(codes(update({ container: { ref: '$item.id' } })), ['ACTION_ARGUMENT'])
+})
+
+test('a paged list is plain, and a pager turns the one paged list of its layout (HAK-616)', () => {
+  const row = item => text(item.name)
+  assert.deepEqual(codes(pager(), list(row)), [])
+  assert.deepEqual(codes(pager({ count: false }), list(row)), [])
+  assert.deepEqual(codes(pager()), ['PAGER_LIST'])
+  assert.deepEqual(codes(pager(), list(row, { overflow: 'scroll' })), ['PAGER_LIST'])
+  assert.deepEqual(codes(pager(), list(row), list(row)), ['PAGER_LIST'])
+  assert.deepEqual(codes(pager(), pager(), list(row)), ['PAGER_LIST'])
+  assert.deepEqual(codes(list(() => pager())), ['NESTED_CONTROL'])
+  assert.deepEqual(codes(list(row, { remainderNoun: { one: 'update', other: 'updates' } })), ['LIST_PAGE'])
+})
