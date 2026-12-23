@@ -16,7 +16,7 @@ import { createRuntimeStore } from './runtime/store.ts'
 
 /** HAKU_HOME_ASSISTANT_EXTENSION=off goes back to the built-in connection, as does running no extension code at all. */
 export const homeAssistantExtensionOn = (env: NodeJS.ProcessEnv) =>
-  env.HAKU_HOME_ASSISTANT_EXTENSION !== 'off' && env.HAKU_V1_EXTENSION_RUNTIME !== 'off'
+  env.HAKU_HOME_ASSISTANT_EXTENSION !== 'off' && env.HAKU_EXTENSION_RUNTIME !== 'off'
 
 type Row = { id: string; endpoint: string; secret: string | null; settings: string | null }
 

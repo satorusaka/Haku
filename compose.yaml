@@ -42,7 +42,7 @@ services:
       <<: *haku-db
       HAKU_DB_USER: haku_migrator
       HAKU_DB_PASSWORD_FILE: /run/secrets/db_migration_password
-      HAKU_V1_SERVING_ROLE: haku_app
+      HAKU_SERVING_ROLE: haku_app
     secrets: [db_migration_password]
     networks: [data]
 
@@ -61,9 +61,9 @@ services:
       HAKU_DB_USER: haku_app
       HAKU_DB_PASSWORD_FILE: /run/secrets/db_app_password
       HAKU_ORIGIN: ${HAKU_ORIGIN:-}
-      HAKU_V1_EXTENSION_CATALOG: ${HAKU_V1_EXTENSION_CATALOG:-}
-      HAKU_V1_GITHUB_CLIENT_ID: ${HAKU_V1_GITHUB_CLIENT_ID:-}
-      HAKU_V1_EXTENSION_AUTO_UPDATES: ${HAKU_V1_EXTENSION_AUTO_UPDATES:-}
+      HAKU_EXTENSION_CATALOG: ${HAKU_EXTENSION_CATALOG:-}
+      HAKU_GITHUB_CLIENT_ID: ${HAKU_GITHUB_CLIENT_ID:-}
+      HAKU_EXTENSION_AUTO_UPDATES: ${HAKU_EXTENSION_AUTO_UPDATES:-}
       HAKU_HOME_ASSISTANT_EXTENSION: ${HAKU_HOME_ASSISTANT_EXTENSION:-}
       HAKU_TRUSTED_PROXIES: ${HAKU_TRUSTED_PROXIES:-}
       HAKU_CACHE_DIR: /var/cache/haku

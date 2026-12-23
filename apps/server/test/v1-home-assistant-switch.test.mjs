@@ -33,7 +33,7 @@ async function waitFor(poll, what) {
 test('the extension is the Home Assistant connection unless this server turns it, or all extension code, off', () => {
   assert.equal(homeAssistantExtensionOn({}), true)
   assert.equal(homeAssistantExtensionOn({ HAKU_HOME_ASSISTANT_EXTENSION: 'off' }), false)
-  assert.equal(homeAssistantExtensionOn({ HAKU_V1_EXTENSION_RUNTIME: 'off' }), false)
+  assert.equal(homeAssistantExtensionOn({ HAKU_EXTENSION_RUNTIME: 'off' }), false)
 })
 
 test('Home Assistant connections move to the extension and back in place', { skip: !database || !address, timeout: 90000 }, async t => {

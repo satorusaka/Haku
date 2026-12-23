@@ -95,7 +95,7 @@ export type ExtensionUpdateOptions = {
   /** Sends what an activation changed to displays and connections. */
   notify: (result: Activation) => Activation
   now?: () => number
-  /** False keeps checking and notifying but never applies on its own (HAKU_V1_EXTENSION_AUTO_UPDATES=off). */
+  /** False keeps checking and notifying but never applies on its own (HAKU_EXTENSION_AUTO_UPDATES=off). */
   autoApply?: boolean
   /** A running connection's counters, for judging an update (HAK-515). Undefined when it isn't running. */
   health?: (integrationId: string) => Promise<ConnectionHealth | undefined>

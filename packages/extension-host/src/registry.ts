@@ -89,11 +89,11 @@ export const isRuntimeEndpoint = (endpoint: string) => URL.parse(endpoint)?.prot
  */
 export function loadRuntimeModuleRegistry(path: string): RuntimeModuleRegistry {
   const parsed = registrySchema.safeParse(JSON.parse(readFileSync(path, 'utf8')))
-  if (!parsed.success) throw new Error(`HAKU_V1_EXTENSION_RUNTIME_DEV: ${z.prettifyError(parsed.error)}`)
+  if (!parsed.success) throw new Error(`HAKU_EXTENSION_RUNTIME_DEV: ${z.prettifyError(parsed.error)}`)
   const modules = new Map<string, RuntimeModuleDefinition>()
   for (const [name, entry] of Object.entries(parsed.data.modules)) {
     const code = readFileSync(resolve(dirname(path), entry.module), 'utf8')
-    if (Buffer.byteLength(code) > 1024 * 1024) throw new Error(`HAKU_V1_EXTENSION_RUNTIME_DEV: the ${name} module is over 1 MiB.`)
+    if (Buffer.byteLength(code) > 1024 * 1024) throw new Error(`HAKU_EXTENSION_RUNTIME_DEV: the ${name} module is over 1 MiB.`)
     modules.set(name, { name, code, runtime: entry.runtime, trustedCertificates: entry.trustedCertificates })
   }
   return modules

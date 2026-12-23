@@ -40,9 +40,9 @@ Edit `.env` to configure the deployment. The container uses its own database set
 | --- | --- |
 | `HAKU_IMAGE` | `haku:local` for the source build or the immutable image reference for a packaged v1 build. |
 | `HAKU_POSTGRES_IMAGE` | `haku-postgres:local` for the source build or the matching PostgreSQL image digest for a packaged v1 build. |
-| `HAKU_V1_EXTENSION_CATALOG` | Optional public GitHub repository URL for the curated extension catalog |
-| `HAKU_V1_GITHUB_CLIENT_ID` | Optional client id of a GitHub OAuth app with device flow enabled. Studio then offers "Connect GitHub", which raises extension reads from 60 GitHub API calls an hour for the network to the account's limit. No client secret is needed. |
-| `HAKU_V1_EXTENSION_AUTO_UPDATES` | Optional. `off` stops extensions updating on their own, whatever the Owner's update rule says. Haku still checks for updates every day and lists them in Studio's notifications. |
+| `HAKU_EXTENSION_CATALOG` | Optional public GitHub repository URL for the curated extension catalog |
+| `HAKU_GITHUB_CLIENT_ID` | Optional client id of a GitHub OAuth app with device flow enabled. Studio then offers "Connect GitHub", which raises extension reads from 60 GitHub API calls an hour for the network to the account's limit. No client secret is needed. |
+| `HAKU_EXTENSION_AUTO_UPDATES` | Optional. `off` stops extensions updating on their own, whatever the Owner's update rule says. Haku still checks for updates every day and lists them in Studio's notifications. |
 | `HAKU_HOME_ASSISTANT_EXTENSION` | Optional. Home Assistant runs as an extension that comes with Haku. `off` moves its connections back to the one built into the server when Haku next starts, and removing it moves them to the extension again. Connections keep their widgets, settings and sign-in both ways. |
 | `HAKU_ORIGIN` | The stable trusted HTTPS origin for Studio, display launch, and OIDC |
 | `HAKU_BIND_ADDRESS` | Address on the Docker host for the published app port. Defaults to `127.0.0.1`. |

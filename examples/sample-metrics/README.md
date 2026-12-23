@@ -37,7 +37,7 @@ npm run haku -- dev examples/sample-metrics/releases/1.1.0 --settings settings.j
 1. Copy the files inside `releases/1.0.0` to the root of a public GitHub repository. Change the example `repository` value in `haku-extension.json` to its lowercase `owner/repo`.
 2. If you edit the widget JSON or `runtime.js`, replace its SHA-256 in the manifest using `shasum -a 256 <file>`. Validate the complete release directory again before committing.
 3. Tag that commit `v1.0.0` and publish a GitHub release. Repeat with the 1.1.0 release files and tag.
-4. Add the public repository in Studio's Extensions, or put the sample catalog file at the root of a curated repository with the real source and version. Point `HAKU_V1_EXTENSION_CATALOG` at the curated repository's GitHub URL.
+4. Add the public repository in Studio's Extensions, or put the sample catalog file at the root of a curated repository with the real source and version. Point `HAKU_EXTENSION_CATALOG` at the curated repository's GitHub URL.
 
 Install the release (Studio asks you to allow its code), then choose Add integration and Sample storage metrics, and enter the metrics address and token. Bind the installed storage widget to either resource. [Extension guide](../../docs/sdk/extensions.md)
 

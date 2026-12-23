@@ -68,7 +68,7 @@ async function checkRoleSeparation(client: Client, servingRole: string) {
             OR privileged.rolname IN ('pg_read_all_data', 'pg_write_all_data'))
           AND pg_has_role(role.oid, privileged.oid, 'MEMBER')) AS allowed
     FROM pg_catalog.pg_roles role WHERE role.rolname = $1`, [servingRole])
-  if (!role?.allowed) throw new V1StartupError('Set HAKU_V1_SERVING_ROLE to a separate, unprivileged PostgreSQL login.')
+  if (!role?.allowed) throw new V1StartupError('Set HAKU_SERVING_ROLE to a separate, unprivileged PostgreSQL login.')
   return role.identifier
 }
 

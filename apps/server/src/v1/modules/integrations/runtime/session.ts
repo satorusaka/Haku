@@ -51,7 +51,7 @@ export type { RuntimeHistoryOutcome } from '@haku/extension-host/history'
 import type { EventSink } from '@haku/extension-host/events'
 
 export type RuntimeOptions = {
-  /** The kill switch: HAKU_V1_EXTENSION_RUNTIME=off refuses every module, installed or registered. */
+  /** The kill switch: HAKU_EXTENSION_RUNTIME=off refuses every module, installed or registered. */
   runtimeDisabled?: boolean
   /** Development registry modules, by name. Installed extensions bring their own module with the connection. */
   runtimeModules?: RuntimeModuleRegistry
