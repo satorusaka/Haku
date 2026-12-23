@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
 import { displayReport, spaceArtworkRoute, type ArtworkRoute } from '../runtime/artwork.ts'
-import { servesArtworkSql } from '../integrations/providers.ts'
+import { managedIntegrationSql, servesArtworkSql } from '../integrations/providers.ts'
 import { convertReport, readHouseholdUnits } from '../runtime/units.ts'
 import type { V1HouseholdFormats } from '@haku/contracts'
 import type { CalendarColor } from '@haku/contracts/widgets'
@@ -85,7 +85,7 @@ function likePattern(text: string) {
 
 /** The Owner's view of one integration's catalog, including disabled resources. */
 export async function listIntegrationResources(db: PoolClient, integrationId: string, after: string | null, limit: number, observations?: ObservationCache) {
-  const integration = await db.query('SELECT 1 FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL', [integrationId])
+  const integration = await db.query(`SELECT 1 FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL AND ${managedIntegrationSql()}`, [integrationId])
   if (!integration.rowCount) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
   const { rows } = await db.query<CatalogRow>(`
     SELECT ${resourceSummary}, resource.external_key AS key, resource.disabled_at AS "disabledAt", ${publishedWidgetCount}
@@ -152,7 +152,7 @@ export async function readSpaceResourceValues(
 export async function setResourceEnabled(db: PoolClient, integrationId: string, resourceId: string, enabled: boolean) {
   // Command intake and publication hold the integration row, so this waits for them and they see the result.
   const integration = await db.query(
-    'SELECT 1 FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL FOR UPDATE', [integrationId],
+    `SELECT 1 FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL AND ${managedIntegrationSql()} FOR UPDATE`, [integrationId],
   )
   if (!integration.rowCount) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
   const { rows: [current] } = await db.query<{ enabled: boolean; retired: boolean }>(`

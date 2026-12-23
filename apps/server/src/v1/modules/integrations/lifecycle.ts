@@ -27,7 +27,9 @@ import {
   HomeAssistantSignInRejected, homeAssistantAuthorizeUrl, homeAssistantClientId, homeAssistantOAuthCredential,
   readHomeAssistantCredential, requestHomeAssistantTokens, revokeHomeAssistantSignIn,
 } from './providers/home-assistant/oauth.ts'
-import { providerOf, runtimeCredential } from './providers.ts'
+import { connectHakuStatus } from './providers/haku/session.ts'
+import type { HakuStatusOptions } from './providers/haku/session.ts'
+import { hakuProvider, providerOf, runtimeCredential } from './providers.ts'
 import { createSignInCoordinator, providerCode, signInRedirectUri } from './sign-in.ts'
 import type { PendingSignIn } from './sign-in.ts'
 import { connectRuntimeModule, moduleProblem } from './runtime/session.ts'
@@ -43,7 +45,7 @@ import { testDeviceAddress } from './runtime/address-test.ts'
 import { testEndpoint } from './endpoint-test.ts'
 import { defaultRunnerLimits } from '@haku/extension-host/protocol'
 import {
-  adoptProviderInstance, createIntegration, readIntegration, readIntegrationConfiguration, recordIntegrationStatus, renameIntegration, replaceIntegrationConfiguration, replaceIntegrationSettings,
+  adoptProviderInstance, createIntegration, ensureHakuIntegration, readIntegration, readIntegrationConfiguration, recordIntegrationStatus, renameIntegration, replaceIntegrationConfiguration, replaceIntegrationSettings,
   requestIntegrationReconnect, resetIntegrations, retireIntegration, setIntegrationEnabled,
 } from './lifecycle-store.ts'
 import type { Status } from './lifecycle-store.ts'
@@ -56,6 +58,8 @@ import type { CatalogResourceIdentity } from './observations.ts'
 type SocketOptions = Parameters<typeof connectHomeAssistant>[2] & RuntimeOptions & {
   /** Tests only: how long Studio's use of values lasts after it last asked. */
   studioLingerMs?: number
+  /** What Haku reports about itself to widgets (HAK-607). Without it there is nothing to bind those widgets to. */
+  hakuStatus?: HakuStatusOptions
 }
 /** A connection's session. Home Assistant also fetches media artwork (HAK-132). */
 type Session = {
@@ -262,7 +266,7 @@ export function createIntegrationLifecycle(
     const { generation } = stored
     let { providerInstanceId } = stored
     changed(id)
-    if (!providerInstanceId && stored.kind !== 'home-assistant') {
+    if ((!providerInstanceId && stored.kind !== 'home-assistant') || (stored.kind === hakuProvider && !socketOptions?.hakuStatus)) {
       await recordIntegrationStatus(pool, id, generation, 'incompatible')
       return { status: 'incompatible', reachedBaseline: false } as const
     }
@@ -272,7 +276,8 @@ export function createIntegrationLifecycle(
       ? await connectionContext(pool, await readConnectionDeclaration(pool, stored.extensionId), stored.settings) : undefined
     const runtimeModule = provider.execution === 'sandbox' ? await readRuntimeModule(pool, stored.endpoint, stored.extensionId)
       ?? socketOptions?.runtimeModules?.get(URL.parse(stored.endpoint)?.hostname ?? '') : undefined
-    observations.begin(id, generation, runtimeModule && runtimeModule.runtime.refreshSeconds * 1000, runtimeModule?.runtime.live)
+    const haku = provider.execution === 'server' ? socketOptions?.hakuStatus : undefined
+    observations.begin(id, generation, runtimeModule && runtimeModule.runtime.refreshSeconds * 1000, haku ? 'used' : runtimeModule?.runtime.live)
     // A provider that doesn't answer calendar ranges itself gets them derived from the events its calendars report.
     const derivedRanges = provider.features.calendarRanges === 'derived'
     const onRejected = (count: number) => { rejected.set(id, Math.min((rejected.get(id) ?? 0) + count, Number.MAX_SAFE_INTEGER)) }
@@ -331,7 +336,13 @@ export function createIntegrationLifecycle(
         if (!up) changed(id)
       }
       const connection = { integrationId: id, ...stored, capabilities, onRejected, refusedAccounts: refusedAccounts.get(id), onAccounts: () => changed(id), onLive, used: () => use.keys(id), onFollow: (keys: readonly string[]) => observations.setFollowed(id, generation, keys), context, runtimeModule, persistent: true }
-      const session: Session = await connectorFor(stored.kind)(connection, onUpdate, { ...socketOptions, runtimeStore })
+      const session: Session = stored.kind === hakuProvider ? await connectHakuStatus({
+        pool, ...connection, watchIntegrations: listen => {
+          const listener = (changedId: string, change: IntegrationChange) => { if (changedId !== id && change.kind === 'state') listen() }
+          listeners.add(listener)
+          return () => { listeners.delete(listener) }
+        },
+      }, onUpdate, haku!) : await connectorFor(stored.kind)(connection, onUpdate, { ...socketOptions, runtimeStore })
       connected.set(id, { generation, session, pending })
       if (signal.aborted) session.close()
       else signal.addEventListener('abort', session.close, { once: true })
@@ -957,6 +968,7 @@ export function createIntegrationLifecycle(
     },
     async start() {
       lastHousehold = await currentHousehold()
+      if (socketOptions?.hakuStatus) await ensureHakuIntegration(pool, cipher)
       for (const id of await resetIntegrations(pool)) wake(id)
     },
     async close() {

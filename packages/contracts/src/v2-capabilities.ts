@@ -2,6 +2,7 @@
 // actions it accepts, in a bounded subset of JSON Schema. One definition drives three things: the validator
 // for reports and action arguments, the typed contract the widget validator checks binds against, and a
 // worst-case report used for publish-time size checks.
+import { hakuCapabilityDefinitions } from './v2-haku-capabilities.ts'
 import { z } from 'zod'
 
 export const v2CapabilityReportMaxBytes = 64 * 1024
@@ -703,6 +704,7 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
     },
     actions: {},
   },
+  ...hakuCapabilityDefinitions,
 ]
 
 export const v2StandardCapabilities: V2CapabilityRegistry = v2CapabilityRegistry(v2StandardCapabilityDefinitions)

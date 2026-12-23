@@ -8,6 +8,7 @@ import { z } from 'zod'
 import type { integrationCredentialCipher } from './credentials.ts'
 import type { CatalogResourceIdentity } from './observations.ts'
 import { providerKinds, providerOf } from './providers.ts'
+import type { ProviderKind } from './providers.ts'
 
 const displayText = z.string().min(1).max(120).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
 const generationSchema = z.uuid()
@@ -80,7 +81,7 @@ export async function registerIntegration(db: PoolClient, cipher: CredentialCiph
 export async function beginCatalogConnection(db: PoolClient, cipher: CredentialCipher, integrationId: string) {
   const generation = randomUUID()
   const { rows: [connection] } = await db.query<{
-    kind: IntegrationKind; endpoint: string; secret_envelope: string; provider_instance_id: string | null
+    kind: ProviderKind; endpoint: string; secret_envelope: string; provider_instance_id: string | null
     extension_id: string | null; settings_envelope: string | null; runtime_location: 'coarse' | null; runtime_certificates: Record<string, string> | null
   }>(`
     UPDATE haku_v1.integrations SET connection_generation = $2, catalog_sequence = 0, status = 'connecting'

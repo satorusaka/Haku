@@ -16,7 +16,7 @@ Extensions have a new look, and show what an update brings before you install it
 - **Extension pages:** see an extension’s widgets, access, connections and earlier versions in one place. Installed also shows memory use.
 - **Icons:** extensions can have their own icon. Haku 0.1 can’t install a release that includes one.
 - **For extension developers:** try your own extension from a file before you publish it, with `haku pack` and Developer mode under Extensions › Sources. `haku-sdk` has ready-made buttons, and an extension can name the oldest Haku it works on.
-- **About:** shows the database version. The Diagnostics page is gone, because Overview, Integrations and About cover it.
+- **Haku status:** four new widgets show whether your integrations and displays are working, and what has an update. About shows the database version, and replaces the Diagnostics page together with Overview and Integrations.
 
 ## 0.1.0
 

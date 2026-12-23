@@ -1,10 +1,10 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type RefObject } from "react"
 import { flushSync } from "react-dom"
 import { SearchField } from "@/components/haku/search-field"
-import { referenceProfile } from "@haku/contracts"
+import { hakuCapabilities, referenceProfile } from "@haku/contracts"
 import { DisplaySurface } from "@haku/renderer-react"
 import { WidgetPreview as PackagePreview } from "@haku/renderer-react/widgets"
-import { BulbIcon, Cancel01Icon, Clock01Icon, SlidersHorizontalIcon, DashboardSquare01Icon, GridViewIcon, MusicNote01Icon, PuzzleIcon, SnowflakeIcon, SunCloud01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
+import { BulbIcon, Cancel01Icon, Clock01Icon, SlidersHorizontalIcon, DashboardSquare01Icon, GridViewIcon, MusicNote01Icon, PuzzleIcon, ServerStack01Icon, SnowflakeIcon, SunCloud01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
@@ -30,6 +30,7 @@ export const categories: Category[] = [
   { id: "climate", label: "Climate", icon: SnowflakeIcon },
   { id: "weather", label: "Weather", icon: SunCloud01Icon },
   { id: "sensors", label: "Sensors", icon: ThermometerIcon },
+  { id: "haku", label: "Haku", icon: ServerStack01Icon },
   { id: "other", label: "Other", icon: DashboardSquare01Icon },
 ]
 
@@ -48,6 +49,7 @@ export function categoryOf(entry: CatalogEntry) {
   if (capabilities.includes("media.playback.v1") || isPhotoWidget(entry.manifest)) return "media"
   if (capabilities.includes("calendar.events.v1") || capabilities.includes("calendar.range.v1")) return "time"
   if (isTimeWidget(entry.manifest)) return "time"
+  if (capabilities.some(capability => hakuCapabilities.has(capability))) return "haku"
   return "other"
 }
 

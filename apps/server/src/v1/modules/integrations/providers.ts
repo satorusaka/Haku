@@ -12,7 +12,9 @@ export const homeAssistantExtension = 'haku.home-assistant'
 export const runtimeCredential = 'haku-runtime'
 
 export const providerKinds = ['home-assistant', 'extension'] as const
-export type ProviderKind = typeof providerKinds[number]
+/** Haku reporting on itself to widgets (HAK-607). It has a connection like any provider, but nobody adds or manages it. */
+export const hakuProvider = 'haku'
+export type ProviderKind = typeof providerKinds[number] | typeof hakuProvider
 
 export type ProviderDescriptor = {
   kind: ProviderKind
@@ -21,8 +23,8 @@ export type ProviderDescriptor = {
   /** Its Add integration card's line and icon; an extension's come from its manifest. */
   description: string | null
   icon: IconName | null
-  /** Where its code runs. Native code ships in the server image; sandboxed code in an extension release. */
-  execution: 'native' | 'sandbox'
+  /** Where its code runs. Native code ships in the server image; sandboxed code in an extension release. `server` is Haku itself. */
+  execution: 'native' | 'sandbox' | 'server'
   /** The address the Owner types, or null when the connection has none (an extension names its module). */
   address: { protocols: readonly string[]; placeholder: string } | null
   /** Sign-in strategies the provider accepts, in Studio's order. */
@@ -71,6 +73,11 @@ const providers: Record<ProviderKind, ProviderDescriptor> = {
     signIn: ['module'], token: null, capabilities: 'extension', settings: 'extension',
     features: { artwork: true, history: 'module', calendarRanges: 'derived', photos: 'module', slowFirstStart: true },
   },
+  haku: {
+    kind: 'haku', title: 'Haku', execution: 'server', description: null, icon: null, address: null,
+    signIn: [], token: null, capabilities: 'standard', settings: null,
+    features: { artwork: false, history: false, calendarRanges: 'derived', photos: false, slowFirstStart: false },
+  },
 }
 
 export const isProviderKind = (kind: unknown): kind is ProviderKind => typeof kind === 'string' && Object.hasOwn(providers, kind)
@@ -92,6 +99,9 @@ export const servesArtworkSql = `(integration.kind IN (${kindsWith(provider => p
 
 /** SQL over `integration`: whether the kind of connection can offer photos. Its release's manifest says if it does. */
 export const offersPhotosSql = `(integration.kind IN (${kindsWith(provider => provider.features.photos === 'module')}))`
+
+/** SQL over a haku_v1.integrations row: a connection someone added, not Haku's own. Everything the Owner manages uses it. */
+export const managedIntegrationSql = (row = 'integrations') => `(${row}.kind <> '${hakuProvider}')`
 
 const historyCapabilities = ['history.sample.v1', 'history.envelope.v1', 'history.delta.v1', 'history.state.v1']
 /** SQL over `integration` and `resource`: whether the resource's connection can report its bounded history. */

@@ -73,7 +73,7 @@ export type LocalIdentityOptions = {
   /** The commit and date the image was built from, for the About page. */
   serverBuild?: Omit<ServerBuild, 'version'>
   /** Reads Haku's own releases; GitHub unless a test replaces it. */
-  releaseCheck?: ReturnType<typeof createReleaseCheck>
+  releaseCheck?: () => ReturnType<ReturnType<typeof createReleaseCheck>>
   /** How often the Overview samples fleet health; five minutes unless a test needs it sooner. */
   overviewSampleMs?: number
   setup?: SetupCode
