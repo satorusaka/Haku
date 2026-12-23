@@ -1,5 +1,5 @@
 import {
-  artwork, background, capsule, clip, fitList, frame, icon, image, input, layoutPriority, level, marquee, modify, padding, preview, rect, repeatList, scene, sceneSize, setting,
+  add, artwork, background, capsule, clip, fitList, frame, group, icon, image, input, layoutPriority, level, marquee, modify, mul, padding, preview, rect, repeat, repeatList, scene, sceneSize, setting,
   stack, text, toggleSetting, value, when, widget,
 } from 'haku-sdk/widgets'
 import type { WidgetNode, WidgetPredicate, WidgetRef } from 'haku-sdk/widgets'
@@ -17,7 +17,7 @@ const wide = (node: WidgetNode) => modify(node, frame({ width: 'fill' }))
 const headline = (content: WidgetRef, size: number, lines: 1 | 2 | 3) => text(content, 'body', { size, weight: 'medium', lines })
 
 /** Who wrote it and how long ago. A long name gives way first, so the time always shows. */
-const byline = ({ source, at }: Fields, size = 11, tone: 'secondary' | 'tertiary' = 'tertiary') => stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 6 },
+const byline = ({ source, at }: Fields, size = 11, tone: 'secondary' | 'tertiary' = 'tertiary') => stack({ axis: 'horizontal', align: 'baseline', justify: 'start', gap: 6 },
   level(text(source!, 'body', { size, lines: 1 }), tone),
   when(modify(value(at!, { format: 'elapsed', level: tone, typography: { size } }), layoutPriority(1)), { field: at!, present: true }))
 const heading = stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 6 },
@@ -32,7 +32,7 @@ const stories = (air: number, row: (item: Fields) => WidgetNode) => fitList(feed
 })
 
 const list = widget('haku.feeds.headlines', '1.0.0', 'Headlines', [feed], {
-  '2x2': column(8, heading, repeatList(feed.field('items'), { limit: 2, fit: true, gap: 8, item: item => together(2, headline(item.title!, 13, 2), byline(item)) })),
+  '2x2': column(7, heading, repeatList(feed.field('items'), { limit: 2, fit: true, gap: 8, item: item => together(1, headline(item.title!, 13, 2), byline(item)) })),
   '4x2': column(4, heading, stories(4, item => together(2, headline(item.title!, 13, 1), byline(item)))),
   '4x4': column(6, heading, stories(7, item => stack({ axis: 'horizontal', align: 'center', gap: 12, fill: true },
     wide(together(3, headline(item.title!, 14, 2), byline(item))), thumbnail(item)))),
@@ -40,9 +40,12 @@ const list = widget('haku.feeds.headlines', '1.0.0', 'Headlines', [feed], {
 
 const pictured: WidgetPredicate = { field: latest.image!, present: true }
 /** Darkens the picture under the headline: the tile's own shade alone is too light for three lines over a bright one. */
-const shade = when(scene('fill', [rect(0, 0, sceneSize.width, sceneSize.height, 'fade')], {
-  equivalent: 'Shade', paints: { fade: { type: 'linear', from: [0, 0], to: [0, 1], stops: [[0, 'shade', 0], [0.3, 'shade', 0.1], [0.65, 'shade', 0.5], [1, 'shade', 0.6]] } },
-}), pictured)
+const steps = 14
+const shade = when(scene('fill', [group([repeat(steps, step => group([
+  // Each step starts lower than the last and reaches the bottom, so they add up to a fade.
+  rect(-24, mul(sceneSize.height, add(0.22, mul(step, 0.045))), add(sceneSize.width, 48), sceneSize.height, 'shade')], { opacity: 0.07 })),
+  group([rect(-24, -24, add(sceneSize.width, 48), 60, 'shade')], { opacity: 0.3 })], { blur: 10 })],
+{ equivalent: 'Shade' }), pictured)
 const story = (size: number, lines: 2 | 3, summary = false) => ({
   ...artwork(stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 6, fill: true }, byline(latest, 12, 'secondary'),
     together(4, headline(latest.title!, size, lines), ...(summary ? [level(text(feed.field('summary'), 'body', { size: 13, lines: 2 }), 'secondary')] : []))),

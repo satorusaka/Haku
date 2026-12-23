@@ -158,3 +158,10 @@ test('Automatic weather stays with the connection that came first', { skip: !dat
   assert.equal(resolved.weather, first)
   assert.deepEqual(sources.weather.map(item => item.id), [first, second])
 })
+
+test('the widgets of a bundled extension are stored with their haku. keys', { skip: !database }, async t => {
+  const { pool, body } = await setup(t)
+  await syncBundledExtension(pool, (await readBundledExtensions()).find(({ manifest }) => manifest.id === 'haku.feeds'))
+  const { items } = await body('GET', '/widgets')
+  assert.deepEqual(items.filter(({ extension }) => extension?.title === 'Feeds').map(({ key }) => key).sort(), ['haku.feeds.headlines', 'haku.feeds.latest', 'haku.feeds.top'])
+})

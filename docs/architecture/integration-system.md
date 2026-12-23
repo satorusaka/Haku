@@ -26,6 +26,8 @@ A new integration is an extension with a [runtime module](../sdk/runtime-modules
 
 Weather and Immich come with Haku, from `extensions/`. Immich offers photos only: albums, people, tags, favourites, On this day and the whole library, through an API key that can read but not change them.
 
+Feeds comes with Haku too (HAK-615): up to 20 RSS or Atom links, each a resource, plus All feeds. It reads each feed about every 15 minutes, a few at a time, and asks only for changes when the site supports that. Its pictures may be on any website (`runtime.pictures`, HAK-614).
+
 Jellyfin, calendar providers, Beszel, and Singapore transit data remain integration candidates.
 
 See [actions and permissions](../sdk/actions-and-permissions.md), [backgrounds](visual-system.md), and [extension packaging](../sdk/extension-packaging.md).
