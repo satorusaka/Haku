@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.0
+
+Extensions have a new look, and show what an update brings before you install it.
+
+### Migration steps
+
+- Back up first. This version changes the database, so going back to 0.1 needs the backup.
+- Replace `compose.yaml` with the one from this release. The earlier file stays on 0.1.
+
+### What’s new
+
+- **Release notes before you update:** an extension update shows what’s new in every version it brings, and any new access it asks for.
+- **Discover:** browse extensions as a list or a grid, with their widgets shown before you install.
+- **Extension pages:** see an extension’s widgets, access, connections and earlier versions in one place. Installed also shows memory use.
+- **Icons:** extensions can have their own icon. Haku 0.1 can’t install a release that includes one.
+- **About:** shows the database version. The Diagnostics page is gone, because Overview, Integrations and About cover it.
+
 ## 0.1.0
 
 The first public release of Haku.
