@@ -18,7 +18,7 @@ test('the client refuses a server of another widget format, then declares format
   globalThis.fetch = respond({ widgetFormat: 2, registryDigest: 'x', serverVersion: 'dev' })
   await assert.rejects(checkWidgetFormat(), error => error instanceof WidgetFormatMismatch && isFormatMismatch(error))
   globalThis.fetch = respond({ widgetFormat: 1, registryDigest: 'x', serverVersion: 'dev' })
-  assert.equal((await checkWidgetFormat()).widgetFormat, 3)
+  assert.equal((await checkWidgetFormat()).widgetFormat, 1)
   assert.equal(respond.last.init.headers['X-Haku-Widget-Format'], '1')
 })
 
