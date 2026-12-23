@@ -5,12 +5,14 @@ import { cn } from "@/lib/utils"
 
 type PopupProps = ComponentProps<typeof DialogPopup>
 
-export function ResponsiveOverlay({ phone, open, onOpenChange, onOpenChangeComplete, title, description,
+export function ResponsiveOverlay({ phone, open, onOpenChange, onOpenChangeComplete, icon, title, description,
   initialFocus, finalFocus, pairing, showCloseButton = true, children, footer }: {
   phone: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
   onOpenChangeComplete: (open: boolean) => void
+  /** Beside the title and description. */
+  icon?: ReactNode
   title: ReactNode
   /** Only for what the title and fields don't already say. */
   description?: string
@@ -23,12 +25,14 @@ export function ResponsiveOverlay({ phone, open, onOpenChange, onOpenChangeCompl
 }) {
   const rootProps = { open, onOpenChange, onOpenChangeComplete }
   const popupProps = { initialFocus, finalFocus }
-  const titleClass = cn("wrap-anywhere", pairing && "leading-tight")
+  const titleClass = cn("wrap-anywhere", pairing && "leading-tight", icon ? "leading-6 text-balance" : undefined)
   if (phone) {
     const header = (
       <DrawerHeader className={pairing ? "gap-7 px-5 pt-10 pe-14" : "pe-14"}>
-        <DrawerTitle className={titleClass}>{title}</DrawerTitle>
-        {description && <DrawerDescription>{description}</DrawerDescription>}
+        <HeaderText icon={icon}>
+          <DrawerTitle className={titleClass}>{title}</DrawerTitle>
+          {description && <DrawerDescription>{description}</DrawerDescription>}
+        </HeaderText>
       </DrawerHeader>
     )
     return (
@@ -59,12 +63,18 @@ export function ResponsiveOverlay({ phone, open, onOpenChange, onOpenChangeCompl
     <Dialog {...rootProps}>
       <DialogPopup {...popupProps} data-displays-overlay bottomStickOnMobile={false} showCloseButton={showCloseButton} className={pairing ? "max-w-[600px]" : "max-w-[520px]"}>
         <DialogHeader className="pe-14">
-          <DialogTitle className={titleClass}>{title}</DialogTitle>
-          {description && <DialogDescription>{description}</DialogDescription>}
+          <HeaderText icon={icon}>
+            <DialogTitle className={titleClass}>{title}</DialogTitle>
+            {description && <DialogDescription>{description}</DialogDescription>}
+          </HeaderText>
         </DialogHeader>
         <DialogPanel>{children}</DialogPanel>
         <DialogFooter>{footer}</DialogFooter>
       </DialogPopup>
     </Dialog>
   )
+}
+
+function HeaderText({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
+  return icon ? <div className="flex items-start gap-3.5">{icon}<div className="flex min-w-0 flex-col gap-1.5">{children}</div></div> : children
 }
