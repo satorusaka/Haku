@@ -5,7 +5,6 @@ on:
     paths:
       - '.github/workflows/server-v1-candidate.yml'
       - 'deploy/build-v1-candidate.sh'
-      - 'deploy/postgres.Dockerfile'
       - 'Dockerfile'
   workflow_dispatch:
     inputs:
@@ -48,9 +47,9 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      - name: Build both images for this architecture
+      - name: Build the image for this architecture
         run: bash deploy/build-v1-candidate.sh "$CANDIDATE_VERSION" "$RUNNER_TEMP/haku-candidate"
-      - name: Scan the images loaded from the archives
+      - name: Scan the image loaded from the archive
         env:
           SCANNER_PLATFORM: ${{ matrix.scanner }}
           SCANNER_SHA256: ${{ matrix.sha256 }}
@@ -62,7 +61,7 @@ jobs:
           printf '%s  %s\n' "$SCANNER_SHA256" "$scanner_dir/$tarball" | sha256sum -c -
           tar -xzf "$scanner_dir/$tarball" -C "$scanner_dir" trivy
           scan_failed=0
-          for image in haku haku-postgres; do
+          for image in haku; do
             report="$RUNNER_TEMP/haku-candidate/$image.scan.json"
             if ! "$scanner_dir/trivy" image --cache-dir "$scanner_dir/cache" --scanners vuln --image-src docker \
               --severity HIGH,CRITICAL --format json --output "$report" --exit-code 1 "$image:$CANDIDATE_VERSION"; then
@@ -77,10 +76,8 @@ jobs:
           cp "$scanner_dir/cache/db/metadata.json" "$RUNNER_TEMP/haku-candidate/vulnerability-db.json"
       # The live connection check below runs outside the images.
       - run: npm ci
-      - name: Exercise the scanned images through Compose
-        run: |
-          HAKU_VERIFY_APP_IMAGE="haku:$CANDIDATE_VERSION" HAKU_VERIFY_POSTGRES_IMAGE="haku-postgres:$CANDIDATE_VERSION" \
-            bash deploy/check-compose.sh
+      - name: Exercise the scanned image through Compose
+        run: HAKU_VERIFY_APP_IMAGE="haku:$CANDIDATE_VERSION" bash deploy/check-compose.sh
       - name: Save candidate artifacts
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7

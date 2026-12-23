@@ -13,7 +13,6 @@ export HAKU_ORIGIN=https://haku-smoke.invalid HAKU_TRUSTED_PROXIES=
 export HAKU_BIND_ADDRESS=127.0.0.1 HAKU_HOST_PORT=0
 export HAKU_IMAGE="haku-compose-smoke:$suffix"
 original_image=$HAKU_IMAGE
-export HAKU_POSTGRES_IMAGE="haku-postgres-smoke:$suffix"
 bad_image="$original_image-failed-migration"
 upgrade_image="$original_image-upgrade"
 
@@ -41,28 +40,19 @@ cleanup() {
   docker rm -f "$provider_container" >/dev/null 2>&1 || true
   compose down -v >/dev/null 2>&1 || true
   restore_compose down -v >/dev/null 2>&1 || true
+  # The setup job writes the secrets as root.
+  docker run --rm --user 0:0 --volume "$workspace:/workspace" --entrypoint chown "$original_image" -R "$(id -u)" /workspace || true
   docker network rm "$provider_network" >/dev/null 2>&1 || true
   docker volume rm "${project}_pg_data" >/dev/null 2>&1 || true
-  docker image rm "$bad_image" "$upgrade_image" "$original_image" "$HAKU_POSTGRES_IMAGE" >/dev/null 2>&1 || true
+  docker image rm "$bad_image" "$upgrade_image" "$original_image" >/dev/null 2>&1 || true
   rm -rf -- "$workspace"
 }
 trap cleanup EXIT
 
 for target in source recovery; do
-  install -d -m 0700 "$workspace/$target/deploy/secrets"
+  install -d -m 0700 "$workspace/$target" "$workspace/$target/secrets" "$workspace/$target/backups"
   cp compose.yaml "$workspace/$target/"
-  cp -R deploy/postgres-init "$workspace/$target/deploy/"
-  (
-    umask 022
-    for role in bootstrap migration app; do
-      openssl rand -hex 32 > "$workspace/$target/deploy/secrets/db-$role-password"
-    done
-  )
 done
-(umask 022; openssl rand -base64 32 > "$workspace/source/deploy/secrets/haku-encryption-key")
-cp "$workspace/source/deploy/secrets/haku-encryption-key" "$workspace/recovery/deploy/secrets/"
-migration_secret="$workspace/source/deploy/secrets/db-migration-password"
-cp "$migration_secret" "$workspace/correct-password"
 
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=HakuComposeSmoke \
   -addext subjectAltName=IP:127.0.0.1 -keyout "$workspace/tls.key" -out "$workspace/tls.crt" 2>/dev/null
@@ -75,11 +65,6 @@ else
 fi
 HAKU_SMOKE_VERSION=$(docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$original_image" | sed -n 's/^HAKU_BUILD_VERSION=//p')
 export HAKU_SMOKE_VERSION
-if [[ -n ${HAKU_VERIFY_POSTGRES_IMAGE:-} ]]; then
-  docker image tag "$HAKU_VERIFY_POSTGRES_IMAGE" "$HAKU_POSTGRES_IMAGE"
-else
-  docker build -f deploy/postgres.Dockerfile --tag "$HAKU_POSTGRES_IMAGE" .
-fi
 touch "$workspace/upstream-port"
 node deploy/smoke-proxy.mjs "$workspace" > "$workspace/proxy.log" 2>&1 &
 proxy_pid=$!
@@ -101,9 +86,14 @@ refresh_upstream() {
 db_sql() {
   local target=$1 query=$2
   "$target" exec -T db bash -ceu '
-    export PGPASSWORD="$(cat /run/secrets/db_bootstrap_password)"
+    export PGPASSWORD="$(cat /run/haku/db-admin/password)"
     exec psql -X -h 127.0.0.1 -U haku_bootstrap -d haku_v1 -At -v ON_ERROR_STOP=1 -c "$1"
   ' _ "$query"
+}
+
+# The host user can't write in the folders the setup job makes, so go through its container.
+in_secrets() {
+  compose run --rm --no-deps -T --entrypoint sh setup -ceu "cd /secrets; $1"
 }
 
 verify_not_serving() {
@@ -113,19 +103,31 @@ verify_not_serving() {
   fi
 }
 
-echo 'Verify a bad migration credential blocks serving, then start a fresh v1 installation.'
+expect_blocked() {
+  local service=$1 message=$2
+  if compose up -d haku; then
+    echo "Expected $service to fail." >&2
+    exit 1
+  fi
+  verify_not_serving
+  compose logs --no-color "$service" | grep -q "$message"
+}
+
+echo 'Install v1 from the Compose file alone, then verify incomplete or wrong secrets block serving.'
 compose config --quiet
 docker volume create --label haku.smoke=preview "${project}_pg_data" >/dev/null
-compose up -d --wait --wait-timeout 90 db
-printf '%s\n' incorrect > "$migration_secret"
-if compose up -d haku; then
-  echo 'Expected migration credential failure.' >&2
-  exit 1
-fi
-verify_not_serving
-cat "$workspace/correct-password" > "$migration_secret"
-compose rm -f haku migrate
 compose up -d --wait --wait-timeout 90
+secrets_digest=$(in_secrets 'find . -type f | sort | xargs sha256sum')
+test "$(wc -l <<< "$secrets_digest")" = 4
+in_secrets 'test "$(stat -c %a .)" = 700'
+compose stop haku
+in_secrets 'mv encryption/key encryption/kept'
+expect_blocked setup 'Missing from the secrets folder: encryption/key'
+in_secrets 'mv encryption/kept encryption/key; mv db-migration/password db-migration/kept; echo incorrect > db-migration/password'
+expect_blocked migrate 'The database refused Haku’s password'
+in_secrets 'mv db-migration/kept db-migration/password'
+compose up -d --wait --wait-timeout 90
+test "$(in_secrets 'find . -type f | sort | xargs sha256sum')" = "$secrets_digest"
 refresh_upstream
 
 echo 'Verify service isolation, database privileges, and both client asset bundles over HTTPS.'
@@ -137,13 +139,13 @@ test "$(docker inspect -f '{{len .NetworkSettings.Networks}}' "$app_id" "$db_id"
 test "$(docker inspect -f '{{.Config.User}}' "$app_id" "$migrate_id")" = "$(printf 'node\nnode')"
 test "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql"}}{{.Name}}{{end}}{{end}}' "$db_id")" = "${project}_v1_pg_data"
 test "$(docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$app_id" | awk NF | LC_ALL=C sort)" = \
-  "$(printf '/run/secrets/db_app_password\n/run/secrets/haku_encryption_key\n/var/cache/haku')"
+  "$(printf '/run/haku/db-app\n/run/haku/encryption\n/var/cache/haku')"
 test "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/cache/haku"}}{{.Name}}{{end}}{{end}}' "$app_id")" = "${project}_v1_cache"
 compose exec -T haku sh -ceu 'test "$(id -un)" = node && test -w /var/cache/haku'
-test "$(docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$migrate_id")" = /run/secrets/db_migration_password
+test "$(docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$db_id" | awk NF | LC_ALL=C sort)" = \
+  "$(printf '/run/haku/db-admin\n/var/lib/postgresql')"
 test "$(docker inspect -f '{{.HostConfig.LogConfig.Type}}' "$app_id" "$db_id" "$migrate_id")" = "$(printf 'local\nlocal\nlocal')"
 compose exec -T haku sh -ceu 'command -v node && ! command -v npm && ! command -v yarn' >/dev/null
-compose exec -T db sh -ceu 'test ! -e /usr/local/bin/gosu && command -v su-exec && apk --no-network info -e libxml2=2.13.9-r5' >/dev/null
 compose exec -T haku cat /app/LICENSE | cmp LICENSE -
 test "$(db_sql compose "SELECT count(*) FROM pg_roles WHERE rolname IN ('haku_app', 'haku_migrator') AND rolcanlogin AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)")" = 2
 test "$(db_sql compose "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = 'haku_v1'")" = haku_migrator
@@ -152,7 +154,7 @@ migrations=(apps/server/migrations/v1/*.sql)
 migration_count=${#migrations[@]}
 test "$(db_sql compose 'SELECT count(*) FROM haku_v1.migrations')" = "$migration_count"
 
-setup_code=$(compose logs --no-log-prefix --no-color haku | awk '/^One-time Haku v1 owner setup code/ { getline; print }')
+setup_code=$(compose logs --no-log-prefix --no-color haku | awk '/^One-time Haku v1 owner setup code/ { getline; code = $0 } END { print code }')
 test -n "$setup_code"
 HAKU_SMOKE_OWNER_PASSWORD=$(openssl rand -hex 24)
 export HAKU_SMOKE_OWNER_PASSWORD
@@ -310,11 +312,11 @@ NODE
 
 echo 'Create a populated backup for recovery, then exercise failed and successful forward migrations.'
 v1_restore_fixture=$(compose exec -T -e HAKU_SMOKE_OWNER_PASSWORD haku node --input-type=module - prepare < deploy/smoke-v1-restore.mjs)
-compose exec -T db bash -ceu '
-  export PGPASSWORD="$(cat /run/secrets/db_bootstrap_password)"
-  exec pg_dump -h 127.0.0.1 -U haku_bootstrap -d haku_v1 -Fc
-' > "$workspace/v1.dump"
-compose logs --no-color haku db migrate > "$workspace/source.log"
+compose run --rm -T backup
+backups=("$workspace"/source/backups/*.dump)
+test "${#backups[@]}" = 1
+cp "${backups[0]}" "$workspace/v1.dump"
+compose logs --no-color setup haku db migrate > "$workspace/source.log"
 compose exec -T db pg_restore --no-owner --data-only --file=- < "$workspace/v1.dump" > "$workspace/archive.sql"
 for sentinel in "$provider_token" "$HAKU_SMOKE_OWNER_PASSWORD" "${v1_cookie#*=}"; do
   if grep -Fq -- "$sentinel" "$workspace/source.log" "$workspace/archive.sql"; then
@@ -353,13 +355,36 @@ refresh_upstream
 test "$(db_sql compose 'SELECT count(*) FROM haku_v1.migrations')" = "$((migration_count + 1))"
 HAKU_SMOKE_RESTORE_FIXTURE="$v1_restore_fixture" node deploy/smoke-v1-restore.mjs continuity
 
-echo 'Restore the earlier archive into an independent v1 installation and invalidate restored access.'
-restore_compose up -d --wait --wait-timeout 90 db
-restore_compose exec -T db bash -ceu '
-  export PGPASSWORD="$(cat /run/secrets/db_bootstrap_password)"
-  exec pg_restore -h 127.0.0.1 -U haku_bootstrap -d haku_v1 \
-    --role=haku_migrator --no-owner --single-transaction
-' < "$workspace/v1.dump"
+echo 'Undo the upgrade: the earlier image with the backup, keeping sign-ins, pairings and saved credentials.'
+if compose run --rm -T restore "${backups[0]##*/}" >"$workspace/rejected.log" 2>&1; then
+  echo 'Expected the restore to refuse a database that is serving.' >&2
+  exit 1
+fi
+grep -q 'Haku is using the database' "$workspace/rejected.log"
+compose stop haku
+export HAKU_IMAGE="$original_image"
+expect_blocked migrate 'migration history does not match this image'
+head -c 1000 "$workspace/v1.dump" > "$workspace/source/backups/broken.dump"
+if compose run --rm -T restore broken.dump; then
+  echo 'Expected a broken backup to be refused.' >&2
+  exit 1
+fi
+test "$(db_sql compose 'SELECT count(*) FROM haku_v1.migrations')" = "$((migration_count + 1))"
+compose run --rm -T restore "${backups[0]##*/}"
+test "$(db_sql compose "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE datname LIKE 'haku%'")" = haku_v1
+test "$(db_sql compose "SELECT has_database_privilege('haku_app', 'haku_v1', 'CREATE'), has_database_privilege('public', 'haku_v1', 'CONNECT')")" = 'f|f'
+ls "$workspace"/source/backups/*-before-restore.dump >/dev/null
+compose up -d --wait --wait-timeout 90 haku
+refresh_upstream
+test "$(db_sql compose 'SELECT count(*) FROM haku_v1.migrations')" = "$migration_count"
+HAKU_SMOKE_RESTORE_FIXTURE="$v1_restore_fixture" node deploy/smoke-v1-restore.mjs continuity
+
+echo 'Restore the backup on a new server with only the encryption key, and invalidate restored access.'
+install -d "$workspace/recovery/secrets/encryption"
+in_secrets 'cat encryption/key' > "$workspace/recovery/secrets/encryption/key"
+cp "$workspace/v1.dump" "$workspace/recovery/backups/"
+restore_compose run --rm -T migrate
+restore_compose run --rm -T restore v1.dump
 if restore_compose run --rm --no-deps -T haku invalidate-restored-access-v1 >"$workspace/rejected.log" 2>&1; then
   echo 'Expected restored-access invalidation to refuse the serving login.' >&2
   exit 1

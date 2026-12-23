@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import pg from 'pg'
 import type { FastifyInstance } from 'fastify'
-import { databaseConnection, serverOptions } from '../config.ts'
+import { databaseConnection, secretValue, serverOptions } from '../config.ts'
 import { acquireV1Database, V1StartupError, verifyV1Lock } from './database.ts'
 import { checkV1Schema, checkV1ServingPrivileges, migrateV1Schema, readV1Migrations } from './schema.ts'
 import { parseRepositoryUrl } from './modules/extensions/github.ts'
@@ -19,10 +19,21 @@ import { loadRuntimeModuleRegistry } from '@haku/extension-host/registry'
 import { createRuntimeCommands } from './modules/runtime/commands.ts'
 import { pruneExpiredAudit } from './modules/operations/audit.ts'
 import { pruneUnusedImages } from './modules/backgrounds/images.ts'
+import { provisionV1Database } from './provision.ts'
 import { invalidateV1RestoredAccess } from './restore.ts'
+import { createSecrets } from './secrets.ts'
 import { seedBuiltins } from './modules/widgets/builtins.ts'
 
-export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-v1' | 'invalidate-restored-access-v1', env: NodeJS.ProcessEnv) {
+export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'recover-owner-v1' | 'invalidate-restored-access-v1', env: NodeJS.ProcessEnv) {
+  if (command === 'setup-v1') {
+    const directory = env.HAKU_SECRETS_DIR
+    if (!directory) throw new V1StartupError('Set HAKU_SECRETS_DIR to the folder for the Haku secrets.')
+    const created = await createSecrets(directory)
+    console.info(created.length
+      ? 'Created in the secrets folder: ' + created.join(', ') + '. Keep a copy of encryption/key away from this server. A backup is of little use without it.'
+      : 'The secrets folder is complete.')
+    return
+  }
   const migrations = await readV1Migrations()
   const connection = databaseConnection(env)
   if (command === 'invalidate-restored-access-v1') {
@@ -53,6 +64,14 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
   if (command === 'migrate-v1') {
     const servingRole = env.HAKU_SERVING_ROLE
     if (!servingRole) throw new V1StartupError('Set HAKU_SERVING_ROLE to the Haku v1 serving login.')
+    const admin = { user: env.HAKU_DB_ADMIN_USER, password: secretValue(env, 'HAKU_DB_ADMIN_PASSWORD') }
+    if (admin.user && admin.password) {
+      const password = secretValue(env, 'HAKU_SERVING_PASSWORD')
+      if (!password || typeof connection === 'string') throw new V1StartupError('Set HAKU_SERVING_PASSWORD_FILE and the HAKU_DB_* settings to create the Haku database logins.')
+      if (await provisionV1Database(connection, { user: admin.user, password: admin.password }, { user: servingRole, password })) {
+        console.info('Haku v1 database logins created.')
+      }
+    }
     const lock = await acquireV1Database(connection, 'migrate', () => undefined)
     try {
       await migrateV1Schema(lock.client, migrations, servingRole)

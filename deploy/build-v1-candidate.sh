@@ -36,10 +36,9 @@ build() {
 
 build haku Dockerfile --build-arg "HAKU_BUILD_VERSION=$version" \
   --build-arg "HAKU_BUILD_COMMIT=$revision" --build-arg "HAKU_BUILD_DATE=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%SZ)"
-build haku-postgres deploy/postgres.Dockerfile
 (
   cd "$output"
-  sha256sum haku.tar.gz haku-postgres.tar.gz > SHA256SUMS
+  sha256sum haku.tar.gz > SHA256SUMS
 )
 printf 'version=%s\nrevision=%s\narchitecture=linux/%s\nsource_date_epoch=%s\n' \
   "$version" "$revision" "$architecture" "$epoch" > "$output/source.txt"

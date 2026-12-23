@@ -2,16 +2,8 @@
 
 setup_project() {
   local directory=$1
-  install -d -m 0700 "$directory/deploy/secrets"
+  install -d -m 0700 "$directory" "$directory/secrets" "$directory/backups"
   cp compose.yaml "$directory/"
-  (
-    umask 022
-    install -d -m 0755 "$directory/deploy/postgres-init"
-    install -m 0755 deploy/postgres-init/*.sh "$directory/deploy/postgres-init/"
-    for role in bootstrap migration app; do
-      openssl rand -hex 32 > "$directory/deploy/secrets/db-$role-password"
-    done
-  )
 }
 
 recovery_compose() {
@@ -30,22 +22,18 @@ measure_restore() {
   export HAKU_SMOKE_OWNER_PASSWORD="$owner_password"
   restore_fixture=$(compose exec -T -e HAKU_SMOKE_OWNER_USER -e HAKU_SMOKE_OWNER_PASSWORD haku node --input-type=module - prepare \
     < deploy/smoke-v1-restore.mjs)
-  compose exec -T db bash -ceu '
-    export PGPASSWORD="$(cat /run/secrets/db_bootstrap_password)"
-    exec pg_dump -h 127.0.0.1 -U haku_bootstrap -d haku_v1 -Fc
-  ' > "$workspace/workload.dump"
+  compose run --rm -T backup
+  cp "$workspace"/backups/*.dump "$workspace/workload.dump"
   archived_bytes=$(wc -c < "$workspace/workload.dump" | tr -d '[:space:]')
   archive_sha256=$(openssl dgst -sha256 -r "$workspace/workload.dump" | awk '{print $1}')
   begin=$(node -p 'Date.now()')
 
   setup_project "$workspace/recovery"
-  install -m 0644 "$workspace/deploy/secrets/haku-encryption-key" "$workspace/recovery/deploy/secrets/haku-encryption-key"
-  recovery_compose up -d --wait --wait-timeout 90 db
-  recovery_compose exec -T db bash -ceu '
-    export PGPASSWORD="$(cat /run/secrets/db_bootstrap_password)"
-    exec pg_restore -h 127.0.0.1 -U haku_bootstrap -d haku_v1 \
-      --role=haku_migrator --no-owner --single-transaction
-  ' < "$workspace/workload.dump"
+  install -d "$workspace/recovery/secrets/encryption"
+  compose run --rm --no-deps -T --entrypoint cat setup /secrets/encryption/key > "$workspace/recovery/secrets/encryption/key"
+  cp "$workspace/workload.dump" "$workspace/recovery/backups/"
+  recovery_compose run --rm -T migrate
+  recovery_compose run --rm -T restore workload.dump
   recovery_compose run --rm --no-deps -T migrate invalidate-restored-access-v1
   recovery_compose up -d --wait --wait-timeout 90 haku
   docker network connect "$network" "$(recovery_compose ps -q haku)"

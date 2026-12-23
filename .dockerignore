@@ -7,3 +7,5 @@
 **/*.tsbuildinfo
 .deploy
 deploy/secrets
+secrets
+backups
