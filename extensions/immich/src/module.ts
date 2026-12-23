@@ -1,5 +1,6 @@
 import { defineRuntimeModule } from 'haku-sdk/runtime'
 import type { RuntimeContext, RuntimePhoto, RuntimePhotoCollection, RuntimePhotoPick, RuntimeResponse } from 'haku-sdk/runtime'
+import { library } from './capability.ts'
 
 type Settings = { address: string; sharedAlbums: boolean }
 type Context = RuntimeContext<Settings>
@@ -50,6 +51,11 @@ const ask = async <T>(ctx: Context, path: string, body?: object) => read<T>(ctx,
 async function look<T>(ctx: Context, path: string) {
   const response = await send(ctx, path)
   return response.status === 400 || response.status === 404 ? undefined : read<T>(ctx, response)
+}
+/** Something the key may not be allowed to see, which photos don't need: undefined then. */
+async function allowed<T>(ctx: Context, path: string, body?: object) {
+  const response = await send(ctx, path, body)
+  return response.status === 403 ? undefined : read<T>(ctx, response)
 }
 const find = async (ctx: Context, filter: object, page: number, size = pageSize) =>
   (await ask<Found>(ctx, '/search/metadata', { ...filter, ...shown, page, size })).assets
@@ -139,6 +145,58 @@ async function top(ctx: Context, cursor: string | null, today: string) {
   }
 }
 
+/** People with a name, which come before the rest. */
+async function namedPeople(ctx: Context) {
+  for (let page = 1, total = 0; ; page++) {
+    const { people, hasNextPage } = await ask<{ people: { name: string | null }[]; hasNextPage?: boolean }>(ctx, `/people?withHidden=false&size=${peopleAtOnce}&page=${page}`)
+    const named = people.filter(({ name }) => name?.trim()).length
+    total += named
+    if (!hasNextPage || named < people.length) return total
+  }
+}
+/** The first day of the month `back` months before this one, where the household is. */
+function monthStart(today: string, back: number) {
+  const [year = 0, month = 0] = today.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1 - back, 1)).toISOString().slice(0, 10)
+}
+/** Photos taken in each of the last twelve months, this month last. */
+async function takenByMonth(ctx: Context) {
+  const today = ctx.time.date(ctx.now())
+  const starts = Array.from({ length: 13 }, (_, index) => monthStart(today, 11 - index))
+  const months: { start: string; count: number }[] = []
+  for (let index = 0; index < 12; index += together) {
+    months.push(...await Promise.all(starts.slice(index, Math.min(index + together, 12)).map(async (start, at) => ({
+      start, count: (await ask<{ total: number }>(ctx, '/search/statistics', { ...shown, takenAfter: ctx.time.midnight(start), takenBefore: ctx.time.midnight(starts[index + at + 1]!) })).total,
+    }))))
+  }
+  return months
+}
+const terabyte = 1e12
+/** The account's counts, and the disk when the key may see it. */
+async function libraryReport(ctx: Context) {
+  const nothing = { photos: null, videos: null, albums: null, people: null, month: null, year: null, early: [], late: [] }
+  const [assets, storage, user] = await Promise.all([
+    allowed<{ images: number; videos: number }>(ctx, '/assets/statistics?visibility=timeline&isTrashed=false'),
+    allowed<{ diskAvailableRaw: number; diskUsagePercentage: number }>(ctx, '/server/storage'), allowed<{ name: string | null }>(ctx, '/users/me'),
+  ])
+  const free = storage?.diskAvailableRaw
+  const rest = {
+    owner: user?.name?.trim().slice(0, 80) || null,
+    free: free === undefined ? null : free >= terabyte ? Math.round(free / 1e11) / 10 : Math.round(free / 1e9),
+    freeUnit: free === undefined ? null : free >= terabyte ? 'TB' : 'GB', usedShare: storage?.diskUsagePercentage ?? null,
+  }
+  if (!assets) return { needs: 'asset.statistics', ...nothing, ...rest }
+  const [albums, people] = await Promise.all([albumCollections(ctx), namedPeople(ctx)])
+  const months = await takenByMonth(ctx)
+  const most = Math.max(1, ...months.map(({ count }) => count)), year = months[11]!.start.slice(0, 4)
+  const bars = months.map(({ start, count }) => ({ label: 'JFMAMJJASOND'[Number(start.slice(5, 7)) - 1]!, count, share: count / most }))
+  return {
+    needs: null, ...rest, photos: assets.images, videos: assets.videos, albums: albums.length, people,
+    month: months[11]!.count, year: months.reduce((sum, { start, count }) => start.startsWith(year) ? sum + count : sum, 0),
+    early: bars.slice(0, 6), late: bars.slice(6),
+  }
+}
+
 const filters: Record<string, (id: string) => object> = {
   favourites: () => ({ isFavorite: true }), all: () => ({}), album: id => ({ albumIds: [id] }), person: id => ({ personIds: [id] }), tag: id => ({ tagIds: [id] }),
 }
@@ -176,15 +234,19 @@ async function chosenPage(ctx: Context, picks: RuntimePhotoPick[], start: number
 }
 
 export const { catalog, refresh, browse, search, resolve } = defineRuntimeModule<Settings>({
-  // A photo source has no resources of its own. This checks the address and the key while the Owner is adding them.
+  // Checks the address and the key while the Owner is adding them. Photos need every permission here; the library's counts
+  // need more, and its widgets say so, so a key made for photos keeps working.
   async catalog(ctx) {
     await checkServer(ctx)
     const { permissions: given } = await ask<{ permissions: string[] }>(ctx, '/api-keys/me')
     const missing = given.includes('all') ? [] : permissions.filter(name => !given.includes(name))
     if (missing.length) throw turnOn(ctx, missing)
-    return []
+    return [{ key: 'library', label: 'Photo library', icon: 'photo_library', capabilities: [library.name] }]
   },
-  refresh: () => [],
+  async refresh(ctx, keys) {
+    if (!keys.includes('library')) return []
+    return [{ key: 'library', capability: library.name, value: await libraryReport(ctx) }]
+  },
 
   async browse(ctx, { path, cursor, today }) {
     if (path === null) return top(ctx, cursor, today)
