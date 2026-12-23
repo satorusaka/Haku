@@ -106,11 +106,7 @@ export default function People() {
     onClick={event => show({ kind: "invite" }, event.currentTarget)}><StudioIcon icon={UserPlusIcon} aria-hidden />Invite Editor</Button>
 
   return <LiveShell title="People" section="people">
-    <PageHeader title="People" description={<p>
-      The Owner and the Editors who can change displays in their Spaces.{" "}
-      <a className="text-haku-secondary underline underline-offset-4 hover:text-haku-primary"
-        href="https://github.com/satorusaka/Haku/blob/main/docs/decisions/ADR-015-v1-household-authority.md">Learn more</a>
-    </p>}>
+    <PageHeader title="People">
       {!ownerOnly && <SearchToolbar searchLabel="Search people" refreshLabel="Refresh people" sortLabel="Sort names" search={search} onSearch={setSearch} sort={sort} onSort={toggleSort}
         isRefreshing={accounts.isFetching || invitations.isFetching || spaces.isFetching} onRefresh={refresh}
         action={inviteButton("ms-auto")} />}
@@ -128,7 +124,7 @@ export default function People() {
           Couldn’t load Space names. Use Refresh people to try again.
         </Alert>}
         {visible.length ? <PeopleRoster people={visible} sort={sort} onSort={toggleSort} onAction={chooseAction} /> :
-          <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No people match your search" description="Check the spelling or clear your search."
+          <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No people match your search"
             action={<Button variant="outline" onClick={() => setSearch("")}>Clear search</Button>} />}
       </>}
     {action?.kind === "invite" && <InviteEditor open={open} setOpen={setOpen} onDismissed={closeOverlay} finalFocus={finalFocus} />}
@@ -201,8 +197,8 @@ function InviteEditor({ open, setOpen, onDismissed, finalFocus }: OverlayState) 
   return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!pending.current) setOpen(next) }}
     onOpenChangeComplete={next => { if (!next) onDismissed() }} finalFocus={finalFocus}
     title={invitation ? "Invitation ready" : "Invite an Editor"}
-    description={invitation ? "Share this link privately. It works once and is shown only here." :
-      "They choose their own username when they join. Editors can use every enabled resource on displays in their Spaces, including published controls where device control is on."}
+    description={invitation ? "Share this link privately. It works once and is shown only here."
+      : "Editors can use every enabled resource on displays in their Spaces, including its controls."}
     footer={<>
       {!invitation && <Button variant="ghost" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>}
       {invitation ? <><Button variant="destructive-outline" loading={revoke.isPending} onClick={() => {

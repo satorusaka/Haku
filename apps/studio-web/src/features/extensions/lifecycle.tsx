@@ -111,18 +111,18 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
   const copy = {
     update: {
       heading: `Update ${title} to ${target}?`,
-      description: `Haku checks the new release first, then switches in one step. If anything fails, ${active} stays active.`,
+      description: `If anything fails, ${active} stays active.`,
       // Only an update that widens what its code may do asks again (HAK-213).
       confirm: latest.data?.runtimeWidening.length ? "Update and allow" : `Update to ${target}`,
     },
     rollback: {
       heading: `Roll back ${title} to ${target}?`,
-      description: `Switches back in one step. Widgets keep their bindings and displays update without republishing. Haku won’t install ${active} again on its own; you can allow it again under Updates.`,
+      description: `Haku won’t install ${active} again on its own. You can allow it under Updates.`,
       confirm: `Roll back to ${target}`,
     },
     remove: {
       heading: `Remove ${title}?`,
-      description: "Removing it deletes its widgets from Haku. Nothing can use it afterwards.",
+      description: "This deletes its widgets from Haku.",
       confirm: "Remove",
     },
   }[action]

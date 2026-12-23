@@ -7,7 +7,7 @@ import { keys } from "@/api/queries"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog"
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { parseCoordinates } from "./display-settings"
@@ -73,7 +73,7 @@ export function HouseholdDialog({ household, open, onOpenChange }: {
       <form onSubmit={submit}>
         <DialogHeader>
           <DialogTitle>Household location</DialogTitle>
-          <DialogDescription>Displays set to Automatic turn light at sunrise and dark at sunset here. Haku keeps only the rounded coordinates.</DialogDescription>
+          <DialogDescription>Used for sunrise, sunset and weather. Haku keeps only the rounded coordinates.</DialogDescription>
           <div className="grid gap-4 pt-2">
           <Field>
             <FieldLabel>Name <span className="text-haku-secondary">(optional)</span></FieldLabel>
@@ -100,7 +100,6 @@ export function HouseholdDialog({ household, open, onOpenChange }: {
               <SelectTrigger aria-labelledby="household-zone"><SelectValue /></SelectTrigger>
               <SelectPopup alignItemWithTrigger={false}>{zones.map(zone => <SelectItem key={zone} value={zone}>{zone.replaceAll("_", " ")}</SelectItem>)}</SelectPopup>
             </Select>
-            <FieldDescription>Custom light and dark times use this zone too.</FieldDescription>
           </Field>
           {save.isError && <Alert variant="error">{problemMessage(save.error)}</Alert>}
           </div>

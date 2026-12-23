@@ -133,7 +133,7 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
     </InspectorSection>
     {displaySettings && <InspectorSection title="Appearance">
       <DisplaySettingsCard entry={displaySettings} keyColor={preview.keyColor} />
-      <p className="text-xs text-haku-secondary">Saves to the display right away, without publishing.</p>
+      <p className="text-xs text-haku-secondary">Saves right away, without publishing.</p>
     </InspectorSection>}
     <InspectorSection title="Pages">
       <PageCards pages={pages} homePageId={configuration.homePageId} onReveal={onRevealPage}
@@ -176,7 +176,7 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
       <div className="grid gap-4">
         {owner ? <div className="grid gap-1">
           <Property icon={ImageIcon} label="Background" value={owner === "theme" ? "Theme colour" : "Widget's own"} />
-          <p className="text-xs text-haku-secondary">Set by {fullPageEntry?.title ?? "the widget"}, so the page has no wallpaper.</p>
+          <p className="text-xs text-haku-secondary">Set by {fullPageEntry?.title ?? "the widget"}</p>
         </div>
           : <BackgroundEditor value={page.background} noneLabel="Display default" preview={preview} readOnly={readOnly}
             onChange={onChangePage && (background => onChangePage({ ...page, background }))} />}
@@ -190,7 +190,7 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
     </InspectorSection>
   }
   if (embedded) return <InspectorSections>
-    {configuration && onChangeConfiguration && <PageZoomControl fullPage={Boolean(page.fullPage)} configuration={configuration} pageId={page.id}
+    {configuration && onChangeConfiguration && <PageZoomControl configuration={configuration} pageId={page.id}
       readOnly={readOnly} labelClassName={inspectorLabel} onChange={onChangeConfiguration} />}
     {appearanceSection()}
   </InspectorSections>
@@ -203,7 +203,7 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
     </div>
     <div className="grid gap-5">
       <Property icon={GridFourIcon} label="Layout" value={page.fullPage ? "Full Page" : "Grid"} />
-      {configuration && onChangeConfiguration && <PageZoomControl fullPage={Boolean(page.fullPage)} configuration={configuration} pageId={page.id} readOnly={readOnly}
+      {configuration && onChangeConfiguration && <PageZoomControl configuration={configuration} pageId={page.id} readOnly={readOnly}
         labelClassName={inspectorLabel} onChange={onChangeConfiguration} />}
     </div>
     {appearanceSection()}

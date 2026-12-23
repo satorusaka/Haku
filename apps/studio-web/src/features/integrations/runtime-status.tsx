@@ -38,9 +38,6 @@ export function RuntimeStatusSection({ integration, compact }: { integration: In
         <LocationRow integration={integration} location={status.data.location} />
         <CertificateRows integration={integration} status={status.data} />
       </>} /> : <dl><DetailRow label="State">{status.isError ? "Unavailable" : "Loading…"}</DetailRow></dl>}
-    <p className="px-4 py-3 text-sm text-haku-secondary">
-      Runs in a sandbox on your Haku server. Disable the connection to stop it.
-    </p>
   </DetailSection>
 }
 

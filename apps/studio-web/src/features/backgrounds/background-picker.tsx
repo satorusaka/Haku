@@ -171,7 +171,7 @@ function ImageOptions({ value, readOnly, onChange }: { value: Image | null; read
       </RadioGroup>}
     <input ref={file} type="file" accept={uploadTypes.join(",")} className="hidden" onChange={picked} />
     {problem && <Alert variant="error">{problem}</Alert>}
-    {images.data?.length === 0 && !readOnly && <p className="text-xs text-haku-secondary">Upload a photo: JPEG, PNG, WebP or AVIF up to 20 MB. Haku keeps resized copies for displays, not the original.</p>}
+    {images.data?.length === 0 && !readOnly && <p className="text-xs text-haku-secondary">JPEG, PNG, WebP or AVIF, up to 20 MB.</p>}
   </div>
 }
 
@@ -190,7 +190,7 @@ function ImageFocus({ value, shown, readOnly, onChange }: {
       <span aria-hidden className="absolute size-4 -translate-1/2 rounded-full border-2 border-white shadow-[0_0_0_1px_#0008]"
         style={{ left: `${value.focus.x * 100}%`, top: `${value.focus.y * 100}%` }} />
     </button>
-    <p className="text-xs text-haku-secondary">Click the image to choose the part that stays in view.</p>
+    <p className="text-xs text-haku-secondary">Click to choose what stays in view.</p>
   </div>
 }
 
@@ -244,6 +244,5 @@ function ShaderOptions({ value, keyColor, appearance, readOnly, onChange, rows }
     </div>
     {customColours}
     {speed()}
-    <p className="text-xs text-haku-secondary">Shaders hold still in Low power and when the display asks for reduced motion.</p>
   </div>
 }

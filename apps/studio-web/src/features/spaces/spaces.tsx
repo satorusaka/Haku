@@ -54,7 +54,6 @@ function PresentSpace({ space }: { space: Space }) {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <h1 tabIndex={-1} ref={heading} className="wrap-anywhere text-2xl leading-8 font-normal outline-none">{space.name}</h1>
-          <p className="mt-2 text-sm text-haku-secondary">Displays in this Space and who edits them. Editors can use every enabled resource.</p>
         </div>
         {owner && <ManageSpace space={space} />}
       </div>

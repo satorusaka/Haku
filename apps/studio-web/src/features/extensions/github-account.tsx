@@ -35,8 +35,8 @@ export function GitHubAccount() {
         <h2 id="github-account" className="font-medium">GitHub account</h2>
         <p className="text-sm text-haku-secondary">
           {account
-            ? <>Connected as <span className="font-medium text-haku-primary">@{account.login}</span>. Haku checks GitHub with this account’s limit.</>
-            : "Optional. Without an account, GitHub allows 60 checks an hour for your whole network. Connecting one raises that. Haku only reads public repositories."}
+            ? <>Connected as <span className="font-medium text-haku-primary">@{account.login}</span></>
+            : "Optional. Raises GitHub’s limit of 60 checks an hour."}
         </p>
       </div>
       {account
@@ -145,8 +145,8 @@ function ConnectGitHub({ open, onOpenChange, finalFocus }: {
     onOpenChangeComplete={next => { if (!next) setAttempt({ kind: "starting" }) }}
     title="Connect GitHub"
     description={attempt.kind === "connected"
-      ? "Haku now checks GitHub with this account’s limit. You can disconnect it at any time."
-      : "Enter this code on GitHub to let Haku check public repositories with your account. Haku asks for no permissions."}
+      ? undefined
+      : "Enter this code on GitHub. Haku asks for no permissions."}
     footer={footer}>
     {attempt.kind === "starting" && <p role="status" className="flex items-center gap-2"><Spinner />Asking GitHub for a code…</p>}
     {waiting && <div className="grid gap-4">

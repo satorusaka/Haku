@@ -79,7 +79,7 @@ export default function IntegrationList() {
   }
 
   return <LiveShell section="integrations" title="Integrations">
-    <PageHeader title="Integrations" description={<p>Services that supply values and actions. Each connection is its own integration.</p>}>
+    <PageHeader title="Integrations">
       {(items.length > 0 || !integrations.isSuccess) && <IntegrationToolbar label="Search integrations" search={search} onSearch={value => setFilter("q", value)}
         refreshing={integrations.isFetching} onRefresh={refresh} action={add("ms-auto")}
         filter={<Menu>
@@ -100,7 +100,6 @@ export default function IntegrationList() {
       : !items.length ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="No integrations yet"
         description="Add a connection to bring resources into Haku." action={add()} />
       : !visible.length ? <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No integrations match your filters"
-        description="Check the spelling or clear the filters."
         action={<Button variant="outline" onClick={() => setParams({}, { replace: true })}>Clear filters</Button>} />
       : <>
         <Table aria-label="Integrations" render={<div className="hidden md:block" />} className={tableClasses}>

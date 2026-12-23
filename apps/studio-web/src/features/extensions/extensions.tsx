@@ -36,11 +36,11 @@ import { UpdateStatus, UpdatesPage } from "./updates"
 
 type Origin = "all" | "curated" | "custom"
 export type ExtensionsPage = "discover" | "installed" | "updates" | "sources"
-const pages: Record<ExtensionsPage, { title: string; description?: string }> = {
-  discover: { title: "Discover", description: "Widgets and integrations from the Haku catalog and repositories you add." },
+const pages: Record<ExtensionsPage, { title: string }> = {
+  discover: { title: "Discover" },
   installed: { title: "Installed" },
   updates: { title: "Updates" },
-  sources: { title: "Sources", description: "Public GitHub repositories Haku reads extensions from." },
+  sources: { title: "Sources" },
 }
 
 /**
@@ -59,9 +59,9 @@ export default function Extensions({ page = "discover" }: { page?: ExtensionsPag
       <StudioIcon icon={Add01Icon} />Add repository
     </Button>
   }
-  const { title, description } = pages[page]
+  const { title } = pages[page]
   return <LiveShell section="extensions" page={page} title={title} detail parent={{ label: "Extensions", to: "/extensions" }}>
-    <PageHeader title={title} description={description && <p>{description}</p>}
+    <PageHeader title={title}
       actions={(page === "discover" && catalog.data?.items.length) || (page === "sources" && sources.data?.length) ? addButton() : undefined} />
     {/* Installed is a full-width table, like Displays; the other pages keep the page margins. */}
     {page === "installed" ? <div className="pb-10"><Installed query={installed} /></div>
@@ -112,7 +112,7 @@ function Browse({ catalog, installed, addButton }: {
         options={(["all", "curated", "custom"] as const).map(value => ({ value, label: `${value === "all" ? "All" : value === "curated" ? "Curated" : "Custom"} · ${counts[value]}` }))} />
     </div>}
     {!items.length ? <EmptyState icon={<StudioIcon icon={PackageIcon} />} title="No extensions to browse"
-      description="Add a public GitHub repository that publishes Haku extensions, or set up a curated catalog on the server." action={addButton("jade")} />
+      description="Add a public GitHub repository that publishes Haku extensions." action={addButton("jade")} />
       : !visible.length ? <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No extensions match"
         description="Check the spelling, or add the repository that publishes it." action={addButton()} />
       : <ul aria-label="Extensions" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
@@ -159,7 +159,7 @@ function Installed({ query }: { query: ReturnType<typeof useInstalledExtensions>
   }
   if (!query.data.length) {
     return <EmptyState icon={<StudioIcon icon={PackageIcon} />} title="No extensions installed"
-      description="Extensions add widgets and integrations. Browse the catalog to install one; nothing reaches a display until someone publishes it."
+      description="Extensions add widgets and integrations."
       action={<Button variant="jade" render={<Link to="/extensions" />}>Browse extensions</Button>} />
   }
   return <div className="grid gap-4">
@@ -222,7 +222,7 @@ function Sources({ query, addButton }: { query: ReturnType<typeof useSources>; a
               onClick={() => remove.mutate(source.id)}><StudioIcon icon={Delete02Icon} /></Button>
           </li>)}
           </ul>
-          <p className="text-xs text-haku-secondary">Haku doesn’t review these. Add only ones you trust.</p>
+          <p className="text-xs text-haku-secondary">Haku doesn’t review these.</p>
         </section>
         {remove.isError && <Alert variant="error" role="alert">{problemMessage(remove.error)}</Alert>}
       </>}
@@ -262,7 +262,7 @@ function AddRepository({ open, onOpenChange, finalFocus }: {
 
   return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!add.isPending) onOpenChange(next) }}
     onOpenChangeComplete={next => { if (!next) { setUrl(""); setSubmitted(false); add.reset() } }}
-    title="Add repository" description="Browse releases from a public GitHub repository that publishes Haku extensions."
+    title="Add repository"
     initialFocus={phone ? undefined : input} finalFocus={finalFocus}
     footer={<>
       <Button variant="ghost" disabled={add.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
@@ -275,7 +275,7 @@ function AddRepository({ open, onOpenChange, finalFocus }: {
           maxLength={160} disabled={add.isPending} onChange={event => { setUrl(event.target.value); add.reset() }} />
         {submitted && !valid ? <FieldError match>Enter a GitHub repository URL, such as https://github.com/owner/repo.</FieldError>
           : add.isError ? <FieldError match>{problemMessage(add.error)}</FieldError>
-          : <FieldDescription>Haku reads tagged releases from it. Only add repositories you trust.</FieldDescription>}
+          : <FieldDescription>Only add repositories you trust.</FieldDescription>}
       </Field>
     </form>
   </ResponsiveOverlay>

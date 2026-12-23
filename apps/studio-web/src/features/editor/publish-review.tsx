@@ -4,7 +4,7 @@ import { v3EventKinds } from "@haku/contracts/v3"
 import { orderedPages } from "@/features/displays/page-order"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogClose, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Alert } from "@/components/ui/alert"
 import { controlInputs, footprintsFor, presentedInput, type WidgetCatalog } from "./catalog"
 import { orientationLabel, type EditorDraft } from "./model"
@@ -265,7 +265,6 @@ export function PublishReview({ name, configuration, live, resources, catalog, i
     <DialogPopup showCloseButton={!busy} className="max-w-[35rem]">
       <DialogHeader>
         <DialogTitle>Review and publish {name}</DialogTitle>
-        <DialogDescription>Pages, order, and Home publish together. The display keeps its current revision until the new one is ready.</DialogDescription>
       </DialogHeader>
       <DialogPanel className="px-0">
         <dl className="divide-y border-y border-haku-divider-subtle text-sm">
