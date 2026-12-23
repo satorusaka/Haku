@@ -14,7 +14,7 @@ export async function pageAssets(name: PageName): Promise<PageAssets> {
 }
 
 /** Builds a page from the checked-out renderer. */
-export async function buildPage(name: PageName): Promise<PageAssets> {
+export async function buildPage(name: PageName): Promise<PageAssets & { licenses: string }> {
   const { build } = await import('vite')
   const entry = fileURLToPath(new URL(`../pages/${name === 'fit' ? 'fit.jsx' : 'preview.tsx'}`, import.meta.url))
   const bundle = await build({
@@ -22,11 +22,13 @@ export async function buildPage(name: PageName): Promise<PageAssets> {
     root: fileURLToPath(new URL('../../../', import.meta.url)),
     oxc: { jsx: { development: false } },
     define: { 'process.env.NODE_ENV': '"production"' },
-    build: { write: false, lib: { entry, formats: ['iife'], name: 'HakuPage' } },
+    build: { write: false, license: { fileName: 'licenses.md' }, lib: { entry, formats: ['iife'], name: 'HakuPage' } },
   } as never) as unknown
   const entries = ([bundle].flat() as Array<{ output: Array<{ fileName: string; type: string; source?: string; code?: string }> }>).flatMap(result => result.output)
   const css = entries.find(item => item.fileName.endsWith('.css'))?.source
   const js = entries.find(item => item.type === 'chunk')?.code
+  const licenses = entries.find(item => item.fileName === 'licenses.md')?.source
+  if (!licenses) throw Error(`The ${name} page is missing the licences of its libraries.`)
   if (!js || !css || !css.includes('data:font/')) throw Error(`The ${name} page is missing its script, styles or fonts.`)
-  return { js, css }
+  return { js, css, licenses }
 }

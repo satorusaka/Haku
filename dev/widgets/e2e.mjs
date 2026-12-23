@@ -310,7 +310,7 @@ try {
   const meter = JSON.parse(JSON.stringify(read('readout'),(k,v)=>k==='ref' ? v.replace(/^sensor[.]/,'probe.') : v))
   meter.inputs = {probe:meter.inputs.sensor}
   // Its preview samples follow the input's new name (doc 30).
-  if (meter.preview?.reports) meter.preview.reports = {probe:meter.preview.reports.sensor}
+  for (const {preview} of [meter,...meter.presets ?? []]) if (preview?.reports) preview.reports = {probe:preview.reports.sensor}
   const invalidFit = read('readout')
   invalidFit.key = 'examples.impossible'
   invalidFit.layouts[0].root.modifiers = [{op:'frame',width:500}]
