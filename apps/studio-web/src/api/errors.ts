@@ -122,7 +122,7 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
     case "EXTENSION_ARTIFACT_MISMATCH":
       return "A file in this release doesn’t match the digest in its manifest. Nothing was installed."
     case "INCOMPATIBLE_EXTENSION":
-      return "This release needs a different version of Haku."
+      return "This release needs a newer version of Haku."
     case "INVALID_EXTENSION_MANIFEST":
     case "INVALID_EXTENSION_ARTIFACT":
     case "INVALID_EXTENSION_CAPABILITY":

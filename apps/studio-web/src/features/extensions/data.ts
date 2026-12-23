@@ -124,12 +124,34 @@ const oneAtATime = queue()
 /** The server reads summaries one at a time too; waiting here keeps a long catalog from taking every connection. */
 const summaryAtATime = queue()
 
+/** A release that fails its checks is an answer; a busy server is worth asking again. */
+const retrySummary = (count: number, error: unknown) => count < 3 && error instanceof RequestError && error.problem?.code === "TRY_LATER"
+
+/**
+ * Reads the catalog and the releases of extensions that aren't installed from GitHub again (HAK-601). What's on screen
+ * stays until its replacement is read, and stays for good where GitHub doesn't answer.
+ */
+export function useRefreshDiscover() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (installed: InstalledExtension[]) => {
+      // The catalog first: it says which version of a curated extension to read.
+      const catalog = await extensionsV1.browse(undefined, true)
+      client.setQueryData(extensionKeys.catalog, catalog)
+      const own = new Set(installed.map(item => item.repository))
+      await Promise.allSettled(catalog.items.filter(item => !own.has(item.repository)).map(({ repository }) => client.fetchQuery({
+        queryKey: extensionKeys.summary(repository), staleTime: 0, retry: retrySummary,
+        queryFn: ({ signal }) => summaryAtATime(() => extensionsV1.summary(repository, signal, true)),
+      })))
+    },
+  })
+}
+
 /** What Discover and Sources show of extensions that aren't installed, by repository (HAK-594). */
 export const useSummaries = (repositories: string[]) => useQueries({
   queries: repositories.map(repository => ({
     queryKey: extensionKeys.summary(repository), staleTime: 3_600_000,
-    // A release that fails its checks is an answer; a busy server is worth asking again.
-    retry: (count: number, error: unknown) => count < 3 && error instanceof RequestError && error.problem?.code === "TRY_LATER",
+    retry: retrySummary,
     queryFn: ({ signal }: { signal: AbortSignal }) => summaryAtATime(() => extensionsV1.summary(repository, signal)),
   })),
   combine: results => new Map(repositories.map((repository, index) => [repository, results[index]!])),

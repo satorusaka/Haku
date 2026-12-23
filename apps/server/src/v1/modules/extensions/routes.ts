@@ -38,6 +38,9 @@ const sourceRequest = z.strictObject({ url: z.string().max(160) })
 const versionQuery = z.strictObject({ version: extensionVersionSchema.optional() })
 const requiredVersionQuery = z.strictObject({ version: extensionVersionSchema })
 const repositoryQuery = z.strictObject({ repository: extensionRepositorySchema })
+const refresh = z.enum(['true', 'false']).optional().transform(value => value === 'true')
+const browseQuery = z.strictObject({ refresh })
+const summaryQuery = repositoryQuery.extend({ refresh })
 const releaseQuery = versionQuery.extend(repositoryQuery.shape)
 const iconQuery = releaseQuery.extend({ version: extensionVersionSchema, digest: extensionDigestSchema })
 const approval = z.strictObject({
@@ -184,7 +187,8 @@ export function registerExtensionRoutes(
 
   app.get(base + '/catalog', async request => {
     await requireOwner(pool, request)
-    const [catalog, sources] = await Promise.all([github.browse(), listExtensionSources(pool)])
+    const { refresh } = validate(browseQuery, request.query)
+    const [catalog, sources] = await Promise.all([github.browse(refresh), listExtensionSources(pool)])
     return {
       curatedStatus: catalog.curatedStatus,
       items: [...catalog.items.filter(item => !sources.some(source => source.repository === item.repository))
@@ -207,9 +211,9 @@ export function registerExtensionRoutes(
 
   app.get(base + '/catalog/summary', async request => {
     await requireOwner(pool, request)
-    const { repository } = validate(repositoryQuery, request.query)
+    const { repository, refresh } = validate(summaryQuery, request.query)
     const source = await sourceFor(repository)
-    const { manifest, widgets, capabilities } = await github.summary(repository, source.curated ? source.version : undefined)
+    const { manifest, widgets, capabilities } = await github.summary(repository, source.curated ? source.version : undefined, refresh)
     return { repository, version: manifest.version, manifest, widgets: presentWidgets(widgets), capabilities }
   })
 

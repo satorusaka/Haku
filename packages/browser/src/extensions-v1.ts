@@ -14,7 +14,8 @@ const bytes = (file: File) => new Blob([file], { type: 'application/octet-stream
 const installedPath = (packageId: string) => base + '/installed/' + encodeURIComponent(packageId)
 
 export const extensionsV1 = {
-  browse: (signal?: AbortSignal) => apiV1(base + '/catalog', v1ExtensionBrowseSchema, { signal }),
+  /** `refresh` reads the catalog from GitHub again rather than what the server kept. */
+  browse: (signal?: AbortSignal, refresh = false) => apiV1(base + '/catalog' + (refresh ? '?refresh=true' : ''), v1ExtensionBrowseSchema, { signal }),
   sources: (signal?: AbortSignal) => apiV1(base + '/sources', v1ExtensionSourceListSchema, { signal }),
   addSource: (url: string, signal?: AbortSignal) =>
     apiV1(base + '/sources', v1ExtensionSourceSchema, { method: 'POST', body: { url }, signal }),
@@ -34,8 +35,8 @@ export const extensionsV1 = {
     return apiV1(base + '/catalog/release?' + query, v1ExtensionPreviewSchema, { signal })
   },
   /** What Discover shows of a repository's recommended release: its manifest, widgets and capabilities. */
-  summary: (repository: string, signal?: AbortSignal) =>
-    apiV1(base + '/catalog/summary?' + new URLSearchParams({ repository }), v1ExtensionSummarySchema, { signal }),
+  summary: (repository: string, signal?: AbortSignal, refresh = false) =>
+    apiV1(base + '/catalog/summary?' + new URLSearchParams({ repository, ...refresh && { refresh: 'true' } }), v1ExtensionSummarySchema, { signal }),
   releases: (repository: string, signal?: AbortSignal) =>
     apiV1(base + '/releases?' + new URLSearchParams({ repository }), v1ExtensionReleaseListSchema, { signal }),
   install(preview: V1ExtensionPreview, signal?: AbortSignal) {
