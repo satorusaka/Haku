@@ -148,7 +148,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
     assert.deepEqual((await request('GET', '/about', { session: editorCookie })).json(), { version: 'v0.2.0', server: null })
     const about = v1AboutSchema.parse((await request('GET', '/about', { session: ownerSession })).json())
     assert.deepEqual([about.server.address, about.server.commit, about.server.builtAt], ['haku.test', 'f9ebfb8', null])
-    assert.match(about.server.database, /^PostgreSQL \d+/)
+    assert.match(about.server.database, /^PostgreSQL [\d.]+ · schema \d+$/)
     assert.equal((await request('GET', '/about/releases', { session: editorCookie })).json().status, 'current')
     for (const path of ['/about', '/about/releases']) assert.equal((await request('GET', path)).statusCode, 401)
     assert.equal(await setupOpen(ownerSession), true)

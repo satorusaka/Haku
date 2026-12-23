@@ -39,7 +39,6 @@ const HouseholdCalendars = lazy(() => import("@/features/settings/household-cale
 const JoinStudio = lazy(() => import("@/features/auth/join-studio"))
 const AccountSettings = lazy(() => import("@/features/account/account-settings"))
 const About = lazy(() => import("@/features/about/about"))
-const OwnerDiagnostics = lazy(() => import("@/features/operations/diagnostics"))
 const OwnerActivity = lazy(() => import("@/features/operations/activity"))
 
 function OwnerRoute({ screen: Screen }: { screen: typeof Integrations }) {
@@ -107,7 +106,6 @@ export function App() {
         <Route path="/about" element={<Suspense fallback={null}><About /></Suspense>} />
         <Route path="/settings" element={<OwnerRoute screen={HouseholdSettings} />} />
         <Route path="/settings/calendars" element={<OwnerRoute screen={HouseholdCalendars} />} />
-        <Route path="/diagnostics" element={<OwnerRoute screen={OwnerDiagnostics} />} />
         <Route path="/activity" element={<OwnerRoute screen={OwnerActivity} />} />
         <Route path="/integrations" element={<OwnerRoute screen={Integrations} />} />
         <Route path="/integrations/new" element={<OwnerRoute screen={AddIntegration} />} />

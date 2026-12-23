@@ -265,11 +265,6 @@ export const v1IntegrationRuntimeSchema = z.union([
     logs: z.array(z.object({ at: date, level: z.string().max(16), message: z.string().max(600) })).max(50),
   }),
 ])
-export const v1OwnerDiagnosticsSchema = z.object({
-  serverVersion: z.string().min(1).max(64), schemaVersion: z.int().nonnegative(), storageReady: z.boolean(),
-  socketCount: z.int().nonnegative(), pendingCommands: z.int().nonnegative(), smartRotations: z.int().nonnegative(),
-  integrations: z.array(v1IntegrationSchema).max(100),
-})
 /** The About page. `server` is for the Owner only; `commit` and `builtAt` are null when the image was built without them. */
 export const v1AboutSchema = z.object({
   version: z.string().min(1).max(64),
