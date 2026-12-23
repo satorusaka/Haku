@@ -18,7 +18,7 @@ See the [widget SDK](widgets/README.md) for how widgets are written.
 
 The SDK lives in `packages/sdk`. The sandbox, request checker and release check are `packages/extension-host`, which the server runs too, so the tools and a Haku server can't disagree. `node packages/sdk/scripts/pack.mjs` compiles both, with the contracts and the browser pages, into one package. CI installs that package in an empty folder and follows the getting started guide with it (`packages/sdk/scripts/try-package.mjs`).
 
-To release it, raise `version` in `packages/sdk/package.json` and push a tag `haku-sdk-v<version>` on main. The [workflow](../../.github/workflows/release-sdk.yml) publishes the package to npm and its notes as a GitHub release. The SDK’s version is separate from Haku’s.
+To release it, raise `version` in `packages/sdk/package.json`, rebuild each extension in `extensions` with `npm run haku -- build extensions/<name>`, and push a tag `haku-sdk-v<version>` on main. The [workflow](../../.github/workflows/release-sdk.yml) publishes the package to npm and its notes as a GitHub release. The SDK’s version is separate from Haku’s.
 
 ## Reference components
 
