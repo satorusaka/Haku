@@ -169,7 +169,7 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
       return route.fulfill({ json: { connections: [{ id: integration.id, name: integration.name }], displayIds: [display.id] } })
     }
     if (path === "/widgets") return route.fulfill({ json: list(isInstalled ? [{ id: uuid("81"), key: widget.key, title: widget.title,
-      activeVersionId: uuid("82"), retired: false, extension: { title: "Sample temperature readout", version: "1.0.0" } }] : []) })
+      activeVersionId: uuid("82"), retired: false, extension: { id: uuid("83"), title: "Sample temperature readout", version: "1.0.0" } }] : []) })
     if (path === `/widgets/${uuid("81")}/versions/${uuid("82")}`) {
       return route.fulfill({ json: { id: uuid("82"), definitionId: uuid("81"), digest: "e".repeat(64), package: widget, createdAt: date } })
     }

@@ -13,6 +13,7 @@ import type { RuntimeChanges } from '../runtime/changes.ts'
 import { activateWidgetVersion, retireWidgetDefinition } from './activation.ts'
 import { listWidgets, listWidgetVersions, readWidgetVersion, stageWidgetVersion } from './catalog.ts'
 import { readWidgetRegistry } from './format.ts'
+import { listWidgetIntegrations } from './integrations.ts'
 
 const id = z.uuid().toLowerCase()
 const definitionParams = z.strictObject({ definitionId: id })
@@ -47,6 +48,12 @@ export function registerWidgetRoutes(
     const actor = await requireSession(pool, request)
     const page = readPage(`widgets:${actor.id}`, request)
     return pageOf(page, await listWidgets(pool, page.after, page.count))
+  })
+
+  // For anyone who can edit a display: Editors add widgets too, and don't see the Owner's list of integrations.
+  app.get('/api/v1/widget-integrations', async request => {
+    await requireSession(pool, request)
+    return { items: await listWidgetIntegrations(pool) }
   })
 
   // The import keeps the request body as text, so the package parser sees exactly what was sent.

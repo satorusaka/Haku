@@ -15,7 +15,7 @@ import { widgetName, type BindableLight } from "./widget-inspector"
 /** An installed widget definition and the package of its active version, and the extension that supplies it, if any. */
 export type CatalogEntry = {
   id: string; key: string; title: string; manifest: WidgetManifest
-  extension?: { title: string; version: string } | null
+  extension?: { id: string; title: string; version: string } | null
   /**
    * Set on a preset's entry (HAK-491): the preset's key and the widget's own title. The entry's title is the preset's,
    * and its manifest is the widget's with the preset's settings as defaults and its sample in the preview.

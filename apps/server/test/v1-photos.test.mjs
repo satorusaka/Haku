@@ -149,6 +149,10 @@ test('a Photos background lists its photos, shows them only on its own display a
   await call('GET', '/photo-sources', undefined, 401, '')
   const [source] = await until(async () => { const { items } = await body('GET', '/photo-sources', undefined, 200, editor); return items[0]?.ready && items })
   assert.deepEqual(source, { integrationId: connection.id, name: 'Our photos', title: 'Example Photos', icon: null, ready: true, picks: ['album', 'favourites', 'photo'], search: true })
+  // The Add widgets picker groups the Photos widget under the extension, for an Editor too.
+  await call('GET', '/widget-integrations', undefined, 401, '')
+  assert.deepEqual((await body('GET', '/widget-integrations', undefined, 200, editor)).items,
+    [{ id: extension.id, title: 'Example Photos', icon: null, photos: true, capabilities: [] }])
   const sourcePath = '/photo-sources/' + connection.id
   const page = photoPageSchema.parse(await body('GET', sourcePath + '/browse', undefined, 200, editor))
   assert.deepEqual([page.collections[0].label, page.collections[0].count, page.photos[0].id, page.photos[0].takenAt, page.next], ['Holidays', 3, 'p1', '2025-07-01T10:00:00', null])

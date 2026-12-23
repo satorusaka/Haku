@@ -4116,6 +4116,66 @@
         }
       }
     },
+    "/api/v1/widget-integrations": {
+      "get": {
+        "operationId": "listWidgetIntegrations",
+        "summary": "List the connected integrations and what each can feed a widget",
+        "tags": [
+          "widgets"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Human",
+        "responses": {
+          "200": {
+            "description": "Enabled connections by provider, by name, with the capabilities their enabled resources offer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WidgetIntegration"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
     "/api/v1/widgets": {
       "get": {
         "operationId": "listWidgets",
@@ -13804,6 +13864,10 @@
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
                   "title": {
                     "type": "string",
                     "minLength": 1,
@@ -13814,6 +13878,7 @@
                   }
                 },
                 "required": [
+                  "id",
                   "title",
                   "version"
                 ]
@@ -21131,6 +21196,44 @@
           "ready",
           "picks",
           "search"
+        ],
+        "additionalProperties": false
+      },
+      "WidgetIntegration": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The extension's id, or the built-in provider's kind."
+          },
+          "title": {
+            "type": "string"
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "photos": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "icon",
+          "capabilities",
+          "photos"
         ],
         "additionalProperties": false
       },
