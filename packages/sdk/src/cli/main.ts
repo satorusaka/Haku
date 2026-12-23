@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // The `haku` command for extension authors. It runs the author's own trusted code (haku.config.ts and what it imports).
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
@@ -10,6 +11,7 @@ import type { WidgetManifest, WidgetRegistry } from '@haku/contracts/widgets'
 import { extensionFileName, packExtensionFile, readExtensionFile } from '@haku/extension-host/extension-file'
 import { ExtensionProblem, buildRelease, manifestPath, openRelease, releaseFolder } from '../release-files.ts'
 import type { Release } from '../release-files.ts'
+import type { Bundled } from './live.ts'
 import { sdkVersion } from '../version.ts'
 
 const usage = `haku ${sdkVersion}: build and test Haku extensions
@@ -23,6 +25,8 @@ const usage = `haku ${sdkVersion}: build and test Haku extensions
                           --refreshes 2  --key <resource>  --search <setting>:<query>
                           --history sample:6h:raw:72  --photos <path, or '' for the top>
                           --calendar 2026-12-01:2027-01-01  --check
+                          --server https://haku.local  Send each save to your own Haku
+                          instead, and follow it on your displays
   haku pack [folder]      Write one .haku file, to try the extension on your own Haku
                           before you publish it
   haku verify [folder]    Check a release is ready to publish. Needs Chromium or Google Chrome
@@ -128,13 +132,40 @@ async function describe(target: string, registry?: string) {
   process.send!(state, () => process.exit())
 }
 
+/** For `haku dev --server`, in a process of its own: packs what the source builds now and sends it back. */
+async function bundle(root: string) {
+  let result: Bundled
+  try {
+    const { files, manifest, hints } = await openRelease(root)
+    const { id, title, version, repository, runtime } = manifest
+    const file = packExtensionFile(files)
+    result = { problems: [], bundle: { file, digest: createHash('sha256').update(files.get(manifestPath)!).digest('hex'), id, title, version, repository, runsCode: Boolean(runtime), hints } }
+  } catch (error) { result = { problems: reasons(error) } }
+  process.send!(result, () => process.exit())
+}
+
+/** `haku dev --server`, or undefined when the module should run on this computer. */
+function liveArguments(rest: string[]) {
+  if (!rest.some(item => item === '--server' || item.startsWith('--server='))) return undefined
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { server: { type: 'string' } } })
+  return { root: resolve(positionals[0] ?? '.'), server: values.server! }
+}
+
 const reasons = (error: unknown) => error instanceof ExtensionProblem ? error.problems : [error instanceof Error ? error.stack ?? error.message : String(error)]
 
 async function run([command, ...rest]: string[]) {
   if (command === '--version' || command === '-v') return out(sdkVersion)
   if (!command || command === 'help' || command === '--help' || rest.includes('--help')) return out(usage)
   if (command === 'describe' && process.send) return describe(resolve(rest[0]!), rest[1])
+  if (command === 'bundle' && process.send) return bundle(resolve(rest[0]!))
   if (command === 'dev') {
+    const live = liveArguments(rest)
+    if (live) {
+      const { runLive } = await import('./live.ts')
+      const stop = new AbortController()
+      for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => stop.abort())
+      return runLive(live.root, live.server, out, stop.signal)
+    }
     const { runDev } = await import('./dev.ts')
     if (await runDev(rest, out)) process.exitCode = 1
     return

@@ -236,7 +236,9 @@ test('extension modules serve their own capabilities and actions for linked conn
   assert.equal(await command('refresh', {}), 'confirmed')
   assert.equal(await command('setRange', { weeks: 4 }), 'failed')
   const { logs } = await owner('GET', `/integrations/${linked.id}/runtime`)
-  assert.deepEqual(logs.map(line => JSON.parse(line.message)).map(item => [item.key, item.capability, item.action, item.args]), [
+  const wrong = logs.filter(line => line.message.startsWith('Report refused'))
+  assert.match(wrong.map(line => line.message).join(), /^Report refused: \S+ for octocat at total: [^,]+$/, 'The report it got wrong is there with its reason.')
+  assert.deepEqual(logs.filter(line => !wrong.includes(line)).map(line => JSON.parse(line.message)).map(item => [item.key, item.capability, item.action, item.args]), [
     ['octocat', graph.name, 'refresh', {}], ['octocat', graph.name, 'setRange', { weeks: 4 }],
   ])
 })

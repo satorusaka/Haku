@@ -15,7 +15,6 @@ import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from './database.mjs'
 import { githubExtensions } from './fake-github-extensions.mjs'
 
-export const origin = 'https://haku.test'
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
 export const options = { skip: !database, timeout: 90_000 }
 export const repository = 'example-public/buses'
@@ -71,7 +70,8 @@ function githubFixture() {
   }
 }
 
-export async function server(t) {
+/** `at` is the server's own address, for a test that reaches it over the network. */
+export async function server(t, { at: origin = 'https://haku.test' } = {}) {
   const name = 'haku_test_builds_' + randomBytes(8).toString('hex'), role = name, rolePassword = randomBytes(24).toString('hex')
   const admin = new pg.Client({ connectionString: database })
   await admin.connect()
@@ -145,5 +145,5 @@ export async function server(t) {
     }
     assert.fail('The expected state was not reached.')
   }
-  return { github, send, call, check, upload, developer, list, installPublished, takePublished, rows, until, octets, updates, pool }
+  return { app, github, send, call, check, upload, developer, list, installPublished, takePublished, rows, until, octets, updates, pool }
 }
