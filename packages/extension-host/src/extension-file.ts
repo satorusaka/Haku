@@ -48,8 +48,8 @@ function claims(manifest: Buffer): { repository?: unknown; version?: unknown } {
   try { return JSON.parse(manifest.toString()) as object ?? {} } catch { return {} }
 }
 
-/** Reads and checks a .haku file. It must hold exactly the files its manifest lists. */
-export async function readExtensionFile(bytes: Uint8Array) {
+/** Reads and checks a .haku file. It must hold exactly the files its manifest lists. A server passes its own version as `haku`. */
+export async function readExtensionFile(bytes: Uint8Array, haku?: string) {
   if (bytes.length > extensionFileMaxBytes) throw tooLarge()
   const files = readFiles(await unpack(bytes))
   const manifest = files.get(manifestPath)
@@ -63,7 +63,7 @@ export async function readExtensionFile(bytes: Uint8Array) {
     if (!file) throw invalid(`The file doesn’t have ${path}, which its manifest lists.`, path)
     unread.delete(path)
     return file
-  })
+  }, haku)
   const [extra] = unread
   if (extra !== undefined) throw invalid(`The file has ${extra}, which its manifest doesn’t list.`, extra)
   return release

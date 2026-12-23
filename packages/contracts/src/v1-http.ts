@@ -24,6 +24,8 @@ export const v1HttpProblemSchema = z.object({
   retryAt: z.iso.datetime().optional(),
   /** With GITHUB_RATE_LIMITED: whether a connected GitHub account's token was used (HAK-375). */
   githubConnected: z.boolean().optional(),
+  /** With INCOMPATIBLE_EXTENSION: the oldest Haku the release works on, when it says (HAK-604). */
+  needsHaku: z.string().max(32).optional(),
   /** With EXTENSION_ARTIFACT_MISMATCH: the release file that failed and its digests (K10). Older servers omit it. */
   artifact: z.object({
     path: z.string().min(1).max(256),

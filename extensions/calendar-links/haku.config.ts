@@ -7,6 +7,7 @@ export default defineExtension({
   icon: 'calendar_month',
   repository: 'satorusaka/haku',
   version: '1.1.0',
+  haku: '0.2.0',
   settings: [{
     key: 'calendars', label: 'Calendars', help: 'Haku only reads it.', type: 'addresses', maxItems: 20,
     addresses: { item: 'calendar', guides: [

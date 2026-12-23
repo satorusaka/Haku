@@ -411,7 +411,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   registerNotificationRoutes(app, pool)
   registerResourceRoutes(app, pool, cursorKey, changes, options.integrations?.observations, options.integrations?.use)
   registerWidgetRoutes(app, pool, cursorKey, changes)
-  registerExtensionRoutes(app, pool, changes, cursorKey, options.extensions, options.integrations)
+  registerExtensionRoutes(app, pool, changes, cursorKey, { serverVersion: options.serverVersion, ...options.extensions }, options.integrations)
   registerOwnerAudit(app, pool, cursorKey)
   registerStudioStream(app, pool, origin, changes, options.integrations?.observations, options.integrations?.use)
   const integrations = options.integrations

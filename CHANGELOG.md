@@ -14,9 +14,8 @@ Extensions have a new look, and show what an update brings before you install it
 - **Release notes before you update:** an extension update shows what’s new in every version it brings, and any new access it asks for.
 - **Discover:** browse extensions in a redesigned list or a grid, with their widgets shown before you install. A refresh button checks for new releases.
 - **Extension pages:** see an extension’s widgets, access, connections and earlier versions in one place. Installed also shows memory use.
-- **Pictures:** extension widgets can show pictures, such as posters and avatars.
 - **Icons:** extensions can have their own icon. Haku 0.1 can’t install a release that includes one.
-- **Developer mode:** turn it on under Extensions › Sources to try your own extension from a file before you publish it. `haku pack` writes the file.
+- **For extension developers:** try your own extension from a file before you publish it, with `haku pack` and Developer mode under Extensions › Sources. `haku-sdk` has ready-made buttons, widgets can show pictures such as posters, and an extension can name the oldest Haku it works on.
 - **About:** shows the database version. The Diagnostics page is gone, because Overview, Integrations and About cover it.
 
 ## 0.1.0

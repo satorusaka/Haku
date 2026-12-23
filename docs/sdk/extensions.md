@@ -26,6 +26,17 @@ A capability name belongs to the extension that first installs it and keeps the 
 
 To serve live data and actions for its capabilities, ship a [runtime module](runtime-modules.md) that Haku runs in its sandbox. Once the extension is installed, the Owner adds it from **Add integration**. Only that connection's resources can be bound to inputs with the extension's capabilities. Haku checks each report against the capability's schema and drops one that doesn't match. The integration page shows how many it dropped.
 
+### Which Haku an extension works on
+
+`haku: '0.2.0'` in `haku.config.ts` names the oldest Haku the extension works on. It covers every widget in it.
+
+- **The build checks it.** When the extension uses something that came later, `haku build` fails and names it: raise `haku`, or leave that part out.
+- **An older Haku won't install the release.** Studio says which Haku it needs, and offers the newest release that works. Automatic updates skip it. To support older households, keep earlier releases published.
+- **A newer Haku installs it.** There is no newest supported version to set.
+- **Cosmetic settings don't raise it.** A Haku that is new enough for the release ignores manifest settings it doesn't know. It never grants a permission it doesn't know. An ignored setting takes effect with the first update installed after Haku itself is updated.
+
+A `haku` line needs Haku 0.2.0. A release without one, built with haku-sdk 0.2.1 or earlier, installs when Haku knows every setting in it.
+
 ### Description and icon
 
 `description` (up to 160 characters) and `icon` (a [Material Symbols](https://fonts.google.com/icons) name) are optional. Studio shows them on the extension's card in **Add integration**, beside the built-in providers:
