@@ -707,7 +707,8 @@ export function createIntegrationLifecycle(
         redirectUri: oauth.flow === 'device' ? null : signInRedirectUri(origin),
         // The running module knows whether the provider ended the sign-in; the database knows when it isn't running.
         signedIn: running?.signedIn ?? Boolean(kept && kept.ended === undefined), problem: running?.problem ?? kept?.ended ?? null,
-        revocable: true, device: oauth.flow === 'device' ? signIns.deviceStatus(id) : null,
+        // At an address the Owner typed there is no signed-out state, as revokeSignIn says.
+        revocable: !oauth.address, device: oauth.flow === 'device' ? signIns.deviceStatus(id) : null,
       }
     },
     /**
@@ -876,10 +877,12 @@ export function createIntegrationLifecycle(
     /** Revokes a connection's sign-in: forgets its tokens and restarts its module, signed out. */
     async revokeSignIn(id: string, audit: AuditActor) {
       const current = await readIntegrationConfiguration(pool, id)
-      // Home Assistant has no signed-out state: removing the connection ends its sign-in there.
-      if (current.kind === 'home-assistant') throw new V1Problem(409, 'SIGN_IN_NOT_REVOCABLE', 'Conflict')
       const found = current.kind === 'extension' ? await runtimeConnection(id) : undefined
-      if (!found?.definition.runtime.oauth) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+      const oauth = found?.definition.runtime.oauth
+      // A sign-in at an address the Owner typed is the connection's credential, as Home Assistant's is: there is no
+      // signed-out state, and removing the connection ends the sign-in there.
+      if (current.kind === 'home-assistant' || oauth?.address) throw new V1Problem(409, 'SIGN_IN_NOT_REVOCABLE', 'Conflict')
+      if (!found || !oauth) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
       signIns.forget(id)
       const ended = await runtimeStore.loadOAuth(id)
       await runtimeStore.saveOAuth(id, null)

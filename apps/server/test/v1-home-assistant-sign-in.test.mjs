@@ -179,7 +179,8 @@ for (const extension of [false, true]) test(`an Owner signs in with Home Assista
     signedIn: true, problem: null, revocable: false, device: null,
   })
   // Home Assistant has no signed-out state: removing the connection ends the sign-in.
-  if (!extension) await owner('DELETE', `/integrations/${id}/sign-in`, undefined, 409)
+  assert.equal((await owner('GET', `/integrations/${id}/sign-in`)).signIn.revocable, false)
+  assert.equal((await owner('DELETE', `/integrations/${id}/sign-in`, undefined, 409)).code, 'SIGN_IN_NOT_REVOCABLE')
   const [refreshToken] = fixture.oauth.refreshTokens.keys()
   const { rows: [row] } = await pool.query('SELECT secret_envelope || coalesce(runtime_oauth, settings_envelope, \'\') AS secret_envelope FROM haku_v1.integrations WHERE id = $1', [id])
   assert.ok(!row.secret_envelope.includes(refreshToken), 'the refresh token is sealed at rest')
