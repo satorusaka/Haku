@@ -17,7 +17,7 @@ import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, Dia
 import { MenuItem } from "@/components/ui/menu"
 import { toastManager } from "@/components/ui/toast"
 import { lastSeenLabel } from "@/lib/display-profile"
-import { initials, useSession } from "@/session/session"
+import { useSession } from "@/session/session"
 import { StudioPreferences } from "@/shell/app-shell"
 import { LiveNotificationTray } from "@/features/notifications/notification-tray"
 import { LiveShell } from "@/features/live-shell"
@@ -389,7 +389,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
         background: settings.data?.settings.background,
       }} readOnly={readOnly || publishing} viewConfiguration={publishedView} target={target} header={<>
         <LiveNotificationTray />
-        {wide && <StudioPreferences account={initials(session.account.username)} accountSettings onSignOut={session.signOut} />}
+        {wide && <StudioPreferences account={session.account} accountSettings onSignOut={session.signOut} />}
       </>}
       controls={wide ? <>
         {published && versionSwitch}

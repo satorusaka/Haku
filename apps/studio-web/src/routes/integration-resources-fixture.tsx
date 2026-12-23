@@ -28,7 +28,7 @@ export default function IntegrationResourcesFixture() {
     initialData: fixtureCatalog, staleTime: Infinity })
   const [search, setSearch] = useState("")
   const groups = navGroups.map(group => ({ ...group, items: group.items.map(item => ({ ...item, to: `/__shell${item.to}` })) }))
-  return <AppShell groups={groups} role="owner" preview active="integrations" title="Home Assistant" workspace="Home lab" account="KA"
+  return <AppShell groups={groups} role="owner" preview active="integrations" title="Home Assistant" workspace="Home lab" account={{ username: "kai", role: "owner" }}
     parentCrumb={{ label: "Integrations", to: "/__shell/integrations" }}>
     <div className="px-4 pt-4 pb-4 sm:px-6 lg:px-10">
       <h2 className="text-lg">Resources</h2>

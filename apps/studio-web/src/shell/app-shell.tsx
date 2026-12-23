@@ -6,12 +6,14 @@ import {
   PanelLeftIcon as SidebarIcon,
   SunMoonIcon as ThemeIcon,
   Sun01Icon,
+  UserCircleIcon,
   ComputerIcon,
   Cancel01Icon as CloseIcon,
   InformationCircleIcon,
   ArrowDown01Icon as ChevronDownIcon,
   ArrowRight01Icon as ChevronRightIcon,
 } from "@hugeicons/core-free-icons"
+import { Avatar } from "@/components/haku/avatar"
 import { StudioIcon } from "@/components/haku/icon"
 import { Link } from "react-router"
 import { Button } from "@/components/ui/button"
@@ -24,6 +26,7 @@ import {
 import { Menu, MenuItem, MenuPopup, MenuPrimitive, MenuRadioGroup, MenuSeparator, MenuTrigger } from "@/components/ui/menu"
 import { toggleVariants } from "@/components/ui/toggle"
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import type { SessionAccount } from "@/session/session"
 import { useTheme, type ThemePreference } from "@/theme/theme"
 import { cn } from "@/lib/utils"
 import { visibleNav, type NavGroup, type NavItem } from "./nav"
@@ -41,7 +44,7 @@ interface ShellProps {
   counts?: Record<string, number | undefined>
   /** Shows About at the foot of the sidebar, marked when a newer Haku is out. */
   about?: { update: boolean }
-  account?: string
+  account?: Pick<SessionAccount, "username" | "role">
   accountSettings?: boolean
   /** The notification tray (bell and popover) beside the account menu. */
   tray?: ReactNode
@@ -64,16 +67,27 @@ export function StudioPreferences({ account, accountSettings, onSignOut }: Pick<
   const { preference, setTheme } = useTheme()
   const themeLabel = useId()
   return <Menu>
-    <MenuTrigger render={<Button variant="outline" size="icon" className={cn("rounded-full before:hidden", account && "size-8 border-haku-divider bg-haku-raised font-mono text-xs font-normal text-haku-secondary shadow-none dark:bg-haku-raised")} aria-label="Studio preferences" />}>{account || <StudioIcon icon={ThemeIcon} />}</MenuTrigger>
+    <MenuTrigger render={<Button variant="outline" size="icon" className={cn("rounded-full before:hidden", account && "size-8 border-0 bg-transparent p-0 shadow-none dark:bg-transparent")} aria-label="Studio preferences" />}>{account ? <Avatar username={account.username} /> : <StudioIcon icon={ThemeIcon} />}</MenuTrigger>
     <MenuPopup align="end">
+      {account && <>
+        <div className="flex max-w-64 items-center gap-2.5 px-2 pt-1.5 pb-2">
+          <Avatar username={account.username} size={36} />
+          <div className="min-w-0 leading-tight">
+            <p className="truncate text-sm font-medium">{account.username}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{account.role === "owner" ? "Owner" : "Editor"}</p>
+          </div>
+        </div>
+        <MenuSeparator />
+      </>}
       {accountSettings && <MenuItem render={<Link to="/account" />}>
-        <span className="flex-1">Account settings</span><StudioIcon icon={ArrowRight02Icon} />
+        <StudioIcon icon={UserCircleIcon} /><span className="flex-1">Account settings</span><StudioIcon icon={ArrowRight02Icon} />
       </MenuItem>}
       {onSignOut && <MenuItem onClick={onSignOut}><StudioIcon icon={Logout01Icon} />Sign out</MenuItem>}
       {(accountSettings || onSignOut) && <MenuSeparator />}
       {/* One row: the label, then icon-only options. They are menu radio items so arrow keys reach them with the rest of the menu. */}
-      <div className="flex min-w-56 items-center gap-3 py-1 ps-2 pe-1">
-        <span id={themeLabel} className="flex-1 text-sm text-muted-foreground">Theme</span>
+      <div className="flex min-w-56 items-center gap-2 py-1 ps-2 pe-1">
+        <StudioIcon icon={ThemeIcon} className="-mx-0.5 size-4.5 shrink-0 opacity-80 sm:size-4" />
+        <span id={themeLabel} className="flex-1 text-base sm:text-sm">Theme</span>
         <MenuRadioGroup aria-labelledby={themeLabel} value={preference} onValueChange={value => setTheme(value as ThemePreference)} className="flex gap-0.5">
           {themeOptions.map(option => <MenuPrimitive.RadioItem key={option.value} value={option.value} closeOnClick={false} aria-label={option.label}
             className={cn(toggleVariants({ size: "sm" }), "size-8 text-muted-foreground data-highlighted:bg-accent/60 data-highlighted:text-foreground data-checked:bg-accent data-checked:text-foreground sm:size-8")}>

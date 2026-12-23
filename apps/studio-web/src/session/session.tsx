@@ -21,9 +21,3 @@ export function useSession() {
 export const useIsOwner = () => useSession().account.role === "owner"
 /** True for a signed-in Owner; false for an Editor or outside a session (previews and fixtures without one). */
 export const useSignedInOwner = () => useContext(SessionContext)?.account.role === "owner"
-
-/** Two-letter initials for the avatar ("kai" → "KA"). */
-export function initials(username: string) {
-  const letters = username.replace(/[^\p{L}\p{N}]/gu, "")
-  return (letters.slice(0, 2) || "?").toUpperCase()
-}

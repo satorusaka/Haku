@@ -7,7 +7,7 @@ import { orderedPages } from "@/features/displays/page-order"
 import { LiveShell } from "@/features/live-shell"
 import { LiveNotificationTray } from "@/features/notifications/notification-tray"
 import { cn } from "@/lib/utils"
-import { initials, useSession } from "@/session/session"
+import { useSession } from "@/session/session"
 import { StudioPreferences } from "@/shell/app-shell"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { EditorHeader, useEditorParent, useElementHeight } from "./editor-chrome"
@@ -55,7 +55,7 @@ export function EditorLoading({ displayId, name, configuration, appearance = "da
   return <main aria-busy={!error} data-frame-only={frameOnly || undefined} className="editor-workspace studio-shell-type flex min-h-dvh flex-col bg-haku-canvas text-haku-primary">
     <EditorHeader name={name ?? (error ? "Display" : undefined)} pagesLink={pagesLink} pagesLabel={pagesLabel}>
       <LiveNotificationTray />
-      <StudioPreferences account={initials(session.account.username)} accountSettings onSignOut={session.signOut} />
+      <StudioPreferences account={session.account} accountSettings onSignOut={session.signOut} />
     </EditorHeader>
     {status}
     <div className="flex h-[max(36rem,calc(100dvh-3.5rem))] min-h-0">
