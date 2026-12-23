@@ -28,7 +28,7 @@ const releaseResponse = z.array(z.object({
 
 type Compatibility = ReturnType<typeof releaseCompatibility>['compatibility'] | 'unknown'
 export type ExtensionReleaseSummary = {
-  version: string; publishedAt: string | null; prerelease: boolean; compatibility: Compatibility; serverMajor: number | null
+  version: string; publishedAt: string | null; prerelease: boolean; compatibility: Compatibility; needsHaku: string | null
   notes: V1ReleaseNote[]
 }
 
@@ -69,11 +69,14 @@ const rateLimited = (retryAt: number, githubConnected: boolean) => new V1Problem
 /** A failed release check as a problem that says which file was wrong. */
 export function releaseProblem(error: unknown) {
   if (!(error instanceof ExtensionReleaseError)) return error
-  const details = error.artifact ? { artifact: error.artifact } : error.issues ? { issues: error.issues } : undefined
+  const details = error.artifact ? { artifact: error.artifact } : error.issues ? { issues: error.issues }
+    : error.needsHaku ? { needsHaku: error.needsHaku } : undefined
   return new V1Problem(422, error.code, 'Unprocessable Content', undefined, details)
 }
 
 export type GitHubExtensionOptions = {
+  /** This server's version, which a release's `haku` line is compared with. */
+  serverVersion?: string
   curatedRepository?: string
   read?: GitHubReader
   raw?: GitHubRawReader
@@ -88,7 +91,7 @@ export type GitHubExtensionOptions = {
  * raw.githubusercontent.com; only what has no other source uses the rate-limited API: a repository's id, its release
  * list and a tag's commit, each cached. While the API is rate-limited no further API call is made until it resets.
  */
-export function createGitHubExtensions({ curatedRepository, read = readGitHub, raw = readRaw, token, tokenRejected }: GitHubExtensionOptions = {}) {
+export function createGitHubExtensions({ serverVersion = 'dev', curatedRepository, read = readGitHub, raw = readRaw, token, tokenRejected }: GitHubExtensionOptions = {}) {
   let cache: { time: number; value: Awaited<ReturnType<typeof curated>> } | undefined
   let nextRefresh = 0
   let refresh: Promise<Awaited<ReturnType<typeof curated>> | undefined> | undefined
@@ -215,15 +218,15 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
           if (!known || Date.now() >= known.time + compatibilityRetainedFor) {
             try {
               const bytes = await contents(repository, 'v' + release.version, manifestPath, manifestMaxBytes, signal)
-              known = { time: Date.now(), value: releaseCompatibility(bytes, repository, release.version) }
+              known = { time: Date.now(), value: releaseCompatibility(bytes, repository, release.version, serverVersion) }
             } catch (error) {
               if (error instanceof V1Problem && error.code === 'GITHUB_RATE_LIMITED') throw error
               known = error instanceof V1Problem && error.code === 'INVALID_EXTENSION_SOURCE'
-                ? { time: Date.now(), value: { compatibility: 'invalid', serverMajor: null } } : undefined
+                ? { time: Date.now(), value: { compatibility: 'invalid', needsHaku: null } } : undefined
             }
             if (known) compatibilities.set(key, known)
           }
-          items.push({ ...release, ...(known?.value ?? { compatibility: 'unknown', serverMajor: null }) })
+          items.push({ ...release, ...(known?.value ?? { compatibility: 'unknown', needsHaku: null }) })
         }
         if (items.every(item => item.compatibility !== 'unknown')) releaseLists.set(repository, { time: Date.now(), value: items })
         return items
@@ -255,7 +258,7 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
         const signal = AbortSignal.timeout(15000)
         const load = (path: string, limit: number) => contents(repository, 'v' + version, path, limit, signal)
         try {
-          const { iconFile } = readManifest(await load(manifestPath, manifestMaxBytes), repository, version)
+          const { iconFile } = readManifest(await load(manifestPath, manifestMaxBytes), repository, version, serverVersion)
           if (iconFile?.sha256 !== digest) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
           return await drawIcon(await readIconFile(iconFile, load), iconFile.path)
         } catch (error) { throw releaseProblem(error) }
@@ -276,7 +279,7 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
           const wanted = version ?? (await api.newestRelease(repository, undefined, [], refresh && Date.now() >= listedAt + refreshedFor))!
           const signal = AbortSignal.timeout(15000)
           const load = (path: string, limit: number) => contents(repository, 'v' + wanted, path, limit, signal)
-          const { manifest, widgets, capabilities } = await validateExtensionRelease(await load(manifestPath, manifestMaxBytes), repository, wanted, load)
+          const { manifest, widgets, capabilities } = await validateExtensionRelease(await load(manifestPath, manifestMaxBytes), repository, wanted, load, serverVersion)
           const value = { manifest, widgets, capabilities }
           summaries.set(repository, { time: Date.now(), version, value })
           return value
@@ -316,7 +319,7 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
         // or a manifest rewritten, no longer matches: say so, and let the caller refuse it.
         const pinned = curatedRepository ? (await api.browse()).items.find(item => item.repository === repository && item.version === version) : undefined
         const pin = pinned ? (pinned.commit === commit && pinned.manifestDigest === sha256(manifest) ? 'match' as const : 'mismatch' as const) : null
-        try { return { ...await withDrawnIcon(await validateExtensionRelease(manifest, repository, version, load)), source, commit, pin } }
+        try { return { ...await withDrawnIcon(await validateExtensionRelease(manifest, repository, version, load, serverVersion)), source, commit, pin } }
         catch (error) { throw releaseProblem(error) }
       })
     },

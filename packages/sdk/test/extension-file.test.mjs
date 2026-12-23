@@ -21,7 +21,7 @@ async function release(t, about = {}) {
   icon.writeUInt32BE(512, 16)
   icon.writeUInt32BE(512, 20)
   await writeFile(join(folder, 'icon.png'), icon)
-  return buildRelease(folder, { id: 'demo.meter', title: 'Metér ⚡', repository: 'demo/meter', version: '1.2.0', iconFile: 'icon.png', capabilities: [capability], ...about })
+  return buildRelease(folder, { id: 'demo.meter', title: 'Metér ⚡', repository: 'demo/meter', version: '1.2.0', haku: '0.2.0', iconFile: 'icon.png', capabilities: [capability], ...about })
 }
 const contents = file => JSON.parse(gunzipSync(file).toString())
 const zipped = value => gzipSync(typeof value === 'string' ? value : JSON.stringify(value))

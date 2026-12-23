@@ -1,0 +1,389 @@
+# Manifest
+"24h" | "6h" | "7d" | "local14d" | "local7d" | "localDay" | "localMonth"
+"action" | "resolve" | "timeout"
+"address" | "addresses" | "choice" | "choices" | "location" | "number" | "text" | "toggle"
+"basic" | "body"
+"coarse" | "precise"
+"code" | "device"
+"cover" | "none" | "rotate"
+"day" | "hour" | "minute" | "raw"
+"delta" | "envelope" | "sample" | "state"
+"haku:address"
+"http" | "https" | "mqtt" | "mqtts" | "tcp" | "udp" | "ws" | "wss"
+"used"
+1
+{ account, field, link, note, steps, title }
+{ actions, addresses, calendar, events, history, live, local, location, module, network, oauth, photos, refreshSeconds, sendTo, storageBytes, storageVersion }
+{ address, authorizeParams, authorizeUrl, clientAuth, clientId, clientSecret, deviceUrl, flow, provider, purpose, revokeUrl, scopes, sendTo, tokenUrl }
+{ addresses, allowNone, default, help, icon, key, label, max, maxItems, maxLength, min, options, placeholder, required, secret, section, step, type, unit, visibleWhen }
+{ apiKey, household, settings }
+{ capabilities, compatibility, connection, credit, description, formatVersion, icon, iconFile, id, repository, runtime, sdk, title, version, widgets }
+{ create, setting }
+{ ends, kind, suggests, timeoutMs }
+{ equals, key }
+{ field, label, note, steps }
+{ guides, item }
+{ haku, serverMajor }
+{ host, purpose }
+{ kind, maxItems, resolutions, windows }
+{ label, url }
+{ label, value }
+{ note, password, refused, server, title, username }
+{ path, setting }
+{ path, sha256 }
+{ picks, search }
+{ ports, protocols, purpose, setting, topics }
+{ precision, purpose }
+{ purpose, setting }
+{ url }
+
+# Widget
+"$complication.icon"
+"24h" | "6h" | "7d" | "local14d" | "local7d" | "localDay" | "localMonth"
+"C"
+"L" | "M"
+"Q"
+"Z"
+"absolute" | "relative"
+"accent" | "accentWash" | "primary" | "surface"
+"accent" | "danger" | "quiet" | "regular"
+"accent" | "muted" | "subdued"
+"add" | "coalesce" | "div" | "max" | "min" | "mul" | "sub"
+"all" | "bottom" | "horizontal" | "leading" | "top" | "trailing" | "vertical"
+"alternatives"
+"amber" | "blue" | "green" | "grey" | "key" | "pink" | "purple" | "red" | "teal"
+"arc"
+"area"
+"asOf"
+"ascending" | "descending"
+"auto" | "h12" | "h23"
+"auto" | "none"
+"background"
+"balanced" | "row" | "stack"
+"band"
+"bar"
+"bar" | "groove" | "none"
+"bar" | "ring"
+"baseline"
+"baseline" | "center" | "end" | "start" | "stretch"
+"between" | "center" | "end" | "start"
+"between" | "end" | "start"
+"bevel" | "round"
+"black" | "bold" | "heavy" | "light" | "medium" | "regular" | "semibold" | "thin"
+"bleed"
+"body" | "caption" | "label" | "name" | "title"
+"both" | "icon" | "label"
+"bottomEnd" | "bottomStart" | "topEnd" | "topStart" | "trailingBottom" | "trailingTop"
+"brand"
+"break"
+"butt" | "round" | "square"
+"button"
+"cap"
+"capsule"
+"capsule" | "standard"
+"category"
+"cell" | "dot"
+"center" | "end" | "start"
+"chart"
+"chips" | "segments"
+"choice"
+"circle"
+"clamp"
+"clip"
+"color"
+"column" | "row"
+"columns"
+"compact"
+"compact" | "expanded" | "regular"
+"compare" | "extrema" | "latest" | "sum" | "transitions"
+"compressed" | "condensed" | "expanded" | "normal"
+"concentric"
+"confirmed" | "optimistic"
+"continuous" | "release"
+"cosDeg" | "sinDeg"
+"countdown"
+"coverAction"
+"current"
+"dash" | "dot" | "solid"
+"dateGrid"
+"day" | "elapsed" | "hour" | "hourOfDay" | "minutes" | "number" | "relativeDay" | "relativeTime" | "time" | "weekday"
+"day" | "hour" | "minute" | "raw"
+"dayColumns"
+"days3" | "month" | "twoMonths" | "upcoming" | "week"
+"disc"
+"dismiss"
+"dotOrbit" | "grainGradient" | "meshGradient" | "warp"
+"dots"
+"end" | "middle" | "start"
+"end" | "start"
+"eq" | "gt" | "gte" | "lt" | "lte"
+"evenodd" | "nonzero"
+"fill"
+"fit" | "includeZero"
+"fit" | "six"
+"fitList"
+"fixed"
+"fixedSize"
+"flex"
+"frame"
+"full" | "none" | "soft"
+"grid"
+"group"
+"halfStep"
+"hidden" | "muted"
+"horizontal" | "vertical"
+"hour" | "minute" | "second"
+"hour" | "weekday"
+"hourCycle"
+"icon"
+"image"
+"image" | "tint"
+"inline" | "text"
+"interval"
+"intrinsic"
+"items" | "window"
+"keep"
+"key"
+"l" | "m" | "s"
+"label"
+"landscape" | "portrait"
+"latest"
+"latest" | "max" | "min"
+"layoutPriority"
+"leading" | "trailing"
+"level"
+"line"
+"linear"
+"linear" | "monotone" | "stepAfter"
+"list"
+"loose" | "regular" | "tight"
+"mapClamp"
+"marquee"
+"max"
+"max" | "mean" | "min"
+"minute"
+"mono" | "rounded" | "sans" | "serif"
+"more"
+"move" | "none"
+"next"
+"none" | "underline"
+"normal" | "relaxed" | "tight"
+"normal" | "tight" | "wide" | "wider"
+"number"
+"opensCover"
+"optionIcons"
+"optional" | "preferred" | "required"
+"overlay"
+"padding"
+"page" | "theme"
+"pair"
+"parts"
+"path"
+"photos"
+"pill"
+"pill" | "round" | "wide"
+"plotMin"
+"point"
+"previous"
+"primary" | "secondary" | "tertiary"
+"progress"
+"proportional" | "tabular"
+"radial"
+"range"
+"rect"
+"repeat"
+"rotate"
+"rule"
+"scale"
+"scaleToFill"
+"scene"
+"scroll"
+"select"
+"shader"
+"slot"
+"small"
+"soft"
+"span"
+"stepper"
+"steps"
+"strip"
+"text"
+"time"
+"toggle"
+"toggles"
+"tone"
+"translate"
+"upper"
+"uppercase"
+"value"
+"warmth"
+"weather"
+"widget"
+"x" | "y"
+"y"
+1
+2
+3
+7
+false
+true
+{ above, field, not }
+{ accent, action, appearance, arg, arrangement, exclude, icons, label, labels, limit, modifiers, options, owner, policy, priority, redact, reported, selected, show, type, value, when }
+{ accent, action, arg, args, busy, color, confirm, disabled, emphasis, label, look, modifiers, outset, plain, policy, priority, redact, sendValue, shape, size, style, type, value, when }
+{ accent, action, arg, axis, chip, drag, ends, gradient, label, limits, max, meter, min, modifiers, policy, priority, redact, step, style, tap, tapStyle, track, travel, type, value, when }
+{ accent, action, arg, axis, controls, decrement, domain, increment, label, modifiers, plain, policy, priority, redact, style, type, value, when }
+{ accent, action, arg, emphasis, label, modifiers, outset, plain, policy, priority, redact, style, type, value, when }
+{ accent, ahead, axis, columns, count, empty, fill, fit, gap, item, justify, leading, limit, modifiers, priority, redact, scale, separator, sort, source, sum, type, when }
+{ accent, ahead, gap, item, limit, minWidth, modifiers, priority, redact, source, type, when }
+{ accent, align, arrange, children, modifiers, priority, redact, type, when }
+{ accent, align, cadence, clips, equivalent, fallback, marks, modifiers, paints, priority, redact, size, type, unit, when }
+{ accent, allDay, digits, fallback, fallbackDigits, format, level, magnitude, modifiers, pad, paint, priority, redact, scale, transition, type, typography, unit, unitStyle, unitTypography, value, when, words }
+{ accent, aspect, fallback, label, modifiers, priority, redact, source, type, when }
+{ accent, at, modifiers, priority, redact, running, seek, times, total, type, value, when }
+{ accent, axes, currentLabel, legend, marks, modifiers, paints, priority, redact, reveal, scales, sources, summary, type, when }
+{ accent, axis, modifiers, priority, redact, type, when }
+{ accent, cells, columns, gap, modifiers, priority, redact, rows, type, when }
+{ accent, children, modifiers, priority, redact, type, when }
+{ accent, chip, days, empty, header, item, modifiers, priority, redact, slots, source, type, when }
+{ accent, chip, header, marks, modifiers, month, outside, priority, redact, rows, slots, source, type, when }
+{ accent, command, label, modifiers, priority, redact, style, type, when }
+{ accent, content, lit, modifiers, priority, redact, ring, type, when }
+{ accent, days, empty, emptyDay, end, filter, groupBy, heading, leading, limit, modifiers, overflow, pin, priority, redact, remainder, remainderBy, remainderNoun, remainderTinted, row, sortBy, source, type, when, where }
+{ accent, filled, label, level, modifiers, name, paint, priority, redact, size, spin, transition, type, when }
+{ accent, from, max, min, modifiers, priority, redact, to, type, when }
+{ accent, index, modifiers, priority, redact, tinted, type, when }
+{ accent, level, modifiers, overflow, paint, priority, redact, role, text, transition, type, typography, when }
+{ accent, modifiers, outset, priority, redact, type, when }
+{ accent, modifiers, priority, redact, slot, style, type, when }
+{ accent, modifiers, priority, redact, type, typography, when }
+{ accepts, lines, required }
+{ action, arg, args, itemLabel, items, kind, label, policy, value, when }
+{ action, arg, domain, kind, label, policy, unit, value, when }
+{ action, arg, exclude, icons, kind, label, labels, options, owner, policy, reported, value, when }
+{ action, arg, gradient, kind, label, limits, max, min, policy, step, unit, value, when }
+{ action, arg, icon, kind, label, policy, value, when }
+{ action, arg, value }
+{ action, arg, when }
+{ align, fill, gap, justify }
+{ align, max, min, op, vertical }
+{ all, horizontal, op, vertical }
+{ ambient, artwork, attention, backdrop, background, footprint, interactive, lit, orientation, padding, root, shape, size, surface, tint }
+{ among, field, not }
+{ anchor, at, case, caseForms, digits, family, grouping, italic, maxWidth, numerals, paint, roundness, size, suffix, text, transition, type, weight, width }
+{ anchor, content, inset, op }
+{ any }
+{ args, op }
+{ at, footprints, reports, settings, zone }
+{ atLeast }
+{ axis, label, labelAlign, paint, type, value }
+{ baseline, cornerRadius, currentDot, dividers, emphasis, future, paint, source, squareBase, track, type, width, x, x2, y, y2 }
+{ baseline, curve, gaps, paint, source, type, x, y }
+{ below, field, not }
+{ blur, children, clip, opacity, rotate, shadow, sweep, transforms, transition, type }
+{ body, count, max, type }
+{ by, order }
+{ cap, center, dash, paint, radius, start, stroke, sweep, transition, type }
+{ cap, commands, dash, fill, fillRule, join, paint, stroke, transition, type }
+{ cap, dash, from, paint, stroke, to, transition, type }
+{ capability, history, historyByFootprint, multiple, optional, range }
+{ caseForms, family, italic, leading, lines, numerals, roundness, size, tracking, transform, trim, weight, width }
+{ caseForms, family, italic, leading, numerals, roundness, size, tracking, transform, trim, weight, width }
+{ center, fill, radius, transition, type }
+{ center, gap, paint, shape, source, thickness, type, value }
+{ center, radius, stops, type }
+{ center, radius, type }
+{ child, column, columnSpan, row, rowSpan }
+{ choices }
+{ color, map }
+{ color, shape, source, type, x, y }
+{ color, x, y }
+{ colors, preset, speed, type }
+{ commands, fillRule, type }
+{ compare, maxItems, resolution, window }
+{ cornerRadius, emphasis, openEnd, paint, source, type, where, x, x2 }
+{ count, field, kind, of }
+{ curve, endDot, gaps, paint, pattern, source, stroke, type, x, y }
+{ cut }
+{ dark, light }
+{ dark, light, tinted }
+{ default, kind, label }
+{ default, kind, label, max, min, step }
+{ default, kind, label, max, names, offeredBy, options }
+{ default, kind, label, maxLength, multiline }
+{ default, kind, label, options }
+{ deviceClass, input, unit, words }
+{ domain, fixed, kind, minSpan, padding, resolution, unit }
+{ domain, kind, padding }
+{ drawer, formatVersion, inputs, key, kind, layouts, palette, presents, presets, preview, release, settings, slots, title }
+{ each, ref }
+{ end, start, vertical }
+{ equals, field }
+{ equals, field, not }
+{ event, input }
+{ event, input, op }
+{ feedback, send }
+{ field, includes }
+{ field, kind }
+{ field, kind, of, paints, thresholds }
+{ field, paint, source, stat, type }
+{ field, present }
+{ field, source, stat }
+{ fill, height, radius, transition, type, width, x, y }
+{ fill, image, scrim, tap, when }
+{ from, stops, to, type }
+{ height, op, width }
+{ height, radius, type, width, x, y }
+{ hidden, shown }
+{ high, low }
+{ icon, label, value }
+{ icons, labels }
+{ icons, order }
+{ image }
+{ index, op, tinted }
+{ input, name }
+{ join, parts }
+{ key, preview, settings, suggest, title }
+{ kind }
+{ kind, rows, when }
+{ kind, size }
+{ kind, weight }
+{ label, rows, when }
+{ label, value }
+{ map, ref }
+{ map, value }
+{ max }
+{ max, min, step }
+{ max, min, when }
+{ maxItems, span }
+{ mixed, tint, when }
+{ off, on, zero }
+{ one, other }
+{ op }
+{ op, paint }
+{ op, radius }
+{ op, sides }
+{ op, value }
+{ paint, radius, source, type, x, y }
+{ ratio }
+{ ref }
+{ reports, settings }
+{ sections, title }
+{ total, unit }
+
+# Capability
+"array"
+"boolean"
+"integer" | "number"
+"map"
+"object"
+"string"
+{ actions, name, report }
+{ additionalProperties, propertyNames, type }
+{ args }
+{ enum, maxLength, nullable, type }
+{ items, maxItems, nullable, type }
+{ maxEntries, nullable, type, values }
+{ maximum, minimum, nullable, type }
+{ nullable, properties, required, type }
+{ nullable, type }
+{ properties, required, type }

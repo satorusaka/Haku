@@ -10,6 +10,7 @@ export default defineExtension({
   icon: 'home',
   repository: 'satorusaka/haku',
   version: '1.0.0',
+  haku: '0.2.0',
   settings: [
     { key: 'url', label: 'Address', type: 'address', placeholder: 'http://192.168.1.20:8123', maxLength: 512 },
     { key: 'token', label: 'Long-lived access token', help: 'Create one under Security in your Home Assistant profile.', secret: true, required: false, maxLength: 512 },

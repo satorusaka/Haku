@@ -59,9 +59,9 @@ test('a widget gets the diagnostics, with paths inside its release file', async 
 test('a manifest with settings this server doesn’t know needs a newer Haku (HAK-603)', async () => {
   const manifest = { formatVersion: 1, id: 'example.bus', title: 'Bus', repository, version: '2.0.0', compatibility: { serverMajor: 1 }, sparkle: true, widgets: [],
     capabilities: [{ path: 'release/a.json', sha256: 'a'.repeat(64) }] }
-  const compatibility = value => releaseCompatibility(Buffer.from(JSON.stringify(value)), repository, '2.0.0')
-  assert.deepEqual(compatibility(manifest), { compatibility: 'incompatible', serverMajor: 1 })
-  assert.deepEqual(compatibility({ ...manifest, title: 7 }), { compatibility: 'invalid', serverMajor: 1 }, 'Something else is wrong too.')
+  const compatibility = value => releaseCompatibility(Buffer.from(JSON.stringify(value)), repository, '2.0.0', '0.2.0')
+  assert.deepEqual(compatibility(manifest), { compatibility: 'incompatible', needsHaku: null })
+  assert.deepEqual(compatibility({ ...manifest, title: 7 }), { compatibility: 'invalid', needsHaku: null }, 'Something else is wrong too.')
   const error = await rejected(validateExtensionRelease(Buffer.from(JSON.stringify(manifest)), repository, '2.0.0', async () => assert.fail('nothing is read')), 'INCOMPATIBLE_EXTENSION')
   assert.match(error.issues[0].message, /sparkle/)
 })

@@ -1,10 +1,12 @@
 // Checks an extension release: the manifest, its file digests, widgets, capabilities and module. The server runs this
 // before it installs anything, and `haku-sdk` runs the same code for authors.
 import { createHash } from 'node:crypto'
-import { extensionIconMaxBytes, extensionIconPixels, fieldIssues, v1ExtensionManifestSchema, v2CapabilityDefinitionSchema, v2CapabilityRegistry, v2StandardCapabilities } from '@haku/contracts'
+import { extensionIconMaxBytes, extensionIconPixels, fieldIssues, hakuVersionSchema, v1ExtensionManifestSchema, v2CapabilityDefinitionSchema, v2CapabilityRegistry, v2StandardCapabilities } from '@haku/contracts'
 import type { FieldIssue, V1ExtensionManifest, V2CapabilityDefinition } from '@haku/contracts'
 import { developmentEnvelope, isWidget, parseManifest, standardRegistry } from '@haku/contracts/widgets'
 import type { WidgetDiagnostic, WidgetManifest } from '@haku/contracts/widgets'
+import type { z } from 'zod'
+import { hakuIsAtLeast } from './haku-version.ts'
 
 /** Haku's own repository: the extensions that come with Haku are built there, and only it may name one `haku.<name>`. */
 export const hakuRepository = 'satorusaka/haku'
@@ -25,12 +27,15 @@ export class ExtensionReleaseError extends Error {
   readonly artifact?: ArtifactMismatch
   /** What is wrong with a widget or capability file, with paths that start at the file's path in the release. */
   readonly issues?: FieldIssue[]
+  /** The oldest Haku an incompatible release works on, when it says. */
+  readonly needsHaku?: string
 
-  constructor(code: ReleaseErrorCode, artifact?: ArtifactMismatch, issues?: FieldIssue[]) {
+  constructor(code: ReleaseErrorCode, artifact?: ArtifactMismatch, issues?: FieldIssue[], needsHaku?: string) {
     super(code)
     this.code = code
     this.artifact = artifact
     this.issues = issues
+    this.needsHaku = needsHaku
   }
 }
 
@@ -83,20 +88,51 @@ export async function readIconFile(ref: NonNullable<V1ExtensionManifest['iconFil
   return data
 }
 
-export function readManifest(bytes: Uint8Array, repository: string, version: string) {
+/** The oldest Haku the manifest names, read before anything else in it, which may be too new to understand. */
+function namedHaku(input: unknown) {
+  const compatibility = input && typeof input === 'object' && 'compatibility' in input ? input.compatibility : undefined
+  const parsed = hakuVersionSchema.safeParse(compatibility && typeof compatibility === 'object' && 'haku' in compatibility ? compatibility.haku : undefined)
+  return parsed.success ? parsed.data : undefined
+}
+
+/** Only settings this Haku doesn't know are wrong. `connector` is one it retired (HAK-235), so that isn't a newer one. */
+const onlyUnknown = (issues: z.core.$ZodIssue[]) => issues.every(issue => issue.code === 'unrecognized_keys' && !issue.keys.includes('connector'))
+
+/** Removes the settings the issues name. What the release asks for with one is never granted. */
+function withoutUnknown(input: unknown, issues: z.core.$ZodIssue[]) {
+  const copy = structuredClone(input)
+  for (const issue of issues) {
+    if (issue.code !== 'unrecognized_keys') continue
+    const holder = issue.path.reduce<unknown>((value, key) => (value as Record<PropertyKey, unknown>)[key], copy) as Record<string, unknown>
+    for (const key of issue.keys) delete holder[key]
+  }
+  return copy
+}
+
+/**
+ * Reads a release's manifest. A server passes its own version as `haku`: it refuses a release that names a newer Haku,
+ * and ignores settings it doesn't know in one that names this Haku or an older one (HAK-604). Without it, as in
+ * haku-sdk, every setting must be known.
+ */
+export function readManifest(bytes: Uint8Array, repository: string, version: string, haku?: string) {
   if (bytes.length > manifestMaxBytes) throw new ExtensionReleaseError('INVALID_EXTENSION_MANIFEST')
   const input = json(bytes)
+  const named = namedHaku(input)
+  if (haku !== undefined && named !== undefined && !hakuIsAtLeast(haku, named)) {
+    throw new ExtensionReleaseError('INCOMPATIBLE_EXTENSION', undefined, undefined, named)
+  }
   if (input && typeof input === 'object' && ('formatVersion' in input && input.formatVersion !== 1
     || 'compatibility' in input && input.compatibility && typeof input.compatibility === 'object'
       && 'serverMajor' in input.compatibility && input.compatibility.serverMajor !== 1)) {
     throw new ExtensionReleaseError('INCOMPATIBLE_EXTENSION')
   }
-  const parsed = v1ExtensionManifestSchema.safeParse(input)
+  let parsed = v1ExtensionManifestSchema.safeParse(input)
+  if (!parsed.success && haku !== undefined && named !== undefined && onlyUnknown(parsed.error.issues)) {
+    parsed = v1ExtensionManifestSchema.safeParse(withoutUnknown(input, parsed.error.issues))
+  }
   if (!parsed.success) {
     // Settings this server doesn't know, with nothing else wrong, mean the release was made for a newer Haku (HAK-603).
-    // `connector` is one Haku retired (HAK-235), so it says the opposite.
-    const newer = parsed.error.issues.every(issue => issue.code === 'unrecognized_keys' && !issue.keys.includes('connector'))
-    throw new ExtensionReleaseError(newer ? 'INCOMPATIBLE_EXTENSION' : 'INVALID_EXTENSION_MANIFEST', undefined, fileIssues(manifestPath, fieldIssues(parsed.error)))
+    throw new ExtensionReleaseError(onlyUnknown(parsed.error.issues) ? 'INCOMPATIBLE_EXTENSION' : 'INVALID_EXTENSION_MANIFEST', undefined, fileIssues(manifestPath, fieldIssues(parsed.error)))
   }
   const manifest = parsed.data
   if (manifest.repository !== repository || manifest.version !== version) throw new ExtensionReleaseError('EXTENSION_SOURCE_MISMATCH')
@@ -116,24 +152,21 @@ export function readManifest(bytes: Uint8Array, repository: string, version: str
  * Whether a release's manifest can run on this server (K11), without reading its other files. Opening or installing
  * the release still runs every check, including the file digests.
  */
-export function releaseCompatibility(bytes: Uint8Array, repository: string, version: string) {
-  const input = json(bytes)
-  const declared = input && typeof input === 'object' && 'compatibility' in input && input.compatibility
-    && typeof input.compatibility === 'object' && 'serverMajor' in input.compatibility ? input.compatibility.serverMajor : undefined
-  const serverMajor = Number.isSafeInteger(declared) && (declared as number) > 0 ? declared as number : null
+export function releaseCompatibility(bytes: Uint8Array, repository: string, version: string, haku: string) {
   try {
-    readManifest(bytes, repository, version)
-    return { compatibility: 'compatible', serverMajor } as const
+    readManifest(bytes, repository, version, haku)
+    return { compatibility: 'compatible', needsHaku: null } as const
   } catch (error) {
-    const incompatible = error instanceof ExtensionReleaseError && error.code === 'INCOMPATIBLE_EXTENSION'
-    return { compatibility: incompatible ? 'incompatible' : 'invalid', serverMajor } as const
+    if (!(error instanceof ExtensionReleaseError) || error.code !== 'INCOMPATIBLE_EXTENSION') return { compatibility: 'invalid', needsHaku: null } as const
+    return { compatibility: 'incompatible', needsHaku: error.needsHaku ?? null } as const
   }
 }
 
 export async function validateExtensionRelease(
   bytes: Uint8Array, repository: string, version: string, read: (path: string, maxBytes: number) => Promise<Uint8Array>,
+  haku?: string,
 ) {
-  const manifest = readManifest(bytes, repository, version)
+  const manifest = readManifest(bytes, repository, version, haku)
   async function verified(ref: V1ExtensionManifest['widgets'][number], limit: number) {
     const data = await read(ref.path, limit)
     const received = sha256(data)

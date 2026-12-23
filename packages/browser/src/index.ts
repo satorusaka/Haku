@@ -11,6 +11,8 @@ type Problem = {
   affectedDisplayIds?: string[]
   affectedRuleIds?: string[]
   artifact?: { path: string; expectedSha256: string; receivedSha256: string }
+  /** With INCOMPATIBLE_EXTENSION: the oldest Haku the release works on, when it says (HAK-604). */
+  needsHaku?: string
   testResult?: 'unreachable' | 'invalidCredentials' | 'incompatible' | 'restrictedEndpoint'
   /** An extension module's own words for why its connection test failed (HAK-363). */
   testMessage?: string
@@ -56,9 +58,9 @@ async function request(path: string, options: RequestOptions) {
     if (contentType === 'application/problem+json') {
       const parsed = v1HttpProblemSchema.safeParse(failed)
       if (parsed.success && parsed.data.status === response.status) {
-        const { title, detail, code, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact, testResult, testMessage, retryAt, githubConnected } = parsed.data
+        const { title, detail, code, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact, needsHaku, testResult, testMessage, retryAt, githubConnected } = parsed.data
         throw new RequestError(response.status, {
-          code, message: detail ?? title, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact, testResult, testMessage, retryAt, githubConnected,
+          code, message: detail ?? title, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact, needsHaku, testResult, testMessage, retryAt, githubConnected,
         })
       }
     } else if (failed && typeof failed === 'object' && 'error' in failed) {

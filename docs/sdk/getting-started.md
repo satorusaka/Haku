@@ -104,6 +104,7 @@ export default defineExtension({
   icon: 'air',
   repository: 'demo/haku-air-quality',
   version: '1.0.0',
+  haku: '0.2.0',
   widgets: [widget],
   runtime: {
     module: 'src/module.ts',
@@ -115,7 +116,7 @@ export default defineExtension({
 })
 ```
 
-`id` starts with a name of your own, and every widget key and capability name starts with it. `repository` is the GitHub repository people will install it from. Values the Owner has to enter go in `settings`. For an API key, add `apiKey` too, so Studio links to where one is created and explains a key that doesn't work: see [Signing in with an API key](runtime-modules.md#signing-in-with-an-api-key). `defineCapability` adds a report shape Haku doesn't have; list it in `capabilities`.
+`id` starts with a name of your own, and every widget key and capability name starts with it. `repository` is the GitHub repository people will install it from. `haku` is the oldest Haku the extension works on: see [Which Haku an extension works on](extensions.md#which-haku-an-extension-works-on). Values the Owner has to enter go in `settings`. For an API key, add `apiKey` too, so Studio links to where one is created and explains a key that doesn't work: see [Signing in with an API key](runtime-modules.md#signing-in-with-an-api-key). `defineCapability` adds a report shape Haku doesn't have; list it in `capabilities`.
 
 ## 5. Look at it, and try it
 
