@@ -82,17 +82,17 @@ test("Home Assistant sensor tiles stay live on the paired display at every footp
     const doors = screen.getByRole("article", { name: "Fixture front door" })
     const compact = doors.and(screen.locator('[data-footprint="1x1"]'))
     const larger = doors.and(screen.locator('[data-footprint="2x1"], [data-footprint="2x2"]'))
-    await expect(temperature.locator(".hv3-value")).toHaveText(["22.8°C", "22.8°C", "22.8°C"])
+    await expect(temperature.locator(".hw-value")).toHaveText(["22.8°C", "22.8°C", "22.8°C"])
     // 1×1 shows the door as its icon only, lit when open.
     await expect(compact.locator("svg")).toBeVisible()
-    await expect(larger.locator(".hv3-text[data-role=title]")).toHaveText(["Closed", "Closed"])
+    await expect(larger.locator(".hw-text[data-role=title]")).toHaveText(["Closed", "Closed"])
     await expect(doors.and(screen.locator("[data-lit]"))).toHaveCount(0)
     await expect(screen.getByRole("article", { name: "Fixture washer" }).first()).toContainText("Ready to start")
 
     await state("sensor.temperature", "23.92")
     await state("binary_sensor.front_door", "on")
-    await expect(temperature.locator(".hv3-value")).toHaveText(["23.9°C", "23.9°C", "23.9°C"])
-    await expect(larger.locator(".hv3-text[data-role=title]")).toHaveText(["Open", "Open"])
+    await expect(temperature.locator(".hw-value")).toHaveText(["23.9°C", "23.9°C", "23.9°C"])
+    await expect(larger.locator(".hw-text[data-role=title]")).toHaveText(["Open", "Open"])
     await expect(doors.and(screen.locator("[data-lit]"))).toHaveCount(3)
     await capture(screen, info, "home-assistant-sensors-dark")
 
@@ -114,12 +114,12 @@ test("Home Assistant sensor tiles stay live on the paired display at every footp
 
 async function expectNameLines(tile: Locator, label: string, lines: 1 | 2) {
   await expect(tile).toHaveAccessibleName(label)
-  await expect(tile.locator('.hv3-text[data-role="label"]')).toHaveText(/^(On|Off)$/)
+  await expect(tile.locator('.hw-text[data-role="label"]')).toHaveText(/^(On|Off)$/)
   await tile.page().evaluate(() => document.fonts.ready.then(() => undefined))
-  const measured = await tile.locator(".hv3-control").evaluate(element => {
+  const measured = await tile.locator(".hw-control").evaluate(element => {
     const surface = element as HTMLElement
-    const name = surface.querySelector<HTMLElement>('.hv3-text[data-role="title"]')!
-    const state = surface.querySelector<HTMLElement>('.hv3-text[data-role="label"]')!
+    const name = surface.querySelector<HTMLElement>('.hw-text[data-role="title"]')!
+    const state = surface.querySelector<HTMLElement>('.hw-text[data-role="label"]')!
     const block = getComputedStyle(name)
     return {
       height: name.offsetHeight, lineHeight: parseFloat(block.lineHeight),
@@ -312,7 +312,7 @@ test("React Display renders a published Light and reports device state without r
     await addScreen(page, display, id, origin)
     const tile = display.getByRole("article", { name: "Kitchen light" })
     // Read-only, the control stays in place but blocked: tapping it says why rather than acting.
-    const control = tile.locator(".hv3-control")
+    const control = tile.locator(".hw-control")
     await expect(control).toHaveAttribute("aria-disabled", "true")
     await expect(control).toHaveAttribute("data-blocked", "true")
     await send("PUT", provider + "/write-policy", 200, { allowDeviceControl: true })
@@ -324,7 +324,7 @@ test("React Display renders a published Light and reports device state without r
       return (await snapshot.json()).widgets[0]?.inputs.device.value?.isOn
     }).toBe(true)
     // Turned on, the dimmable light shows its brightness (ADR-024): 164 of 255 is 64%.
-    await expect(tile.locator(".hv3-value")).toHaveText("64%")
+    await expect(tile.locator(".hw-value")).toHaveText("64%")
     await capture(display, info, "react-display-light")
     await send("PUT", provider + "/write-policy", 200, { allowDeviceControl: false })
     await expect(control).toHaveAttribute("aria-disabled", "true")
@@ -573,7 +573,7 @@ test("built-in Clock, Date and Text publish without resources and follow the dis
     const display = await kiosk.newPage()
     await addScreen(page, display, id, origin)
     const clock = display.getByRole("article", { name: "Hall clock" })
-    await expect(clock.locator(".hv3-text").first()).toHaveText(/^9:41\s*pm$/i)
+    await expect(clock.locator(".hw-text").first()).toHaveText(/^9:41\s*pm$/i)
     await expect(clock).toContainText("It’s just after twenty to ten")
     await expect(display.getByRole("article", { name: "Today" })).toContainText("Saturday21November")
     await expect(display.getByRole("article", { name: "Notice" })).toContainText("Green bin out by 8 pm.")
@@ -590,7 +590,7 @@ test("built-in Clock, Date and Text publish without resources and follow the dis
     await expect(page.getByRole("region", { name: "Displays", exact: true })).toContainText(/online over 7 days/)
     const tile = page.getByRole("list", { name: "Displays", exact: true }).getByRole("listitem").filter({ hasText: "Hall clock" })
     // The row's miniature is hidden from assistive tech, so this finds its tile by name directly.
-    await expect(tile.locator('article.hv3[aria-label="Hall clock"]')).toContainText(/\d:\d\d/)
+    await expect(tile.locator('article.hw[aria-label="Hall clock"]')).toContainText(/\d:\d\d/)
     await expect(tile.getByText("Online", { exact: true })).toBeVisible()
     await capture(page, info, "overview-dashboard")
   } finally {

@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { v2StandardCapabilities } from '@haku/contracts'
 import type { FieldIssue, V2CapabilityDefinition, V2CapabilityRegistry } from '@haku/contracts'
-import { standardRegistry, validateManifest } from '@haku/contracts/v3'
-import type { V3Manifest } from '@haku/contracts/v3'
+import { standardRegistry, validateManifest } from '@haku/contracts/widgets'
+import type { WidgetManifest } from '@haku/contracts/widgets'
 import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 
@@ -76,7 +76,7 @@ export async function registerCapabilities(db: PoolClient, extensionId: string, 
 }
 
 /** Checks an extension's widgets against the capabilities installed once its release is active. */
-export function checkWidgetCapabilities(widgets: V3Manifest[], registry: V2CapabilityRegistry) {
+export function checkWidgetCapabilities(widgets: WidgetManifest[], registry: V2CapabilityRegistry) {
   const issues: FieldIssue[] = []
   for (const widget of widgets) {
     for (const diagnostic of validateManifest(widget, { ...registry, ...standardRegistry })) {

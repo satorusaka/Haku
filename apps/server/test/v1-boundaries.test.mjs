@@ -23,9 +23,9 @@ const isTransportFile = filename => {
 // the built-in code uses it. It needs no library, Node or network.
 const homeAssistantMapping = resolve(source, '../../../extensions/home-assistant/src') + '/'
 const sharedChannel = resolve(source, 'platform/home-assistant-socket.ts')
-// The v3 contracts are pure: calendar ranges and history requests (HAK-327, HAK-328). So is history shaping (node:crypto
+// The contracts are pure: calendar ranges and history requests (HAK-327, HAK-328). So is history shaping (node:crypto
 // and contracts only), shared by extension runtimes and Home Assistant history.
-const transportPackages = new Set(['@haku/contracts', '@haku/contracts/v3', '@haku/extension-host/history', 'ws', 'zod'])
+const transportPackages = new Set(['@haku/contracts', '@haku/contracts/widgets', '@haku/extension-host/history', 'ws', 'zod'])
 
 test('v1 domain modules stay below composition and provider transports stay independent of application storage', async () => {
   const files = await readdir(modules, { recursive: true })

@@ -2,8 +2,8 @@
 // author's dev CLI, so both refuse the same reports.
 import { createHash } from 'node:crypto'
 import { v2ReportValidator } from '@haku/contracts'
-import { checkHistory, historyCapabilities, historyCapabilityKind } from '@haku/contracts/v3'
-import type { HistoryIssue, HistoryReport, HistoryRequest, HistorySpan } from '@haku/contracts/v3'
+import { checkHistory, historyCapabilities, historyCapabilityKind } from '@haku/contracts/widgets'
+import type { HistoryIssue, HistoryReport, HistoryRequest, HistorySpan } from '@haku/contracts/widgets'
 
 /** A report, or the reason there is none that a widget or Studio can show. */
 export type RuntimeHistoryOutcome = { report: HistoryReport; issue?: undefined } | { report?: undefined; issue: HistoryIssue }

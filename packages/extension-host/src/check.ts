@@ -2,8 +2,8 @@
 // author's `haku dev` and the testing kit use this, so both refuse what a server would.
 import { providerResourceSchema, v2ReportValidator } from '@haku/contracts'
 import type { V2CapabilityContract } from '@haku/contracts'
-import { historyWindowSpan, negotiateHistory } from '@haku/contracts/v3'
-import type { HistoryIssue, HistoryReport, HistoryRequest } from '@haku/contracts/v3'
+import { historyWindowSpan, negotiateHistory } from '@haku/contracts/widgets'
+import type { HistoryIssue, HistoryReport, HistoryRequest } from '@haku/contracts/widgets'
 import { shapeCalendarRange } from './calendar-dates.ts'
 import type { CalendarDatesOutcome } from './calendar-dates.ts'
 import { shapeHistory } from './history.ts'

@@ -364,7 +364,7 @@ export function withAlpha(hex: string, alpha: number) {
 
 export { hexToOklch, oklchToHex }
 
-// Colour maths: hex ↔ OKLCH (shared with v3 in ../oklch.ts), so Tinted can keep an author colour's lightness and take the key's hue.
+// Colour maths: hex ↔ OKLCH (shared with in ../oklch.ts), so Tinted can keep an author colour's lightness and take the key's hue.
 export function oklchCss({ l, c, h }: Oklch) {
   return `oklch(${round(l * 100, 1)}% ${round(c, 3)} ${round(h, 1)})`
 }

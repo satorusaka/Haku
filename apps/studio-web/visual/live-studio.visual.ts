@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { defaultDisplaySettings, type V1Configuration } from "@haku/contracts"
-import builtins from "../../server/src/v1/modules/widgets/v3-builtins.json" with { type: "json" }
+import builtins from "../../server/src/v1/modules/widgets/builtins.json" with { type: "json" }
 
 const owner = { id: "00000000-0000-4000-8000-00000000000a", username: "kai", role: "owner", active: true, oidcLinked: true }
 const space = { id: "5b0c6a8e-1f2d-4c3b-9a7e-000000000001", name: "Kitchen", archived: false }

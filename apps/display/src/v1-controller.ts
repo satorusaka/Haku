@@ -1,6 +1,6 @@
 import { errorMessage, RequestError } from '@haku/browser'
 import { displayV1 } from '@haku/browser/v1'
-import { connectV3, isFormatMismatch, readSnapshot } from '@haku/browser/v3-runtime'
+import { checkWidgetFormat, isFormatMismatch, readSnapshot } from '@haku/browser/widget-runtime'
 import { v1DisplaySettingsSubprotocol, v1DisplayStreamSchema, v1DisplaySubprotocol } from '@haku/contracts'
 import type { V1Command, V1Navigation, V1RuntimeSnapshot as V1RuntimeSnapshot } from '@haku/contracts'
 import { registerIcons } from '@haku/renderer-react'
@@ -76,7 +76,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
   const ruleActive = cell(false)
   // What chose the page, for the R11 label; undefined when nothing did or the server didn't say.
   const rotationSignal = cell<V1Navigation['signal']>(undefined)
-  // Commands waiting for their outcome. The v3 renderer streams and coalesces each control's commands itself (HAK-290),
+  // Commands waiting for their outcome. The renderer streams and coalesces each control's commands itself (HAK-290),
   // so the display only sends each one and answers when it settles.
   const timers = new Map<string, Pending>()
   let session: Session | undefined
@@ -300,8 +300,8 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     const attempt = new AbortController()
     connection = attempt
     try {
-      // A format 2 server can't feed this display (Jimmy, 17 Dec 2026: v3 only): say so rather than draw nothing.
-      await connectV3()
+      // A server on another widget format can't feed this display: say so rather than draw nothing.
+      await checkWidgetFormat()
       const current = await displayV1.session(AbortSignal.any([attempt.signal, AbortSignal.timeout(5000)]))
       if (attempt.signal.aborted || stopped) return
       if (current.displayId !== displayId) { void requirePairing(false); return }
@@ -320,7 +320,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
       const url = new URL('/api/v1/runtime/stream', location.href)
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
       // A browser can't set headers on a WebSocket, so the stream declares the widget format in its query.
-      url.searchParams.set('widgetFormat', '3')
+      url.searchParams.set('widgetFormat', '1')
       // Offer the settings frames first; a server without them picks the plain protocol.
       const active = new WebSocket(url, [v1DisplaySettingsSubprotocol, v1DisplaySubprotocol])
       socket = active

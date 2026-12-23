@@ -13,7 +13,7 @@ import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifec
 import { createRuntimeCommands } from '../src/v1/modules/runtime/commands.ts'
 import { createDisplayEvents } from '../src/v1/modules/display-events/engine.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
-import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
+import { seedBuiltins } from '../src/v1/modules/widgets/builtins.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 import { pairDisplay } from '../test-support/pairing.mjs'
@@ -49,7 +49,7 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   url.username = role
   url.password = rolePassword
   pool = new pg.Pool({ connectionString: url.href })
-  await seedV3Builtins(pool)
+  await seedBuiltins(pool)
 
   const fixture = await fakeHomeAssistant(t, address)
   const playerId = randomUUID().replaceAll('-', '')
@@ -87,7 +87,7 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   })
   await lifecycle.start()
   await commands.start()
-  const inject = (method, path, payload, cookie) => app.inject({ method, url: path.startsWith('/api/') ? path : '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '3', ...(cookie ? { cookie } : {}) } })
+  const inject = (method, path, payload, cookie) => app.inject({ method, url: path.startsWith('/api/') ? path : '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '1', ...(cookie ? { cookie } : {}) } })
   const login = await inject('POST', '/auth/bootstrap', { code, username: 'Owner', password })
   const ownerCookie = login.headers['set-cookie'].split(';')[0]
   async function owner(method, path, payload, status = 200) {

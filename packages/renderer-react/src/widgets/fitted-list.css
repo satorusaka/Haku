@@ -1,0 +1,45 @@
+/* Fitted collections reserve headings and a footer independently of row content. */
+.hw .hw-modifier[data-flex-content] { flex:1; flex-direction:column; min-height:0; align-self:stretch; align-items:stretch; }
+.hw-list[data-list-leading="true"] .hw-entry { padding-block-end:calc(2 * var(--u)); }
+.hw-footer { white-space:nowrap; }
+/* Day groups breathe: each day heading opens a new block, set off from the cards (or the empty-day note) above it. */
+.hw-list[data-list-leading="true"] .hw-entry > .hw-heading { padding-block:calc(6 * var(--u)) calc(2 * var(--u)); }
+/* The first heading follows the today block, which already ends in padding; 4×2 must still fit two cards. */
+.hw-list[data-list-leading="true"] > .hw-list-leading + .hw-entry > .hw-heading { padding-block-start:calc(3 * var(--u)); }
+.hw .hw-list { display:flex; flex-direction:column; min-width:0; min-height:0; }
+.hw-list > :is(.hw-entry,.hw-list-leading,.hw-footer) { flex:none; }
+.hw-list-leading { display:flex; flex-direction:column; align-items:start; gap:calc(2 * var(--u)); padding-bottom:calc(5 * var(--u)); }
+/* When a whole row more fits without it, the compact version drops the empty-day note ("No more events"). */
+.hw-list[data-compact="true"] .hw-list-empty-day { display:none; }
+.hw-list-empty { display:grid; place-items:center; flex:1; min-height:0; }
+.hw-list[data-list-leading="true"] .hw-footer { margin-block-start:auto; }
+.hw-footer,.hw-more-tones { display:flex; align-items:center; gap:calc(5 * var(--u)); }
+.hw-more-tones { gap:calc(2 * var(--u)); }
+.hw-more-tones > i { display:block; width:calc(3 * var(--u)); height:calc(10 * var(--u)); border-radius:2px; }
+.hw [data-op="tone"] [data-accent="true"] { color:var(--hw-tone); }
+.hw-entry > :is(.hw-modifier,.hw-row),
+.hw-entry .hw-modifier:not([data-op="frame"]) > :is(.hw-modifier,.hw-row) { width:100%; min-width:0; }
+.hw-entry .hw-modifier > .hw-row > .hw-column:last-child:not([data-fill]) { flex:0 0 auto; }
+.hw-entry [data-arranged] > .hw-value[data-sized="true"]:not([data-leading]) { line-height:inherit; }
+.hw-entry .hw-strip { margin-block:calc(1 * var(--u)); }
+/* Equal columns over a list (HAK-296): the grid takes the row's width and the count follows it. */
+.hw-columns { display:grid; width:100%; min-width:0; align-items:start; }
+.hw-columns-cell { display:flex; flex-direction:column; align-items:center; min-width:0; }
+/* A list that scrolls (HAK-347): pinned rows stay, the rest loop in a clip that takes the space left. The bottom edge
+   fades while rows overflow, from a fixed mask; the top only while they move, from a mask on .hw-list-edge parked
+   one fade's height above the clip and slid in by a transform, as the marquee's leading edge is (media.css). */
+.hw .hw-list[data-scroll] { flex:1 1 auto; overflow:hidden; }
+.hw-list[data-scroll] > .hw-entry { flex:none; }
+.hw-list-scroll { flex:1 1 0; min-height:0; overflow:hidden; }
+.hw-list[data-scroll="moving"] .hw-list-scroll {
+  -webkit-mask-image:linear-gradient(to bottom, #000 calc(100% - var(--hw-list-fade)), transparent);
+  mask-image:linear-gradient(to bottom, #000 calc(100% - var(--hw-list-fade)), transparent); }
+.hw-list[data-scroll="moving"] .hw-list-edge { margin-block-start:calc(-1 * var(--hw-list-fade)); padding-block-start:var(--hw-list-fade);
+  will-change:transform;
+  -webkit-mask-image:linear-gradient(to bottom, transparent, #000 var(--hw-list-fade));
+  mask-image:linear-gradient(to bottom, transparent, #000 var(--hw-list-fade)); }
+.hw-list[data-scroll="moving"] .hw-list-track { will-change:transform; }
+.hw-list[data-scroll="moving"] .hw-list-copy { padding-block-end:var(--hw-list-gap); }
+/* A hairline under the pinned rows while the rest move, so the still rows read as held. */
+.hw-list > .hw-entry[data-pinned-end] { padding-block-end:calc(3 * var(--u)); margin-block-end:calc(3 * var(--u));
+  border-block-end:1px solid color-mix(in srgb, currentColor 14%, transparent); }

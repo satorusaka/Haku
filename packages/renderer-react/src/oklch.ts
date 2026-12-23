@@ -1,4 +1,4 @@
-// Colour maths shared by v2 and v3: hex ↔ OKLCH.
+// Colour maths shared by widgets and the Studio preview: hex ↔ OKLCH.
 export type Oklch = { l: number; c: number; h: number }
 
 export function hexToOklch(hex: string): Oklch {

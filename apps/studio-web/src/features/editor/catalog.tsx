@@ -1,20 +1,20 @@
-import "@haku/renderer-react/v3.css"
+import "@haku/renderer-react/widgets.css"
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentProps } from "react"
-import { boundIds, calendarRangeFor, policiesFor, readAgainMs, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, spacePaths, unboundCalendar, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/v3-runtime"
+import { boundIds, calendarRangeFor, policiesFor, readAgainMs, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, spacePaths, unboundCalendar, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/widget-runtime"
 import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1HouseholdBindingFor, v1HouseholdFollows, type GridProfile, type Orientation, type V1Configuration, type V1ResolvedHouseholdDefaults } from "@haku/contracts"
-import { alignListUnits, calendarRangeCapability, chosenPhotos, findPreset, presetManifest, civilDateOf, isListInput, listAvailability, listReport, v3FootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, v3GridScale, v3PageSize, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Preset, type V3Registry } from "@haku/contracts/v3"
+import { alignListUnits, calendarRangeCapability, chosenPhotos, findPreset, presetManifest, civilDateOf, isListInput, listAvailability, listReport, widgetFootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, widgetGridScale, widgetPageSize, type ComplicationManifest, type WidgetManifest, type WidgetPackage, type WidgetPreset, type WidgetRegistry } from "@haku/contracts/widgets"
 import { useSelectionPhoto } from "@/features/backgrounds/photo-data"
 import { DisplayGrid, displayFirstWeekday, useDisplayStyle, usePagePhoto } from "@haku/renderer-react"
-import { WidgetV3, widgetBackground, type V3Environment } from "@haku/renderer-react/v3"
+import { Widget, widgetBackground, type WidgetEnvironment } from "@haku/renderer-react/widgets"
 import { useHousehold, useHouseholdDefaults, useHouseholdFormats } from "@/api/queries"
 import type { DraftWidget, EditorPage, ParkedPosition, Point } from "./model"
 import { lightFootprint, parkedFootprint, parkingSpots, unplacedWidgets, type Footprint } from "./placement"
 import { useWidgetRegistry } from "./registry"
 import { widgetName, type BindableLight } from "./widget-inspector"
 
-/** An installed widget definition and the v3 package of its active version, and the extension that supplies it, if any. */
+/** An installed widget definition and the package of its active version, and the extension that supplies it, if any. */
 export type CatalogEntry = {
-  id: string; key: string; title: string; manifest: V3Manifest
+  id: string; key: string; title: string; manifest: WidgetManifest
   extension?: { title: string; version: string } | null
   /**
    * Set on a preset's entry (HAK-491): the preset's key and the widget's own title. The entry's title is the preset's,
@@ -24,7 +24,7 @@ export type CatalogEntry = {
 }
 
 /** The entry a preset of `entry` adds from: the same widget definition, started and drawn with the preset. */
-export function presetEntry(entry: CatalogEntry, preset: V3Preset): CatalogEntry {
+export function presetEntry(entry: CatalogEntry, preset: WidgetPreset): CatalogEntry {
   return { ...entry, title: preset.title, manifest: presetManifest(entry.manifest, preset), preset: { key: preset.key, widget: entry.title } }
 }
 
@@ -42,11 +42,11 @@ export function isLight(entry?: CatalogEntry) {
 }
 
 /** An installed complication (doc 29): it fills a Full Page widget's slot and never goes on the grid. */
-export type ComplicationEntry = { id: string; key: string; title: string; manifest: V3ComplicationManifest }
+export type ComplicationEntry = { id: string; key: string; title: string; manifest: ComplicationManifest }
 export type ComplicationCatalog = ReadonlyMap<string, ComplicationEntry>
 
 /** Installed complications by definition id. */
-export function complicationsOf(entries: (Omit<CatalogEntry, "manifest"> & { manifest: V3Package })[]): ComplicationCatalog {
+export function complicationsOf(entries: (Omit<CatalogEntry, "manifest"> & { manifest: WidgetPackage })[]): ComplicationCatalog {
   return new Map(entries.flatMap(entry => entry.manifest.kind === "complication"
     ? [[entry.id, { id: entry.id, key: entry.key, title: entry.title, manifest: entry.manifest }] as const] : []))
 }
@@ -55,7 +55,7 @@ export function complicationsOf(entries: (Omit<CatalogEntry, "manifest"> & { man
 export const ComplicationCatalogContext = createContext<ComplicationCatalog>(new Map())
 
 /** Widgets only: complications fill Full Page slots and never go on the grid. */
-export function catalogOf(entries: (Omit<CatalogEntry, "manifest"> & { manifest: V3Package })[]): WidgetCatalog {
+export function catalogOf(entries: (Omit<CatalogEntry, "manifest"> & { manifest: WidgetPackage })[]): WidgetCatalog {
   return new Map(entries.flatMap(entry => isWidget(entry.manifest) ? [[entry.id, { ...entry, manifest: entry.manifest }] as const] : []))
 }
 
@@ -67,7 +67,7 @@ export function footprintsFor(entry?: CatalogEntry): Footprint[] {
   if (!entry) return [lightFootprint]
   const sizes = new Map<string, Footprint>()
   for (const { footprint } of entry.manifest.layouts) {
-    const span = v3FootprintSpan(footprint)
+    const span = widgetFootprintSpan(footprint)
     if (!span) continue
     for (let rows = span.rows[0]; rows <= span.rows[1]; rows++)
       for (let cols = span.cols[0]; cols <= span.cols[1]; cols++) sizes.set(`${cols}x${rows}`, { cols, rows })
@@ -82,7 +82,7 @@ export type SizeChoice = { key: string; cols: [number, number]; rows: [number, n
 export function sizeChoicesFor(entry?: CatalogEntry): SizeChoice[] {
   if (!entry) return [{ key: "2x2", cols: [2, 2], rows: [2, 2] }]
   return entry.manifest.layouts.flatMap(({ footprint }) => {
-    const span = v3FootprintSpan(footprint)
+    const span = widgetFootprintSpan(footprint)
     return span ? [{ key: footprint, ...span }] : []
   })
 }
@@ -133,7 +133,7 @@ export function needsSetup(widget: DraftWidget, entry: CatalogEntry | undefined,
 }
 
 /** Inputs a widget sends commands to from any of its layouts or its More drawer: the inputs that control a device. */
-export function controlInputs(manifest: V3Manifest) {
+export function controlInputs(manifest: WidgetManifest) {
   const actions = layoutActions([manifest.layouts.map(layout => [layout.backdrop, layout.root, layout.ambient, layout.interactive]), manifest.drawer])
   return new Set(actions.map(action => action.input).filter(input => Object.hasOwn(manifest.inputs, input)))
 }
@@ -215,7 +215,7 @@ export function withHouseholdBindings<W extends Pick<DraftWidget, "bindings" | "
  * no events (HAK-353). Controls are offered only where the resource allows device control, and Studio never sends them.
  */
 export function studioResources(widget: DraftWidget, entry: CatalogEntry, resources: readonly BindableLight[], footprint: string,
-  registry: V3Registry = standardRegistry, requested: Record<string, RuntimeResource | undefined> = {},
+  registry: WidgetRegistry = standardRegistry, requested: Record<string, RuntimeResource | undefined> = {},
   calendar?: CalendarContext): Record<string, RuntimeResource> {
   const { manifest } = entry
   const sample = previewData(manifest, footprint, registry)
@@ -319,10 +319,10 @@ export function tileEnvironment(profile: GridProfile, cols: number, rows: number
   if (!cols) {
     const zoom = profile.zoom ?? 100
     return { width: profile.widthCssPx, height: profile.heightCssPx, pitch: gridPitch(profile), zoom, orientation,
-      pageSize: v3PageSize(profile.widthCssPx, profile.heightCssPx, zoom) }
+      pageSize: widgetPageSize(profile.widthCssPx, profile.heightCssPx, zoom) }
   }
   const { width, height } = gridRect(profile, { col: 0, row: 0, cols, rows })
-  return { width, height, pitch: gridPitch(profile), zoom: v3GridScale(profile), orientation }
+  return { width, height, pitch: gridPitch(profile), zoom: widgetGridScale(profile), orientation }
 }
 
 /** The footprint a placement draws: `page` for a Full Page widget (0×0), else its cells. */
@@ -440,17 +440,17 @@ export function WidgetPreview({ widget: placed, entry: own, rows, cols = 2, reso
 }
 
 /** Whether every input of a widget that reads any is unbound, so the canvas draws it from its preview data alone. */
-export function sampleOnly(widget: DraftWidget, manifest: V3Manifest) {
+export function sampleOnly(widget: DraftWidget, manifest: WidgetManifest) {
   const inputs = Object.keys(manifest.inputs)
   return inputs.length > 0 && inputs.every(key => !v1BoundResourceIds(widget.bindings[key]).length)
 }
 
 /**
- * A v3 widget drawn inert with the household's formats and time zone and the surrounding display style, against the
+ * A widget drawn inert with the household's formats and time zone and the surrounding display style, against the
  * registry displays use (with extension capabilities) and with server-served pictures such as media artwork.
  */
 export function HouseholdTile({ manifest, settings, cols, rows, profile, resources, slots, moment }: {
-  manifest: V3Manifest; settings: DraftWidget["settings"]; cols: number; rows: number; profile: GridProfile; resources: Record<string, RuntimeResource>
+  manifest: WidgetManifest; settings: DraftWidget["settings"]; cols: number; rows: number; profile: GridProfile; resources: Record<string, RuntimeResource>
   /** A Full Page widget's filled slots (doc 29). */
   slots?: Record<string, SlotFill>
   /** Draw at this moment and zone instead of now in the household's: a widget drawn from its preview data (HAK-364). */
@@ -466,7 +466,7 @@ export function HouseholdTile({ manifest, settings, cols, rows, profile, resourc
   const timeZone = moment?.timeZone ?? household?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const locale = formats.locale ?? navigator.language
   const cycle = formats.hourCycle ?? new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle
-  const env: Partial<V3Environment> = {
+  const env: Partial<WidgetEnvironment> = {
     ...tile, locale, timeZone, firstWeekday: displayFirstWeekday(formats),
     hourCycle: cycle === "h11" || cycle === "h12" ? "h12" : "h23", units: household?.formats.units ?? "auto",
     theme: style.appearance, backdrop: style.backdrop ?? style.appearance, tinted: style.rendering === "tinted",
@@ -475,14 +475,14 @@ export function HouseholdTile({ manifest, settings, cols, rows, profile, resourc
   }
   const complications = slots && Object.keys(slots).length
     ? slotTexts(slots, { now: env.now!, locale, timeZone, hourCycle: env.hourCycle! }) : undefined
-  return <WidgetV3 manifest={manifest} footprint={footprintKey(cols, rows)} resources={resources} settings={settings} env={env}
+  return <Widget manifest={manifest} footprint={footprintKey(cols, rows)} resources={resources} settings={settings} env={env}
     photo={photo} backgroundPhoto={pagePhoto} registry={registry} resolveAsset={serverAsset} {...(complications ? { complications } : {})} />
 }
 
 /** Whether the widget plays the Owner's photos (HAK-548). */
-export const isPhotoWidget = (manifest: V3Manifest) => Object.values(manifest.settings).some(setting => setting.kind === "photos")
+export const isPhotoWidget = (manifest: WidgetManifest) => Object.values(manifest.settings).some(setting => setting.kind === "photos")
 
 /** Whether the widget draws a clock or a date and nothing else: no inputs and no photos (the Time & date family). */
-export function isTimeWidget(manifest: V3Manifest) {
+export function isTimeWidget(manifest: WidgetManifest) {
   return Object.keys(manifest.inputs).length === 0 && !isPhotoWidget(manifest)
 }

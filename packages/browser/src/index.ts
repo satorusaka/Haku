@@ -38,8 +38,8 @@ export class RequestError extends Error {
  * The widget format this client renders (ADR-042, HAK-322). Once set, every request declares it, and a server of
  * another format answers 409 CLIENT_UPDATE_REQUIRED before any widget data. Format 2 clients never set it.
  */
-let widgetFormat: 3 | undefined
-export const declareWidgetFormat = (format: 3) => { widgetFormat = format }
+let widgetFormat: 1 | undefined
+export const declareWidgetFormat = (format: 1) => { widgetFormat = format }
 export const declaredWidgetFormat = () => widgetFormat
 
 async function request(path: string, options: RequestOptions) {

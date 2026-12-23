@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 import { iconNames, isIconName } from '@haku/contracts'
-import { weatherConditionIcons } from '@haku/contracts/v3'
+import { weatherConditionIcons } from '@haku/contracts/widgets'
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
@@ -85,8 +85,8 @@ test('Studio and the display shell own Hugeicons and the contracts catalog reade
   assert.equal(catalogImports, 1)
 })
 
-test('every icon a v3 built-in names in its preview or defaults is bundled, so catalog previews draw (HAK-354)', () => {
-  const builtins = JSON.parse(readFileSync(new URL('../../../apps/server/src/v1/modules/widgets/v3-builtins.json', import.meta.url), 'utf8'))
+test('every icon a built-in names in its preview or defaults is bundled, so catalog previews draw (HAK-354)', () => {
+  const builtins = JSON.parse(readFileSync(new URL('../../../apps/server/src/v1/modules/widgets/builtins.json', import.meta.url), 'utf8'))
   for (const widget of builtins) {
     const named = [
       ...Object.values(widget.settings).filter(setting => setting.kind === 'icon').map(setting => setting.default),

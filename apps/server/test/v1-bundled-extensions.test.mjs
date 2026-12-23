@@ -73,7 +73,7 @@ async function setup(t) {
   const app = state.app = createV1App(() => true, false, { pool, origin, cursorKey: secret, integrations, setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 } })
   let cookie
   const call = async (method, path, payload, status = 200) => {
-    const response = await app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '3', ...(cookie ? { cookie } : {}) } })
+    const response = await app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '1', ...(cookie ? { cookie } : {}) } })
     assert.equal(response.statusCode, status, `${method} ${path} ${response.body}`)
     return response
   }

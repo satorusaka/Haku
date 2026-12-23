@@ -157,7 +157,7 @@ test("editor page actions preserve Home independently of order", async ({ page }
     await empty.click()
     const picker = page.getByRole("dialog", { name: "Add widgets" })
     await expect(picker).toHaveAccessibleDescription("Choose widgets for Morning.")
-    // One choice per tile size of each v3 built-in; Full Page widgets and covers are in the page picker (doc 35).
+    // One choice per tile size of each built-in; Full Page widgets and covers are in the page picker (doc 35).
     await expect(picker.getByRole("checkbox")).toHaveCount(111)
     await picker.getByRole("button", { name: "Cancel" }).click()
     await page.getByRole("button", { name: "Undo" }).click()

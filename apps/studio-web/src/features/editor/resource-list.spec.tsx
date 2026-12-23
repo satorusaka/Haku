@@ -5,7 +5,7 @@ import type { ReactElement, ReactNode } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import type { V1HouseholdDefaultsDocument } from "@haku/contracts"
-import type { V3Manifest } from "@haku/contracts/v3"
+import type { WidgetManifest } from "@haku/contracts/widgets"
 import type { DraftWidget } from "./model"
 import { newWidget, type CatalogEntry } from "./catalog"
 import { WidgetInspector, type BindableLight } from "./widget-inspector"
@@ -21,7 +21,7 @@ Element.prototype.getAnimations ??= () => []
 beforeAll(() => { vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} }) })
 afterAll(() => { vi.unstubAllGlobals() })
 
-const manifest: V3Manifest = { ...builtin("haku.readout"), key: "fixture.batteries", title: "Batteries",
+const manifest: WidgetManifest = { ...builtin("haku.readout"), key: "fixture.batteries", title: "Batteries",
   inputs: { batteries: { capability: "sensor.number.v1", multiple: { max: 3 } } } }
 const batteriesEntry: CatalogEntry = { id: "batteries-definition", key: manifest.key, title: manifest.title, manifest }
 const battery = (id: string, label: string, value: number, unit = "%"): BindableLight => ({ id, label, integrationName: "Home Assistant",

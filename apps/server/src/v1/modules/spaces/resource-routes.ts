@@ -10,7 +10,7 @@ import { humanAudit, recordAudit } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { listIntegrationResources, listSpaceResources, setResourceColor, setResourceEnabled } from './resources.ts'
 import { v1LargestResourcePage } from '@haku/contracts'
-import { calendarColors } from '@haku/contracts/v3'
+import { calendarColors } from '@haku/contracts/widgets'
 
 const id = z.uuid().toLowerCase()
 const spaceParams = z.strictObject({ spaceId: id })

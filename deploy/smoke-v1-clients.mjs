@@ -13,7 +13,7 @@ import { acquireV1Database } from '../apps/server/src/v1/database.ts'
 import { digestToken, opaqueToken } from '../apps/server/src/v1/modules/identity/sessions.ts'
 import { createIntegrationLifecycle } from '../apps/server/src/v1/modules/integrations/lifecycle.ts'
 import { createRuntimeCommands } from '../apps/server/src/v1/modules/runtime/commands.ts'
-import { seedV3Builtins } from '../apps/server/src/v1/modules/widgets/v3-builtins.ts'
+import { seedBuiltins } from '../apps/server/src/v1/modules/widgets/builtins.ts'
 import { migrateV1Schema, readV1Migrations } from '../apps/server/src/v1/schema.ts'
 import { fakeHomeAssistant } from '../apps/server/test-support/fake-ha-v1.mjs'
 
@@ -55,8 +55,8 @@ try {
   database.password = rolePassword
   pool = new pg.Pool({ connectionString: database.href })
   pool.on('error', () => {})
-  // Display and Studio speak widget format 3 only (HAK-323, HAK-324), so this server is a fresh v3 install.
-  await seedV3Builtins(pool)
+  // Display and Studio speak widget format 1 only (HAK-323, HAK-324), so this server is a fresh install.
+  await seedBuiltins(pool)
   const lanAddress = Object.values(networkInterfaces()).flat().find(address =>
     address?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(address.address))?.address
   assert.ok(lanAddress, 'A private IPv4 interface is required for the simulated provider.')
@@ -81,7 +81,7 @@ try {
   const origin = 'https://127.0.0.1:' + server.address().port
   const code = opaqueToken()
   app = createV1App(() => true, false, { pool, origin, cursorKey: randomBytes(32), serveDisplay: true, serveStudio: true, integrations, commands,
-    widgets: { format: 3 },
+    widgets: { format: 1 },
     setup: { digest: digestToken(code), expiresAt: Date.now() + 600000 } })
   await app.listen({ host: '127.0.0.1', port: 0 })
   await commands.start()
@@ -90,7 +90,7 @@ try {
   let ownerCookie
   async function api(path, method = 'GET', body, status = 200) {
     const response = await fetch(origin + '/api/v1' + path, {
-      method, headers: { origin, 'x-haku-widget-format': '3', ...(ownerCookie ? { cookie: ownerCookie } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
+      method, headers: { origin, 'x-haku-widget-format': '1', ...(ownerCookie ? { cookie: ownerCookie } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     })
     assert.equal(response.status, status, await response.clone().text())
@@ -268,7 +268,7 @@ try {
   const editorCookie = redeemed.headers.get('set-cookie').split(';')[0]
   async function editorApi(path, method = 'GET', body, status = 200) {
     const response = await fetch(origin + '/api/v1' + path, {
-      method, headers: { origin, 'x-haku-widget-format': '3', cookie: editorCookie, ...(body ? { 'content-type': 'application/json' } : {}) },
+      method, headers: { origin, 'x-haku-widget-format': '1', cookie: editorCookie, ...(body ? { 'content-type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     })
     assert.equal(response.status, status, await response.clone().text())
@@ -317,7 +317,7 @@ try {
   const copyPair = await pairThroughApi(copy.id)
   const copyCookie = copyPair.headers.get('set-cookie').split(';')[0]
   async function copyWidget() {
-    const response = await fetch(origin + '/api/v1/runtime/snapshot?revisionId=' + editorRevision.id, { headers: { cookie: copyCookie, 'x-haku-widget-format': '3' } })
+    const response = await fetch(origin + '/api/v1/runtime/snapshot?revisionId=' + editorRevision.id, { headers: { cookie: copyCookie, 'x-haku-widget-format': '1' } })
     assert.equal(response.status, 200, await response.clone().text())
     return (await response.json()).widgets.find(widget => widget.instanceId === copiedPage.widgets[0].id)
   }
@@ -333,14 +333,14 @@ try {
   await until('the Home page through the v1 stream', async () => await pageTitle() === 'Home')
   // The overview reads what the screen shows (HAK-412).
   await until('the screen’s presence report', async () => (await (await api(path + '/screen')).json())?.showing?.pageId === home.id)
-  // A v3 control that can't act is aria-disabled, not disabled, so a tap can still explain why (HAK-320).
-  const power = selector => evaluate('document.querySelector("article.hv3 [role=switch]")?.' + selector)
-  const blocked = () => evaluate('document.querySelector("article.hv3 [role=switch]")?.getAttribute("aria-disabled") === "true"')
+  // A control that can't act is aria-disabled, not disabled, so a tap can still explain why (HAK-320).
+  const power = selector => evaluate('document.querySelector("article.hw [role=switch]")?.' + selector)
+  const blocked = () => evaluate('document.querySelector("article.hw [role=switch]")?.getAttribute("aria-disabled") === "true"')
   // A light that can't be controlled keeps its switch, dimmed, with its state still shown (HAK-320).
   const readOnly = blocked
   // A switch on screen that can act: aria-disabled is absent once its input is ready and writes are on.
-  const usable = () => evaluate('(node => Boolean(node) && node.getAttribute("aria-disabled") !== "true")(document.querySelector("article.hv3 [role=switch]"))')
-  const lightValue = () => evaluate('[...document.querySelectorAll("article.hv3 [role=switch] *")].filter(node => !node.children.length).map(node => node.textContent.trim()).find(text => text === "On" || text === "Off")')
+  const usable = () => evaluate('(node => Boolean(node) && node.getAttribute("aria-disabled") !== "true")(document.querySelector("article.hw [role=switch]"))')
+  const lightValue = () => evaluate('[...document.querySelectorAll("article.hw [role=switch] *")].filter(node => !node.children.length).map(node => node.textContent.trim()).find(text => text === "On" || text === "Off")')
   await until('the read-only light readout with writes off', readOnly)
   // Home Assistant's device control sits on its Settings tab (HAK-390).
   await cdp('Page.navigate', { url: origin + '/studio/integrations/' + connection.id + '?tab=settings' })
@@ -379,7 +379,7 @@ try {
   await until('offline reopen from the installed shell', async () => await pageTitle() === 'Home' && await bodyContains('Offline'))
   assert.equal(await blocked(), true)
   // The saved state reopens stale, and the host fades the tile (doc 27).
-  assert.equal(await evaluate('document.querySelector("article.hv3")?.dataset.faded'), 'true')
+  assert.equal(await evaluate('document.querySelector("article.hw")?.dataset.faded'), 'true')
   await network(false)
   await until('reconnect to the current publication', async () => await pageTitle() === 'Home' && !await bodyContains('Offline'))
   console.log('Chromium reopened the publication offline with its power control disabled, then reconnected.')

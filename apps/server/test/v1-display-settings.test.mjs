@@ -9,7 +9,7 @@ import { test } from 'node:test'
 import pg from 'pg'
 import { WebSocket } from 'ws'
 import { createV1App } from '../src/v1/app.ts'
-import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
+import { seedBuiltins } from '../src/v1/modules/widgets/builtins.ts'
 import { acquireV1Database } from '../src/v1/database.ts'
 import { pinMatches } from '../src/v1/modules/displays/settings.ts'
 import { appearanceSchedule, sunTimes, zonedTime } from '../src/v1/modules/displays/solar.ts'
@@ -90,7 +90,7 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   url.username = role
   url.password = rolePassword
   pool = new pg.Pool({ connectionString: url.href })
-  await seedV3Builtins(pool)
+  await seedBuiltins(pool)
   // Dropping the test database ends any connection still open; that must not fail the test.
   pool.on('error', () => undefined)
   const code = opaqueToken()
@@ -98,7 +98,7 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
 
   let ownerCookie
   async function call(method, path, payload, status = 200, cookie = ownerCookie) {
-    const response = await app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '3', ...(cookie ? { cookie } : {}) } })
+    const response = await app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '1', ...(cookie ? { cookie } : {}) } })
     assert.equal(response.statusCode, status, method + ' ' + path + ' ' + response.body)
     return response
   }
@@ -264,7 +264,7 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   assert.deepEqual(household.formats, { locale: null, hourCycle: 'auto', units: 'auto', weekStart: 'auto' })
   const { sun, ...zoneAndFormats } = located.household
   assert.deepEqual(zoneAndFormats, { timeZone: 'Asia/Singapore', formats: household.formats })
-  // HAK-322: with a location, a week of local sunrises and sunsets for the v3 $sun scope, starting today.
+  // HAK-322: with a location, a week of local sunrises and sunsets for the $sun scope, starting today.
   assert.equal(sun.length, 7)
   assert.equal(sun[0].rising, located.schedule.days[0].lightAt)
   await call('PUT', '/household/formats', { locale: 'en-SG', hourCycle: 'h12', units: 'imperial' }, 403, editor)
@@ -289,7 +289,7 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   // Settings frames go only to displays that offer the settings subprotocol, after the first sync.
   await app.listen({ port: 0, host: '127.0.0.1' })
   const address = app.server.address()
-  const open = protocols => new WebSocket(`ws://127.0.0.1:${address.port}/api/v1/runtime/stream`, protocols, { headers: { origin, 'x-haku-widget-format': '3', cookie: pairing } })
+  const open = protocols => new WebSocket(`ws://127.0.0.1:${address.port}/api/v1/runtime/stream`, protocols, { headers: { origin, 'x-haku-widget-format': '1', cookie: pairing } })
   const frames = socket => {
     const received = []
     socket.on('message', data => received.push(v1DisplayStreamSchema.parse(JSON.parse(String(data)))))
@@ -333,7 +333,7 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   // Saved widget settings must fit what the widget declares (ADR-035).
   const modes = ['heat', 'cool', 'auto'].map(value => ({ value, label: value }))
   const manifest = {
-    formatVersion: 3, kind: 'widget', key: 'fixture.declared-modes', release: '1.0.0', title: 'Declared modes', inputs: {},
+    formatVersion: 1, kind: 'widget', key: 'fixture.declared-modes', release: '1.0.0', title: 'Declared modes', inputs: {},
     settings: {
       modes: { kind: 'list', label: 'Modes', options: modes, max: 4, default: ['heat'] },
       label: { kind: 'text', label: 'Label', default: 'Climate' },
@@ -354,7 +354,7 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
     configuration.pages[0].layouts.landscape.placements = [{ instanceId, col: 0, row: 0, cols: 2, rows: 2 }]
     draftVersion = (await body('PUT', checkedPath + '/draft', { expectedVersion: draftVersion, configuration }, 200, editor)).version
     return app.inject({
-      method: 'POST', url: '/api/v1' + checkedPath + '/publications', headers: { origin, 'x-haku-widget-format': '3', cookie: editor },
+      method: 'POST', url: '/api/v1' + checkedPath + '/publications', headers: { origin, 'x-haku-widget-format': '1', cookie: editor },
       payload: { expectedVersion: draftVersion, expectedRevisionId: null },
     })
   }

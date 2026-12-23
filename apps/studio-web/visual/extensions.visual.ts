@@ -8,8 +8,8 @@ const date = "2026-11-27T09:12:00.000Z"
 const owner = { id: uuid("01"), username: "Kai", role: "owner", active: true, oidcLinked: true, spaceIds: [], lastSeenAt: date }
 const repository = "example-public/haku-sample-temperature"
 const pin = { githubId: "9000", commit: "a".repeat(40), manifestDigest: "9f2c" + "0".repeat(56) + "41ab" }
-// A v3 readout (HAK-330 releases ship format 3), from the seeded built-in with the extension's key.
-const readout = (JSON.parse(readFileSync(new URL("../../server/src/v1/modules/widgets/v3-builtins.json", import.meta.url), "utf8")) as
+// A readout (HAK-330 releases ship format 1), from the seeded built-in with the extension's key.
+const readout = (JSON.parse(readFileSync(new URL("../../server/src/v1/modules/widgets/builtins.json", import.meta.url), "utf8")) as
   { key: string; layouts: { footprint: string }[] }[]).find(item => item.key === "haku.readout")!
 const widget = {
   ...readout, key: "example.temperature.readout", release: "1.0.0", title: "Temperature",

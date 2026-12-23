@@ -1,12 +1,12 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DisplayBackground, DisplayGrid, DisplaySurface, WidgetBackgroundLayer, defaultDisplayStyle, displayFirstWeekday, householdFormats, referenceCellPitch, coverSize } from '@haku/renderer-react'
-import { complicationPackagesOf, packagesOf, registryOf, widgetResources, type SlotFill } from '@haku/browser/v3-runtime'
-import type { V3Intent } from '@haku/renderer-react/v3'
+import { complicationPackagesOf, packagesOf, registryOf, widgetResources, type SlotFill } from '@haku/browser/widget-runtime'
+import type { WidgetIntent } from '@haku/renderer-react/widgets'
 import { displayV1 } from '@haku/browser/v1'
 import { pageProfile, type GridProfile, type V1AppearanceSchedule, type V1DisplaySettings } from '@haku/contracts'
 import '@haku/renderer-react/style.css'
-import '@haku/renderer-react/v3.css'
+import '@haku/renderer-react/widgets.css'
 import { displayStyle, isNight, nextChange, pageBackground, screenBrightness } from './appearance.ts'
 import { createV1DisplayController } from './v1-controller.ts'
 import { createV1SettingsStore } from './v1-settings.ts'
@@ -15,7 +15,7 @@ import { PairingScreen } from './pairing-screen.tsx'
 import { Calibration } from './calibration.tsx'
 import { useScreenBounds } from './screen-bounds.ts'
 import { clearV1Display } from './v1Cache.ts'
-import { fullPageBackground, V3Tile, type TileHost } from './v3-tile.tsx'
+import { fullPageBackground, DisplayTile, type TileHost } from './display-tile.tsx'
 import { useInUse, useResting } from './resting.ts'
 import { CoverLayer, CoverPill } from './cover-layer.tsx'
 import { EventCover, useEventCovers } from './event-covers.tsx'
@@ -279,13 +279,13 @@ function ReactDisplay({ displayId, onUnpaired }: {
     : (page && !state.ready) || banners ? state.status
     : mismatch && profile && !onSettings ? `Screen size changed ${bounds.width} × ${bounds.height} vs ${profile.widthCssPx} × ${profile.heightCssPx}` : ''
   const frames = new Map(state.snapshot?.widgets.map(widget => [widget.instanceId, widget]))
-  // Each placed widget's v3 package, checked against the registry once per published revision (HAK-323).
+  // Each placed widget's package, checked against the registry once per published revision (HAK-323).
   const registry = useMemo(() => state.snapshot ? registryOf(state.snapshot) : undefined, [state.snapshot?.revisionId])
   const versions = useMemo(() => state.snapshot && registry ? packagesOf(state.snapshot, registry) : new Map(), [state.snapshot?.revisionId, registry])
   const slotPackages = useMemo(() => state.snapshot ? complicationPackagesOf(state.snapshot) : new Map(), [state.snapshot?.revisionId])
-  // Props that stay the same object while nothing they hold changes, so V3Tile's memo can skip a tile on a state frame
+  // Props that stay the same object while nothing they hold changes, so DisplayTile's memo can skip a tile on a state frame
   // that didn't touch it (the frame's unchanged widget states are already the earlier objects; see v1Sync).
-  const intents = useMemo(() => new Map<string, (intent: V3Intent) => Promise<void>>(), [controller])
+  const intents = useMemo(() => new Map<string, (intent: WidgetIntent) => Promise<void>>(), [controller])
   const intentFor = (instanceId: string) => {
     let send = intents.get(instanceId)
     if (!send) intents.set(instanceId, send = intent => controller.command({ instanceId, inputKey: intent.input, action: intent.action, args: intent.args, ...(intent.entry ? { resourceId: intent.entry } : {}) }))
@@ -407,7 +407,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
             const manifest = versions.get(widget.definitionId)
             // Commands go through the server, which checks each action and its arguments against the capability.
             if (manifest && registry) {
-              return <V3Tile widget={widget} manifest={manifest} photo={photoFor(widget.id)} nextPhoto={nextPhotoFor(widget.id)} registry={registry} profile={profileFor(shown)}
+              return <DisplayTile widget={widget} manifest={manifest} photo={photoFor(widget.id)} nextPhoto={nextPhotoFor(widget.id)} registry={registry} profile={profileFor(shown)}
                 cols={cols} rows={rows} state={data} host={host} ambient={resting && shown.id === page?.id} live={state.ready}
                 slots={slotsFor(widget)} onIntent={state.ready ? intentFor(widget.id) : undefined} openCover={openCoverFor} />
             }

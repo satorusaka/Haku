@@ -164,7 +164,7 @@ test('v1 forward migration preserves data and restore cancels prior authority an
     assert.equal(await count('resources'), 3)
     assert.equal(await count('accounts'), 2)
     await assert.rejects(client.query('UPDATE haku_v1.integrations SET enabled = true'), { code: '23514' })
-    // Widget format 3 only (HAK-329): a database that publishes format 2 widgets stops, untouched, with a reinstall message.
+    // Only the current widget format (HAK-329): a database that publishes format 2 widgets stops, untouched, with a reinstall message.
     await assert.rejects(migrateV1Schema(client, migrations, role), /Install Haku fresh for widget format 3/)
     assert.equal(await count('widget_definitions') > 0, true)
   } finally { await close() }

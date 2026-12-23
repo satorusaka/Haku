@@ -4,7 +4,7 @@ import { v1ConfigurationSchema, v1PublicationIssues, withBuiltInCovers, withoutR
 import type { V1Configuration, V1DraftParking } from '@haku/contracts'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
-import { v3EventKinds } from '@haku/contracts/v3'
+import { displayEventKinds } from '@haku/contracts/widgets'
 import { lockActiveWidgetVersions } from '../widgets/catalog.ts'
 import { recordAudit } from '../operations/audit.ts'
 import type { AuditActor } from '../operations/audit.ts'
@@ -75,7 +75,7 @@ export async function publishDisplay(
   // A Full Page widget's complications (doc 29) pin their own versions too, and so do the built-in covers (HAK-417).
   const builtInKeys = new Map((await pool.query<{ key: string; id: string }>(
     'SELECT key, id FROM haku_v1.widget_definitions WHERE key = ANY($1::text[]) AND NOT retired',
-    [Object.values(v3EventKinds).flatMap(kind => 'builtInCover' in kind ? [kind.builtInCover] : [])],
+    [Object.values(displayEventKinds).flatMap(kind => 'builtInCover' in kind ? [kind.builtInCover] : [])],
   )).rows.map(row => [row.key, row.id]))
   const builtIns = withBuiltInCovers(configuration, key => builtInKeys.get(key)).pages.flatMap(page => page.widgets.map(widget => widget.definitionId))
   const definitionIds = [...new Set([...builtIns, ...configuration.pages.flatMap(page => page.widgets.flatMap(widget =>

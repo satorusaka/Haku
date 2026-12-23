@@ -2,8 +2,8 @@
 // only kinds its manifest declares, a small closed payload, and at most a few raises a minute and a few live events.
 // What happens to an accepted event (which displays react, and how) is the sink's business, not the module's.
 import { randomUUID } from 'node:crypto'
-import { runtimeEventLimits, suggestedReaction, v3EventKinds } from '@haku/contracts'
-import type { RuntimeEventDeclaration, V3Reaction } from '@haku/contracts'
+import { runtimeEventLimits, suggestedReaction, displayEventKinds } from '@haku/contracts'
+import type { RuntimeEventDeclaration, DisplayReaction } from '@haku/contracts'
 
 export type RaisedEvent = {
   id: string
@@ -15,7 +15,7 @@ export type RaisedEvent = {
   /** When a `timeout` kind ends by itself. */
   expiresAt?: number
   /** The integration's reaction for the kind (its declaration's suggestion), which caps every display's. */
-  reaction?: V3Reaction
+  reaction?: DisplayReaction
 }
 export type EventSink = {
   raise(event: RaisedEvent): string | undefined | Promise<string | undefined>
@@ -66,7 +66,7 @@ export function createEventGate(options: {
     const id = String(request.id)
     const event = live.get(id)
     if (!event) return answer({ error: 'That event isn’t live.' })
-    if (declared.get(event.kind)?.ends === 'action') return answer({ error: `${v3EventKinds[event.kind as keyof typeof v3EventKinds].title} ends when a person closes it.` })
+    if (declared.get(event.kind)?.ends === 'action') return answer({ error: `${displayEventKinds[event.kind as keyof typeof displayEventKinds].title} ends when a person closes it.` })
     live.delete(id)
     await options.sink?.resolve(id)
     return answer({})

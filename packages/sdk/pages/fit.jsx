@@ -4,10 +4,10 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
-import { previewData } from '@haku/contracts/v3'
-import { WidgetV3, inspectLayout, previewResources, samplePhoto } from '@haku/renderer-react/v3'
-import '@haku/renderer-react/v3.css'
-import { fitNow, fitReports, fitSettings, longLabel, longPhoto } from '../src/v3/fit/data.ts'
+import { previewData } from '@haku/contracts/widgets'
+import { Widget, inspectLayout, previewResources, samplePhoto } from '@haku/renderer-react/widgets'
+import '@haku/renderer-react/widgets.css'
+import { fitNow, fitReports, fitSettings, longLabel, longPhoto } from '../src/widgets/fit/data.ts'
 
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
 
@@ -22,7 +22,7 @@ window.fitTargets = async ({ manifest, registry, footprint, data, targets }) => 
   const root = createRoot(main)
   flushSync(() => root.render(targets.map(({ variant, env }, index) =>
     <section key={index}>
-      <WidgetV3 manifest={manifest} footprint={footprint} registry={registry} settings={settings} resources={resources}
+      <Widget manifest={manifest} footprint={footprint} registry={registry} settings={settings} resources={resources}
         variant={variant} photo={data === 'long' ? { ...samplePhoto, ...longPhoto } : samplePhoto} env={{ ...env, now, timeZone: sample.timeZone, active: false }}
         resolveAsset={() => undefined} onIntent={async () => { throw Error('A fit check is read-only') }} />
     </section>)))
@@ -31,7 +31,7 @@ window.fitTargets = async ({ manifest, registry, footprint, data, targets }) => 
   await frame()
   await frame()
   if (Array.from(document.fonts).some(font => font.status === 'error')) throw Error('Font unavailable')
-  const reports = Array.from(main.querySelectorAll('section > .hv3'), element => inspectLayout(element))
+  const reports = Array.from(main.querySelectorAll('section > .hw'), element => inspectLayout(element))
   root.unmount()
   main.remove()
   return reports

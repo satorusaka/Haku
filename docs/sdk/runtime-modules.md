@@ -330,7 +330,7 @@ A chart needs history the provider already keeps, such as a Prometheus range que
 ]
 ```
 
-The kinds and their payloads are the bounded history reports of the widget SDK v3 ([Widget Framework doc 16](https://linear.app/haku-displays/document/16-bounded-history-and-coverage-hak-176-ea88b9a98f92), `packages/contracts/src/v3/history.ts`): `sample` (`samples` of `{ at, value }`, null for a break), `envelope` (`buckets` with `first`, `last`, `min`, `max`, `count` and an optional `mean`), `delta` (`buckets` with `delta`, `partial` and `reset`) and `state` (`intervals` of open, closed or unknown). `maxItems` is at most the kind's cap: 400 samples, 64 envelope buckets, 168 delta buckets or 200 state intervals.
+The kinds and their payloads are the bounded history reports of the widget SDK ([Widget Framework doc 16](https://linear.app/haku-displays/document/16-bounded-history-and-coverage-hak-176-ea88b9a98f92), `packages/contracts/src/widgets/history.ts`): `sample` (`samples` of `{ at, value }`, null for a break), `envelope` (`buckets` with `first`, `last`, `min`, `max`, `count` and an optional `mean`), `delta` (`buckets` with `delta`, `partial` and `reset`) and `state` (`intervals` of open, closed or unknown). `maxItems` is at most the kind's cap: 400 samples, 64 envelope buckets, 168 delta buckets or 200 state intervals.
 
 A widget asks for a profile: a kind, a window (`6h`, `24h` and `7d` end now; `localDay` is the household's day, 23 or 25 hours across a DST change), a resolution and a number of items. Haku negotiates it against the offer before the module runs, so `history` only sees requests it promised to serve, and refuses the rest with `HISTORY_KIND`, `HISTORY_WINDOW`, `HISTORY_RESOLUTION` or `HISTORY_CAP`. The handler gets the key, the profile, the window as UTC instants and the zone, and returns:
 
@@ -340,7 +340,7 @@ A widget asks for a profile: a kind, a window (`6h`, `24h` and `7d` end now; `lo
 
 Haku sets the kind, window, zone, resolution, `maxItems`, `generatedAt` and `revision` itself, derives the summary (latest, low, high, known total), and checks the report against the contract: bad instants, reversed or overlapping spans, items outside the window, a future `asOf` or too many items refuse the whole report, and the refusal shows in the connection's status log. Return null for a resource without history.
 
-Reports are cached per resource and profile until their `freshUntil`, and every reader shares one call. When a later call fails, readers keep the last good report, which already reads as stale. Displays read history at `/api/v1/runtime/resource-history/{resourceId}` for resources their published revision binds, Studio at `/api/v1/spaces/{spaceId}/resource-history/{resourceId}` and `/api/v1/owner/resource-history/{resourceId}`, each with `kind`, `window`, `resolution` and `maxItems` in the query. Only v3 widgets have history inputs, and they run in the v3 lab for now, so nothing published reads these routes yet. Try a module's history with `haku dev --history sample:6h:raw:72`.
+Reports are cached per resource and profile until their `freshUntil`, and every reader shares one call. When a later call fails, readers keep the last good report, which already reads as stale. Displays read history at `/api/v1/runtime/resource-history/{resourceId}` for resources their published revision binds, Studio at `/api/v1/spaces/{spaceId}/resource-history/{resourceId}` and `/api/v1/owner/resource-history/{resourceId}`, each with `kind`, `window`, `resolution` and `maxItems` in the query. Only widgets have history inputs, and they run in the lab for now, so nothing published reads these routes yet. Try a module's history with `haku dev --history sample:6h:raw:72`.
 
 ### Photos
 
@@ -485,12 +485,12 @@ const id = await ctx.events.raise('media.playing', { key: 'kitchen' })
 await ctx.events.resolve(id)
 ```
 
-- `kind` is a host event kind from `v3EventKinds` (today `media.playing` and the safety kind `safety.smoke`). A module can't invent kinds. Urgency belongs to the kind: only safety kinds are critical, and declaring one asks the Owner for "Can interrupt every display for alarms" at install. A new kind in an update is a permission widening.
+- `kind` is a host event kind from `displayEventKinds` (today `media.playing` and the safety kind `safety.smoke`). A module can't invent kinds. Urgency belongs to the kind: only safety kinds are critical, and declaring one asks the Owner for "Can interrupt every display for alarms" at install. A new kind in an update is a permission widening.
 - `suggests` (`cover`, `rotate` or `none`) is where each display starts; the household chooses per display. `ends` is `resolve` (the default), `timeout` with `timeoutMs` (5 s to 10 min), or `action` (only a person closes it, so `resolve` is refused).
 - Raising again with the same `dedupe` (default `kind:key`) while the event is live refreshes it and returns the same id.
 - Bounds: 10 raises a minute, 4 live events, and a payload of at most 2 KiB of JSON. A refusal throws in the module with the reason.
 
-What a display then does is the household's choice: the integration's reaction per kind caps every display's, a display reacts only to resources in its own Space except for safety kinds, and only the Owner can turn a safety kind off. The production server checks and drops raises until the v3 cutover; the v3 lab runs a module that raises `media.playing` ([covers](v3/covers.md#events)). `haku runtime dev` prints each raise.
+What a display then does is the household's choice: the integration's reaction per kind caps every display's, a display reacts only to resources in its own Space except for safety kinds, and only the Owner can turn a safety kind off. The production server checks and drops raises until the cutover; the lab runs a module that raises `media.playing` ([covers](widgets/covers.md#events)). `haku runtime dev` prints each raise.
 
 ## Logs and status
 

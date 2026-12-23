@@ -84,7 +84,7 @@ export const isRuntimeEndpoint = (endpoint: string) => URL.parse(endpoint)?.prot
 
 /**
  * Reads the development registry: a JSON file naming runtime modules and what each may do. A temporary stand-in for
- * the v3 extension manifest's `runtime` block, so the runtime can be built and tried before SDK v3 Milestone 1.
+ * the extension manifest's `runtime` block, so the runtime can be built and tried before SDK Milestone 1.
  * Module paths are relative to the file. Throws with the reason when the file is invalid.
  */
 export function loadRuntimeModuleRegistry(path: string): RuntimeModuleRegistry {

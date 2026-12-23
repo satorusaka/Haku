@@ -11,7 +11,7 @@ import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts
 import { setResourceEnabled } from '../src/v1/modules/spaces/resources.ts'
 import { createObservationCache } from '../src/v1/modules/integrations/observations.ts'
 import { createRuntimeProjection } from '../src/v1/modules/runtime/snapshot.ts'
-import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
+import { seedBuiltins } from '../src/v1/modules/widgets/builtins.ts'
 import { pairDisplay } from '../test-support/pairing.mjs'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
@@ -67,7 +67,7 @@ async function setup(t) {
     { key: 'light.hall', label: 'Hall', capabilities: ['light.power.v1'] },
   ]))
   await migrate(migrations)
-  await seedV3Builtins(pool)
+  await seedBuiltins(pool)
   const ids = async () => new Map((await inV1Transaction(pool, db => activeCatalogIdentities(db, source.id))).map(item => [item.key, item.id]))
   const byKey = await ids()
   const [family, work, home, office, lounge, hall] = ['calendar.family', 'calendar.work', 'weather.home', 'weather.office', 'media.lounge', 'light.hall'].map(key => byKey.get(key))
@@ -76,7 +76,7 @@ async function setup(t) {
   const app = state.app = createV1App(() => true, process.env.HAKU_TEST_LOG === '1', { pool, origin, cursorKey: randomBytes(32), setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 } })
   let ownerCookie
   async function call(method, path, payload, status = 200, cookie = ownerCookie) {
-    const response = await app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '3', ...(cookie ? { cookie } : {}) } })
+    const response = await app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '1', ...(cookie ? { cookie } : {}) } })
     assert.equal(response.statusCode, status, method + ' ' + path + ' ' + response.body)
     return response
   }

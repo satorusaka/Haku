@@ -67,7 +67,7 @@ function OidcFailure() {
   return <Navigate to={auth.data?.account ? "/account?oidc=failed" : "/sign-in?oidc=failed"} replace />
 }
 
-const WidgetLab = import.meta.env.DEV && import.meta.env.MODE === "v3"
+const WidgetLab = import.meta.env.DEV && import.meta.env.MODE === "lab"
   ? lazy(() => import("@/features/editor/widget-lab"))
   : null
 

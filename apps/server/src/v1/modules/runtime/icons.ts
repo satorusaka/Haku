@@ -11,7 +11,7 @@ export const snapshotIconLimit = 400
 export const frameIconLimit = 64
 
 /**
- * Every icon name in a JSON value: settings, layouts, v3 nodes, option icons in reports. Names are matched by value,
+ * Every icon name in a JSON value: settings, layouts, nodes, option icons in reports. Names are matched by value,
  * wherever they sit, so a widget's own setting keys need no declaration here. A word that happens to be an icon name
  * (a label "home") costs one small drawing.
  */

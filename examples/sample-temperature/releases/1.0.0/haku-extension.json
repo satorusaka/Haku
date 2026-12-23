@@ -10,7 +10,7 @@
   "widgets": [
     {
       "path": "temperature.widget.json",
-      "sha256": "58c8bcb6a13cc307bc423624b1375db13249047609676c4d3934a6212aa6428f"
+      "sha256": "3ccd408959063d8ce554a93aac3a6bee8e0f8b1c21dc9483b91d2f25f8b9e15b"
     }
   ],
   "connection": {

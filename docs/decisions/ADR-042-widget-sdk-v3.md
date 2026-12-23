@@ -2,13 +2,15 @@
 
 **Status** · Accepted by the project owner on 14 December 2026 (proposed 13 December for [HAK-185](https://linear.app/haku-displays/issue/HAK-185)). Applies to widget format 3 only. Format 2 and the accepted ADRs listed below stay in force for existing installations until a separately reviewed cutover.
 
+**Numbering** · On 23 December 2026 widget versions restarted at 1 before the first release ([HAK-577](https://linear.app/haku-displays/issue/HAK-577)). What this record calls widget format 3 and SDK v3 is now widget format 1 and `haku-sdk/widgets`; nothing else in it changed.
+
 ## Context
 
 The [audit](https://linear.app/haku-displays/issue/HAK-170) found package fields that survived validation without delivering the intended behaviour. For example, priority did not drive fitting and a chart could accept a calendar list. [Nine of 25 built-ins](https://linear.app/haku-displays/issue/HAK-180) reached special control or presentation paths. Reproducing those widgets independently requires separating capabilities, trusted interaction and visual composition.
 
 ## Decision
 
-Adopt the [v3 UI contract and conformance vectors](../sdk/v3/README.md). Authors deliver declarative data through one public grammar. Both clients use one validated plan and trusted renderer. The server owns binding resolution, publication and grants. Providers can constrain delivery and feedback. Authors can supply visual content for every semantic control without controlling its command channel.
+Adopt the [v3 UI contract and conformance vectors](../sdk/widgets/README.md). Authors deliver declarative data through one public grammar. Both clients use one validated plan and trusted renderer. The server owns binding resolution, publication and grants. Providers can constrain delivery and feedback. Authors can supply visual content for every semantic control without controlling its command channel.
 
 Build in an isolated environment. The v3 reader rejects other formats. Existing installations and their data remain intact. Independently authored Readout, Light and Up Next packages establish the public path before the full primitive set is expanded.
 

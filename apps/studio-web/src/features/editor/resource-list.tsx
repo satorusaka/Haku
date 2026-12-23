@@ -8,7 +8,7 @@ import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { Alert02Icon, ArrowDown02Icon, ArrowUp02Icon, Edit02Icon, MinusSignCircleIcon, MoreHorizontalIcon } from "@hugeicons/core-free-icons"
-import { v3EntryColors, type CalendarColor } from "@haku/contracts/v3"
+import { widgetEntryColors, type CalendarColor } from "@haku/contracts/widgets"
 import type { V1InputEntries } from "@haku/contracts"
 import { DragHandle } from "@/components/haku/drag-handle"
 import { StudioIcon } from "@/components/haku/icon"
@@ -95,7 +95,7 @@ export function ResourceList({ labelId, items, bound, entries, list, max, mixedU
     const source = item && several && item.integrationName ? item.integrationName : undefined
     if (!list) return { id, item, label, source, name: label, color: item?.color, automaticColor: item?.automaticColor, colorChosen: item?.colorChosen }
     const own = Object.hasOwn(entries, id) ? entries[id] : undefined
-    const automaticColor = v3EntryColors[index % v3EntryColors.length]!
+    const automaticColor = widgetEntryColors[index % widgetEntryColors.length]!
     return { id, item, label, source: own?.name ? undefined : source, name: own?.name ?? label, color: own?.color ?? automaticColor, automaticColor, colorChosen: own?.color !== undefined }
   })
   const full = max !== undefined && bound.length >= max

@@ -11,7 +11,7 @@ import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database } from '../src/v1/database.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
-import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
+import { seedBuiltins } from '../src/v1/modules/widgets/builtins.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { sha256 } from '@haku/extension-host/release'
 import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
@@ -23,7 +23,7 @@ const origin = 'https://haku.test'
 const number = 'sensor.number.v1'
 
 const reading = {
-  formatVersion: 3, kind: 'widget', key: 'demo.reading', release: '1.0.0', title: 'Reading', settings: {}, inputs: { now: { capability: number } },
+  formatVersion: 1, kind: 'widget', key: 'demo.reading', release: '1.0.0', title: 'Reading', settings: {}, inputs: { now: { capability: number } },
   layouts: [{ footprint: '2x2', root: { type: 'value', value: { ref: 'now.value' }, unit: { ref: 'now.unit' }, fallback: '—' } }],
 }
 
@@ -67,7 +67,7 @@ test('Haku tells a module what displays and Studio use', { skip: !database, time
   url.username = role
   url.password = rolePassword
   pool = new pg.Pool({ connectionString: url.href })
-  await seedV3Builtins(pool)
+  await seedBuiltins(pool)
   const code = `globalThis.__module = {
     catalog: async ctx => { await ctx.connections.open('home', 'ws://home.lan:8123/'); return ['lamp', 'fan', 'door'].map(key => ({ key, label: key, capabilities: ['${number}'] })) },
     follow: async (ctx, keys) => ctx.log('info', 'follow ' + [...keys].sort().join()),
@@ -90,7 +90,7 @@ test('Haku tells a module what displays and Studio use', { skip: !database, time
   const cookie = bootstrap.headers['set-cookie'].split(';')[0]
   async function call(method, path, payload, status = 200) {
     const response = await app.inject({ method, url: '/api/v1' + path, payload: payload === undefined ? undefined : JSON.stringify(payload),
-      headers: { origin, cookie, 'x-haku-widget-format': '3', ...(payload === undefined ? {} : { 'content-type': 'application/json' }) } })
+      headers: { origin, cookie, 'x-haku-widget-format': '1', ...(payload === undefined ? {} : { 'content-type': 'application/json' }) } })
     assert.equal(response.statusCode, status, method + ' ' + path + ' ' + response.body)
     return response.body ? response.json() : undefined
   }

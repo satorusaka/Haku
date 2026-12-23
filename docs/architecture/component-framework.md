@@ -1,6 +1,6 @@
 # Component framework
 
-See the [v3 UI contract](../sdk/v3/README.md) for the isolated SDK redesign.
+See the [widget SDK](../sdk/widgets/README.md) for how widgets are written.
 
 **Preferred direction.** Complications, widgets, and Full Page components share configuration, data binding, actions, state, themes, and trusted rendering. A component definition declares the reusable contract. Each component instance owns its settings and resource bindings. See the [domain model](domain-model.md).
 

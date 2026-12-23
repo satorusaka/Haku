@@ -1,5 +1,5 @@
 import { overlaps, pageProfile, pageZoomAvailable, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
-import { v3EventKinds, type V3EventKind } from "@haku/contracts/v3"
+import { displayEventKinds, type DisplayEventKind } from "@haku/contracts/widgets"
 import { orderedPages, rotationPages } from "@/features/displays/page-order"
 
 export type EditorPage = V1Configuration["pages"][number]
@@ -65,12 +65,12 @@ export function addFullPage(configuration: V1Configuration, id: string, name: st
  * Adds a cover page (doc 29, HAK-326): a Full Page page shown above the pages for `kind`, never in the page order or
  * Home. A display has one cover per kind, so an existing cover for the kind is replaced.
  */
-export function addCoverPage(configuration: V1Configuration, id: string, kind: V3EventKind, widget: DraftWidget): V1Configuration {
+export function addCoverPage(configuration: V1Configuration, id: string, kind: DisplayEventKind, widget: DraftWidget): V1Configuration {
   const layouts: EditorPage["layouts"] = {}
   for (const orientation of ["landscape", "portrait"] as const) {
     if (configuration.profiles[orientation]) layouts[orientation] = { type: "grid", placements: [] }
   }
-  const page: EditorPage = { id, name: v3EventKinds[kind].title, background: null, widgets: [widget], layouts, fullPage: { instanceId: widget.id }, cover: kind }
+  const page: EditorPage = { id, name: displayEventKinds[kind].title, background: null, widgets: [widget], layouts, fullPage: { instanceId: widget.id }, cover: kind }
   return { ...configuration, pages: [...configuration.pages.filter(item => item.cover !== kind), page] }
 }
 

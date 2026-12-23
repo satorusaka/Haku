@@ -2,7 +2,7 @@ import { useEffect, useState, type RefObject } from "react"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem } from "@/components/ui/menu"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
-import type { V3SlotDeclaration } from "@haku/contracts/v3"
+import type { WidgetSlotDeclaration } from "@haku/contracts/widgets"
 import "./full-page.css"
 import { noComplication, slotLabel, slotOptions, type SlotOption } from "./slots"
 
@@ -14,7 +14,7 @@ type Choices = Record<string, string>
  * fit its shapes. Choosing "None" empties an optional slot.
  */
 export function ComplicationsSection({ slots, catalog, value, onChange, disabled }: {
-  slots: [string, V3SlotDeclaration][]; catalog: Catalog; value: Choices
+  slots: [string, WidgetSlotDeclaration][]; catalog: Catalog; value: Choices
   onChange: (slot: string, choice: string) => void; disabled?: boolean
 }) {
   if (!slots.length) return null
@@ -40,7 +40,7 @@ export function ComplicationsSection({ slots, catalog, value, onChange, disabled
  * it near the bottom edge. Nothing on the face moves while the menu is open.
  */
 export function SlotMenu({ host, slots, catalog, value, onChange }: {
-  host: RefObject<HTMLElement | null>; slots: [string, V3SlotDeclaration][]; catalog: Catalog; value: Choices
+  host: RefObject<HTMLElement | null>; slots: [string, WidgetSlotDeclaration][]; catalog: Catalog; value: Choices
   onChange: (slot: string, choice: string) => void
 }) {
   const [open, setOpen] = useState<{ name: string; anchor: HTMLElement }>()

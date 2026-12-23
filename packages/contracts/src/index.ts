@@ -75,9 +75,9 @@ export {
   runtimeOAuthHakuAddress, runtimeOAuthHost, runtimeOAuthIssues, runtimeOAuthReservedParams, runtimeOAuthSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema, runtimeWidening, sameOAuthProvider,
   v1ExtensionRuntimeSchema, validTopicFilter,
 } from './v1-extension-runtime.ts'
-export { isEventKind, runtimeEventLimits, runtimeEventsSchema, suggestedReaction, v3EventKinds } from './v3/events.ts'
-export type { V3Reaction } from './v3/events.ts'
-export type { RuntimeEventDeclaration } from './v3/events.ts'
+export { isEventKind, runtimeEventLimits, runtimeEventsSchema, suggestedReaction, displayEventKinds } from './widgets/events.ts'
+export type { DisplayReaction } from './widgets/events.ts'
+export type { RuntimeEventDeclaration } from './widgets/events.ts'
 export type { RuntimeOAuth, V1ExtensionRuntime, V1RuntimeWidening } from './v1-extension-runtime.ts'
 
 export {

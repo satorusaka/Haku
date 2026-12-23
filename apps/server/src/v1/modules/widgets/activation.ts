@@ -1,13 +1,13 @@
 import { v1ConfigurationSchema } from '@haku/contracts'
 import type { V1Configuration } from '@haku/contracts'
-import { validateSettings, type V3Manifest } from '@haku/contracts/v3'
+import { validateSettings, type WidgetManifest } from '@haku/contracts/widgets'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { appendRevision, withoutRetiredWidgets } from '../displays/publications.ts'
 import { prepareRevisionBindings } from '../displays/revision-bindings.ts'
 import { lockSpace } from '../spaces/store.ts'
 import { builtInLightKey } from './catalog.ts'
-import type { WidgetPackage, WidgetVersion } from './catalog.ts'
+import type { WidgetVersion } from './catalog.ts'
 
 async function lockDefinition(db: PoolClient, id: string) {
   const { rows: [definition] } = await db.query<{ id: string; key: string; activeVersionId: string | null; extensionId: string | null }>(`
@@ -43,12 +43,12 @@ const outdatedUse = `NOT display.archived AND EXISTS (
  * for a setting the new version no longer accepts is dropped, so the widget uses that setting's default, and a binding
  * to an input the new version doesn't declare is dropped too, instead of refusing the update.
  */
-function repairForTargets(configuration: V1Configuration, targets: Map<string, WidgetVersion<WidgetPackage>>) {
+function repairForTargets(configuration: V1Configuration, targets: Map<string, WidgetVersion<WidgetManifest>>) {
   let changed = false
   const clean = <T extends { definitionId: string; settings: Record<string, unknown>; bindings: Record<string, unknown> }>(item: T): T => {
     const target = targets.get(item.definitionId)
     if (!target) return item
-    const refused = new Set(validateSettings(target.package as unknown as V3Manifest, item.settings)
+    const refused = new Set(validateSettings(target.package as unknown as WidgetManifest, item.settings)
       .map(issue => issue.path.match(/^\/settings\/([^/]+)$/)?.[1]?.replaceAll('~1', '/').replaceAll('~0', '~'))
       .filter(key => key !== undefined))
     const inputs = target.package.inputs as Record<string, unknown>
@@ -74,7 +74,7 @@ function repairForTargets(configuration: V1Configuration, targets: Map<string, W
 }
 
 /** The display's draft gets the same repairs, so the next publish from Studio doesn't refuse them. */
-async function repairDraft(db: PoolClient, displayId: string, targets: Map<string, WidgetVersion<WidgetPackage>>) {
+async function repairDraft(db: PoolClient, displayId: string, targets: Map<string, WidgetVersion<WidgetManifest>>) {
   const { rows: [draft] } = await db.query<{ document: unknown }>(
     'SELECT document FROM haku_v1.display_drafts WHERE display_id = $1 FOR UPDATE', [displayId],
   )
@@ -99,7 +99,7 @@ export type Republished = {
  * The hold is recorded with its issues for the notification tray, until the display is published again.
  */
 async function republishAffectedDisplays(
-  db: PoolClient, targets: WidgetVersion<WidgetPackage>[], { outdatedOnly = false } = {},
+  db: PoolClient, targets: WidgetVersion<WidgetManifest>[], { outdatedOnly = false } = {},
 ): Promise<Republished> {
   if (!targets.length) return { affectedDisplayIds: [], heldDisplayIds: [] }
   const definitionIds = targets.map(target => target.definitionId)
@@ -126,7 +126,7 @@ async function republishAffectedDisplays(
     )
     // A retired widget leaves the display here too, as it would on the next publish (HAK-442).
     const configuration = await withoutRetiredWidgets(db, repairForTargets(v1ConfigurationSchema.parse(revision.document), byDefinition))
-    const { rows: pinned } = await db.query<WidgetVersion<WidgetPackage>>(`
+    const { rows: pinned } = await db.query<WidgetVersion<WidgetManifest>>(`
       SELECT DISTINCT version.id, version.definition_id AS "definitionId", version.digest,
         version.artifact AS "package", version.created_at AS "createdAt"
       FROM haku_v1.display_revision_widgets AS widget
@@ -171,7 +171,7 @@ async function republishAffectedDisplays(
  * extension update (HAK-463), and isn't retried on later starts until that widget changes again.
  */
 export async function republishOutdatedDisplays(db: PoolClient) {
-  const { rows: targets } = await db.query<WidgetVersion<WidgetPackage>>(`
+  const { rows: targets } = await db.query<WidgetVersion<WidgetManifest>>(`
     SELECT version.id, version.definition_id AS "definitionId", version.digest,
       version.artifact AS "package", version.created_at AS "createdAt"
     FROM haku_v1.widget_definitions AS definition
@@ -216,7 +216,7 @@ export async function activateWidgetVersion(
 }
 
 async function loadVersion(db: PoolClient, id: string, versionId: string) {
-  const { rows: [target] } = await db.query<WidgetVersion<WidgetPackage>>(`
+  const { rows: [target] } = await db.query<WidgetVersion<WidgetManifest>>(`
     SELECT id, definition_id AS "definitionId", digest, artifact AS "package", created_at AS "createdAt"
     FROM haku_v1.widget_versions WHERE definition_id = $1 AND id = $2
   `, [id, versionId])
@@ -231,7 +231,7 @@ async function loadVersion(db: PoolClient, id: string, versionId: string) {
 export async function activateExtensionWidgets(
   db: PoolClient, extensionId: string, current: Map<string, string>, next: Map<string, string>, rollback: Map<string, string>
 ) {
-  const changes: WidgetVersion<WidgetPackage>[] = []
+  const changes: WidgetVersion<WidgetManifest>[] = []
   for (const [id, versionId] of next) {
     if (current.get(id) !== versionId) changes.push(await loadVersion(db, id, versionId))
   }

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { chooseBucketLabels, chooseCategoryLabels, chooseTimeTicks, chooseValueTicks, describeChart, periodText, ruleText, stepDecimals, timeTicks, windowPhrase } from '../src/v3/chart-text.ts'
-import { clock, fixtures } from '../../../apps/server/dev/v3/history-fixtures-bridge.mjs'
+import { chooseBucketLabels, chooseCategoryLabels, chooseTimeTicks, chooseValueTicks, describeChart, periodText, ruleText, stepDecimals, timeTicks, windowPhrase } from '../src/widgets/chart-text.ts'
+import { clock, fixtures } from '../../../apps/server/dev/widgets/history-fixtures-bridge.mjs'
 
 const sg = { locale: 'en-GB', timeZone: 'Asia/Singapore', hourCycle: 'h23' }
 const measure = text => text.length * 7

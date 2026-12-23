@@ -1,6 +1,6 @@
 import { gridRect } from '@haku/contracts'
 import type { DisplayPhotos, GridProfile, PhotoSelection, V1Background, V1Configuration } from '@haku/contracts'
-import { chosenPhotos, type V3Manifest } from '@haku/contracts/v3'
+import { chosenPhotos, type WidgetManifest } from '@haku/contracts/widgets'
 
 // What on a display shows photos (HAK-546, HAK-548): its own background, each page's, and each Photos widget. Every one
 // plays by itself, at the size of its own box.
@@ -23,7 +23,7 @@ export type PhotosShown = {
 export function photosShown<P extends Page>({ background, pages, packages, sources, orientation, screen, profileOf }: {
   background: V1Background | null
   pages: readonly P[]
-  packages: ReadonlyMap<string, Pick<V3Manifest, 'settings'>>
+  packages: ReadonlyMap<string, Pick<WidgetManifest, 'settings'>>
   sources: DisplayPhotos | undefined
   orientation: 'landscape' | 'portrait'
   screen: Size
@@ -47,7 +47,7 @@ export function photosShown<P extends Page>({ background, pages, packages, sourc
  * Whose photos are on screen with a page, or with the display's settings when there is none. A Full Page widget that
  * asks for the theme or a shader behind it (HAK-569) replaces the page's background, so that one's photos rest.
  */
-export function photosOnPage(page: Page | undefined, packages: ReadonlyMap<string, Pick<V3Manifest, 'layouts'>>): PhotoOwner[] {
+export function photosOnPage(page: Page | undefined, packages: ReadonlyMap<string, Pick<WidgetManifest, 'layouts'>>): PhotoOwner[] {
   if (!page) return ['']
   const filling = page.widgets.find(widget => widget.id === page.fullPage?.instanceId)
   const layouts = filling && packages.get(filling.definitionId)?.layouts.filter(layout => layout.footprint === 'page')

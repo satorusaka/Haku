@@ -23,7 +23,7 @@ export function createCacheAccess(databaseName: string) {
 
 type Identity = { displayId: string; pairingId: string; displayName?: string }
 type StoredDisplay = Identity & { snapshot?: V1RuntimeSnapshot }
-// A display only keeps widget format 3 pages; anything saved by an older display fails to parse and is ignored.
+// A display only keeps widget format 1 pages; anything saved by an older display fails to parse and is ignored.
 const access = createCacheAccess('haku-display-v1')
 
 /**

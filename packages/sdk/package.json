@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./v3": "./src/v3/index.ts",
+    "./widgets": "./src/widgets/index.ts",
     "./runtime": "./src/runtime-module.ts",
     "./extension": "./src/extension.ts",
     "./testing": "./src/testing.ts"

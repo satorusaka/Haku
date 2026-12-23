@@ -5,8 +5,8 @@ import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
-import { standardRegistry } from '@haku/contracts/v3'
-import type { V3Manifest, V3Registry } from '@haku/contracts/v3'
+import { standardRegistry } from '@haku/contracts/widgets'
+import type { WidgetManifest, WidgetRegistry } from '@haku/contracts/widgets'
 import { ExtensionProblem, buildRelease, manifestPath, releaseFolder } from '../release-files.ts'
 import type { Release } from '../release-files.ts'
 import { sdkVersion } from '../version.ts'
@@ -89,7 +89,7 @@ async function moduleProblems({ manifest, module }: Release) {
 }
 
 async function fitProblems({ widgets, registry }: Release) {
-  const { FitBrowserError, checkFits, describeFinding } = await import('../v3/fit/fit.ts')
+  const { FitBrowserError, checkFits, describeFinding } = await import('../widgets/fit/fit.ts')
   try { return (await checkFits(widgets, registry)).map(describeFinding) }
   catch (error) {
     if (!(error instanceof FitBrowserError)) throw error
@@ -99,12 +99,12 @@ async function fitProblems({ widgets, registry }: Release) {
 
 /** For `haku preview`, in a process of its own: loads the widgets and sends them back. `target` may be one widget file. */
 async function describe(target: string, registry?: string) {
-  let state: { widgets: V3Manifest[]; capabilities: V3Registry; problems: string[] }
+  let state: { widgets: WidgetManifest[]; capabilities: WidgetRegistry; problems: string[] }
   try {
     if (/\.(json|m?[jt]s)$/.test(target)) {
-      const widget = target.endsWith('.json') ? JSON.parse(readFileSync(target, 'utf8')) as V3Manifest
-        : (await import(pathToFileURL(target).href) as { default: V3Manifest }).default
-      state = { widgets: [widget], capabilities: registry ? JSON.parse(readFileSync(registry, 'utf8')) as V3Registry : {}, problems: [] }
+      const widget = target.endsWith('.json') ? JSON.parse(readFileSync(target, 'utf8')) as WidgetManifest
+        : (await import(pathToFileURL(target).href) as { default: WidgetManifest }).default
+      state = { widgets: [widget], capabilities: registry ? JSON.parse(readFileSync(registry, 'utf8')) as WidgetRegistry : {}, problems: [] }
     } else {
       const release = await buildRelease(target)
       state = { widgets: release.widgets, problems: [], capabilities: Object.fromEntries(Object.entries(release.registry).filter(([name]) => !Object.hasOwn(standardRegistry, name))) }

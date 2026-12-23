@@ -1,0 +1,62 @@
+.hw [data-align="baseline"] { align-items: baseline; }
+.hw [data-fit-removed] { display: none; }
+.hw .hw-modifier { display: inline-flex; flex: none; align-self: center; align-items: center; position: relative; min-width: 0; }
+.hw .hw-decoration { position: absolute; pointer-events: none; display: flex; }
+/* Tracked text hands its last letter's spacing back as a negative margin, so a decoration beside its node shrink-wraps
+   .04em short of the text, and text capped at 100% of it ended in an ellipsis ("P…" for PM) (HAK-354). */
+.hw .hw-decoration[data-outside] { white-space: nowrap; }
+.hw .hw-decoration[data-outside] > * { max-width: none; }
+.hw .hw-grid { display: grid; min-width: 0; min-height: 0; position: relative; flex: 1; }
+.hw .hw-cell { display: flex; min-width: 0; min-height: 0; position: relative; align-items: center; }
+.hw .hw-cell > :is(.hw-column,.hw-row) { width: 100%; }
+.hw .hw-choice { display: flex; flex-direction: column; justify-content: center; min-width: 0; min-height: 0; }
+.hw .hw-choice[hidden], .hw [data-fit-removed] { display:none !important; }
+/* A bled child reaches the tile edge on its sides and spans the cross axis; the tile clips it to its shape. */
+.hw .hw-modifier[data-op="bleed"] { display: flex; align-self: stretch; align-items: stretch; }
+.hw .hw-modifier[data-op="bleed"] > * { flex: 1 1 auto; min-width: 0; }
+/* The band a bleed draws fills it: the background, padding or frame inside the bleed and the stack they hold stretch
+   to the bled box on both axes, so a band needs no frame sized to the tile. A frame keeps a size it gives. */
+.hw .hw-modifier[data-op="bleed"] > *,
+.hw .hw-modifier[data-op="bleed"] > .hw-modifier > *,
+.hw .hw-modifier[data-op="bleed"] > .hw-modifier > .hw-modifier > * { align-self: stretch; }
+.hw .hw-modifier[data-op="bleed"] > .hw-modifier > *,
+.hw .hw-modifier[data-op="bleed"] > .hw-modifier > .hw-modifier > * { flex: 1 1 auto; min-width: 0; }
+/* At the root or in a grid cell, a bled child takes the whole area it bleeds from. */
+.hw .hw-cell > .hw-modifier[data-op="bleed"], .hw > .hw-modifier[data-op="bleed"] { flex: 1 1 auto; min-height: 0; }
+/* A concentric clip (doc 31 §2b) rounds the box it is given, so a well stretched by its stack keeps its background,
+   padding and content filling that box instead of shrinking to the content inside rounded corners it never reaches.
+   Clip, background, padding and tone never change size (L3), so filling is a no-op when nothing stretched the clip. */
+.hw .hw-modifier[data-concentric] > *,
+.hw [data-concentric] .hw-modifier:is([data-op="background"],[data-op="padding"],[data-op="tone"]) > * { flex: 1 1 auto; align-self: stretch; }
+
+/* A clip around a framed node keeps the frame's size: a stack that stretches its children would otherwise stretch the
+   clip past the node, rounding empty space and leaving the node's own far corners square (Media 4×2's small cover). */
+.hw .hw-row > .hw-modifier[data-op="clip"]:has(> .hw-modifier[data-op="frame"]) { height: max-content; }
+.hw .hw-column > .hw-modifier[data-op="clip"]:has(> .hw-modifier[data-op="frame"]) { width: max-content; }
+
+/* HAK-455: frame('fill'). A filling wrapper takes its parent's room on that axis: the main axis of a row or column (a
+   grid cell and a repeated item lay out as rows), the cross axis by stretching. Wrappers inside the filling frame stretch
+   their content to it, so padding, background and clip fill the cell with the node inside. */
+.hw :is(.hw-row,.hw-cell,.hw-repeat-item,.hw-modifier[data-stretch]) > [data-fill-width] { flex:1 1 0; min-width:0; }
+.hw :is(.hw-row,.hw-cell,.hw-repeat-item,.hw-modifier[data-stretch]) > [data-fill-height] { align-self:stretch; min-height:0; }
+.hw :is(.hw-column,.hw) > [data-fill-height] { flex:1 1 0; min-height:0; }
+.hw :is(.hw-column,.hw) > [data-fill-width] { align-self:stretch; min-width:0; }
+.hw .hw-modifier[data-stretch] { display:flex; }
+.hw .hw-modifier[data-stretch] > :not(.hw-decoration) { flex:1 1 auto; align-self:stretch; min-width:0; min-height:0; }
+
+/* HAK-456: a bar or rule takes its size from a frame, as a SwiftUI shape fills what it is offered: a span's or progress
+   bar's thickness, a rule's length or weight. Across the axis a frame doesn't size, the framed bar still spans its row or
+   column, as it does unframed. */
+.hw .hw-modifier[data-op="frame"][data-frame-height] > :is(.hw-span,.hw-progress,.hw-rule) { height:100%; }
+.hw .hw-modifier[data-op="frame"][data-frame-width] > :is(.hw-span,.hw-progress,.hw-rule) { width:100%; min-width:0; }
+.hw .hw-modifier[data-op="frame"]:not([data-frame-width]) > :is(.hw-span,.hw-progress,.hw-rule[data-axis="horizontal"]) { width:100%; }
+.hw :is(.hw-row,.hw-cell,.hw-repeat-item) > .hw-modifier[data-op="frame"]:not([data-frame-width]):has(> :is(.hw-span,.hw-progress,.hw-rule[data-axis="horizontal"])) { flex:1 1 0; min-width:calc(24 * var(--u)); }
+.hw .hw-column > .hw-modifier[data-op="frame"]:not([data-frame-width]):has(> :is(.hw-span,.hw-progress,.hw-rule[data-axis="horizontal"])) { align-self:stretch; }
+/* Doc 36: scaleToFill grows into all the room its stack gives it and scales everything inside by --hw-fill-scale. The
+   content is laid out at its own size (max-content); align places it across and vertical down. */
+.hw .hw-modifier[data-op="scaleToFill"] { flex: 1 1 0; align-self: stretch; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.hw .hw-modifier[data-op="scaleToFill"][data-align="start"] { justify-content: flex-start; }
+.hw .hw-modifier[data-op="scaleToFill"][data-align="end"] { justify-content: flex-end; }
+.hw .hw-modifier[data-op="scaleToFill"][data-vertical="start"] { align-items: flex-start; }
+.hw .hw-modifier[data-op="scaleToFill"][data-vertical="end"] { align-items: flex-end; }
+.hw .hw-fill-content { --u: calc(var(--hw-unit) * var(--hw-fill-scale, 1)); flex: none; display: flex; width: max-content; height: max-content; position: relative; }

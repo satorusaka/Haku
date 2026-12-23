@@ -19,7 +19,7 @@ export async function api(path, { method = 'GET', body, status = 200, cookie, he
   const response = await fetch(origin + '/api/v1' + path, {
     method, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(6500),
     headers: {
-      origin, 'x-haku-widget-format': '3', ...(cookie ? { cookie } : {}), ...headers,
+      origin, 'x-haku-widget-format': '1', ...(cookie ? { cookie } : {}), ...headers,
       ...(body === undefined ? {} : { 'content-type': 'application/json' }),
     },
   })

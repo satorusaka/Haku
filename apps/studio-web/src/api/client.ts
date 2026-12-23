@@ -1,5 +1,5 @@
 import { api, apiNoContent, apiV1, RequestError } from "@haku/browser"
-import type { CalendarColor } from "@haku/contracts/v3"
+import type { CalendarColor } from "@haku/contracts/widgets"
 import type { LabelledPick, V1IntegrationProvider } from "@haku/contracts"
 import {
   v1AboutSchema,
@@ -196,9 +196,6 @@ export const studioApi = {
   /** The capabilities installed extensions define, for drawing their widgets (HAK-362). */
   capabilities: (signal?: AbortSignal) => apiV1("/capabilities", v1CapabilityListSchema, { signal }),
   widgetVersion: (id: string, version: string, signal?: AbortSignal) =>
-    apiV1(`/widgets/${path(id)}/versions/${path(version)}`, v1WidgetVersionSchema, { signal }),
-  /** A widget version on a format 3 server (HAK-324): its v3 package. */
-  widgetVersionV3: (id: string, version: string, signal?: AbortSignal) =>
     apiV1(`/widgets/${path(id)}/versions/${path(version)}`, v1WidgetVersionSchema, { signal }),
   publish: (displayId: string, expectedVersion: number, expectedRevisionId: string | null) =>
     apiV1(`/displays/${path(displayId)}/publications`, v1DisplayRevisionSchema, {

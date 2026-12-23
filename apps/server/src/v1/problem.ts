@@ -10,7 +10,7 @@ export type ProblemDetails = {
   /** With OAUTH_EXCHANGE_FAILED from a device sign-in: the provider's own error code, such as invalid_client (HAK-510). */
   providerError?: string
   /** With CLIENT_UPDATE_REQUIRED: the widget format this server runs. */
-  widgetFormat?: 2 | 3
+  widgetFormat?: 1
   /** With GITHUB_RATE_LIMITED: when GitHub takes requests from this server again (HAK-374). */
   retryAt?: string
   /** With GITHUB_RATE_LIMITED: whether a connected GitHub account's token was used (HAK-375). */

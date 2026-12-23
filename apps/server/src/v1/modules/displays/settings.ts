@@ -2,7 +2,7 @@ import {
   defaultDisplaySettings, v1DisplaySettingsSchema, v1HouseholdFormatsSchema,
   type V1DisplaySettings, type V1DisplaySettingsDocument, type V1Household, type V1HouseholdFormats, type V1HouseholdLocation, type V1RuntimeSettings,
 } from '@haku/contracts'
-import { reactionChangeIssue, type V3Role } from '@haku/contracts/v3'
+import { reactionChangeIssue, type WidgetRole } from '@haku/contracts/widgets'
 import { pbkdf2, randomBytes, timingSafeEqual } from 'node:crypto'
 import { isDeepStrictEqual, promisify } from 'node:util'
 import type { PoolClient } from 'pg'
@@ -99,7 +99,7 @@ function invalid(path: string, code: string, message: string) {
   return new V1Problem(422, 'INVALID_SETTINGS', 'Unprocessable Content', undefined, { issues: [{ path, code, message }] })
 }
 
-async function writeSettings(db: PoolClient, displayId: string, expectedVersion: number, settings: V1DisplaySettings, role: V3Role) {
+async function writeSettings(db: PoolClient, displayId: string, expectedVersion: number, settings: V1DisplaySettings, role: WidgetRole) {
   const current = await readSettingsRow(db, displayId, true)
   if (expectedVersion === maximumSettingsVersion) throw new V1Problem(409, 'SETTINGS_LIMIT', 'Conflict')
   if (expectedVersion !== current.version) throw new V1Problem(409, 'SETTINGS_CHANGED', 'Conflict')

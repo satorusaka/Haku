@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { studioApi } from "@/api/client"
 import { SessionProvider } from "@/session/session"
 import { referenceProfile } from "@haku/contracts"
-import { rangeCoverage } from "@haku/contracts/v3"
+import { rangeCoverage } from "@haku/contracts/widgets"
 import type { DraftWidget } from "./model"
 import { needsSetup, newWidget, StudioSpaceContext, studioResources, WidgetPreview, type CatalogEntry } from "./catalog"
 import { WidgetInspector, type BindableLight } from "./widget-inspector"

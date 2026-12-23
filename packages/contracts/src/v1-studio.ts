@@ -4,7 +4,7 @@ import { v2ActionNameSchema } from './v2-capabilities.ts'
 import { providerCapabilityNameSchema, providerMaxResources } from './v1-provider.ts'
 import { apiKeyCreateSchema, connectionSettingsMax, extensionCreditSchema, v1ExtensionConnectionSettingSchema } from './v1-extensions.ts'
 import { iconNameSchema } from './icons.ts'
-import { calendarColors } from './v3/calendar-range.ts'
+import { calendarColors } from './widgets/calendar-range.ts'
 import { v1ConfigurationSchema, v1DraftParkingSchema } from './v1-publication.ts'
 import { v1RuntimeSnapshotSchema } from './v1-runtime.ts'
 

@@ -1,21 +1,21 @@
 import { createHash } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import type { Pool, PoolClient } from 'pg'
-import { canonicalJson, standardRegistry } from '@haku/contracts/v3'
-import type { V3Registry } from '@haku/contracts/v3'
+import { canonicalJson, standardRegistry } from '@haku/contracts/widgets'
+import type { WidgetRegistry } from '@haku/contracts/widgets'
 import { V1Problem } from '../../problem.ts'
 import { readCapabilityRegistry } from '../extensions/capabilities.ts'
 
-/** The widget format this server runs (ADR-042). Format 2 is gone (HAK-329); every client must declare format 3. */
-export const widgetFormat = 3
+/** The widget format this server runs (ADR-042). Every client must declare the same one. Before v0.1.0 it was numbered 3 (HAK-577). */
+export const widgetFormat = 1
 export const widgetFormatHeader = 'x-haku-widget-format'
 
-/** The v3 standard capabilities plus those the installed extensions define. A standard name keeps its standard contract. */
-export async function readV3Registry(db: Pool | PoolClient): Promise<V3Registry> {
+/** The standard capabilities plus those the installed extensions define. A standard name keeps its standard contract. */
+export async function readWidgetRegistry(db: Pool | PoolClient): Promise<WidgetRegistry> {
   return { ...await readCapabilityRegistry(db), ...standardRegistry }
 }
 
-export const registryDigest = (registry: V3Registry) => createHash('sha256').update(canonicalJson(registry)).digest('hex')
+export const registryDigest = (registry: WidgetRegistry) => createHash('sha256').update(canonicalJson(registry)).digest('hex')
 
 /**
  * Requests that carry widget packages, placements or published revisions. A client declares the widget format it
@@ -42,6 +42,6 @@ export function registerWidgetFormat(app: FastifyInstance, pool: Pool, serverVer
 
   // Clients check the format before they load anything else, and reload when the registry they cached has changed.
   app.get('/api/v1/handshake', async () => {
-    return { widgetFormat, registryDigest: registryDigest(await readV3Registry(pool)), serverVersion }
+    return { widgetFormat, registryDigest: registryDigest(await readWidgetRegistry(pool)), serverVersion }
   })
 }

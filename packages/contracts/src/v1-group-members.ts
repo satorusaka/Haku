@@ -50,7 +50,7 @@ export function hoistGroupMembers<W extends { instanceId: string; inputs: Record
       // A multi-resource input combines its reports; groups only come one per input.
       const resourceId = typeof bound === 'string' ? bound : null
       const capability = capabilities.get(widget.instanceId)?.[key]
-      // No value yet: unavailable, or (format 3) still loading.
+      // No value yet: unavailable, or still loading.
       if (!state.value || !resourceId || !capability || !v1GroupMemberCapabilities.has(capability)) return [key, state]
       const value = state.value.members
       if (value === undefined || value === null) return [key, state]
@@ -71,7 +71,7 @@ export function hoistGroupMembers<W extends { instanceId: string; inputs: Record
 }
 
 /** Puts each group's members back into the inputs bound to it, and drops the shared entries. */
-/** Format 2 and format 3 snapshots alike: a format 3 input may also be loading, with no value yet. */
+/** An input may also be loading, with no value yet. */
 type MembersSnapshot = Pick<V1RuntimeSnapshot, 'configuration' | 'members'> & {
   definitions: Definitions
   widgets: readonly { instanceId: string; inputs: Record<string, AnyInputState> }[]

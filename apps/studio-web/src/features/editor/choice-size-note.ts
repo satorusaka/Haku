@@ -1,12 +1,12 @@
 // The inspector's note under Size for a widget whose tile draws a choice (HAK-366), v2's Segmented Control note
-// (HAK-142) on v3: how many options the footprint shows, read from the manifest's choice `limit` at that footprint, and
+// (HAK-142): how many options the footprint shows, read from the manifest's choice `limit` at that footprint, and
 // whether its segments still clear the 44 px touch target on this grid.
 import { gridRect, segmentedRows, targetRowsFit, type GridProfile } from "@haku/contracts"
-import { conditionMatches, v3LayoutFor, type V3Manifest, type V3Node } from "@haku/contracts/v3"
-import { choiceOptions } from "@haku/renderer-react/v3"
+import { conditionMatches, widgetLayoutFor, type WidgetManifest, type WidgetNode } from "@haku/contracts/widgets"
+import { choiceOptions } from "@haku/renderer-react/widgets"
 import { tileEnvironment } from "./catalog"
 
-type Choice = Extract<V3Node, { type: "choice" }>
+type Choice = Extract<WidgetNode, { type: "choice" }>
 export type ChoiceSizeNote = { text: string; tight: boolean }
 
 /** The choices a layout draws with these settings, reports and environment: those under conditions that hold. */
@@ -30,14 +30,14 @@ function drawnChoices(root: unknown, scope: Record<string, unknown>, found: Choi
  * shorter than the touch target on this grid; chips keep their own size, so they never are.
  */
 export function choiceSizeNote({ manifest, cols, rows, settings, reports, profile }: {
-  manifest: V3Manifest; cols: number; rows: number; settings: Record<string, unknown>
+  manifest: WidgetManifest; cols: number; rows: number; settings: Record<string, unknown>
   /** The bound inputs' current reports, by input key; null while Studio has none. */
   reports: Record<string, unknown> | null
   /** The page's grid: its zoom picks the layout's conditions, its tile size the touch-target check. */
   profile?: GridProfile
 }): ChoiceSizeNote | undefined {
   const env = profile ? tileEnvironment(profile, cols, rows) : { zoom: 100, orientation: "landscape" as const }
-  const layout = v3LayoutFor(manifest.layouts, `${cols}x${rows}`, env.orientation)
+  const layout = widgetLayoutFor(manifest.layouts, `${cols}x${rows}`, env.orientation)
   if (!layout) return
   const scope: Record<string, unknown> = {
     ...reports,

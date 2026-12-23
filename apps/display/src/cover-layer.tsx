@@ -9,11 +9,11 @@ export type CoverMotion = 'full' | 'reduced' | 'off'
 const css = `
 /* The theme canvas under a cover (doc 35). A cover page draws its own wallpaper, theme canvas or backdrop above it. */
 .cover-layer { position:absolute; inset:0; z-index:10; display:grid; place-items:center; background:var(--hd-canvas,#0b0c0e); color:var(--hd-text,#fff); }
-.cover-layer[data-motion="full"] { transition: opacity var(--hv3-dur-move,280ms) var(--hv3-ease-out,cubic-bezier(.23,1,.32,1)), transform var(--hv3-dur-move,280ms) var(--hv3-ease-out,cubic-bezier(.23,1,.32,1)); }
-.cover-layer[data-motion="reduced"] { transition: opacity var(--hv3-dur-move,280ms) linear; }
+.cover-layer[data-motion="full"] { transition: opacity var(--hw-dur-move,280ms) var(--hw-ease-out,cubic-bezier(.23,1,.32,1)), transform var(--hw-dur-move,280ms) var(--hw-ease-out,cubic-bezier(.23,1,.32,1)); }
+.cover-layer[data-motion="reduced"] { transition: opacity var(--hw-dur-move,280ms) linear; }
 .cover-layer[data-motion="full"][data-phase="entering"] { opacity:0; transform: translateY(1%) scale(.98); }
 .cover-layer[data-motion="reduced"][data-phase="entering"] { opacity:0; }
-.cover-layer[data-phase="leaving"] { opacity:0; pointer-events:none; transition-duration: var(--hv3-dur-base,220ms); }
+.cover-layer[data-phase="leaving"] { opacity:0; pointer-events:none; transition-duration: var(--hw-dur-base,220ms); }
 .cover-layer[data-motion="off"] { transition:none; }
 /* The swipe zone (doc 35, HAK-383): the full width of the bottom 48 px. Its bar casts a soft shadow so it shows over
    any background. */
@@ -24,8 +24,8 @@ const css = `
 .cover-pill { all:unset; box-sizing:border-box; position:absolute; top:12px; left:50%; z-index:11; transform:translateX(-50%); max-width:min(560px,calc((100% - 32px) / var(--hd-zoom,1))); zoom:var(--hd-zoom,1);
   display:flex; align-items:center; gap:12px; padding:10px 20px 10px 12px; border-radius:999px; background:#16181cf2; color:#fff; cursor:pointer; touch-action:none;
   box-shadow:0 8px 24px #0006; font-family:'Google Sans Flex Variable',system-ui,sans-serif; }
-.cover-pill[data-motion="full"] { animation: cover-pill-in var(--hv3-dur-move,280ms) var(--hv3-ease-out,cubic-bezier(.23,1,.32,1)); }
-.cover-pill[data-motion="reduced"] { animation: cover-pill-fade var(--hv3-dur-move,280ms) linear; }
+.cover-pill[data-motion="full"] { animation: cover-pill-in var(--hw-dur-move,280ms) var(--hw-ease-out,cubic-bezier(.23,1,.32,1)); }
+.cover-pill[data-motion="reduced"] { animation: cover-pill-fade var(--hw-dur-move,280ms) linear; }
 @keyframes cover-pill-in { from { opacity:0; transform:translate(-50%,-16px) scale(.96); } }
 @keyframes cover-pill-fade { from { opacity:0; } }
 .cover-pill-dot { flex:none; width:28px; height:28px; border-radius:50%; background:var(--hd-key,#4fd1c5); display:grid; place-items:center; color:#0b0c0e; }
@@ -122,7 +122,7 @@ export function HandleBar({ onClose }: { onClose: () => void }) {
       if (current.layer && current.follow) {
         // Carry on up off the screen, or spring back to rest.
         const layer = current.layer
-        layer.style.transition = 'transform var(--hv3-dur-move,280ms) var(--hv3-ease-out,cubic-bezier(.23,1,.32,1)), opacity var(--hv3-dur-base,220ms) linear'
+        layer.style.transition = 'transform var(--hw-dur-move,280ms) var(--hw-ease-out,cubic-bezier(.23,1,.32,1)), opacity var(--hw-dur-base,220ms) linear'
         layer.style.transform = closes ? 'translateY(-100%)' : ''
         // After springing back, hand the layer's transitions back to its stylesheet.
         if (!closes) setTimeout(() => { layer.style.transition = '' }, 320)

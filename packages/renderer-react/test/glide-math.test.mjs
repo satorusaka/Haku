@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { glideDuration, glideEnd, glideSpeed, glideTarget, glideValue, retarget } from '../src/v3/glide-math.ts'
+import { glideDuration, glideEnd, glideSpeed, glideTarget, glideValue, retarget } from '../src/widgets/glide-math.ts'
 
 test('a glide from rest eases between the values and lands', () => {
   const glide = retarget(undefined, 10, 90, 90, 0)
@@ -76,7 +76,7 @@ test('a glide can take its own duration and keeps it when retargeted from rest o
 })
 
 test('a gliding read-out counts in the precision of the value it is heading to', async () => {
-  const { readout } = await import('../src/v3/glide-math.ts')
+  const { readout } = await import('../src/widgets/glide-math.ts')
   assert.equal(readout(50.568, 50), 51)
   assert.equal(readout(40.44, 60), 40)
   assert.equal(readout(20.47, 22.5), 20.5)

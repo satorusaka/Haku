@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { historyCaps, historyKinds, historyResolutions, historyWindows } from './v3/history.ts'
+import { historyCaps, historyKinds, historyResolutions, historyWindows } from './widgets/history.ts'
 import { runtimePhotosSchema } from './photos.ts'
-import { isCriticalKind, runtimeEventsSchema, v3EventKinds } from './v3/events.ts'
+import { isCriticalKind, runtimeEventsSchema, displayEventKinds } from './widgets/events.ts'
 
 // What a runtime module may do (ADR-041, HAK-204). Shared by the extension manifest's `runtime` block and the server's
 // development registry, so both check the same rules.
@@ -272,7 +272,7 @@ export function runtimeWidening(
   const raised = new Set(before.events.map(item => item.kind))
   for (const item of after.events) {
     if (raised.has(item.kind)) continue
-    const title = v3EventKinds[item.kind as keyof typeof v3EventKinds].title
+    const title = displayEventKinds[item.kind as keyof typeof displayEventKinds].title
     out.push({ kind: 'events', text: isCriticalKind(item.kind) ? `Can interrupt every display for alarms (${title})` : `Can show ${title} on your displays` })
   }
   if (after.storageBytes > before.storageBytes) out.push({ kind: 'storage', text: `Stores up to ${Math.ceil(after.storageBytes / 1024)} KB` })

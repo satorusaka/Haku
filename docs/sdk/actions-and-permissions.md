@@ -1,6 +1,6 @@
 # Actions and permissions
 
-See the [v3 UI contract](v3/README.md) for the isolated SDK redesign.
+See the [widget SDK](widgets/README.md) for how widgets are written.
 
 **Preferred direction.** An interactive primitive references a declared action and typed arguments. For example, a power control can request an on or off state for its instance's light. Haku constructs a structured request based on the component instance, action identifier, and arguments. The resolved integration and target come from server-side configuration.
 

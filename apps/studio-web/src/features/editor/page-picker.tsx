@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { SearchField } from "@/components/haku/search-field"
 import { referenceProfile } from "@haku/contracts"
-import { isEventKind, v3EventKinds, type V3EventKind, type V3EventKindSpec } from "@haku/contracts/v3"
+import { isEventKind, displayEventKinds, type DisplayEventKind, type DisplayEventKindSpec } from "@haku/contracts/widgets"
 import { GridViewIcon, Layers01Icon, Notification01Icon, SquareIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
@@ -12,7 +12,7 @@ import { fullPageFootprint, type CatalogEntry, type WidgetCatalog } from "./cata
 import { categories, categoryOf, PickerHeader, useCardsReady, WidgetThumbnail } from "./widget-picker"
 
 /** What the page picker adds (doc 35): an empty grid page, a Full Page page for a widget, or the cover for an event. */
-export type PageChoice = { type: "grid" } | { type: "full"; entry: CatalogEntry } | { type: "cover"; entry: CatalogEntry; kind: V3EventKind }
+export type PageChoice = { type: "grid" } | { type: "full"; entry: CatalogEntry } | { type: "cover"; entry: CatalogEntry; kind: DisplayEventKind }
 
 const choiceId = (choice: PageChoice) => choice.type === "grid" ? "grid" : choice.type === "full" ? `full:${choice.entry.id}` : `cover:${choice.entry.id}:${choice.kind}`
 const hasPageLayout = (entry: CatalogEntry) => entry.manifest.layouts.some(layout => layout.footprint === "page")
@@ -52,7 +52,7 @@ function PickerContents({ catalog, covers, add }: { catalog: WidgetCatalog; cove
   const fullChoices = pageEntries.map(entry => ({ type: "full" as const, entry }))
   // Publishing adds a kind's built-in cover by itself, so only other widgets' covers are choices.
   const coverChoices = pageEntries.flatMap(entry => (entry.manifest.presents ?? []).flatMap(({ event }) =>
-    isEventKind(event) && (v3EventKinds[event] as V3EventKindSpec).builtInCover !== entry.key ? [{ type: "cover" as const, entry, kind: event }] : []))
+    isEventKind(event) && (displayEventKinds[event] as DisplayEventKindSpec).builtInCover !== entry.key ? [{ type: "cover" as const, entry, kind: event }] : []))
   const grid: PageChoice = { type: "grid" }
   // Full Page widgets group by the widget picker's sections; grid and covers are sections of their own.
   const fullSections = categories.map(item => ({ id: `full:${item.id}`, label: item.label, icon: item.icon,
@@ -62,7 +62,7 @@ function PickerContents({ catalog, covers, add }: { catalog: WidgetCatalog; cove
     ...fullSections.map(section => ({ ...section, label: `Full Page · ${section.label}` })),
     { id: "covers", label: "Covers", icon: Notification01Icon, choices: coverChoices as PageChoice[] },
   ].filter(section => section.choices.length)
-  const label = (choice: PageChoice) => choice.type === "grid" ? "Grid page" : choice.type === "full" ? choice.entry.title : `${v3EventKinds[choice.kind].title} · ${choice.entry.title}`
+  const label = (choice: PageChoice) => choice.type === "grid" ? "Grid page" : choice.type === "full" ? choice.entry.title : `${displayEventKinds[choice.kind].title} · ${choice.entry.title}`
   const sections = all.filter(section => category === "all" || section.id === category)
     .map(section => ({ ...section, choices: section.choices.filter(choice => matches(label(choice))) }))
     .filter(section => section.choices.length)
@@ -96,7 +96,7 @@ function PickerContents({ catalog, covers, add }: { catalog: WidgetCatalog; cove
                   <ScreenCard choice={choice} />
                 </span>
                 <span className="grid gap-0.5">
-                  <span className="text-sm">{choice.type === "cover" ? v3EventKinds[choice.kind].title : label(choice)}</span>
+                  <span className="text-sm">{choice.type === "cover" ? displayEventKinds[choice.kind].title : label(choice)}</span>
                   <span className="font-mono text-xs text-haku-secondary">{choice.type === "grid" ? "Empty · add widgets to it"
                     : choice.type === "cover" ? replaces ? `${choice.entry.title} · Replaces your current cover` : `${choice.entry.title} · Shows while it lasts`
                       : "Full Page"}</span>
@@ -108,7 +108,7 @@ function PickerContents({ catalog, covers, add }: { catalog: WidgetCatalog; cove
       </RadioGroup>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-haku-divider-subtle px-7 py-4">
         <p role="status" className="text-sm text-haku-secondary">{!picked ? "Choose a page."
-          : picked.type === "cover" ? `Shows above your pages while ${v3EventKinds[picked.kind].title.toLowerCase()} lasts.`
+          : picked.type === "cover" ? `Shows above your pages while ${displayEventKinds[picked.kind].title.toLowerCase()} lasts.`
             : null}</p>
         <div className="flex gap-2">
           <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>

@@ -1,0 +1,35 @@
+/* Control state motion (HAK-350, Jimmy's timing B): the renderer animates every state change a control shows, so
+   widgets declare nothing. On and off (a tile's lit surface, a switch's face, a segment's highlight, the ink on them)
+   glide over the base duration; an icon's colour over the quick one. Levels and positions glide in JavaScript
+   (control-glide.ts). Low power zeroes the durations, so everything snaps; reduced motion keeps these colour fades,
+   which move nothing, and drops the glides. */
+
+/* Gradients can't transition, their colours can: surfaces and faces are drawn from registered colour stops. */
+@property --hw-satin-top { syntax: '<color>'; inherits: false; initial-value: #242529; }
+@property --hw-satin-bottom { syntax: '<color>'; inherits: false; initial-value: #18191c; }
+@property --hw-rim-start { syntax: '<color>'; inherits: false; initial-value: transparent; }
+@property --hw-rim-mid { syntax: '<color>'; inherits: false; initial-value: transparent; }
+@property --hw-rim-end { syntax: '<color>'; inherits: false; initial-value: transparent; }
+@property --hw-face-top { syntax: '<color>'; inherits: false; initial-value: transparent; }
+@property --hw-face-bottom { syntax: '<color>'; inherits: false; initial-value: transparent; }
+/* Inks inherit, so a tile's text and glyphs follow its surface through the change. */
+@property --hw-primary { syntax: '<color>'; inherits: true; initial-value: #fafafc; }
+@property --hw-secondary { syntax: '<color>'; inherits: true; initial-value: #bac0c9; }
+@property --hw-ink { syntax: '<color>'; inherits: true; initial-value: white; }
+
+.hw {
+  transition-property: --hw-satin-top, --hw-satin-bottom, --hw-rim-start, --hw-rim-mid, --hw-rim-end,
+    --hw-primary, --hw-secondary, --hw-ink, box-shadow;
+  transition-duration: var(--hw-dur-base);
+  transition-timing-function: var(--hw-ease-out);
+}
+.hw :is(.hw-control[role="switch"], .hw-segment) {
+  transition-property: --hw-face-top, --hw-face-bottom, --hw-secondary, --hw-ink, color, box-shadow;
+  transition-duration: var(--hw-dur-base);
+  transition-timing-function: var(--hw-ease-out);
+}
+.hw :is(.hw-disc, .hw-control[data-emphasis]) {
+  transition: background-color var(--hw-dur-base) var(--hw-ease-out), color var(--hw-dur-base) var(--hw-ease-out);
+}
+/* A glyph that takes its own lit colour fades to it a little ahead of the surface. */
+.hw svg { transition: color var(--hw-dur-quick) var(--hw-ease-out); }

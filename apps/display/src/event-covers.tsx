@@ -5,11 +5,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { V1Background, V1Configuration, V1DisplayEvent, V1RuntimeWidgetState, GridProfile } from '@haku/contracts'
 import { DisplayGrid, type BackgroundImageUrl, type BackgroundPhoto } from '@haku/renderer-react'
-import type { V3Manifest, V3Registry } from '@haku/contracts/v3'
-import type { V3Intent } from '@haku/renderer-react/v3'
+import type { WidgetManifest, WidgetRegistry } from '@haku/contracts/widgets'
+import type { WidgetIntent } from '@haku/renderer-react/widgets'
 import { close, emptyCovers, eventSignal, raise, tick, type CoverState } from './cover-runtime.ts'
 import { HandleBar } from './cover-layer.tsx'
-import { fullPageBackground, V3Tile, type TileHost } from './v3-tile.tsx'
+import { fullPageBackground, DisplayTile, type TileHost } from './display-tile.tsx'
 
 /** An occurrence across snapshots: the same id and start. */
 const occurrence = (item: V1DisplayEvent) => item.id + item.at
@@ -89,8 +89,8 @@ export function useEventCovers(events: readonly V1DisplayEvent[], configuration:
 export function EventCover({ event, configuration, packages, registry, frames, profile, host, returnTo, background, photoFor, imageUrl, resting = false, onDismiss, onIntent }: {
   event: V1DisplayEvent
   configuration: V1Configuration
-  packages: Map<string, V3Manifest>
-  registry: V3Registry | undefined
+  packages: Map<string, WidgetManifest>
+  registry: WidgetRegistry | undefined
   frames: Map<string, V1RuntimeWidgetState>
   profile: GridProfile
   host: TileHost
@@ -103,7 +103,7 @@ export function EventCover({ event, configuration, packages, registry, frames, p
   /** Nobody is using the display: the cover draws its widget's ambient variant until the first touch (doc 35). */
   resting?: boolean
   onDismiss: () => void
-  onIntent?: (instanceId: string, intent: V3Intent) => Promise<void>
+  onIntent?: (instanceId: string, intent: WidgetIntent) => Promise<void>
 }) {
   const critical = event.urgency === 'critical'
   const handle = critical ? null : <HandleBar onClose={onDismiss} />
@@ -126,7 +126,7 @@ export function EventCover({ event, configuration, packages, registry, frames, p
     <div className="react-display-cover" data-cover-page={page!.id}>
       <DisplayGrid page={page!} layout={undefined} profile={profile} background={page!.background ?? background}
         widgetBackground={fullPageBackground(manifest, widget, frames.get(widget.id), profile, photoFor?.(widget.id))} imageUrl={imageUrl} photo={photoFor?.(page!.background ? page!.id : '')}
-        renderWidget={() => <V3Tile widget={widget} manifest={manifest} photo={photoFor?.(widget.id)} registry={registry} profile={profile} cols={0} rows={0} state={frames.get(widget.id)}
+        renderWidget={() => <DisplayTile widget={widget} manifest={manifest} photo={photoFor?.(widget.id)} registry={registry} profile={profile} cols={0} rows={0} state={frames.get(widget.id)}
           host={host} ambient={resting && !critical} live onIntent={onIntent && (intent => onIntent(widget.id, intent))}
           cover={{ event: { kind: event.kind, title: event.title, at: event.at, source: event.source }, endsAt, returnTo, onDismiss }} />} />
     </div>

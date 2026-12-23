@@ -36,7 +36,7 @@ Node runs TypeScript files as they are, so imports name the `.ts` file. `tsconfi
 `src/widget.ts`:
 
 ```ts
-import { caption, input, preview, stack, value, widget } from 'haku-sdk/v3'
+import { caption, input, preview, stack, value, widget } from 'haku-sdk/widgets'
 
 const level = input('level', 'sensor.number.v1')
 
@@ -51,7 +51,7 @@ const base = widget('demo.air-quality.level', '1.0.0', 'Air quality', [level], {
 export default preview(base, { reports: { level: { value: 12, unit: 'µg/m³', digits: 0 } } })
 ```
 
-`input` asks for a resource with a capability, here any number. `preview` holds made-up data, which the catalog and the loading skeleton draw. The [v3 contract](v3/README.md) lists everything a layout can hold, and [examples/widget-v3](../../examples/widget-v3/README.md) has widgets to borrow from.
+`input` asks for a resource with a capability, here any number. `preview` holds made-up data, which the catalog and the loading skeleton draw. The [contract](widgets/README.md) lists everything a layout can hold, and [examples/widgets](../../examples/widgets/README.md) has widgets to borrow from.
 
 ## 3. Write the module
 

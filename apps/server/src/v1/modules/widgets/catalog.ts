@@ -1,20 +1,19 @@
 import { createHash, randomUUID } from 'node:crypto'
-import type { V3Manifest } from '@haku/contracts/v3'
+import type { WidgetManifest } from '@haku/contracts/widgets'
 import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 
-/** A stored widget format 3 package (ADR-042). A complication is stored the same way and checked by `kind` where it matters. */
-export type WidgetPackage = V3Manifest
-export type WidgetVersion<P extends WidgetPackage = WidgetPackage> = { id: string; definitionId: string; digest: string; package: P; createdAt: Date }
+/** A stored widget package. A complication is stored the same way and checked by `kind` where it matters. */
+export type WidgetVersion<P extends WidgetManifest = WidgetManifest> = { id: string; definitionId: string; digest: string; package: P; createdAt: Date }
 export const builtInLightKey = 'haku.light'
 type Definition = {
-  id: string; key: string; title: string; formatVersion: 3; activeVersionId: string; retired: false
+  id: string; key: string; title: string; formatVersion: 1; activeVersionId: string; retired: false
   /** The installed extension that supplies the widget, so the picker can group by it; null for built-in and imported widgets. */
   extension: { title: string; version: string } | null
 }
 const columns = 'id, definition_id AS "definitionId", digest, artifact AS "package", created_at AS "createdAt"'
 
-export function widgetPackageDigest(manifest: WidgetPackage) {
+export function widgetPackageDigest(manifest: WidgetManifest) {
   const canonical = JSON.stringify(manifest, (_key, value: unknown) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return value
     const fields = value as Record<string, unknown>
@@ -23,7 +22,7 @@ export function widgetPackageDigest(manifest: WidgetPackage) {
   return createHash('sha256').update(canonical).digest('hex')
 }
 
-export async function stageWidgetVersion<P extends WidgetPackage>(db: PoolClient, manifest: P, extensionId: string | null = null, builtIn = false) {
+export async function stageWidgetVersion<P extends WidgetManifest>(db: PoolClient, manifest: P, extensionId: string | null = null, builtIn = false) {
   if (/^haku[.-]/.test(manifest.key) !== builtIn) throw new V1Problem(422, 'RESERVED_WIDGET_KEY', 'Unprocessable Content')
   await db.query(`
     INSERT INTO haku_v1.widget_definitions (id, key, extension_id) VALUES ($1, $2, $3)
@@ -82,7 +81,7 @@ export async function listWidgetVersions(pool: Pool, definitionId: string, after
 }
 
 export async function readWidgetVersion(pool: Pool, definitionId: string, versionId: string, owner: boolean) {
-  const { rows: [version] } = await pool.query<WidgetVersion<WidgetPackage>>(`
+  const { rows: [version] } = await pool.query<WidgetVersion<WidgetManifest>>(`
     SELECT ${columns} FROM haku_v1.widget_versions AS version
     WHERE version.definition_id = $1 AND version.id = $2 AND EXISTS (
       SELECT 1 FROM haku_v1.widget_definitions AS definition
@@ -96,7 +95,7 @@ export async function readWidgetVersion(pool: Pool, definitionId: string, versio
 
 export async function lockActiveWidgetVersions(db: PoolClient, definitionIds: string[]) {
   if (!definitionIds.length) return []
-  const { rows } = await db.query<WidgetVersion<WidgetPackage>>(`
+  const { rows } = await db.query<WidgetVersion<WidgetManifest>>(`
     SELECT version.id, version.definition_id AS "definitionId", version.digest,
       version.artifact AS "package", version.created_at AS "createdAt"
     FROM haku_v1.widget_definitions AS definition

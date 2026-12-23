@@ -5,10 +5,10 @@ import { watch } from 'node:fs'
 import { createServer } from 'node:http'
 import type { ServerResponse } from 'node:http'
 import { dirname } from 'node:path'
-import type { V3Manifest, V3Registry } from '@haku/contracts/v3'
+import type { WidgetManifest, WidgetRegistry } from '@haku/contracts/widgets'
 import { pageAssets } from '../pages.ts'
 
-export type PreviewState = { widgets: V3Manifest[]; capabilities: V3Registry; problems: string[] }
+export type PreviewState = { widgets: WidgetManifest[]; capabilities: WidgetRegistry; problems: string[] }
 
 function describe(root: string, registry?: string) {
   return new Promise<PreviewState>(resolve => {

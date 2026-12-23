@@ -1,8 +1,8 @@
-// Calendar range reports for widget format 3 (HAK-322, Widget Framework docs 14 and 25). A host asks for the civil dates a
+// Calendar range reports for widget format 1 (HAK-322, Widget Framework docs 14 and 25). A host asks for the civil dates a
 // placed widget shows (calendarRequestRange); the server asks the resource's connection once per resource, range and
 // cap, checks the report, and shares it with every reader for five minutes. A failed refresh keeps the last good report.
-import { asHolidays, calendarCaps, checkCalendarRange, daysBetween, isCivilDate, mergeCalendarRanges, paintCalendarRange } from '@haku/contracts/v3'
-import type { CalendarColor, CalendarIssue, CalendarRangeReport, CivilRange } from '@haku/contracts/v3'
+import { asHolidays, calendarCaps, checkCalendarRange, daysBetween, isCivilDate, mergeCalendarRanges, paintCalendarRange } from '@haku/contracts/widgets'
+import type { CalendarColor, CalendarIssue, CalendarRangeReport, CivilRange } from '@haku/contracts/widgets'
 import { z } from 'zod'
 import { V1Problem } from '../../problem.ts'
 

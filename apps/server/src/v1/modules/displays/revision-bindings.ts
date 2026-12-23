@@ -1,10 +1,10 @@
 import { v1BoundResourceIds, v1GroupMemberCapabilities, v1SnapshotMaxBytes, v2GroupMembersSchema, v2WorstCaseValue } from '@haku/contracts'
 import type { FieldIssue, Orientation, V1Configuration, V1RuntimeInputState, V1RuntimeWidgetState } from '@haku/contracts'
-import { isListInput, isWidget, listEntrySchema, listInputLimit, placedGrants, v3EventKinds, v3FootprintCovers, standardRegistry, validateSettings, type V3ComplicationManifest, type V3Manifest } from '@haku/contracts/v3'
+import { isListInput, isWidget, listEntrySchema, listInputLimit, placedGrants, displayEventKinds, widgetFootprintCovers, standardRegistry, validateSettings, type ComplicationManifest, type WidgetManifest } from '@haku/contracts/widgets'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
-import type { WidgetPackage, WidgetVersion } from '../widgets/catalog.ts'
-import { readV3Registry } from '../widgets/format.ts'
+import type { WidgetVersion } from '../widgets/catalog.ts'
+import { readWidgetRegistry } from '../widgets/format.ts'
 import { presentingInput } from '../runtime/covers.ts'
 import { expandHouseholdBindings } from './household-defaults.ts'
 
@@ -15,7 +15,7 @@ const sampleId = '00000000-0000-4000-8000-000000000000'
 const sampleTime = '2026-01-01T00:00:00.000Z'
 
 export async function prepareRevisionBindings(
-  db: PoolClient, displayId: string, published: V1Configuration, versions: WidgetVersion<WidgetPackage>[],
+  db: PoolClient, displayId: string, published: V1Configuration, versions: WidgetVersion<WidgetManifest>[],
 ): Promise<RevisionBindings> {
   // Inputs that follow the household (P-HAK-17) bind its defaults as they are now.
   const packages = new Map(versions.map(version => [version.definitionId, version.package as { inputs?: Record<string, { capability: string; multiple?: unknown }> }]))
@@ -55,8 +55,8 @@ export async function prepareRevisionBindings(
     for (const { id, ...resource } of rows) resources.set(id, resource)
   }
 
-  // Bindings check against the v3 standard capabilities (history, calendar ranges) and extension capabilities.
-  const capabilities = await readV3Registry(db)
+  // Bindings check against the standard capabilities (history, calendar ranges) and extension capabilities.
+  const capabilities = await readWidgetRegistry(db)
   const standard: Record<string, unknown> = standardRegistry
   // Only a connection linked to the extension that defines a capability can supply resources for it.
   const owners = new Map((await db.query<{ name: string; extensionId: string }>(
@@ -107,7 +107,7 @@ export async function prepareRevisionBindings(
       const cover = page.cover && page.fullPage?.instanceId === widget.id ? page.cover : undefined
       const presenting = cover ? presentingInput(manifest, cover) : undefined
       if (cover && !presenting) {
-        issue(path + '/definitionId', 'NOT_A_COVER', `Choose a cover widget that presents ${v3EventKinds[cover].title}.`)
+        issue(path + '/definitionId', 'NOT_A_COVER', `Choose a cover widget that presents ${displayEventKinds[cover].title}.`)
         continue
       }
       widgets.push({ instance_id: widget.id, definition_id: widget.definitionId, version_id: version.id })
@@ -116,7 +116,7 @@ export async function prepareRevisionBindings(
       const placed = positions.get(widget.id) ?? []
       const footprintOf = (placement: { cols: number; rows: number }) => placement.cols ? `${placement.cols}x${placement.rows}` : 'page'
       for (const placement of placed) {
-        if (!manifest.layouts.some(layout => v3FootprintCovers(layout.footprint, footprintOf(placement)))) {
+        if (!manifest.layouts.some(layout => widgetFootprintCovers(layout.footprint, footprintOf(placement)))) {
           issue(placement.path, 'UNSUPPORTED_FOOTPRINT', placement.cols ? 'Choose a footprint supported by this widget.' : 'Choose a Full Page widget for this page.')
         }
       }
@@ -131,7 +131,7 @@ export async function prepareRevisionBindings(
         if (!isListInput(Object.hasOwn(manifest.inputs, key) ? manifest.inputs[key] : undefined))
           issue(path + '/inputEntries/' + key, 'UNKNOWN_WIDGET_INPUT', 'Name and colour entries only of an input that takes several resources.')
       }
-      // v3 grants are the actions the placed footprints send (ADR-042, V5); a footprint that isn't placed grants nothing.
+      // Grants are the actions the placed footprints send (ADR-042, V5); a footprint that isn't placed grants nothing.
       const grants = placedGrants(manifest, placed.map(footprintOf), capabilities)
       for (const [key, input] of Object.entries(manifest.inputs)) {
         const { capability } = input
@@ -173,7 +173,7 @@ export async function prepareRevisionBindings(
           issue(bindingPath, 'TOO_MANY_RESOURCES', `This input takes up to ${multiple.max} resources.`)
           continue
         }
-        // A v3 input the author marked optional may stay unbound.
+        // An input the author marked optional may stay unbound.
         if (!ids.length && !('optional' in input && input.optional)) issue(bindingPath, 'RESOURCE_UNAVAILABLE', 'Choose an active, enabled resource.')
         for (const [position, id] of ids.entries()) {
           const available = resources.get(id)
@@ -206,11 +206,11 @@ export async function prepareRevisionBindings(
           const declared = Object.hasOwn(slots, slot) ? slots[slot] : undefined
           const found = definitions.get(item.definitionId)
           const stored = found?.package as { formatVersion?: number; kind?: string } | undefined
-          const complication = stored?.formatVersion === 3 && stored.kind === 'complication' ? stored as unknown as V3ComplicationManifest : undefined
+          const complication = stored?.formatVersion === 1 && stored.kind === 'complication' ? stored as unknown as ComplicationManifest : undefined
           if (!declared) { issue(at, 'SLOT_UNKNOWN', 'Choose complications only for declared slots.'); continue }
           if (!found || !complication) { issue(at + '/definitionId', 'NOT_A_COMPLICATION', 'Choose an active complication for this slot.'); continue }
           if (!(declared.accepts as readonly string[]).includes(complication.shape)) { issue(at + '/definitionId', 'SLOT_SHAPE', `This slot takes ${declared.accepts.join(' or ')} complications.`); continue }
-          for (const diagnostic of validateSettings(complication as unknown as V3Manifest, item.settings)) {
+          for (const diagnostic of validateSettings(complication as unknown as WidgetManifest, item.settings)) {
             issue(at + '/settings' + diagnostic.path.replace(/^\/settings/, ''), 'INVALID_WIDGET_SETTING', 'Use a declared setting with a compatible value.')
           }
           widgets.push({ instance_id: item.id, definition_id: item.definitionId, version_id: found.id })

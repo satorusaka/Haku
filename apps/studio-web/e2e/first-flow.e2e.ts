@@ -1632,7 +1632,7 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
     // The page toolbar shows only while paging (HAK-414): page with the keyboard.
     await displayPage.keyboard.press("ArrowRight")
     const tile = displayPage.getByRole("article", { name: "Desk light" })
-    const control = tile.locator(".hv3-control")
+    const control = tile.locator(".hw-control")
     // Read-only, the Light keeps its control in place but blocked.
     const expectReadOnly = async () => {
       await expect(control).toHaveAttribute("aria-disabled", "true")

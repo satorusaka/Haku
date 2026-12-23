@@ -1,5 +1,5 @@
 import type { FieldIssue } from '@haku/contracts'
-import { developmentEnvelope, parseManifest } from '@haku/contracts/v3'
+import { developmentEnvelope, parseManifest, type WidgetManifest } from '@haku/contracts/widgets'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
@@ -12,8 +12,7 @@ import { requireOwner, requireSession } from '../identity/http.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { activateWidgetVersion, retireWidgetDefinition } from './activation.ts'
 import { listWidgets, listWidgetVersions, readWidgetVersion, stageWidgetVersion } from './catalog.ts'
-import type { WidgetPackage } from './catalog.ts'
-import { readV3Registry } from './format.ts'
+import { readWidgetRegistry } from './format.ts'
 
 const id = z.uuid().toLowerCase()
 const definitionParams = z.strictObject({ definitionId: id })
@@ -25,9 +24,9 @@ const packageIssues = (issues: FieldIssue[]) => issues.slice(0, 100).map(issue =
 }))
 
 /** Checks an uploaded package; an imported widget may use any installed extension's capabilities. */
-async function parsePackage(pool: Pool, source: string): Promise<WidgetPackage> {
-  // The shared v3 parser reads the source itself, so duplicate members and the size envelope are checked too.
-  const { manifest, diagnostics } = parseManifest(source, await readV3Registry(pool))
+async function parsePackage(pool: Pool, source: string): Promise<WidgetManifest> {
+  // The shared parser reads the source itself, so duplicate members and the size envelope are checked too.
+  const { manifest, diagnostics } = parseManifest(source, await readWidgetRegistry(pool))
   const errors = diagnostics.filter(item => item.severity === 'error')
   if (!manifest || errors.length) {
     throw new V1Problem(422, 'INVALID_WIDGET_PACKAGE', 'Unprocessable Content', undefined, {
@@ -36,7 +35,7 @@ async function parsePackage(pool: Pool, source: string): Promise<WidgetPackage> 
   }
   // Complications (doc 29) are stored beside widgets: a Full Page widget's slots pin them. They have no layouts, so
   // publication refuses one placed as a widget (NOT_A_WIDGET) and Studio's catalog lists widgets only.
-  return manifest as WidgetPackage
+  return manifest as WidgetManifest
 }
 
 export function registerWidgetRoutes(

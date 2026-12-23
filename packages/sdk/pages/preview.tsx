@@ -2,9 +2,9 @@
 // 75%. A missing preview is listed with the sample the host generates instead. The page follows the author's edits.
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { guidelineHints, isWidget, v3FootprintCorners, previewData, previewHints, standardRegistry, type V3Package, type V3Registry } from '@haku/contracts/v3'
-import { WidgetPreview } from '@haku/renderer-react/v3'
-import '@haku/renderer-react/v3.css'
+import { guidelineHints, isWidget, widgetFootprintCorners, previewData, previewHints, standardRegistry, type WidgetPackage, type WidgetRegistry } from '@haku/contracts/widgets'
+import { WidgetPreview } from '@haku/renderer-react/widgets'
+import '@haku/renderer-react/widgets.css'
 import type { PreviewState } from '../src/cli/preview.ts'
 
 const looks = [
@@ -13,7 +13,7 @@ const looks = [
   { name: 'Tinted', theme: 'dark', tinted: true, page: '#101113', ink: '#bfc0c6' },
 ] as const
 
-function Widget({ manifest, registry }: { manifest: V3Package; registry: V3Registry }) {
+function Widget({ manifest, registry }: { manifest: WidgetPackage; registry: WidgetRegistry }) {
   if (!isWidget(manifest)) return <p style={{ color: '#ccc', font: '14px system-ui', padding: 24 }}>{manifest.title} is a complication. Complications have no layout of their own; preview them in a Full Page widget.</p>
   const hints = [...previewHints(manifest), ...guidelineHints(manifest)]
   return <div style={{ font: '12px system-ui' }}>
@@ -25,7 +25,7 @@ function Widget({ manifest, registry }: { manifest: V3Package; registry: V3Regis
     {looks.map(look => <section key={look.name} style={{ background: look.page, color: look.ink, padding: '16px 24px 24px' }}>
       <h2 style={{ font: '600 13px system-ui', margin: '0 0 12px' }}>{look.name}</h2>
       {[100, 75].map(zoom => <div key={zoom} style={{ display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'flex-end', marginBottom: 16 }}>
-        {manifest.layouts.flatMap(({ footprint }) => v3FootprintCorners(footprint)).map(footprint => {
+        {manifest.layouts.flatMap(({ footprint }) => widgetFootprintCorners(footprint)).map(footprint => {
           const [columns = 1, rows = 1] = footprint.split('x').map(Number)
           const pitch = 80 * zoom / 100
           const width = columns * pitch - 8, height = rows * pitch - 8

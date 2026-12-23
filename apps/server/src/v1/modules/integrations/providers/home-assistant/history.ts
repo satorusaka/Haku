@@ -1,7 +1,7 @@
 // History for the built-in Home Assistant connection (HAK-328): asks the recorder and checks the report. The extension
 // has the shaping (HAK-568).
-import { historyCaps, historyWindowSpan, negotiateHistory } from '@haku/contracts/v3'
-import type { HistoryKind, HistoryRequest } from '@haku/contracts/v3'
+import { historyCaps, historyWindowSpan, negotiateHistory } from '@haku/contracts/widgets'
+import type { HistoryKind, HistoryRequest } from '@haku/contracts/widgets'
 import { z } from 'zod'
 import { shapeHistory, type RuntimeHistoryOutcome } from '@haku/extension-host/history'
 import { bucketWidth, deltasFrom, envelopeFrom, historyRow, intervalsFrom, iso, kindOf, samplesFrom } from '../../../../../../../../extensions/home-assistant/src/history.ts'

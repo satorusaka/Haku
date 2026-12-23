@@ -34,7 +34,7 @@ On the display (HAK-546):
 
 In Studio, **Show** says which: collections, or photos picked one by one from inside them or by searching. The two never mix. A single chosen photo stays still.
 
-**Photos widgets** (HAK-548) play photos inside a tile by the same rules: the same selection, lists, cache and Studio controls, without `dim` and `blur`. Each widget has its own list, timer and shuffle, `match` prefers photos shaped like its tile, and photos load at the tile's size. Haku's own Photos widget comes in any size from 2×2 to 8×6, with **Date and place** off until the Owner wants it. Its Full Page size is the Photo frame: the place, date and time over its own photos or, with none chosen, over the page's Photos background. Extensions can make their own with a [photos setting](../sdk/v3/README.md#photos).
+**Photos widgets** (HAK-548) play photos inside a tile by the same rules: the same selection, lists, cache and Studio controls, without `dim` and `blur`. Each widget has its own list, timer and shuffle, `match` prefers photos shaped like its tile, and photos load at the tile's size. Haku's own Photos widget comes in any size from 2×2 to 8×6, with **Date and place** off until the Owner wants it. Its Full Page size is the Photo frame: the place, date and time over its own photos or, with none chosen, over the page's Photos background. Extensions can make their own with a [photos setting](../sdk/widgets/README.md#photos).
 
 **Shaders** are capped at 30 fps, show a still frame in Low power, under reduced motion and behind the screen saver, and fall back to their first colour without WebGL.
 

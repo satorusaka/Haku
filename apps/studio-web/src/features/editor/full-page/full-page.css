@@ -1,5 +1,5 @@
 /* Slot picking on a Full Page face (HAK-261): slots are tap targets, and the one being chosen is outlined in the
    placement accent while its menu floats below. Nothing here changes the face's layout. */
-.studio-full-page .hv3-slot { cursor: pointer; border-radius: .3em; }
-.studio-full-page .hv3-slot:hover { outline: 2px solid #ffffff4d; outline-offset: 4px; }
-.studio-full-page .hv3-slot[data-picking="true"] { outline: 2px solid var(--editor-placement-accent, var(--color-haku-accent, #2fd3b4)); outline-offset: 4px; }
+.studio-full-page .hw-slot { cursor: pointer; border-radius: .3em; }
+.studio-full-page .hw-slot:hover { outline: 2px solid #ffffff4d; outline-offset: 4px; }
+.studio-full-page .hw-slot[data-picking="true"] { outline: 2px solid var(--editor-placement-accent, var(--color-haku-accent, #2fd3b4)); outline-offset: 4px; }

@@ -5,8 +5,8 @@
   "exports": {
     ".": "./src/index.tsx",
     "./fixture": "./src/fixture.tsx",
-    "./v3": "./src/v3/index.tsx",
-    "./v3.css": "./src/v3/style.css",
+    "./widgets": "./src/widgets/index.tsx",
+    "./widgets.css": "./src/widgets/style.css",
     "./style.css": "./src/style.css"
   },
   "scripts": {

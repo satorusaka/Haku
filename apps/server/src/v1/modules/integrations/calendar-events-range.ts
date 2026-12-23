@@ -1,5 +1,5 @@
-import { civilDateOf, eventDays, overlaps } from '@haku/contracts/v3'
-import type { CalendarRangeEvent, CalendarRangeReport, CivilRange } from '@haku/contracts/v3'
+import { civilDateOf, eventDays, overlaps } from '@haku/contracts/widgets'
+import type { CalendarRangeEvent, CalendarRangeReport, CivilRange } from '@haku/contracts/widgets'
 import { rangeEvent } from '@haku/extension-host/calendar-dates'
 
 /** The capabilities a calendar from an extension serves: its events, and those events by date. */
@@ -11,7 +11,7 @@ const eventsCap = 40
 type ReportedEvent = { start?: unknown }
 
 /**
- * Adds calendar.range.v1 to a calendar that reports calendar.events.v1, so v3 calendar widgets can show it. An extension
+ * Adds calendar.range.v1 to a calendar that reports calendar.events.v1, so calendar widgets can show it. An extension
  * reports only calendar.events.v1; Haku asks its `calendar` handler for the range, or reads it from those events.
  */
 export function withCalendarRange<T extends { capabilities: string[] }>(resource: T): T {

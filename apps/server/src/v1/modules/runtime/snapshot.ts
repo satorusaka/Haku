@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { hoistGroupMembers, v1ConfigurationSchema, v1FollowsHousehold, v1SnapshotMaxBytes, v2StandardCapabilities } from '@haku/contracts'
 import type { V1DisplayEvent, V1IconDrawings, V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
-import { alignListUnits, isListInput, listAvailability, listReport, type V3InputDeclaration, type V3ListSource } from '@haku/contracts/v3'
+import { alignListUnits, isListInput, listAvailability, listReport, type WidgetInputDeclaration, type WidgetListSource } from '@haku/contracts/widgets'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
 import { lockDisplaySession } from '../displays/pairings.ts'
@@ -18,7 +18,7 @@ import { coverGrants, presentedResources, presentingInput } from './covers.ts'
 import { convertReport, readHouseholdUnits } from './units.ts'
 import { iconDrawings, snapshotIconLimit, usedIconNames } from './icons.ts'
 import { commandIntervalMs } from './command-interval.ts'
-// Format 3 only. Typed as a v1 input state until format 2 is deleted (HAK-329); format 3 clients parse it with the v3 schema.
+// Typed as a v1 input state; clients parse it with the widget schema.
 const loadingObservation = { availability: 'loading', value: null, receivedAt: null } as unknown as V1RuntimeInputState
 type Projection = {
   session: Awaited<ReturnType<typeof lockDisplaySession>>
@@ -119,15 +119,14 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
     for (const instance of page.widgets) {
       const manifest = byDefinition.get(instance.definitionId)
       if (!manifest) throw new Error('Published widget is missing its definition.')
-      const v3 = (manifest as { formatVersion?: number }).formatVersion === 3
       const inputs: Array<[string, V1RuntimeInputState]> = []
       const availableActions: V1RuntimeWidgetState['availableActions'] = []
       const commandIntervals: Record<string, number> = {}
       const entries: NonNullable<V1RuntimeWidgetState['entries']> = {}
-      for (const [inputKey, input] of Object.entries(manifest.inputs) as [string, V3InputDeclaration][]) {
+      for (const [inputKey, input] of Object.entries(manifest.inputs) as [string, WidgetInputDeclaration][]) {
         const { capability, multiple } = input
         const bound = bindings.get(instance.id + ':' + inputKey) ?? []
-        if (v3 && isListInput(input)) {
+        if (isListInput(input)) {
           // HAK-481: one entry per bound resource, in the Owner's order, named and coloured with the Owner's overrides.
           const usable = bound.filter(binding => binding.capabilities.includes(capability))
           instance.bindings[inputKey] = usable.length ? usable.map(binding => binding.resourceId) : null
@@ -148,7 +147,7 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
             const waiting = binding.enabled && binding.connected && !state?.receivedAt && state?.availability !== 'ready'
             return { binding, state: state ?? unavailableObservation, waiting }
           })
-          const sources = states.map(({ binding, state }): V3ListSource => ({ key: binding.resourceId, name: binding.label,
+          const sources = states.map(({ binding, state }): WidgetListSource => ({ key: binding.resourceId, name: binding.label,
             report: state.value as Record<string, unknown> | null, availability: state.availability }))
           const report = alignListUnits(listReport(sources, overrides))
           const received = states.flatMap(({ state }) => state.value !== null && state.receivedAt ? [state.receivedAt] : []).sort()
@@ -188,9 +187,9 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
         const state = read?.value
           ? inUnits(capability, { ...read, value: displayReport(capability, read.value, binding!.resourceId, binding!.servesArtwork, artworkRoute) } as V1RuntimeInputState)
           : read
-        // Format 3 (doc 30): bound to a usable resource of a connected integration but no report yet is loading, so the
+        // Doc 30: bound to a usable resource of a connected integration but no report yet is loading, so the
         // display draws a skeleton rather than an unavailable tile.
-        const loading = v3 && usable && binding.enabled && binding.connected && !state?.receivedAt && state?.availability !== 'ready'
+        const loading = usable && binding.enabled && binding.connected && !state?.receivedAt && state?.availability !== 'ready'
         inputs.push([inputKey, loading ? loadingObservation : state ?? unavailableObservation])
         // Controls work only on a fresh report from a resource whose integration allows device control (ADR-025).
         if (state?.availability === 'ready' && binding?.allowsControl && binding.capability === capability) {

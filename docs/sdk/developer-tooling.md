@@ -1,6 +1,6 @@
 # Developer tooling and reference components
 
-See the [v3 UI contract](v3/README.md) for the isolated SDK redesign.
+See the [widget SDK](widgets/README.md) for how widgets are written.
 
 [`haku-sdk`](getting-started.md) is one package with everything an extension's author needs, and nothing from a Haku checkout.
 

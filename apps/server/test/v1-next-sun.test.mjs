@@ -27,7 +27,7 @@ test('polar night has no next sunrise or sunset', () => {
 // HAK-322: displays get a week of local sunrises and sunsets and derive $sun at their own clock.
 test('the sun table gives each local day its own sunrise and sunset', async () => {
   const { sunTable } = await import('../src/v1/modules/displays/solar.ts')
-  const { sunAt } = await import('@haku/contracts/v3')
+  const { sunAt } = await import('@haku/contracts/widgets')
   const now = new Date('2026-12-12T02:09:30Z')
   const table = sunTable(1.2903, 103.852, 'Asia/Singapore', now)
   assert.equal(table.length, 7)

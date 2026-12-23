@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { checkHistory } from '@haku/contracts/v3'
-import { arcPath, bandEdge, chartGeometry, linearDomain, linearScale, mutedPaint, niceStep, rescale, roundedRect, timeScale } from '../src/v3/chart-geometry.ts'
+import { checkHistory } from '@haku/contracts/widgets'
+import { arcPath, bandEdge, chartGeometry, linearDomain, linearScale, mutedPaint, niceStep, rescale, roundedRect, timeScale } from '../src/widgets/chart-geometry.ts'
 
 const iso = minutes => new Date(Date.parse('2026-12-13T00:00:00Z') + minutes * 60_000).toISOString().replace('.000Z', 'Z')
 const report = (kind, list, items, minutes, extra = {}) => checkHistory({
@@ -202,7 +202,7 @@ test('a rescale carries old pixels onto new ones, and the new path starts on the
 })
 
 test('a forecast chart spans its own instants (HAK-296)', async () => {
-  const { timeDomain } = await import('../src/v3/chart-geometry.ts')
+  const { timeDomain } = await import('../src/widgets/chart-geometry.ts')
   const chart = { type: 'chart', sources: { hours: { ref: 'w.hourly' } }, summary: 'extrema',
     scales: { x: { kind: 'time', domain: 'items' }, y: { kind: 'linear', domain: 'fit' } },
     marks: [{ type: 'line', source: 'hours', x: 'time', y: 'temperature', paint: 'accent', gaps: 'break' }] }
@@ -217,14 +217,14 @@ test('a forecast chart spans its own instants (HAK-296)', async () => {
 })
 
 test('columns fit by width, at least one and at most the limit', async () => {
-  const { columnCount } = await import('../src/v3/model.ts')
+  const { columnCount } = await import('../src/widgets/model.ts')
   assert.equal(columnCount(300, 44, 4, 12), 6)
   assert.equal(columnCount(20, 44, 4, 12), 1)
   assert.equal(columnCount(2000, 44, 4, 12), 12)
 })
 
 test('a monotone curve passes through every point and never overshoots a segment (HAK-458)', async () => {
-  const { monotonePath } = await import('../src/v3/chart-geometry.ts')
+  const { monotonePath } = await import('../src/widgets/chart-geometry.ts')
   const points = [[0, 50], [10, 10], [20, 10], [30, 60], [40, 55]]
   const d = monotonePath(points)
   assert.ok(d.startsWith('M0 50'))

@@ -131,7 +131,7 @@ it("offers a Background switch under Size for a widget that can drop its backgro
   expect(screen.getByRole("switch", { name: "Background" })).toHaveAttribute("aria-checked", "false")
 })
 
-it("offers a v3 clock's own Clock setting as Household, 24-hour or 12-hour (ADR-040, HAK-354)", () => {
+it("offers a clock's own Clock setting as Household, 24-hour or 12-hour (ADR-040, HAK-354)", () => {
   const clock = builtin("haku.stacked")
   const instance = { id: "clock", definitionId: "clock-definition", settings: { label: "Kitchen clock", hourCycle: "auto", background: true }, bindings: {} }
   const onEdit = vi.fn<(next: DraftWidget) => void>()
