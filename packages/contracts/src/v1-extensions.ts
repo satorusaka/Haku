@@ -6,6 +6,8 @@ export const extensionRepositorySchema = z.string().max(140)
   .regex(/^[a-z0-9](?:[a-z0-9-]{0,38})\/[a-z0-9][a-z0-9_.-]{0,99}$/)
 export const extensionVersionSchema = z.string().max(64)
   .regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$/)
+/** A released Haku, such as 0.2.0. */
+export const hakuVersionSchema = z.string().max(32).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/, 'Name a Haku release, such as 0.2.0.')
 export const extensionDigestSchema = z.string().regex(/^[a-f0-9]{64}$/)
 export const extensionIdSchema = z.string().max(80).regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/)
 export const extensionLabelSchema = z.string().min(1).max(120).refine(text => !/[\p{Cc}\p{Cs}]/u.test(text))
@@ -339,7 +341,11 @@ export const v1ExtensionManifestSchema = z.strictObject({
   credit: extensionCreditSchema.optional(),
   repository: extensionRepositorySchema,
   version: extensionVersionSchema,
-  compatibility: z.strictObject({ serverMajor: z.literal(1) }),
+  compatibility: z.strictObject({
+    serverMajor: z.literal(1),
+    /** The oldest Haku the release works on (HAK-604). An older one refuses it, and a newer one ignores settings it doesn't know. */
+    haku: hakuVersionSchema.optional(),
+  }),
   /** The haku-sdk version that built the release. For information: Haku doesn't check it. */
   sdk: extensionVersionSchema.optional(),
   widgets: z.array(artifact).max(8),

@@ -69,22 +69,19 @@ function fromPreview(preview: ExtensionPreview): ReleaseView {
   }
 }
 
-/** This server's major version, which a release's manifest must declare to run here. */
-const serverMajor = 1
-
 /**
  * Failed checks (K10) and incompatible releases (K11) are answers about the release, shown in place of its details.
- * K10 names the file whose digest didn't match; K11 names the server version it needs and the newest release that fits.
+ * K10 names the file whose digest didn't match; K11 names the Haku it needs and the newest release that fits.
  */
-function releaseProblem(error: unknown, version: string | undefined, release: ReleaseSummary | undefined) {
+function releaseProblem(error: unknown, version: string | undefined) {
   const problem = error instanceof RequestError ? error.problem : undefined
   const code = problem?.code
   if (code === "INCOMPATIBLE_EXTENSION") {
-    const needs = release?.serverMajor && release.serverMajor !== serverMajor ? release.serverMajor : undefined
+    const needs = problem?.needsHaku
     return {
       tone: "warning" as const, incompatible: true,
-      title: `${version ? `Version ${version}` : "This release"} needs a newer Haku.`,
-      description: needs ? `It needs Haku Server ${needs}; this server runs ${serverMajor}.` : "It uses settings this version doesn’t support yet.",
+      title: `${version ? `Version ${version}` : "This release"} needs ${needs ? `Haku ${needs} or newer` : "a newer Haku"}.`,
+      description: needs ? "Update Haku to install it." : "It uses settings this version doesn’t support yet.",
     }
   }
   if (code === "EXTENSION_ARTIFACT_MISMATCH") {
@@ -140,7 +137,7 @@ export default function ExtensionDetail() {
   const candidate = installed?.update.candidate
   const loading = installedList.isPending || (wantsPreview ? preview.isPending : Boolean(installed) && detail.isPending)
   const failure = wantsPreview ? preview.error : installed ? detail.error : installedList.error
-  const problem = failure ? releaseProblem(failure, version, releases.data?.items.find(item => item.version === version)) : null
+  const problem = failure ? releaseProblem(failure, version) : null
   const title = view?.title ?? installed?.manifest.title ?? repository
   // The newest release that works here, offered when the one asked for doesn't (K11).
   const fallback = problem?.incompatible && releases.data?.latestCompatible !== version ? releases.data?.latestCompatible ?? null : null
@@ -360,7 +357,7 @@ function Releases({ repository, releases, installed, rollback, inspected, onInsp
   function badge(item: ReleaseSummary) {
     return <>
       {item.prerelease && <StatusBadge>Prerelease</StatusBadge>}
-      {item.compatibility === "incompatible" && <StatusBadge tone="warning">{item.serverMajor && item.serverMajor !== serverMajor ? `Needs Server ${item.serverMajor}` : "Needs a newer Haku"}</StatusBadge>}
+      {item.compatibility === "incompatible" && <StatusBadge tone="warning">{item.needsHaku ? `Needs Haku ${item.needsHaku}` : "Needs a newer Haku"}</StatusBadge>}
       {item.compatibility === "invalid" && <StatusBadge tone="danger">Not an extension</StatusBadge>}
       {item.version === inspected ? <StatusBadge tone="info">Viewing</StatusBadge>
         : !installed && item.version === releases.data?.latestCompatible && <StatusBadge>Newest compatible</StatusBadge>}

@@ -9,7 +9,7 @@ import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
  * release; the last release listed for a repository is its latest. `/releases` lists them newest first.
  *
  * A release may be re-tagged under another `version` to stage failures: `tamper` serves its first widget with bytes
- * that no longer match the manifest digest, and `serverMajor` declares an incompatible server.
+ * that no longer match the manifest digest, and `haku` names the oldest Haku it works on.
  * `catalog` publishes a curated haku-catalog.json listing the given repositories, pinned to their fake releases.
  */
 export async function fakeGitHubExtensions(releases, { catalog } = {}) {
@@ -21,10 +21,10 @@ export async function fakeGitHubExtensions(releases, { catalog } = {}) {
   const pins = new Map()
   const file = bytes => ({ type: 'file', size: bytes.length, encoding: 'base64', content: bytes.toString('base64') })
   const register = repository => { if (!repositories.has(repository)) repositories.set(repository, String(9000 + repositories.size)) }
-  for (const { directory, version, tamper = false, serverMajor, latest: isLatest = true } of releases) {
+  for (const { directory, version, tamper = false, haku, latest: isLatest = true } of releases) {
     const manifest = JSON.parse(await readFile(new URL('haku-extension.json', directory)))
     if (version) manifest.version = version
-    if (serverMajor) manifest.compatibility = { serverMajor }
+    if (haku) manifest.compatibility = { serverMajor: 1, haku }
     const sha = randomBytes(20).toString('hex')
     const artifacts = [...manifest.widgets, ...(manifest.capabilities ?? []), ...(manifest.runtime ? [manifest.runtime.module] : [])]
     for (const [index, artifact] of artifacts.entries()) {
