@@ -92,11 +92,7 @@ export function DisplayFleet() {
   return (
     <LiveShell title="Displays">
       <div className="flex min-h-full flex-col">
-        <PageHeader title="Displays" description={<p>
-          Screens you pair with Haku. Each display belongs to one Space.{" "}
-          <a className="hidden text-haku-primary underline underline-offset-2 lg:inline"
-            href="https://github.com/satorusaka/Haku/blob/main/docs/architecture/display-system.md">Learn more</a>
-        </p>}>
+        <PageHeader title="Displays">
           {!firstRun && <DisplaysToolbar space={space} setSpace={value => filter("space", value)}
             search={search} setSearch={value => filter("q", value)} options={options} isOwner={isOwner}
             create={createButton} openCreate={openCreate} createDisabled={!fleet.spaces.length}
@@ -114,7 +110,6 @@ export function DisplayFleet() {
             action={isOwner && <NewDisplayButton buttonRef={createButton} disabled={!fleet.spaces.length} onClick={openCreate} />} />
         ) : !rows.length ? (
           <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No displays match your filters"
-            description="Check the spelling or clear the filters."
             action={<Button variant="outline" onClick={() => setSearchParams({}, { replace: true })}>Clear filters</Button>} />
         ) : (
           <DisplayCards displays={rows} spaceNames={spaceNames} isOwner={isOwner} onPair={openPair} />

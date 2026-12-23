@@ -118,8 +118,8 @@ export default function OwnerActivity() {
   const error = query.isError && !query.isFetchNextPageError
   return <LiveShell title="Activity" section="activity">
     <PageHeader title="Activity" description={target
-      ? <p>Recorded changes to {targetName ?? "this display"} from the last 30 days. <Link to="/activity" className="text-haku-primary underline underline-offset-2">Show all activity</Link></p>
-      : "Recorded changes from the last 30 days."}>
+      ? <p>{targetName ?? "This display"}, last 30 days. <Link to="/activity" className="text-haku-primary underline underline-offset-2">Show all activity</Link></p>
+      : "Last 30 days"}>
       <div className="mt-4">
         <Button variant="outline" loading={query.isFetching && !query.isFetchingNextPage}
           disabled={query.isFetchingNextPage} onClick={() => void client.resetQueries({ queryKey: [...key, target ?? null], exact: true })}>

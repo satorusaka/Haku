@@ -93,7 +93,7 @@ function JoinForm({ initialCode, oidcAvailable }: { initialCode: string; oidcAva
       <CardHeader className="gap-4 px-6 pt-6 sm:px-8 sm:pt-8">
         <Brand label="Haku" />
         <h1 className="text-2xl font-normal">Join Haku Studio</h1>
-        <p className="text-sm text-muted-foreground">Use an invitation from the Owner to create your Editor account. Invitations work once and expire after 24 hours.</p>
+        <p className="text-sm text-muted-foreground">Create your Editor account with the Owner’s invitation.</p>
       </CardHeader>
       <CardPanel className="px-6 pb-6 sm:px-8 sm:pb-8">
         <form className="grid gap-5" onSubmit={submit} noValidate>

@@ -110,7 +110,7 @@ function DisplayActionDialog({ display, action, spaces, open, setOpen, onDismiss
     title={retire ? `Retire ${display.name}?` : move ? `Move ${display.name}` : "Rename display"}
     description={retire ? "Haku removes this display from the fleet and unpairs its screen."
       : move ? "Its pages, settings and screen go with it. People see it in the Space you choose."
-      : "The new name appears in Studio. The screen stays paired."}
+      : undefined}
     footer={<>
       <Button ref={cancel} variant="ghost" disabled={change.isPending} onClick={() => setOpen(false)}>Cancel</Button>
       <Button type="submit" form={formId} loading={change.isPending} variant={retire ? "destructive-outline" : "jade"}>

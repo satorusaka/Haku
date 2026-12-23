@@ -86,7 +86,6 @@ export function ScreenControls({ configuration, orientation, reportedScreen, rea
         <SelectTrigger aria-labelledby="editor-screen-zoom"><SelectValue /></SelectTrigger>
         <SelectPopup alignItemWithTrigger={false}>{zooms.map(item => <SelectItem key={item} value={item}>{zoomLabel(item)}</SelectItem>)}</SelectPopup>
       </Select>
-      <FieldDescription>Larger zoom makes fewer, bigger cells. Grid spacing stays 12 and 8 px.</FieldDescription>
     </Field>
 
     <AlertDialog open={pending !== null} onOpenChange={open => { if (!open) setPending(null) }}>
@@ -110,7 +109,7 @@ export function ScreenControls({ configuration, orientation, reportedScreen, rea
         <form onSubmit={saveCustom}>
           <DialogHeader>
             <DialogTitle>Custom screen size</DialogTitle>
-            <DialogDescription>The display's size in CSS pixels, in landscape. Portrait turns it on its side.</DialogDescription>
+            <DialogDescription>In CSS pixels, landscape.</DialogDescription>
             <div className="grid grid-cols-2 gap-3">
               <Field>
                 <FieldLabel>Width</FieldLabel>
@@ -160,8 +159,6 @@ export function ScreenNeeded({ configuration, reportedScreen, readOnly, onChange
     <div role="status" className="grid max-w-md gap-3 rounded-2xl border border-haku-divider bg-haku-raised p-6">
       <p className={"font-mono text-xs tracking-wider text-haku-secondary uppercase"}>Screen size</p>
       <h2 className="text-xl font-normal">Pair the display to measure its screen</h2>
-      <p className="text-sm text-haku-secondary">When you pair it, the display shows its edges and grid. Confirm there, and pages here are laid out
-        for exactly that screen. This page updates on its own.</p>
       {!readOnly && <Field className="items-stretch gap-1.5 pt-2">
         <FieldLabel id="editor-first-screen" className="text-sm text-haku-secondary">Or choose a size now</FieldLabel>
         <Select items={sizes.map(({ value, label }) => ({ value, label }))} value={null}
@@ -169,7 +166,6 @@ export function ScreenNeeded({ configuration, reportedScreen, readOnly, onChange
           <SelectTrigger aria-labelledby="editor-first-screen"><SelectValue placeholder="Choose a size…" /></SelectTrigger>
           <SelectPopup alignItemWithTrigger={false}>{sizes.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup>
         </Select>
-        <FieldDescription>You can calibrate the display later from its settings page.</FieldDescription>
       </Field>}
     </div>
   </div>
@@ -179,9 +175,7 @@ export function ScreenNeeded({ configuration, reportedScreen, readOnly, onChange
  * A page's own zoom (ADR-028): its grid is generated from the display's screen at that zoom, so a page can have bigger
  * or smaller cells than the rest. "Display" follows the display's zoom. A change that unplaces widgets asks first.
  */
-export function PageZoomControl({ configuration, pageId, readOnly, labelClassName, onChange, fullPage = false }: {
-  /** A Full Page has no cells: its zoom sizes the widget's type and layout instead. */
-  fullPage?: boolean
+export function PageZoomControl({ configuration, pageId, readOnly, labelClassName, onChange }: {
   configuration: V1Configuration
   pageId: string
   readOnly: boolean
@@ -211,7 +205,6 @@ export function PageZoomControl({ configuration, pageId, readOnly, labelClassNam
       <SelectTrigger aria-labelledby="editor-page-zoom"><SelectValue /></SelectTrigger>
       <SelectPopup alignItemWithTrigger={false}>{items.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup>
     </Select>
-    <FieldDescription>Overrides the display's zoom on this page only. {fullPage ? "Larger zoom makes the page's text and layout bigger." : "Larger zoom makes fewer, bigger cells."}</FieldDescription>
     <AlertDialog open={pending !== null} onOpenChange={open => { if (!open) setPending(null) }}>
       {pending && <AlertDialogPopup>
         <AlertDialogHeader>
@@ -267,9 +260,7 @@ export function LayoutsControl({ configuration, readOnly, labelClassName, onChan
           + Add {layoutNames[missing].toLowerCase()} layout</Button>
       </li>}
     </ul>
-    <FieldDescription>{enabled.length > 1
-      ? "The display shows the layout that matches its screen. Keep two only for a screen that rotates."
-      : "Add a second layout only for a screen that rotates, like a tablet."}</FieldDescription>
+    <FieldDescription>Use two only for a screen that rotates.</FieldDescription>
 
     <AlertDialog open={removing !== null} onOpenChange={open => { if (!open) setRemoving(null) }}>
       {removing && <AlertDialogPopup>

@@ -107,12 +107,7 @@ export function DisplaysPreview({ isOwner, displays, createDisplay, view, onView
 
   return (
     <>
-      <PageHeader title="Displays" description={
-        <p>
-          Screens you pair with Haku. Each display belongs to one Space.{" "}
-          <a className="hidden text-haku-primary underline lg:inline underline-offset-2" href="https://github.com/satorusaka/Haku/blob/main/docs/architecture/display-system.md">Learn more</a>
-        </p>
-      }>
+      <PageHeader title="Displays">
         {displays.length > 0 && <DisplaysToolbar options={spaceOptions} space={space} setSpace={space => onViewChange({ ...view, space })} search={search} setSearch={search => onViewChange({ ...view, search })}
           isOwner={isOwner} create={create} openCreate={openCreate} />}
       </PageHeader>
@@ -122,7 +117,6 @@ export function DisplaysPreview({ isOwner, displays, createDisplay, view, onView
           action={isOwner && <NewDisplayButton buttonRef={create} disabled={false} onClick={openCreate} />} />
       ) : rows.length === 0 ? (
         <EmptyState icon={<StudioIcon icon={SearchIcon} strokeWidth={1.5} />} title={query ? `No displays match “${query}”` : "No displays in this Space"}
-          description="Check the spelling or clear the filters."
           action={<Button variant="outline" onClick={() => onViewChange({ ...view, search: "", space: allSpaces })}>Clear filters</Button>} />
       ) : (
         <>

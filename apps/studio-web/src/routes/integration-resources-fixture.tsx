@@ -32,8 +32,6 @@ export default function IntegrationResourcesFixture() {
     parentCrumb={{ label: "Integrations", to: "/__shell/integrations" }}>
     <div className="px-4 pt-4 pb-4 sm:px-6 lg:px-10">
       <h2 className="text-lg">Resources</h2>
-      <p className="mt-3 text-sm text-haku-secondary">Editors can use every enabled resource on displays in their Spaces. Disable a resource to keep
-        it out of widget pickers and off every display. A calendar's swatch sets its colour in every widget.</p>
     </div>
     <ResourceList integration={{ id: integrationId } as Integration} resources={catalog.data} search={search} phone={false} clearSearch={() => setSearch("")} />
   </AppShell>

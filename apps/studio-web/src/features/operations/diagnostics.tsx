@@ -23,7 +23,7 @@ export default function Diagnostics() {
   const integrations = [...(report?.integrations ?? [])].sort((a, b) => a.name.localeCompare(b.name))
 
   return <LiveShell title="Diagnostics" section="diagnostics">
-    <PageHeader title="Diagnostics" description="Installation health, connected displays, and pending work.">
+    <PageHeader title="Diagnostics">
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Button variant="outline" loading={query.isFetching} onClick={() => void query.refetch()}>
           <StudioIcon icon={RefreshIcon} aria-hidden />Refresh diagnostics

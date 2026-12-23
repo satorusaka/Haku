@@ -110,7 +110,7 @@ export function AddDisplayDialog({ open, onOpenChange, onDismissed, finalFocus, 
 
   return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!busy) onOpenChange(next) }}
     onOpenChangeComplete={next => { if (!next) onDismissed() }}
-    title={title} description="Enter the code shown on the screen you want to add."
+    title={title}
     initialFocus={phone || code ? false : undefined} finalFocus={finalFocus}
     footer={<>
       {match ? <Button variant="ghost" className="text-destructive-foreground sm:me-auto" loading={deny.isPending} disabled={approve.isPending} onClick={() => deny.mutate()}>Deny</Button>
@@ -171,7 +171,6 @@ export function AddDisplayDialog({ open, onOpenChange, onDismissed, finalFocus, 
               <SelectPopup alignItemWithTrigger={false}>{spaceItems.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup>
             </Select>
           </Field>}
-          <p className={cn(!phone && spaces.length > 1 && "col-span-2", "m-0 -mt-2 text-xs text-muted-foreground")}>Screen size and orientation come from the device. You can calibrate them later.</p>
         </div> : <div className="grid gap-3">
           {!display && <Field>
             <FieldLabel>Display</FieldLabel>
@@ -181,7 +180,6 @@ export function AddDisplayDialog({ open, onOpenChange, onDismissed, finalFocus, 
                 {item.name}<span className="ms-auto ps-3 text-haku-tertiary">{spaceName.get(item.spaceId)}</span>
               </SelectItem>)}</SelectPopup>
             </Select>
-            <FieldDescription>The screen shows this display’s pages and settings.</FieldDescription>
           </Field>}
           {chosen && chosenScreen.data && <Alert variant="warning">
             <StudioIcon icon={AlertCircleIcon} />

@@ -275,7 +275,6 @@ function Overview({ view, repository, updates }: { view: ReleaseView; repository
       {view.widgetCount > 0 && <DetailSection title="Widgets">
         <div className="p-4">
           {view.widgets ? <WidgetPreviews widgets={view.widgets} registry={view.registry} /> : <p role="status" className="flex items-center gap-2 text-sm"><Spinner />Loading previews…</p>}
-          <p className="mt-3 text-sm text-haku-secondary">Previews use the display theme.</p>
         </div>
       </DetailSection>}
     </div>
@@ -411,8 +410,8 @@ function InstallDialog({ preview, open, onOpenChange, onInstalled, finalFocus }:
     onOpenChangeComplete={next => { if (!next) { install.reset(); setNoticeAccepted(false) } }} finalFocus={finalFocus}
     title={notice ? "Extensions can run code on your Haku server" : `Install ${preview.manifest.title} ${preview.version}?`}
     description={notice ? `${preview.manifest.title} includes a program that runs on this server.` : runsCode
-      ? "Haku checked this release. It runs a program on this server with the access below; nothing changes on displays until someone publishes its widgets."
-      : "Haku checked this release. Installing adds its contents to this server; nothing changes on displays until someone publishes them."}
+      ? "It runs a program on this server with the access below."
+      : undefined}
     footer={notice ? <>
       <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
       <Button variant="jade" onClick={() => setNoticeAccepted(true)}>Continue</Button>

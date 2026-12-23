@@ -258,7 +258,7 @@ function Publication({ display, configuration, publishedAt, screen }: {
     <Button ref={historyButton} variant="ghost" size="xs" className="text-haku-secondary" disabled={!display.activeRevisionId}
       onClick={() => setHistory(true)}><StudioIcon icon={HistoryIcon} />History</Button>
     <ResponsiveOverlay phone={phone} open={history} onOpenChange={setHistory} onOpenChangeComplete={() => {}} finalFocus={historyButton}
-      title="Publication history" description={`Every version of ${display.name} that was published, newest first.`}
+      title="Publication history"
       footer={<Button variant="ghost" onClick={() => setHistory(false)}>Close</Button>}>
       <PublicationHistory display={display} />
     </ResponsiveOverlay>
@@ -336,7 +336,6 @@ function ScreenCard({ display, screen, onPair }: { display: Display; screen: Ret
           {[3, 4, 5].map(index => <OTPFieldInput key={index} className="font-mono uppercase" />)}
         </OTPField>
         <Button type="submit" variant="jade" disabled={!complete} className="justify-self-start">Pair screen</Button>
-        <p className="m-0 border-t border-haku-divider-subtle pt-3 text-xs text-haku-tertiary">A screen waiting to be added also shows up in notifications.</p>
       </form>
     </Section>
   }

@@ -12,7 +12,8 @@ export function ResponsiveOverlay({ phone, open, onOpenChange, onOpenChangeCompl
   onOpenChange: (open: boolean) => void
   onOpenChangeComplete: (open: boolean) => void
   title: ReactNode
-  description: string
+  /** Only for what the title and fields don't already say. */
+  description?: string
   initialFocus?: PopupProps["initialFocus"]
   finalFocus: PopupProps["finalFocus"]
   pairing?: boolean
@@ -27,7 +28,7 @@ export function ResponsiveOverlay({ phone, open, onOpenChange, onOpenChangeCompl
     const header = (
       <DrawerHeader className={pairing ? "gap-7 px-5 pt-10 pe-14" : "pe-14"}>
         <DrawerTitle className={titleClass}>{title}</DrawerTitle>
-        <DrawerDescription>{description}</DrawerDescription>
+        {description && <DrawerDescription>{description}</DrawerDescription>}
       </DrawerHeader>
     )
     return (
@@ -59,7 +60,7 @@ export function ResponsiveOverlay({ phone, open, onOpenChange, onOpenChangeCompl
       <DialogPopup {...popupProps} data-displays-overlay bottomStickOnMobile={false} showCloseButton={showCloseButton} className={pairing ? "max-w-[600px]" : "max-w-[520px]"}>
         <DialogHeader className="pe-14">
           <DialogTitle className={titleClass}>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         <DialogPanel>{children}</DialogPanel>
         <DialogFooter>{footer}</DialogFooter>

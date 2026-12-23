@@ -87,11 +87,7 @@ export function Spaces() {
 
   const toggleSort = () => setSort(value => value === "ascending" ? "descending" : "ascending")
   return <LiveShell title="Spaces" section="spaces">
-    <PageHeader title="Spaces" headingRef={heading} description={<p>
-      Group displays, the people who edit them and the resources they can use.{" "}
-      <a className="text-haku-secondary underline underline-offset-4 hover:text-haku-primary"
-        href="https://github.com/satorusaka/Haku/blob/main/docs/decisions/ADR-015-v1-household-authority.md">Learn more</a>
-    </p>}>
+    <PageHeader title="Spaces" headingRef={heading}>
       {!onlyDefault && (active.length > 0 || !spaces.isSuccess) &&
         <SearchToolbar searchLabel="Search Spaces" refreshLabel="Refresh Spaces" sortLabel="Sort Spaces"
           search={search} onSearch={setSearch} inputRef={searchInput} isRefreshing={refreshing} onRefresh={refresh}
@@ -157,7 +153,6 @@ export function Spaces() {
             </li>)}
           </ul>
         </> : <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No Spaces match your search"
-          description="Check the spelling or clear your search."
           action={<Button variant="outline" onClick={() => { setSearch(""); searchInput.current?.focus() }}>Clear search</Button>} />}
       </>}
   </LiveShell>
