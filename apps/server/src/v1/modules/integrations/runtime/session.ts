@@ -793,12 +793,12 @@ export async function connectRuntimeModule(
     },
     ...definition.runtime.calendar ? { calendarRange: answerCalendar } : {},
     /**
-     * The cover art a media report names (HAK-210). The artwork route only asks for the reference the resource reports
+     * A picture a report names (HAK-210). The picture route only asks for a reference the resource reports
      * now, so the module chose this URL; Haku fetches it under the module's own network rules.
      */
-    async fetchArtwork(_key: string, reference: string, artworkSignal: AbortSignal) {
+    async fetchPicture(_key: string, reference: string, pictureSignal: AbortSignal) {
       if (!baseline || signal.aborted || !runner || runner.exited) return undefined
-      return runner.broker.image(reference, AbortSignal.any([artworkSignal, signal]))
+      return runner.broker.image(reference, AbortSignal.any([pictureSignal, signal]))
     },
     /** The module's status for the Owner's status page. Messages are the module's own log lines and Haku's errors. */
     async status(): Promise<RuntimeStatus> {

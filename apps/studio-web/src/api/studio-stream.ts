@@ -146,7 +146,7 @@ export function queriesFor(change: V1StudioChange): ((key: QueryKey) => boolean)
     case "resources":
       // What a Space's pickers and the editor's preview can show.
       // A connection adding or retiring a calendar, weather source or player can change the household's defaults.
-      return [key => key[0] === "spaces" && key[2] === "resources", key => startsWith(key, keys.householdDefaults)]
+      return [key => key[0] === "spaces" && key[2] === "resources", key => startsWith(key, keys.widgetIntegrations), key => startsWith(key, keys.householdDefaults)]
     case "people":
       return [key => startsWith(key, ["accounts"]), key => startsWith(key, ["invitations"]), key => startsWith(key, ["space-members"])]
     case "household":

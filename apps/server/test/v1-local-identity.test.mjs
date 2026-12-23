@@ -648,6 +648,10 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await request('GET', otherList, { session: ownerSession })).json().items
         .filter(item => item.integrationId === integration.id).length, 2)
 
+      // What the Add widgets picker groups by: every connection of a provider together, for Editors too.
+      const offered = async () => (await request('GET', '/widget-integrations', { session: editorCookie })).json().items.find(item => item.id === 'home-assistant')?.capabilities
+      assert.deepEqual(await offered(), ['light.power.v1', 'sensor.number.v1'])
+
       const toggle = (enabled, session = ownerSession, path = catalogPath + '/' + resource.id + '/enabled', requestOrigin) =>
         request('PUT', path, { session, payload: { enabled }, requestOrigin })
       assert.equal((await toggle(false, editorCookie)).statusCode, 403)
@@ -660,6 +664,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.deepEqual(disabled.json(), { id: resource.id, enabled: false })
       assert.equal(await enablementId(), null)
       assert.deepEqual(await list('?capability=sensor.number.v1'), [])
+      assert.deepEqual(await offered(), ['light.power.v1'], 'a disabled resource feeds no widget')
       const disabledEntry = (await request('GET', catalogPath, { session: ownerSession })).json().items.find(item => item.id === resource.id)
       assert.equal(disabledEntry.enabled, false)
       assert.ok(Number.isFinite(Date.parse(disabledEntry.disabledAt)))

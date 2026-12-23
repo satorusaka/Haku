@@ -103,7 +103,7 @@ export function validateListFields(source: Schema, expected: Record<string, Expe
     const at = path + '/' + pointerPart(key)
     const actual: Field | undefined = source.items.type === 'object' ? own(source.items.properties,key) : undefined
     if (!actual) issues.push(issue('FIELD_MISSING',at,requirement.type,'missing','Select an existing item field.'))
-    else if (requirement.type === 'instant' ? actual.type !== 'string' || actual.format !== 'date-time'
+    else if (requirement.type === 'instant' ? actual.type !== 'string' || (actual as { format?: string }).format !== 'date-time'
       : actual.type !== requirement.type && !(actual.type === 'integer' && requirement.type === 'number')) {
       issues.push(issue('FIELD_TYPE',at,requirement.type,actual.type,'Select a field of the required type.'))
     } else if ((actual.nullable || (source.items.type === 'object' && !source.items.required?.includes(key))) && !requirement.nullable) {
@@ -126,7 +126,7 @@ const clockSchema = (field: {type:string; minimum?:number; maximum?:number}) => 
 const words = (maxLength: number): Schema => ({type:'string',maxLength,nullable:true})
 const photoFields = { date:words(64), place:words(200), album:words(200) }
 const photoSchema: Schema = {type:'object',nullable:true,properties:photoFields}
-const ownPhotoSchema: Schema = {type:'object',nullable:true,properties:{image:{type:'string',maxLength:4096},...photoFields}}
+const ownPhotoSchema: Schema = {type:'object',nullable:true,properties:{image:{type:'string',maxLength:4096,format:'picture'},...photoFields}}
 const scalar = ['boolean','string','number','integer']
 const numeric = ['number','integer']
 export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry) {
@@ -698,10 +698,14 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
         case 'column': case 'row':
           n.children.forEach((child,i) => visit(child,path+'/children/'+i,scope,copies,depth+1))
           break
-        case 'image':
-          read(n.source,'source',['string'])
+        case 'image': {
+          const picture = read(n.source,'source',['string'])
+          // Displays load a picture only through the server, which serves the fields a capability marks as pictures.
+          if (picture && !(picture.type === 'string' && picture.format === 'picture'))
+            fail('PICTURE_FIELD',path+'/source',"a string field with format: 'picture'",n.source.ref,"Add format: 'picture' to the field in its capability.")
           visit(n.fallback,path+'/fallback',{...scope,decoration:true},copies,depth+1)
           break
+        }
         case 'text':
           if (n.typography) checkFont(n.typography,path+'/typography',fail)
           // Text may show a clock number (day, year, week) as plain digits; use a value to format other numbers.

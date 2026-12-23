@@ -210,7 +210,7 @@ test('a test build changes freely under one version, until that version is publi
   const [active] = await list()
   assert.equal(active.testBuild.file, 'buses.haku')
   v1ExtensionDetailSchema.parse(await call('GET', '/extensions/installed/' + id))
-  assert.deepEqual((await call('GET', '/widgets?limit=100')).items.map(item => item.extension), [{ title: 'Buses', version: '1.0.0' }])
+  assert.deepEqual((await call('GET', '/widgets?limit=100')).items.map(item => item.extension), [{ id, title: 'Buses', version: '1.0.0' }])
   assert.deepEqual(await call('GET', `/extensions/installed/${id}/update`), { update: null }, 'Its repository has no release, or doesn’t exist.')
   assert.equal((await call('POST', `/extensions/installed/${id}/rollback`, { expectedVersion: '1.0.0' }, 409)).code, 'EXTENSION_NO_ROLLBACK')
 

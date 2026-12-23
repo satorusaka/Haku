@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  v2SampleValue,
   v2CapabilityDefinitionSchema, v2CapabilityRegistry, v2CapabilityReportMaxBytes, v2ReportValidator, v2StandardCapabilities,
   v2ValueValidator, v2WorstCaseValue,
 } from '@haku/contracts'
@@ -54,6 +55,17 @@ test('schemas must declare bounds and stay within the limits', () => {
 
   assert.equal(v2CapabilityDefinitionSchema.safeParse({ ...contributions, name: 'Contributions' }).success, false)
   assert.equal(v2CapabilityDefinitionSchema.safeParse({ ...contributions, actions: { 'Do-It': { args: { type: 'object', properties: {} } } } }).success, false)
+})
+
+test('a text field can be a picture, which previews show a sample of', () => {
+  const pictured = structuredClone(contributions)
+  pictured.report.properties.avatar = { type: 'string', maxLength: 300, format: 'picture', nullable: true }
+  assert.ok(v2CapabilityDefinitionSchema.safeParse(pictured).success)
+  assert.match(v2SampleValue(pictured.report).avatar, /^demo\.picture\.[1-8]$/)
+  pictured.report.properties.avatar.enum = ['a']
+  assert.deepEqual(messages(v2CapabilityDefinitionSchema.safeParse(pictured)), ['A picture is any address, so it takes no enum.'])
+  pictured.report.properties.avatar = { type: 'string', maxLength: 300, format: 'video' }
+  assert.equal(v2CapabilityDefinitionSchema.safeParse(pictured).success, false)
 })
 
 test('a schema whose largest report exceeds 64 KB is rejected', () => {

@@ -2,14 +2,14 @@ import { useMemo, useState } from "react"
 import { SearchField } from "@/components/haku/search-field"
 import { referenceProfile } from "@haku/contracts"
 import { isEventKind, displayEventKinds, type DisplayEventKind, type DisplayEventKindSpec } from "@haku/contracts/widgets"
-import { GridViewIcon, Layers01Icon, Notification01Icon, SquareIcon } from "@hugeicons/core-free-icons"
+import { GridViewIcon, Layers01Icon, Notification01Icon, PuzzleIcon, SquareIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog"
 import { RadioGroup, RadioPrimitive } from "@/components/ui/radio-group"
 import { cn } from "@/lib/utils"
 import { fullPageFootprint, type CatalogEntry, type WidgetCatalog } from "./catalog"
-import { categories, categoryOf, PickerHeader, useCardsReady, WidgetThumbnail } from "./widget-picker"
+import { categories, categoryOf, extensionsOf, PickerHeader, useCardsReady, WidgetThumbnail } from "./widget-picker"
 
 /** What the page picker adds (doc 35): an empty grid page, a Full Page page for a widget, or the cover for an event. */
 export type PageChoice = { type: "grid" } | { type: "full"; entry: CatalogEntry } | { type: "cover"; entry: CatalogEntry; kind: DisplayEventKind }
@@ -54,17 +54,18 @@ function PickerContents({ catalog, covers, add }: { catalog: WidgetCatalog; cove
   const coverChoices = pageEntries.flatMap(entry => (entry.manifest.presents ?? []).flatMap(({ event }) =>
     isEventKind(event) && (displayEventKinds[event] as DisplayEventKindSpec).builtInCover !== entry.key ? [{ type: "cover" as const, entry, kind: event }] : []))
   const grid: PageChoice = { type: "grid" }
-  // Full Page widgets group by the widget picker's sections; grid and covers are sections of their own.
-  const fullSections = categories.map(item => ({ id: `full:${item.id}`, label: item.label, icon: item.icon,
+  // Full Page widgets group by the widget picker's sections, each extension's first; grid and covers are sections of their own.
+  const fullSections = [...extensionsOf(pageEntries).map(item => ({ id: item.id, label: item.title, icon: PuzzleIcon })), ...categories].map(item => ({ id: `full:${item.id}`, label: item.label, icon: item.icon,
     choices: fullChoices.filter(choice => categoryOf(choice.entry) === item.id) as PageChoice[] })).filter(section => section.choices.length)
   const all = [
     { id: "grid", label: "Grid page", icon: SquareIcon, choices: [grid] },
-    ...fullSections.map(section => ({ ...section, label: `Full Page · ${section.label}` })),
+    // The sidebar names just the kind; the list's headings say Full Page.
+    ...fullSections.map(section => ({ ...section, heading: `Full Page · ${section.label}` })),
     { id: "covers", label: "Covers", icon: Notification01Icon, choices: coverChoices as PageChoice[] },
-  ].filter(section => section.choices.length)
+  ].filter(section => section.choices.length).map(section => ({ heading: section.label, ...section }))
   const label = (choice: PageChoice) => choice.type === "grid" ? "Grid page" : choice.type === "full" ? choice.entry.title : `${displayEventKinds[choice.kind].title} · ${choice.entry.title}`
   const sections = all.filter(section => category === "all" || section.id === category)
-    .map(section => ({ ...section, choices: section.choices.filter(choice => matches(label(choice))) }))
+    .map(section => ({ ...section, choices: section.choices.filter(choice => matches(choice.type === "grid" ? label(choice) : `${label(choice)} ${choice.entry.extension?.title ?? ""}`)) }))
     .filter(section => section.choices.length)
   const picked = all.flatMap(section => section.choices).find(choice => choiceId(choice) === chosen)
 
@@ -82,8 +83,8 @@ function PickerContents({ catalog, covers, add }: { catalog: WidgetCatalog; cove
     <div className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto]">
       <PickerHeader title="Add page" description={coverChoices.length ? "Choose a grid page, a Full Page widget, or a cover." : "Choose a grid page or a Full Page widget."} />
       <RadioGroup aria-label="Pages" value={chosen ?? ""} onValueChange={id => setChosen(id as string)} className="block min-h-0 overflow-y-auto px-7 py-4">
-        {!ready ? null : sections.length ? sections.map(section => <section key={section.id} aria-label={section.label} className="mb-6">
-          <h3 className="mb-3 font-mono text-xs tracking-wider text-haku-secondary uppercase">{section.label}</h3>
+        {!ready ? null : sections.length ? sections.map(section => <section key={section.id} aria-label={section.heading} className="mb-6">
+          <h3 className="mb-3 font-mono text-xs tracking-wider text-haku-secondary uppercase">{section.heading}</h3>
           <div className="flex flex-wrap items-start gap-x-5 gap-y-4">
             {section.choices.map(choice => {
               const id = choiceId(choice)
