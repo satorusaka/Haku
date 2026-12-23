@@ -42,11 +42,11 @@ const moduleWriting = mark => `globalThis.__module = {
 }`
 
 /** A release's files, as \`haku build\` would make them. */
-function release({ id = 'example.buses', from = repository, version = '1.0.0', widgets = [widget({ release: version })], capabilities = [arrivals()], module, runtime = {}, icon } = {}) {
+function release({ id = 'example.buses', from = repository, version = '1.0.0', widgets = [widget({ release: version })], capabilities = [arrivals()], module, runtime = {}, icon, haku } = {}) {
   const files = new Map()
   const add = (path, bytes) => { files.set(path, Buffer.from(bytes)); return { path, sha256: sha256(Buffer.from(bytes)) } }
   const manifest = {
-    formatVersion: 1, id, title: 'Buses', repository: from, version, compatibility: { serverMajor: 1 },
+    formatVersion: 1, id, title: 'Buses', repository: from, version, compatibility: { serverMajor: 1, haku },
     ...(icon ? { iconFile: add('release/icon.png', icon) } : {}),
     widgets: widgets.map((item, index) => add(`release/${index}.widget.json`, JSON.stringify(item))),
     capabilities: capabilities.map((item, index) => add(`release/${index}.capability.json`, JSON.stringify(item))),
@@ -103,7 +103,7 @@ async function server(t) {
   const code = opaqueToken()
   app = createV1App(() => true, false, {
     pool, origin, cursorKey: randomBytes(32), integrations: lifecycle, setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 },
-    extensions: { ...githubExtensions(github.read), updates: { onReady: handle => { updates = handle } } },
+    serverVersion: '0.2.0', extensions: { ...githubExtensions(github.read), updates: { onReady: handle => { updates = handle } } },
   })
   await lifecycle.start()
   let cookie
@@ -166,6 +166,8 @@ test('uploads need the Owner and Developer mode, and only take a real extension 
   assert.equal((await check(Buffer.from('hello'), 422)).code, 'INVALID_EXTENSION_FILE')
   assert.equal((await send('POST', '/extensions/test-builds/check', { hello: 1 })).statusCode, 415)
   assert.equal((await send('POST', '/extensions/test-builds/check', Buffer.alloc(extensionFileMaxBytes + 1), octets)).statusCode, 413)
+  const newer = await check(release({ haku: '0.3.0' }), 422)
+  assert.deepEqual([newer.code, newer.needsHaku], ['INCOMPATIBLE_EXTENSION', '0.3.0'])
   const broken = await check(release({ widgets: [{ ...widget(), layouts: [] }] }), 422)
   assert.equal(broken.code, 'INVALID_EXTENSION_ARTIFACT')
   assert.match(broken.issues[0].path, /^\/release\/0\.widget\.json/)
@@ -208,7 +210,7 @@ test('a test build changes freely under one version, until that version is publi
   const [active] = await list()
   assert.equal(active.testBuild.file, 'buses.haku')
   v1ExtensionDetailSchema.parse(await call('GET', '/extensions/installed/' + id))
-  assert.deepEqual((await call('GET', '/widgets?limit=100')).items.map(item => item.extension), [{ title: 'Buses', version: '1.0.0' }])
+  assert.deepEqual((await call('GET', '/widgets?limit=100')).items.map(item => item.extension), [{ id, title: 'Buses', version: '1.0.0' }])
   assert.deepEqual(await call('GET', `/extensions/installed/${id}/update`), { update: null }, 'Its repository has no release, or doesn’t exist.')
   assert.equal((await call('POST', `/extensions/installed/${id}/rollback`, { expectedVersion: '1.0.0' }, 409)).code, 'EXTENSION_NO_ROLLBACK')
 

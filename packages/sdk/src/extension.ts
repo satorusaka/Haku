@@ -11,6 +11,11 @@ export type ExtensionSetting = NonNullable<NonNullable<ManifestInput['connection
 export type CapabilityDefinition = V2CapabilityDefinition
 
 export type ExtensionConfig = Pick<ManifestInput, 'id' | 'title' | 'description' | 'icon' | 'credit' | 'repository' | 'version'> & {
+  /**
+   * The oldest Haku the extension works on, such as '0.2.0'. An older one won't install it, and offers an earlier
+   * release that works. `haku build` says when something the extension uses needs a newer Haku.
+   */
+  haku: string
   /** The extension's own icon: a 512×512 PNG, relative to haku.config.ts. Studio shows it in place of `icon`. */
   iconFile?: string
   /** Widgets built with `haku-sdk/widgets`. */

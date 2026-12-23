@@ -1468,7 +1468,7 @@
                 "false"
               ]
             },
-            "description": "true adds `values`: each capability's current report (media artwork omitted), for the editor's live preview"
+            "description": "true adds `values`: each capability's current report (pictures as paths on this server), for the editor's live preview"
           },
           {
             "$ref": "#/components/parameters/QueryCursor"
@@ -4103,6 +4103,66 @@
           },
           "415": {
             "$ref": "#/components/responses/Problem415"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/widget-integrations": {
+      "get": {
+        "operationId": "listWidgetIntegrations",
+        "summary": "List the connected integrations and what each can feed a widget",
+        "tags": [
+          "widgets"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Human",
+        "responses": {
+          "200": {
+            "description": "Enabled connections by provider, by name, with the capabilities their enabled resources offer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WidgetIntegration"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
           },
           "429": {
             "$ref": "#/components/responses/Problem429"
@@ -8569,10 +8629,10 @@
         }
       }
     },
-    "/api/v1/runtime/media-artwork/{resourceId}": {
+    "/api/v1/runtime/pictures/{resourceId}": {
       "get": {
-        "operationId": "getRuntimeMediaArtwork",
-        "summary": "Download the cover art of a media resource the display's active revision binds",
+        "operationId": "getRuntimePicture",
+        "summary": "Download a picture named by a report of a resource the display's active revision binds",
         "tags": [
           "runtime"
         ],
@@ -8596,7 +8656,7 @@
             "name": "v",
             "in": "query",
             "required": true,
-            "description": "The version from the artwork path in the display's snapshot. It changes with the picture.",
+            "description": "The version from the picture's path in the display's snapshot. It changes with the picture.",
             "schema": {
               "type": "string",
               "pattern": "^[0-9a-f]{16}$"
@@ -8605,7 +8665,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The player's current cover art from its Home Assistant connection, at most 512 px on each side. Cached as private and immutable. A version that no longer matches the player's report is not found.",
+            "description": "A picture the resource's current report names, such as cover art, fetched through its connection, at most 512 px on each side. Cached as private and immutable. A version that no longer matches the resource's report is not found.",
             "content": {
               "image/webp": {
                 "schema": {
@@ -8642,10 +8702,10 @@
         }
       }
     },
-    "/api/v1/spaces/{spaceId}/media-artwork/{resourceId}": {
+    "/api/v1/spaces/{spaceId}/pictures/{resourceId}": {
       "get": {
-        "operationId": "getSpaceMediaArtwork",
-        "summary": "Download the cover art of a media resource for Studio's editor preview",
+        "operationId": "getSpacePicture",
+        "summary": "Download a picture named by a resource's report for Studio's editor preview",
         "tags": [
           "spaces"
         ],
@@ -8678,7 +8738,7 @@
             "name": "v",
             "in": "query",
             "required": true,
-            "description": "The version from the artwork path in the Space's resource values. It changes with the picture.",
+            "description": "The version from the picture's path in the Space's resource values. It changes with the picture.",
             "schema": {
               "type": "string",
               "pattern": "^[0-9a-f]{16}$"
@@ -8687,7 +8747,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The player's current cover art from its Home Assistant connection, at most 512 px on each side, for any enabled media resource the Space's editors can bind. Cached as private and immutable. A version that no longer matches the player's report is not found.",
+            "description": "A picture the resource's current report names, such as cover art, fetched through its connection, at most 512 px on each side, for any enabled resource the Space's editors can bind. Cached as private and immutable. A version that no longer matches the resource's report is not found.",
             "content": {
               "image/webp": {
                 "schema": {
@@ -8721,10 +8781,10 @@
         }
       }
     },
-    "/api/v1/owner/media-artwork/{resourceId}": {
+    "/api/v1/owner/pictures/{resourceId}": {
       "get": {
-        "operationId": "getOwnerMediaArtwork",
-        "summary": "Download the cover art of a media resource for the Overview's live displays",
+        "operationId": "getOwnerPicture",
+        "summary": "Download a picture named by a resource's report for the Overview's live displays",
         "tags": [
           "owner"
         ],
@@ -8748,7 +8808,7 @@
             "name": "v",
             "in": "query",
             "required": true,
-            "description": "The version from the artwork path in a live display snapshot. It changes with the picture.",
+            "description": "The version from the picture's path in a live display snapshot. It changes with the picture.",
             "schema": {
               "type": "string",
               "pattern": "^[0-9a-f]{16}$"
@@ -8757,7 +8817,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The player's current cover art from its Home Assistant connection, at most 512 px on each side. Cached as private and immutable. A version that no longer matches the player's report is not found.",
+            "description": "A picture the resource's current report names, such as cover art, fetched through its connection, at most 512 px on each side. Cached as private and immutable. A version that no longer matches the resource's report is not found.",
             "content": {
               "image/webp": {
                 "schema": {
@@ -11813,6 +11873,11 @@
             "minItems": 0,
             "maxItems": 500
           },
+          "needsHaku": {
+            "description": "With INCOMPATIBLE_EXTENSION: the oldest Haku the release works on, when it says.",
+            "type": "string",
+            "maxLength": 32
+          },
           "artifact": {
             "description": "With EXTENSION_ARTIFACT_MISMATCH: the release file whose bytes did not match its manifest digest.",
             "type": "object",
@@ -12500,7 +12565,7 @@
           },
           "values": {
             "type": "object",
-            "description": "Only with values=true: the current report of each capability that has one, keyed by capability. Media artwork is null.",
+            "description": "Only with values=true: the current report of each capability that has one, keyed by capability. Pictures, such as media artwork, are paths on this server, or null.",
             "additionalProperties": true
           },
           "order": {
@@ -13799,6 +13864,10 @@
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
                   "title": {
                     "type": "string",
                     "minLength": 1,
@@ -13809,6 +13878,7 @@
                   }
                 },
                 "required": [
+                  "id",
                   "title",
                   "version"
                 ]
@@ -15135,6 +15205,12 @@
               "serverMajor": {
                 "type": "number",
                 "const": 1
+              },
+              "haku": {
+                "description": "The oldest Haku the release works on. An older server refuses it, and a newer one ignores settings it doesn't know.",
+                "type": "string",
+                "maxLength": 32,
+                "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"
               }
             },
             "required": [
@@ -15432,12 +15508,13 @@
                     "unknown"
                   ]
                 },
-                "serverMajor": {
+                "needsHaku": {
+                  "description": "The oldest Haku an incompatible release works on, when it says.",
                   "type": [
-                    "integer",
+                    "string",
                     "null"
                   ],
-                  "minimum": 1
+                  "maxLength": 32
                 },
                 "notes": {
                   "description": "The GitHub release's text as plain text, without markup, links or images. Cut text ends in an ellipsis.",
@@ -15473,7 +15550,7 @@
                 "publishedAt",
                 "prerelease",
                 "compatibility",
-                "serverMajor",
+                "needsHaku",
                 "notes"
               ],
               "additionalProperties": false
@@ -21119,6 +21196,44 @@
           "ready",
           "picks",
           "search"
+        ],
+        "additionalProperties": false
+      },
+      "WidgetIntegration": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The extension's id, or the built-in provider's kind."
+          },
+          "title": {
+            "type": "string"
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "photos": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "icon",
+          "capabilities",
+          "photos"
         ],
         "additionalProperties": false
       },

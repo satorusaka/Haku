@@ -3,6 +3,8 @@ import type { FieldIssue } from '@haku/contracts'
 export type ProblemDetails = {
   currentRevisionId?: string | null, issues?: FieldIssue[], affectedDisplayIds?: string[], affectedRuleIds?: string[]
   artifact?: { path: string, expectedSha256: string, receivedSha256: string }
+  /** With INCOMPATIBLE_EXTENSION: the oldest Haku the release works on, when it says (HAK-604). */
+  needsHaku?: string
   /** With INTEGRATION_TEST_FAILED or CONNECTOR_TEST_FAILED: why the connection couldn't be verified. */
   testResult?: 'unreachable' | 'invalidCredentials' | 'incompatible' | 'restrictedEndpoint'
   /** With INTEGRATION_TEST_FAILED or SETTING_SEARCH_FAILED: an extension module's own words for why it stopped or couldn't search (HAK-363, doc 12). */

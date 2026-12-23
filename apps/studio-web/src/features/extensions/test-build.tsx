@@ -80,7 +80,7 @@ function fileProblem(error: Error) {
     case "INVALID_EXTENSION_CAPABILITY":
       return "Part of the extension isn’t valid."
     case "INCOMPATIBLE_EXTENSION":
-      return "It needs a newer version of Haku."
+      return error instanceof RequestError && error.problem.needsHaku ? `It needs Haku ${error.problem.needsHaku} or newer.` : "It needs a newer version of Haku."
     case "EXTENSION_ARTIFACT_MISMATCH":
       return "A file doesn’t match its manifest. Pack the extension again."
     case "EXTENSION_CAPABILITY_CHANGED":

@@ -1,0 +1,42 @@
+// The oldest Haku an extension names (HAK-604): whether a server is new enough, and what in a release needs a newer one.
+import type { V1ExtensionManifest, V2CapabilityDefinition } from '@haku/contracts'
+import type { WidgetManifest } from '@haku/contracts/widgets'
+
+/** The oldest Haku that reads the `haku` line. 0.1 refuses a manifest that has one. */
+export const oldestHaku = '0.2.0'
+
+const parts = (version: string) => /^(\d+)\.(\d+)\.(\d+)(?:-|$)/.exec(version)?.slice(1).map(Number)
+
+/** Whether `server` is at least `oldest`. A candidate counts as its release, and a build with no version number as the newest. */
+export function hakuIsAtLeast(server: string, oldest: string) {
+  const has = parts(server)
+  const needs = parts(oldest)
+  if (!has || !needs) return true
+  const index = has.findIndex((part, at) => part !== needs[at])
+  return index < 0 || has[index]! > needs[index]!
+}
+
+type ReleaseContents = { manifest: V1ExtensionManifest; widgets: WidgetManifest[]; capabilities: V2CapabilityDefinition[] }
+export type HakuFeature = {
+  /** The first Haku that has it. */
+  since: string
+  /** What the author used, starting a sentence, such as "A second tap on a button". */
+  name: string
+  used: (release: ReleaseContents) => boolean
+}
+
+/**
+ * What extensions can use that came after `oldestHaku`. Add an entry with every addition to the manifest, widgets or
+ * capabilities, so `haku build` catches an extension that names an older Haku. Leave out a manifest setting that an
+ * older Haku can ignore, such as a cosmetic one. packages/sdk/test/haku-version.test.mjs fails until that is decided.
+ */
+export const hakuFeatures: HakuFeature[] = []
+
+/** Why the release doesn't work on the Haku its manifest names, one line each. */
+export function hakuVersionProblems(release: ReleaseContents, features = hakuFeatures) {
+  const named = release.manifest.compatibility.haku
+  if (named === undefined) return []
+  if (!hakuIsAtLeast(named, oldestHaku)) return [`haku: ${oldestHaku} is the oldest Haku this haku-sdk builds for. Set haku to '${oldestHaku}' or newer.`]
+  return features.filter(feature => !hakuIsAtLeast(named, feature.since) && feature.used(release))
+    .map(feature => `haku: ${feature.name} needs Haku ${feature.since}. Set haku to '${feature.since}', or remove it.`)
+}

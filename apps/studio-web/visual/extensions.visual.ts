@@ -104,14 +104,14 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
         return problem("EXTENSION_ARTIFACT_MISMATCH", { artifact: { path: "temperature.widget.json",
           expectedSha256: "9f2c" + "0".repeat(56) + "41ab", receivedSha256: "77e0" + "1".repeat(56) + "c913" } })
       }
-      if (version === "2.0.0") return problem("INCOMPATIBLE_EXTENSION")
+      if (version === "2.0.0") return problem("INCOMPATIBLE_EXTENSION", { needsHaku: "0.3.0" })
       return route.fulfill({ json: preview(version ?? "1.0.0") })
     }
     if (path === "/extensions/releases") {
       const release = (version: string, day: number, extra = {}) => ({ version, publishedAt: `2026-11-${day}T09:00:00.000Z`,
-        prerelease: false, compatibility: "compatible", serverMajor: 1, notes: [], ...extra })
+        prerelease: false, compatibility: "compatible", needsHaku: null, notes: [], ...extra })
       return route.fulfill({ json: { latestCompatible: "1.1.0", items: [
-        release("2.0.0", 21, { compatibility: "incompatible", serverMajor: 2 }), release("1.2.0-rc.1", 19, { prerelease: true, ...rcFrom }),
+        release("2.0.0", 21, { compatibility: "incompatible", needsHaku: "0.3.0" }), release("1.2.0-rc.1", 19, { prerelease: true, ...rcFrom }),
         release("1.1.0", 18, { notes: [
           { kind: "text", text: "The temperature widget now fits a single cell." }, { kind: "item", text: "Temperature adds a 1×1 size" }, { kind: "item", text: "Clearer message when the thermometer can’t be reached" },
         ] }), release("1.0.1", 12, { notes: [{ kind: "text", text: "Fixes readings below zero." }] }), release("1.0.0", 10),
@@ -169,7 +169,7 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
       return route.fulfill({ json: { connections: [{ id: integration.id, name: integration.name }], displayIds: [display.id] } })
     }
     if (path === "/widgets") return route.fulfill({ json: list(isInstalled ? [{ id: uuid("81"), key: widget.key, title: widget.title,
-      activeVersionId: uuid("82"), retired: false, extension: { title: "Sample temperature readout", version: "1.0.0" } }] : []) })
+      activeVersionId: uuid("82"), retired: false, extension: { id: uuid("83"), title: "Sample temperature readout", version: "1.0.0" } }] : []) })
     if (path === `/widgets/${uuid("81")}/versions/${uuid("82")}`) {
       return route.fulfill({ json: { id: uuid("82"), definitionId: uuid("81"), digest: "e".repeat(64), package: widget, createdAt: date } })
     }
@@ -299,22 +299,24 @@ test("releases that fail their checks or need another server can't be installed"
   await expect(page.getByRole("button", { name: "Install 1.0.1" })).toBeDisabled()
   await shot(page, info, "K10-release-failed-checks.png")
   await page.goto(`extensions/${repository}?version=2.0.0`)
-  await expect(page.getByRole("alert").filter({ hasText: "Version 2.0.0 needs a newer Haku." })).toContainText(
-    "It needs Haku Server 2; this server runs 1. 1.1.0 is the newest release that works on this server.")
+  await expect(page.getByRole("alert").filter({ hasText: "Version 2.0.0 needs Haku 0.3.0 or newer." })).toContainText(
+    "Update Haku to install it. 1.1.0 is the newest release that works on this server.")
   await expect(page.getByRole("button", { name: "Install 2.0.0" })).toBeDisabled()
   await shot(page, info, "K11-incompatible-release.png")
+  await capture(page, info, "HAK-604-release")
   await page.getByRole("tab", { name: "Releases · 5" }).click()
   const rows = page.getByRole("list", { name: "Releases" }).locator(":scope > li")
-  await expect(rows.filter({ hasText: "2.0.0" })).toContainText("Needs Server 2")
+  await expect(rows.filter({ hasText: "2.0.0" })).toContainText("Needs Haku 0.3.0")
   await expect(rows.filter({ hasText: "1.2.0-rc.1" })).toContainText("Prerelease")
   await shot(page, info, "K11-releases.png")
+  await capture(page, info, "HAK-604-releases")
   // Installing the newest compatible release instead checks it, then opens its install preview.
   await page.getByRole("button", { name: "Install 1.1.0 instead" }).click()
   await expect(page.getByRole("dialog", { name: "Install Sample temperature readout 1.1.0?" })).toBeVisible()
 })
 
 test("a release with settings this server doesn't know says it needs a newer Haku (HAK-603)", async ({ page }, info) => {
-  await mockExtensions(page, { rcFrom: { compatibility: "incompatible", serverMajor: 1 } })
+  await mockExtensions(page, { rcFrom: { compatibility: "incompatible", needsHaku: null } })
   await page.goto(`extensions/${repository}?version=1.0.0`)
   await page.getByRole("tab", { name: "Releases · 5" }).click()
   await expect(page.getByRole("list", { name: "Releases" }).locator(":scope > li").filter({ hasText: "1.2.0-rc.1" })).toContainText("Needs a newer Haku")
@@ -495,7 +497,7 @@ test("an extension's page shows its update rule, the waiting update and skipped 
   await capture(page, info, "K29c-extension-updates")
   // Releases are grouped around the installed one, with their notes (HAK-593).
   await page.getByRole("tab", { name: "Releases · 5" }).click()
-  await expect(page.getByRole("region", { name: "Newer than yours" }).getByRole("listitem").filter({ hasText: "2.0.0" })).toContainText("Needs Server 2")
+  await expect(page.getByRole("region", { name: "Newer than yours" }).getByRole("listitem").filter({ hasText: "2.0.0" })).toContainText("Needs Haku 0.3.0")
   await expect(page.getByRole("region", { name: "Installed" }).getByRole("heading", { level: 3 })).toHaveText(["1.0.0"])
   await capture(page, info, "HAK-593-releases")
   await about.getByRole("button", { name: "Update to 1.1.0" }).click()

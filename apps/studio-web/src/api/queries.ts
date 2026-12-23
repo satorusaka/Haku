@@ -20,6 +20,7 @@ export const keys = {
   health: ["health"] as const,
   displayRequests: ["display-requests"] as const,
   notifications: ["notifications"] as const,
+  widgetIntegrations: ["widget-integrations"] as const,
   screen: (displayId: string) => ["displays", displayId, "screen"] as const,
 }
 
@@ -97,6 +98,10 @@ export const useDisplayRequests = (enabled: boolean) =>
 /** The tray's feed. */
 export const useNotifications = () =>
   useQuery({ queryKey: keys.notifications, queryFn: ({ signal }) => studioApi.notifications(signal), refetchInterval: fallbackPollMs, staleTime: 10_000 })
+
+/** The connected integrations and what each can feed a widget. Kept fresh by the live connection, as resources are. */
+export const useWidgetIntegrations = () =>
+  useQuery({ queryKey: keys.widgetIntegrations, queryFn: ({ signal }) => studioApi.widgetIntegrations(signal), refetchInterval: fallbackPollMs })
 
 /** Owner only. The screen paired with a display. */
 export const useDisplayScreen = (displayId: string, enabled: boolean) =>

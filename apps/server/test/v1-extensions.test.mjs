@@ -65,9 +65,9 @@ async function githubFixture() {
   }
 
   function release(repository, version, widget, module,
-    { invalidDigest = false, annotated = false, id = base.id, serverMajor, prerelease, draft, connector = false } = {}) {
+    { invalidDigest = false, annotated = false, id = base.id, haku, prerelease, draft, connector = false } = {}) {
     const sha = randomBytes(20).toString('hex')
-    const manifest = { ...base, id, repository, version, widgets: [], ...(serverMajor ? { compatibility: { serverMajor } } : {}) }
+    const manifest = { ...base, id, repository, version, widgets: [], ...(haku ? { compatibility: { serverMajor: 1, haku } } : {}) }
     if (widget) {
       const bytes = jsonBytes(widget)
       manifest.widgets.push({ path: 'storage.widget.json', sha256: invalidDigest ? '0'.repeat(64) : sha256(bytes) })
@@ -105,7 +105,7 @@ async function githubFixture() {
   release(sampleRepository, '2.1.0', sourceWidget, sourceModule)
   release(sampleRepository, '3.0.0', sourceWidget, sourceModule, { invalidDigest: true })
   release(sampleRepository, '3.1.0-rc.1', sourceWidget, sourceModule, { prerelease: true })
-  release(sampleRepository, '4.0.0', sourceWidget, sourceModule, { serverMajor: 2 })
+  release(sampleRepository, '4.0.0', sourceWidget, sourceModule, { haku: '0.3.0' })
   release(sampleRepository, '5.0.0', sourceWidget, sourceModule, { draft: true })
   list(sampleRepository, '0.9.0')
   listed.get(sampleRepository).push({ tag_name: 'nightly', draft: false, prerelease: true, published_at: null })
@@ -184,7 +184,7 @@ test('extensions verify GitHub releases and retain published bindings through up
   const github = await githubFixture()
   app = createV1App(() => true, false, {
     pool, origin, cursorKey: key, integrations: lifecycle, setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 },
-    extensions: { curatedRepository, githubRead: github.read, githubRaw: githubRawFromContents(github.read) },
+    serverVersion: '0.2.0', extensions: { curatedRepository, githubRead: github.read, githubRaw: githubRawFromContents(github.read) },
   })
   await lifecycle.start()
   let ownerCookie
@@ -219,6 +219,8 @@ test('extensions verify GitHub releases and retain published bindings through up
   assert.equal(curated.curatedStatus, 'ready')
   assert.equal(curated.items[0].repository, sampleRepository)
   assert.equal((await preview(sampleRepository)).version, '1.1.0')
+  const newer = await preview(sampleRepository, '4.0.0', 422)
+  assert.deepEqual([newer.code, newer.needsHaku], ['INCOMPATIBLE_EXTENSION', '0.3.0'])
   const mismatch = await preview(sampleRepository, '3.0.0', 422)
   assert.equal(mismatch.code, 'EXTENSION_ARTIFACT_MISMATCH')
   assert.equal(mismatch.artifact.path, 'storage.widget.json')
@@ -230,10 +232,10 @@ test('extensions verify GitHub releases and retain published bindings through up
   const releases = repository => prefix + '/releases?repository=' + repository
   await call('GET', releases(sampleRepository), undefined, 403, editor)
   const listedReleases = await body('GET', releases(sampleRepository))
-  assert.deepEqual(listedReleases.items.map(item => [item.version, item.compatibility, item.prerelease, item.serverMajor]), [
-    ['4.0.0', 'incompatible', false, 2], ['3.1.0-rc.1', 'compatible', true, 1], ['3.0.0', 'compatible', false, 1],
-    ['2.1.0', 'compatible', false, 1], ['2.0.1', 'compatible', false, 1], ['2.0.0', 'compatible', false, 1], ['1.1.0', 'compatible', false, 1],
-    ['1.0.0', 'compatible', false, 1], ['0.9.0', 'invalid', false, null],
+  assert.deepEqual(listedReleases.items.map(item => [item.version, item.compatibility, item.prerelease, item.needsHaku]), [
+    ['4.0.0', 'incompatible', false, '0.3.0'], ['3.1.0-rc.1', 'compatible', true, null], ['3.0.0', 'compatible', false, null],
+    ['2.1.0', 'compatible', false, null], ['2.0.1', 'compatible', false, null], ['2.0.0', 'compatible', false, null], ['1.1.0', 'compatible', false, null],
+    ['1.0.0', 'compatible', false, null], ['0.9.0', 'invalid', false, null],
   ])
   assert.equal(listedReleases.latestCompatible, '3.0.0')
   const readsBefore = github.reads

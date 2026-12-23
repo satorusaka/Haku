@@ -8,6 +8,7 @@ import { v2CapabilityRegistry } from '@haku/contracts'
 import type { V1ExtensionManifest, V2CapabilityDefinition } from '@haku/contracts'
 import { canonicalJson, guidelineHints, isWidget, previewHints, standardRegistry, validateManifest } from '@haku/contracts/widgets'
 import type { WidgetManifest, WidgetRegistry } from '@haku/contracts/widgets'
+import { hakuVersionProblems, oldestHaku } from '@haku/extension-host/haku-version'
 import { ExtensionReleaseError, manifestPath, validateExtensionRelease } from '@haku/extension-host/release'
 import type { ExtensionConfig } from './extension.ts'
 import { runtimeModuleBuildOptions } from './runtime-module.ts'
@@ -86,9 +87,10 @@ function widgetProblems(widget: WidgetManifest, registry: WidgetRegistry) {
 
 /** Builds and checks a release. Throws `ExtensionProblem` with everything Haku would refuse. */
 export async function buildRelease(root: string, given?: ExtensionConfig): Promise<Release> {
-  const { widgets = [], capabilities = [], settings, apiKey, runtime, iconFile, ...about } = given ?? await loadConfig(root)
+  const { widgets = [], capabilities = [], settings, apiKey, runtime, iconFile, haku, ...about } = given ?? await loadConfig(root)
   const notWidgets = widgets.filter(widget => !widget || typeof widget !== 'object' || !isWidget(widget))
   if (notWidgets.length) throw new ExtensionProblem(['widgets: list widgets made with haku-sdk/widgets. A complication or anything else can’t ship in an extension.'])
+  if (!haku) throw new ExtensionProblem([`haku: name the oldest Haku the extension works on, such as haku: '${oldestHaku}'.`])
   const registry: WidgetRegistry = { ...v2CapabilityRegistry(capabilities), ...standardRegistry }
   const problems = widgets.flatMap(widget => widgetProblems(widget, registry))
   if (problems.length) throw new ExtensionProblem(problems)
@@ -108,7 +110,7 @@ export async function buildRelease(root: string, given?: ExtensionConfig): Promi
   if (iconFile && !existsSync(resolve(root, iconFile))) throw new ExtensionProblem([`iconFile: there is no ${iconFile}.`])
   const module = runtime && await bundleModule(root, runtime.module)
   const manifestBytes = json({
-    formatVersion: 1, ...about, compatibility: { serverMajor: 1 }, sdk: sdkVersion,
+    formatVersion: 1, ...about, compatibility: { serverMajor: 1, haku }, sdk: sdkVersion,
     ...(iconFile ? { iconFile: add('icon.png', readFileSync(resolve(root, iconFile))) } : {}),
     widgets: listed.widgets, ...(capabilities.length ? { capabilities: listed.capabilities } : {}),
     ...(settings?.length || apiKey || runtime?.location
@@ -151,6 +153,8 @@ const refusals: Record<string, string> = {
 async function checkRelease(bytes: Buffer, read: (path: string) => Promise<Buffer>, repository: string, version: string) {
   try {
     const { manifest, widgets, capabilities, runtimeModule } = await validateExtensionRelease(bytes, repository, version, read)
+    const problems = hakuVersionProblems({ manifest, widgets, capabilities })
+    if (problems.length) throw new ExtensionProblem(problems)
     return { manifest, widgets, capabilities, module: runtimeModule }
   } catch (error) {
     if (!(error instanceof ExtensionReleaseError)) throw error

@@ -9,6 +9,7 @@ export default defineExtension({
   icon: 'photo_library',
   repository: 'satorusaka/haku',
   version: '1.1.0',
+  haku: '0.2.0',
   widgets,
   capabilities: [library],
   settings: [

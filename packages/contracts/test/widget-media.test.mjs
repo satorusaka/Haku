@@ -35,6 +35,14 @@ test('a progress seek is checked like any action, and a join needs at least two 
   assert.ok(validateManifest(lone).length > 0)
 })
 
+test('an image draws only a field its capability marks as a picture', () => {
+  const wrong = structuredClone(media)
+  const pictures = find(wrong.layouts, node => node.type === 'image')
+  assert.ok(pictures.length)
+  pictures[0].source = { ref: pictures[0].source.ref.replace('artwork', 'title') }
+  assert.deepEqual([...new Set(validateManifest(wrong).map(item => item.code))], ['PICTURE_FIELD'])
+})
+
 test('an image aspect is a ratio value: a number or "w:h", 1:10 to 10:1 (HAK-356)', () => {
   // Every cover that sizes itself from its stack is square.
   const covers = find(media.layouts, node => node.type === 'image' && node.aspect !== undefined)

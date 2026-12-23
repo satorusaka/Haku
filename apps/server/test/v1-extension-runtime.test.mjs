@@ -294,6 +294,11 @@ test('a media report’s artwork is fetched under the module’s rules, and only
   assert.equal(await net.image('https://elsewhere.example.com/cover.png', signal), undefined)
   assert.equal(await net.image(`https://other.example.com/cover.png?key=${handle('apiKey')}`, signal), undefined, 'the key goes only where it may')
   assert.equal(net.stats.refused, refused + 2)
+  // A wall of posters loads at once: they wait their turn, apart from the module's own rate budget.
+  const slow = broker({ limits: { ...defaultRunnerLimits, burst: 3, perMinute: 1 } })
+  const posters = await Promise.all(Array.from({ length: 12 }, () => slow.image(`https://api.example.com/cover.png?key=${handle('apiKey')}`, signal)))
+  assert.ok(posters.every(poster => poster?.equals(cover)))
+  assert.equal(JSON.parse(await slow.fetch(JSON.stringify({ url: 'https://api.example.com/info' }))).status, 200)
 })
 
 test('the request checker limits rates and requests in flight', { skip: !hasOpenssl }, async () => {

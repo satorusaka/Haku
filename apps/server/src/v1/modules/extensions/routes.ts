@@ -62,6 +62,8 @@ const testBuildQuery = z.strictObject({
 const skipParams = z.strictObject({ packageId: id, version: extensionVersionSchema })
 
 export type ExtensionOptions = {
+  /** This server's version, which an extension's `haku` line is compared with (HAK-604). */
+  serverVersion?: string
   curatedRepository?: string; githubRead?: GitHubReader; githubRaw?: GitHubRawReader
   /** The client id of the GitHub OAuth app Studio's "Connect GitHub" signs in with (HAK-375); without one it's off. */
   githubClientId?: string
@@ -93,7 +95,7 @@ export function registerExtensionRoutes(
   const account = createGitHubAccount(pool, primaryKey, options.githubClientId, options.githubDevice)
   account.register(app, base + '/github')
   const github = createGitHubExtensions({
-    curatedRepository: options.curatedRepository, read: options.githubRead, raw: options.githubRaw,
+    serverVersion: options.serverVersion, curatedRepository: options.curatedRepository, read: options.githubRead, raw: options.githubRaw,
     token: account.token, tokenRejected: account.tokenRejected,
   })
   const conflict = () => new V1Problem(409, 'EXTENSION_SOURCE_CHANGED', 'Conflict')
@@ -432,7 +434,7 @@ export function registerExtensionRoutes(
     if (!(await developerMode()).enabled) throw new V1Problem(409, 'DEVELOPER_MODE_OFF', 'Conflict')
     if (!Buffer.isBuffer(body)) throw new V1Problem(415, 'UNSUPPORTED_CONTENT_TYPE', 'Unsupported Media Type')
     let staged: ExtensionRelease
-    try { staged = await withDrawnIcon(await readExtensionFile(body)) }
+    try { staged = await withDrawnIcon(await readExtensionFile(body, options.serverVersion ?? 'dev')) }
     catch (error) { throw releaseProblem(error) }
     // The release check lets Haku's own repository use these, and a file can claim any repository.
     if (/^haku[.-]/.test(staged.manifest.id)) throw new V1Problem(422, 'EXTENSION_ID_RESERVED', 'Unprocessable Content')

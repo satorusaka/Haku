@@ -44,6 +44,18 @@ test('build writes the release, and removes only what an earlier build left', as
   assert.equal(await readFile(join(root, 'haku-extension.json'), 'utf8'), first)
 })
 
+test('build asks for the oldest Haku, and refuses one this haku-sdk no longer builds for', async t => {
+  const { root, haku, edit } = await sample(t)
+  assert.deepEqual((await haku('build')).code, 0)
+  assert.deepEqual(JSON.parse(await readFile(join(root, 'haku-extension.json'), 'utf8')).compatibility, { serverMajor: 1, haku: '0.2.0' })
+  await edit('haku.config.ts', "haku: '0.2.0'", "haku: '0.1.0'")
+  assert.match((await haku('build')).stderr, /0\.2\.0 is the oldest Haku this haku-sdk builds for/)
+  await edit('haku.config.ts', "haku: '0.1.0'", "haku: '^0.2.0'")
+  assert.match((await haku('build')).stderr, /Name a Haku release, such as 0\.2\.0/)
+  await edit('haku.config.ts', "  haku: '^0.2.0',\n", '')
+  assert.match((await haku('build')).stderr, /name the oldest Haku the extension works on/)
+})
+
 test('build copies the icon into the release, and refuses one that is missing or the wrong size', async t => {
   const { root, haku, edit } = await sample(t)
   await edit('haku.config.ts', "version: '1.0.0'", "version: '1.0.0', iconFile: 'icon.png'")

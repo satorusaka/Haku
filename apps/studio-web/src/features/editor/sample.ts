@@ -42,8 +42,8 @@ const entries: CatalogEntry[] = [
   ...[...builtins.values()].filter(item => item.key !== "haku.light").map((item, index) => ({
     id: `00000000-0000-4000-8000-0000000001${String(index).padStart(2, "0")}`, key: item.key, title: item.title, manifest: item,
   })),
-  { id: "00000000-0000-4000-8000-000000000015", key: "fixture.weather-station", title: "Weather station", manifest: stationPackage, extension: { title: "Sample weather station", version: "1.0.0" } },
-  { id: sampleTemperatureId, key: "fixture.temperature", title: "Temperature", manifest: temperaturePackage, extension: { title: "Sample temperature readout", version: "1.1.0" } },
+  { id: "00000000-0000-4000-8000-000000000015", key: "fixture.weather-station", title: "Weather station", manifest: stationPackage, extension: { id: "sample-weather-station", title: "Sample weather station", version: "1.0.0" } },
+  { id: sampleTemperatureId, key: "fixture.temperature", title: "Temperature", manifest: temperaturePackage, extension: { id: "sample-temperature-readout", title: "Sample temperature readout", version: "1.1.0" } },
 ]
 export const sampleCatalog = catalogOf(entries)
 

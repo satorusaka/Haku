@@ -9,7 +9,7 @@ export const builtInLightKey = 'haku.light'
 type Definition = {
   id: string; key: string; title: string; formatVersion: 1; activeVersionId: string; retired: false
   /** The installed extension that supplies the widget, so the picker can group by it; null for built-in and imported widgets. */
-  extension: { title: string; version: string } | null
+  extension: { id: string; title: string; version: string } | null
 }
 const columns = 'id, definition_id AS "definitionId", digest, artifact AS "package", created_at AS "createdAt"'
 
@@ -79,7 +79,7 @@ export async function listWidgets(pool: Pool, after: string | null, limit: numbe
     SELECT definition.id, definition.key, version.artifact->>'title' AS title, definition.format_version AS "formatVersion",
       definition.active_version_id AS "activeVersionId", definition.retired,
       CASE WHEN release.version IS NULL THEN NULL
-        ELSE json_build_object('title', release.manifest->>'title', 'version', release.manifest->>'version') END AS extension
+        ELSE json_build_object('id', extension.id, 'title', release.manifest->>'title', 'version', release.manifest->>'version') END AS extension
     FROM haku_v1.widget_definitions AS definition JOIN haku_v1.widget_versions AS version
       ON version.definition_id = definition.id AND version.id = definition.active_version_id
     LEFT JOIN haku_v1.extensions AS extension ON extension.id = definition.extension_id

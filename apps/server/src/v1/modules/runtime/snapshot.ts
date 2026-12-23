@@ -11,8 +11,8 @@ import { unavailableObservation } from '../integrations/observations.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
 import type { DisplayEvents } from '../display-events/engine.ts'
 import type { WidgetVersion } from '../widgets/catalog.ts'
-import { displayReport, ownerArtworkRoute, type ArtworkRoute } from './artwork.ts'
-import { servesArtworkSql } from '../integrations/providers.ts'
+import { displayReport, ownerPictureRoute, type PictureRoute } from './pictures.ts'
+import { servesPicturesSql } from '../integrations/providers.ts'
 import { combineInputs } from './combine.ts'
 import { coverGrants, presentedResources, presentingInput } from './covers.ts'
 import { convertReport, readHouseholdUnits } from './units.ts'
@@ -41,8 +41,8 @@ type Binding = {
   capability: string | null
   actions: string[]
   allowsControl: boolean
-  /** Home Assistant and extension code fetch media artwork for displays (HAK-132, HAK-210). */
-  servesArtwork: boolean
+  /** Home Assistant and extension code fetch the pictures reports name for displays (HAK-132, HAK-210). */
+  servesPictures: boolean
 }
 
 async function readAuthorizedBindings(db: PoolClient, displayId: string, revisionId: string) {
@@ -53,7 +53,7 @@ async function readAuthorizedBindings(db: PoolClient, displayId: string, revisio
       (integration.enabled AND resource.enablement_id IS NOT NULL) AS enabled,
       integration.status = 'ready' AS connected, integration.connection_generation AS generation,
       binding.capability, binding.actions, integration.write_policy_id IS NOT NULL AS "allowsControl",
-      ${servesArtworkSql} AS "servesArtwork"
+      ${servesPicturesSql} AS "servesPictures"
     FROM haku_v1.display_revision_bindings AS binding
     JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id AND resource.retired_at IS NULL
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
@@ -77,7 +77,7 @@ async function readPresentedBinding(db: PoolClient, instanceId: string, inputKey
       (integration.enabled AND resource.enablement_id IS NOT NULL) AS enabled,
       integration.status = 'ready' AS connected, integration.connection_generation AS generation,
       $4::text AS capability, $5::text[] AS actions, integration.write_policy_id IS NOT NULL AS "allowsControl",
-      ${servesArtworkSql} AS "servesArtwork"
+      ${servesPicturesSql} AS "servesPictures"
     FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
     WHERE resource.id = $1 AND resource.retired_at IS NULL
@@ -86,7 +86,7 @@ async function readPresentedBinding(db: PoolClient, instanceId: string, inputKey
 }
 
 /** The published configuration, widget packages and live widget states of one display revision, with disabled resources reported as unavailable. */
-async function projectRevision(db: PoolClient, displayId: string, revisionId: string, observations?: ObservationCache, artworkRoute?: ArtworkRoute, events: readonly V1DisplayEvent[] = []) {
+async function projectRevision(db: PoolClient, displayId: string, revisionId: string, observations?: ObservationCache, pictureRoute?: PictureRoute, events: readonly V1DisplayEvent[] = []) {
   const { rows: [revision] } = await db.query<{ document: unknown }>(
     'SELECT document FROM haku_v1.display_revisions WHERE display_id = $1 AND id = $2', [displayId, revisionId],
   )
@@ -99,6 +99,9 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
     WHERE widget.display_id = $1 AND widget.revision_id = $2
     ORDER BY "definitionId"
   `, [displayId, revisionId])
+  const used = new Set(packageVersions.flatMap(version => Object.values(version.package.inputs).map(input => input.capability)))
+  const extensionNames = [...used].filter(name => !Object.hasOwn(v2StandardCapabilities, name)).sort()
+  const contracts = extensionNames.length ? await readCapabilityRegistry(db) : v2StandardCapabilities
   const byDefinition = new Map(packageVersions.map(version => [version.definitionId, version.package]))
   const bindings = await readAuthorizedBindings(db, displayId, revisionId)
   // Covers showing now fill their widget's presenting input with the event's resource.
@@ -142,7 +145,7 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
             const read = binding.enabled && observations
               ? observations.read(binding.integrationId, binding.generation, binding.resourceId, capability, binding.connected) : undefined
             const state = read?.value
-              ? inUnits(capability, { ...read, value: displayReport(capability, read.value, binding.resourceId, binding.servesArtwork, artworkRoute) } as V1RuntimeInputState)
+              ? inUnits(capability, { ...read, value: displayReport(contracts[capability]?.report, read.value, binding.resourceId, binding.servesPictures, pictureRoute) } as V1RuntimeInputState)
               : read
             const waiting = binding.enabled && binding.connected && !state?.receivedAt && state?.availability !== 'ready'
             return { binding, state: state ?? unavailableObservation, waiting }
@@ -183,9 +186,9 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
         const read = usable && binding.enabled
           ? observations?.read(binding.integrationId, binding.generation, binding.resourceId, capability, binding.connected)
           : undefined
-        // Displays load media artwork from the server, never from the provider (HAK-132). The Overview loads it with the Owner's session.
+        // Displays load pictures from the server, never from the provider (HAK-132). The Overview loads it with the Owner's session.
         const state = read?.value
-          ? inUnits(capability, { ...read, value: displayReport(capability, read.value, binding!.resourceId, binding!.servesArtwork, artworkRoute) } as V1RuntimeInputState)
+          ? inUnits(capability, { ...read, value: displayReport(contracts[capability]?.report, read.value, binding!.resourceId, binding!.servesPictures, pictureRoute) } as V1RuntimeInputState)
           : read
         // Doc 30: bound to a usable resource of a connected integration but no report yet is loading, so the
         // display draws a skeleton rather than an unavailable tile.
@@ -213,10 +216,7 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
       }
     }
   }
-  const used = new Set(packageVersions.flatMap(version => Object.values(version.package.inputs).map(input => input.capability)))
-  const extensionNames = [...used].filter(name => !Object.hasOwn(v2StandardCapabilities, name)).sort()
-  const registry = extensionNames.length ? await readCapabilityRegistry(db) : {}
-  const capabilities = extensionNames.filter(name => Object.hasOwn(registry, name)).map(name => ({ name, ...registry[name] }))
+  const capabilities = extensionNames.filter(name => Object.hasOwn(contracts, name)).map(name => ({ name, ...contracts[name]! }))
   return { configuration, packageVersions, bindings, widgets, capabilities }
 }
 
@@ -291,7 +291,7 @@ export async function readOwnerDisplaySnapshot(pool: Pool, displayId: string, ob
     )
     if (!display) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     if (!display.revisionId) return null
-    const { configuration, packageVersions, widgets, capabilities } = await projectRevision(db, displayId, display.revisionId, observations, ownerArtworkRoute)
+    const { configuration, packageVersions, widgets, capabilities } = await projectRevision(db, displayId, display.revisionId, observations, ownerPictureRoute)
     const view = {
       // The Overview only looks: it offers no controls.
       revisionId: display.revisionId, projectionVersion: 0, configuration, navigation: null,

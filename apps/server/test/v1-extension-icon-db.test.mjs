@@ -25,7 +25,7 @@ test('an extension’s icon is redrawn by the server, before and after it is ins
   const file = await sharp({ create: { width: 512, height: 512, channels: 4, background: '#0b8f5a' } }).png().toBuffer()
   await writeFile(join(folder, 'bus.png'), file)
   const release = await buildRelease(folder, {
-    id: 'demo.icon', title: 'Icon', repository, version: '1.0.0', iconFile: 'bus.png',
+    id: 'demo.icon', title: 'Icon', repository, version: '1.0.0', haku: '0.2.0', iconFile: 'bus.png',
     capabilities: [{ name: 'demo.icon.count.v1', report: { type: 'object', required: ['count'], properties: { count: { type: 'integer', minimum: 0, maximum: 9 } } }, actions: {} }],
   })
   const { sha256: digest } = release.manifest.iconFile

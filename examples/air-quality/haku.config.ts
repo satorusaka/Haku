@@ -8,6 +8,7 @@ export default defineExtension({
   icon: 'air',
   repository: 'demo/haku-air-quality',
   version: '1.0.0',
+  haku: '0.2.0',
   widgets: [widget],
   runtime: {
     module: 'src/module.ts',

@@ -14,7 +14,7 @@ async function start(t, code, { settings, runtime = {} } = {}, options = {}) {
   await writeFile(join(root, 'module.js'), code)
   const module = await startModule({
     ...options, root,
-    extension: { id: 'demo.kit', title: 'Kit', repository: 'demo/kit', version: '1.0.0', settings, runtime: { module: 'module.js', ...runtime } },
+    extension: { id: 'demo.kit', title: 'Kit', repository: 'demo/kit', version: '1.0.0', haku: '0.2.0', settings, runtime: { module: 'module.js', ...runtime } },
   })
   t.after(() => module.stop())
   return module
