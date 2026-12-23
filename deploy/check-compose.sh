@@ -71,8 +71,10 @@ echo 'Build the v1 image and start a disposable HTTPS proxy for the published po
 if [[ -n ${HAKU_VERIFY_APP_IMAGE:-} ]]; then
   docker image tag "$HAKU_VERIFY_APP_IMAGE" "$original_image"
 else
-  docker build --tag "$original_image" .
+  docker build --build-arg HAKU_BUILD_VERSION=0.0.0-smoke --tag "$original_image" .
 fi
+HAKU_SMOKE_VERSION=$(docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$original_image" | sed -n 's/^HAKU_BUILD_VERSION=//p')
+export HAKU_SMOKE_VERSION
 if [[ -n ${HAKU_VERIFY_POSTGRES_IMAGE:-} ]]; then
   docker image tag "$HAKU_VERIFY_POSTGRES_IMAGE" "$HAKU_POSTGRES_IMAGE"
 else
@@ -168,6 +170,10 @@ for (const [page, prefix] of [['/studio/', '/studio/assets/'], ['/display/shell'
   assert.ok(asset?.startsWith(prefix), page)
   assert.equal((await get(asset)).status, 200, asset)
 }
+// The Display is built with the server's version, which a paired screen reports as its app version.
+const displayAssets = (await (await get('/display/sw.js')).text()).match(/\/display\/assets\/[\w.-]+\.js/g) ?? []
+const scripts = await Promise.all(displayAssets.map(async asset => (await get(asset)).text()))
+assert.ok(process.env.HAKU_SMOKE_VERSION && scripts.some(script => script.includes(process.env.HAKU_SMOKE_VERSION)), 'display version')
 assert.equal((await get('/api/v1/studio/auth/session')).status, 404)
 const response = await fetch(origin + '/api/v1/auth/bootstrap', {
   method: 'POST',
