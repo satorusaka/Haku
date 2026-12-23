@@ -21,7 +21,7 @@ test('Blind, Cover and Garage door keep v2 footprints, now in ranges (doc 36), a
   assert.ok(find(garage, node => node.type === 'disc' && node.ring?.ref === 'cover.position').length > 0)
   assert.ok(find(garage, node => node.type === 'value' && node.format === 'elapsed').length > 0)
   // Cover's Stop buttons are lit filled buttons in the arrow's place.
-  assert.ok(find(cover, node => node.type === 'button' && node.action.name === 'stop').every(node => node.emphasis === 'accent' && node.shape))
+  assert.ok(find(cover, node => node.type === 'button' && node.action.name === 'stop').every(node => node.look === 'accent' && node.shape))
 })
 
 test('attention, ring, button shapes and elapsed values are checked like the rest of a layout (HAK-310)', () => {

@@ -73,7 +73,7 @@ const fieldCondition = z.union([
 const conditions = z.array(z.union([fieldCondition, z.strictObject({any:z.array(fieldCondition).min(2).max(8)})])).max(8)
 const common = { when:conditions.optional(), modifiers:modifiers.optional(), priority: z.enum(['required', 'preferred', 'optional']).optional(), accent: z.boolean().optional(), redact: z.literal(false).optional() }
 const range = { min: z.number(), max: z.number(), step: z.number().positive() }
-const buttonFace = {plain:z.boolean().optional(), emphasis:z.enum(['accent','muted','subdued']).optional(), shape:z.enum(['round','pill','wide']).optional(), outset:z.boolean().optional()}
+const buttonFace = {plain:z.boolean().optional(), emphasis:z.enum(['accent','muted','subdued']).optional(), outset:z.boolean().optional()}
 /** A choice's limits (HAK-294): options shown at once, and named options. Labels fit a segment or a drawer track. */
 export const widgetChoiceBudgets = { maxOptions: 16, maxOptionLabel: 16 } as const
 const choiceOptions = {
@@ -119,6 +119,8 @@ const node: z.ZodType<WidgetNode> = z.lazy(() => z.discriminatedUnion('type', [
   }),
   z.strictObject({ ...control, type: z.literal('button'), value:ref.optional(), arg:name.optional(), sendValue:z.boolean().optional(),
     args:z.record(name,scalar).optional(), ...buttonFace,
+    shape:z.enum(['round','pill','wide']).optional(), look:z.enum(['accent','regular','quiet','danger']).optional(), size:z.literal('small').optional(),
+    color:name.optional(), confirm:z.union([z.literal(true), z.string().min(1).max(64)]).optional(), busy:conditions.optional(), disabled:conditions.optional(),
   }).refine(n => n.sendValue === undefined ? n.arg === undefined : n.args === undefined && !!n.arg && !!n.value),
   z.strictObject({ ...common, type:z.literal('image'), source:ref, label:title.optional(), fallback:node, aspect:aspect.optional() }),
   z.strictObject({ ...control, type: z.literal('stepper'), plain:z.boolean().optional(), controls:z.enum(['leading','trailing']).optional(), axis:z.enum(['horizontal','vertical']).optional(), decrement:node.optional(), increment:node.optional(),

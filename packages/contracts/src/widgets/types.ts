@@ -214,10 +214,22 @@ export type WidgetNode = WidgetCommon & (
   | { type: 'strip'; index: WidgetExpr; tinted?: 'keep' }
   | ({ type: 'button'; args?: Record<string,WidgetScalar>; value?: WidgetRef; arg?: string; sendValue?: boolean; plain?: boolean; emphasis?:'accent'|'muted'|'subdued'
     /**
-     * A host-drawn filled button, as v2's (HAK-310): `round` a 44-unit circle, `pill` a 30-unit capsule around its icon and
-     * label, `wide` a 30-unit capsule that shares the row's free width. `emphasis: 'accent'` lights it (Stop while a cover moves).
+     * A host-drawn filled button (HAK-310, HAK-602): `round` a 44-unit circle, `pill` a 30-unit capsule around its icon and
+     * label, `wide` a 30-unit capsule that shares the row's free width. The fields below style a shaped button only.
      */
     shape?: 'round' | 'pill' | 'wide'
+    /** `accent` is lit in the key colour (or `color`), `regular` (the default) grey, `quiet` has no background, `danger` is red. */
+    look?: 'accent' | 'regular' | 'quiet' | 'danger'
+    /** `small`, for list rows: a 30-unit circle or a 26-unit capsule. The target stays 44 px. */
+    size?: 'small'
+    /** The palette colour an `accent` button is lit in, instead of the key colour. */
+    color?: string
+    /** Acts on a second tap within 4 s. `true` says "Tap again to" and the label; a string says that instead. */
+    confirm?: true | string
+    /** While every condition holds the button shows it is working and takes no taps, such as an update under way. */
+    busy?: WidgetPredicate[]
+    /** While every condition holds the button is dimmed and takes no taps, such as Next on the last page. */
+    disabled?: WidgetPredicate[]
     /** Lays out at its content's size, a glyph, while its 44-unit target reaches past it, as v2's glyph buttons (HAK-312). */
     outset?: boolean } & Omit<Control,'value'|'arg'>)
   /**

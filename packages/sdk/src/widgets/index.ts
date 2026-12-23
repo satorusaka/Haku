@@ -4,6 +4,7 @@ import type {
   WidgetSettingOption, WidgetShaderBackground, WidgetShaderColors,
 } from '@haku/contracts/widgets'
 import { record } from './sources.ts'
+import { stack } from './layout.ts'
 export type { WidgetAction, WidgetAspect, WidgetColorSetting, WidgetDrawer, WidgetDrawerChoice, WidgetDrawerRow, WidgetExpr, WidgetLayout, WidgetManifest, WidgetNode, WidgetPolicy, WidgetPredicate, WidgetPreset, WidgetPresetSuggestion, WidgetPreviewDeclaration, WidgetRef, WidgetSetting, WidgetSettingOption, WidgetShaderBackground, WidgetShaderColors }
 
 // Known field names catch author typos. Validate extension names against the installed registry at build time.
@@ -326,7 +327,30 @@ export function range(value: WidgetRef, action: WidgetAction, { style, tapStyle,
   return record({ type: 'range', value, action, ...options,
     ...(style ? { style: style(scope) } : {}), ...(tapStyle ? { tapStyle:tapStyle(scope) } : {}) })
 }
-export function button(value: WidgetRef | undefined, action: WidgetAction, { style, ...options }: ControlOptions<'button'>): WidgetNode {
+type ButtonOptions = ControlOptions<'button'> & {
+  /** The glyph of a button with a `shape`, or a reference to an icon setting. A turning glyph takes its place while the button is busy. */
+  icon?: NodeOf<'icon'>['name']
+  /** Draws the glyph filled, as Stop and Play are. */
+  filled?: boolean
+  /** What a button with a `shape` draws: a round one its icon, the others both, unless this says otherwise. */
+  show?: 'icon' | 'label' | 'both'
+}
+/** The default content of a filled button (HAK-602): the host's sizes and spacing, and a turning glyph while it is busy. */
+function buttonFace({ label, icon: glyph, filled, show, shape, size }: Omit<ButtonOptions, 'style'>): WidgetNode {
+  const small = size === 'small', shown = show ?? (shape === 'round' ? 'icon' : 'both')
+  const words = text(label, 'body', { size: small ? 12 : 13, weight: 'medium', lines: 1 })
+  if (glyph === undefined || shown === 'label') return words
+  const units = shown === 'icon' ? small ? 16 : 20 : small ? 14 : 16
+  const pending = (equals: boolean) => ({ when: [{ field: scope.pending, equals }] })
+  const glyphs = [
+    record({ type: 'icon', name: glyph, size: units, transition: 'none', ...(filled ? { filled: true } : {}), ...pending(false) }),
+    record({ type: 'icon', name: 'progress_activity', size: units, transition: 'none', spin: true, ...pending(true) }),
+  ] as WidgetNode[]
+  return stack({ axis: 'horizontal', align: 'center', gap: small ? 4 : 6 }, ...glyphs, ...(shown === 'both' ? [words] : []))
+}
+/** With a `shape`, one of Haku's default buttons: give it a `look`, an `icon` and a label, or a `style` to draw its content yourself. */
+export function button(value: WidgetRef | undefined, action: WidgetAction, { style: own, icon: glyph, filled, show, ...options }: ButtonOptions): WidgetNode {
+  const style = own ?? (options.shape ? () => buttonFace({ ...options, icon: glyph, filled, show }) : undefined)
   return record({ type:'button', ...(value ? {value} : {}), action, ...options, ...(style ? { style:style(scope) } : {}) })
 }
 export function stepper(value: WidgetRef, action: WidgetAction, { style, ...options }: ControlOptions<'stepper'>): WidgetNode {

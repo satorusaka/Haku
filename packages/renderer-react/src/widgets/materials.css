@@ -241,19 +241,19 @@
 /* v2's lit tile (HAK-291), declared by a layout's `lit`: the key colour (or a light's warmth, as --hw-lit-key) at mid
    lightness, dark lit ink and a faint key glow, from v2's litColors in OKLCH. A partly-on group is half lit instead:
    a key wash over the satin and a key outline, keeping the theme's ink. */
-.hw {
-  --hw-lit-key: var(--hw-color);
+.hw { --hw-lit-key: var(--hw-color); --hw-chip-off: #ffffff1f; }
+/* Derived again on a button with its own colour (HAK-602), which sets --hw-lit-key on itself. */
+.hw, .hw .hw-control[data-color] {
   --hw-lit-top: color-mix(in srgb, var(--hw-lit-key) 30%, white);
   --hw-lit-bottom: color-mix(in srgb, var(--hw-lit-key) 45%, white);
   --hw-lit-ink: color-mix(in srgb, var(--hw-lit-key) 20%, black);
   --hw-lit-icon: color-mix(in srgb, var(--hw-lit-key) 55%, black);
   --hw-lit-edge: var(--hw-lit-key);
   --hw-lit-fill: color-mix(in srgb, var(--hw-lit-key) 55%, black);
-  --hw-chip-off: #ffffff1f;
 }
 .hw:where([data-theme="light"]) { --hw-chip-off: #1012140f; }
 @supports (color: oklch(from red l c h)) {
-  .hw {
+  .hw, .hw .hw-control[data-color] {
     --hw-lit-top: oklch(from var(--hw-lit-key) .881 min(c, .062) h);
     --hw-lit-bottom: oklch(from var(--hw-lit-key) .811 min(c, .086) h);
     --hw-lit-ink: oklch(from var(--hw-lit-key) .2 min(c, .03) h);
@@ -261,7 +261,7 @@
     --hw-lit-chip: oklch(from var(--hw-lit-key) .894 min(c, .06) h);
     --hw-lit-fill: oklch(from var(--hw-lit-key) .5 min(c, .12) h);
   }
-  .hw:where([data-theme="light"]) {
+  .hw:where([data-theme="light"]), .hw:where([data-theme="light"]) .hw-control[data-color] {
     --hw-lit-top: oklch(from var(--hw-lit-key) .894 min(c, .062) h);
     --hw-lit-bottom: oklch(from var(--hw-lit-key) .822 min(c, .086) h);
     --hw-lit-edge: oklch(from var(--hw-lit-key) .67 min(c, .14) h);
@@ -427,30 +427,56 @@
 @media (prefers-reduced-motion: reduce) { .hw .hw-ring[data-indeterminate] > svg { animation: none; } }
 @keyframes hw-ring-spin { to { transform: rotate(1turn); } }
 
-/* v2's filled buttons (HAK-310). Round: a 44-unit circle. Pill: a 30-unit capsule around its glyph and label, keeping a
-   44 px target by reaching past its edges. Wide: a 30-unit capsule sharing the row's free width. Accent lights it, as
-   Stop while a cover moves. */
+/* The default buttons (HAK-310, HAK-602). Round: a 44-unit circle. Pill: a 30-unit capsule around its glyph and label.
+   Wide: a 30-unit capsule sharing the row's free width. Small ones, for list rows, are 30 and 26. */
 .hw .hw-control[data-shape] {
+  --hw-button: #ffffff1f; --hw-danger: #ff8d83; --hw-danger-fill: #ff6b5e2e; --hw-danger-solid: #ff6b5e; --hw-danger-on: #2a0805;
   position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; align-self: center;
   min-width: 0; min-height: 0; border: 0; border-radius: 999px; corner-shape: round; padding: 0;
-  color: var(--hw-primary); font: inherit; background: var(--hw-fill-strong);
-  --hw-fill: #ffffff14; --hw-fill-strong: #ffffff1f;
+  color: var(--hw-primary); font: inherit; background: var(--hw-button);
+  transition: transform var(--hw-dur-quick) ease-out, filter var(--hw-dur-quick) ease-out;
 }
-.hw:where([data-theme="light"]) .hw-control[data-shape] { --hw-fill: #1012140f; --hw-fill-strong: #10121426; }
+.hw:where([data-theme="light"]) .hw-control[data-shape] {
+  --hw-button: #10121426; --hw-danger: #a3211a; --hw-danger-fill: #d1372c1f; --hw-danger-solid: #c93327; --hw-danger-on: #ffffff;
+}
 .hw .hw-control[data-shape="round"] { width: calc(44 * var(--u)); height: calc(44 * var(--u)); }
+.hw .hw-control[data-shape="round"][data-size="small"] { width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
 .hw .hw-control[data-shape="wide"] { flex: 1; height: max(24px, calc(30 * var(--u))); }
-/* A wide or pill button's tap area is at least 44 px tall; it is drawn over the button and takes no room. */
-.hw .hw-control[data-shape="pill"] {
-  height: calc(30 * var(--u)); gap: calc(9 * var(--u)); padding-inline: calc(14 * var(--u)) calc(16 * var(--u));
-  background: var(--hw-fill);
-}
-.hw .hw-control:is([data-shape="pill"],[data-shape="wide"])::before { width: 100%; height: max(100%, 44px); }
-.hw .hw-control[data-shape]:active:not(:disabled) { filter: brightness(.92); }
-.hw .hw-control[data-shape][data-emphasis="accent"] {
+.hw .hw-control[data-shape="pill"] { height: calc(30 * var(--u)); padding-inline: calc(14 * var(--u)) calc(16 * var(--u)); }
+.hw .hw-control[data-shape="pill"][data-size="small"] { height: calc(26 * var(--u)); padding-inline: calc(10 * var(--u)) calc(11 * var(--u)); }
+.hw .hw-control[data-shape="wide"][data-size="small"] { height: max(24px, calc(26 * var(--u))); }
+.hw .hw-control[data-shape="pill"]:not(:has(svg)) { padding-inline: calc(15 * var(--u)); }
+.hw .hw-control[data-shape="pill"][data-size="small"]:not(:has(svg)) { padding-inline: calc(11 * var(--u)); }
+/* The tap area is at least 44 px each way; it is drawn over the button and takes no room. */
+.hw .hw-control[data-shape]::before { width: max(100%, 44px); height: max(100%, 44px); }
+.hw .hw-control[data-look="accent"] {
   --hw-primary: var(--hw-lit-ink); --hw-secondary: var(--hw-lit-ink);
   color: var(--hw-lit-ink); background: linear-gradient(var(--hw-lit-top), var(--hw-lit-bottom));
 }
-.hw .hw-control[data-shape][data-emphasis="accent"] svg[fill="currentColor"] { color: var(--hw-lit-icon); }
+.hw .hw-control[data-look="accent"] svg[fill="currentColor"] { color: var(--hw-lit-icon); }
+.hw .hw-control[data-look="quiet"] { background: transparent; }
+.hw .hw-control[data-look="danger"] { --hw-primary: var(--hw-danger); color: var(--hw-danger); background: var(--hw-danger-fill); }
+.hw .hw-control[data-shape]:active:not([aria-disabled="true"],[aria-busy="true"]) { transform: scale(.96); filter: brightness(.82); }
+.hw .hw-control[data-look="quiet"]:active:not([aria-disabled="true"],[aria-busy="true"]) { background: var(--hw-button); filter: none; }
+.hw:is([data-motion="reduced"],[data-motion="off"]) .hw-control[data-shape] { transition: none; }
+.hw:is([data-motion="reduced"],[data-motion="off"]) .hw-control[data-shape]:active { transform: none; }
+/* Waiting for its second tap: solid, in the danger red or the lit key colour. */
+.hw .hw-control[data-confirming][data-look="danger"] { --hw-primary: var(--hw-danger-on); color: var(--hw-danger-on); background: var(--hw-danger-solid); }
+.hw .hw-control[data-confirming]:is([data-look="regular"],[data-look="quiet"]) {
+  --hw-primary: var(--hw-lit-ink); color: var(--hw-lit-ink); background: linear-gradient(var(--hw-lit-top), var(--hw-lit-bottom));
+}
+.hw .hw-control[data-confirming][data-look="accent"] { box-shadow: 0 0 0 calc(2 * var(--u)) color-mix(in srgb, var(--hw-lit-top) 45%, transparent); }
+/* Busy: a glyph turns in the icon's place. A button with only a label keeps its width and turns one over it. */
+.hw .hw-control[data-shape][aria-busy="true"] { cursor: default; }
+.hw .hw-control[data-shape] .hw-spin svg { animation-duration: 1s; }
+.hw .hw-control[data-shape][aria-busy="true"]:not(:has(svg)) > * { visibility: hidden; }
+.hw .hw-control[data-shape][aria-busy="true"]:not(:has(svg))::after {
+  content: ""; position: absolute; box-sizing: border-box; width: calc(14 * var(--u)); height: calc(14 * var(--u)); border-radius: 50%;
+  border: calc(2 * var(--u)) solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor;
+  animation: hw-ring-spin 1s linear infinite;
+}
+.hw[data-quiet="true"] .hw-control[data-shape][aria-busy="true"]::after { animation: none; }
+@media (prefers-reduced-motion: reduce) { .hw .hw-control[data-shape][aria-busy="true"]::after { animation: none; } }
 
 /* A turning glyph (HAK-311): one turn every 2.4 s while a fan is on, still in Low power and under reduced motion. */
 /* The glyph turns inside its still box, so the tile's layout (and its fit check) never sees the turned corners. */

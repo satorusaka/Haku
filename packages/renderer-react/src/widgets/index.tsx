@@ -7,6 +7,7 @@ import { UnitRun } from './unit-run.tsx'
 import { Component, Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { blockedReason } from './blocked.ts'
+import { NoticeContext } from './confirm.ts'
 import { useContinuousCapsule } from '../capsule.ts'
 import { useConcentric } from './concentric.ts'
 import { typeAttributes } from './typography.ts'
@@ -369,6 +370,7 @@ function render(node: WidgetNode, scope: Scope, context: Context, key: number|st
     case 'stepper': case 'button': case 'toggle': {
       const styled = controlled(node.action.input, context)
       return <Control key={key} node={node} scope={reported(scope,context)} resource={context.resources[node.action.input]} redacted={styled !== context}
+        {...(node.type === 'button' && node.color ? {color:context.scenePaints[node.color]} : {})}
         onIntent={context.env.active && context.variant !== 'ambient' ? context.onIntent : undefined}>
         {(state,part) => part && node.type === 'stepper' && node[part]
           ? render(node[part],{...scope,$control:state},styled,0,path+'/'+part)
@@ -471,29 +473,34 @@ function Fallback({env,title,footprint,children}:{env:WidgetEnvironment;title:st
   </article>
 }
 
-type Notice = { id: number; text: string; top: number; left: number; above: boolean }
+type Notice = { id: number; text: string; top: number; left: number; above: boolean; lasts: number }
 
-/** The latest "why can't I" notice for this tile: one at a time, gone after 2.4 s. */
-function useBlockedNotice(): [Notice | undefined, (text: string, tile: HTMLElement) => void] {
+/**
+ * The latest notice for this tile, "why can't I" or "tap again": one at a time, by default gone after 2.4 s. `explain`
+ * puts it under the element it is about and returns a way to take that notice down early.
+ */
+function useNotice(): [Notice | undefined, (text: string, about: HTMLElement, lasts?: number) => () => void] {
   const [notice, setNotice] = useState<Notice>()
   const count = useRef(0)
   useEffect(() => {
     if (!notice) return
-    const timer = setTimeout(() => setNotice(undefined), 2400)
+    const timer = setTimeout(() => setNotice(undefined), notice.lasts)
     return () => clearTimeout(timer)
   }, [notice])
-  const explain = useCallback((text: string, tile: HTMLElement) => {
-    const box = tile.getBoundingClientRect()
+  const explain = useCallback((text: string, about: HTMLElement, lasts = 2400) => {
+    const box = about.getBoundingClientRect()
     const above = box.bottom + 48 > (globalThis.innerHeight ?? Infinity)
-    setNotice({ id: ++count.current, text, left: box.left + box.width / 2, top: above ? box.top - 8 : box.bottom + 8, above })
+    const id = ++count.current
+    setNotice({ id, text, left: box.left + box.width / 2, top: above ? box.top - 8 : box.bottom + 8, above, lasts })
+    return () => setNotice(current => current?.id === id ? undefined : current)
   }, [])
   return [notice, explain]
 }
 
 /** Portalled so a small tile's clip can't cut it; spoken politely, never focused. */
-function BlockedNotice({ id, text, top, left, above, theme }: Notice & { theme: string }) {
+function TileNotice({ id, text, top, left, above, lasts, theme }: Notice & { theme: string }) {
   const element = useRef<HTMLDivElement>(null)
-  // Centred under the tile, but kept 8 px inside the screen when the tile sits at an edge.
+  // Centred under what it is about, but kept 8 px inside the screen when that sits at an edge.
   useLayoutEffect(() => {
     const notice = element.current
     if (!notice) return
@@ -502,7 +509,7 @@ function BlockedNotice({ id, text, top, left, above, theme }: Notice & { theme: 
   }, [id, left, text])
   if (typeof document === 'undefined') return null
   return createPortal(<div ref={element} key={id} className="hw-notice" role="status" data-theme={theme} data-above={above || undefined}
-    style={{ top, left }}>{text}</div>, document.body)
+    style={{ top, left, animationDuration: lasts + 'ms' }}>{text}</div>, document.body)
 }
 
 /**
@@ -588,7 +595,7 @@ function WidgetBody(props: WidgetProps & { morph?: string }) {
     const frame = requestAnimationFrame(() => { settled.current = true })
     return () => cancelAnimationFrame(frame)
   }, [props.manifest, props.footprint, props.variant])
-  const [notice, explain] = useBlockedNotice()
+  const [notice, explain] = useNotice()
   const onIntent = useFailureFeedback(props.onIntent)
   // HAK-376: values controls hold under optimistic feedback, laid over the reports the tile reads.
   const [held,setHeld] = useState<Held>(() => new Map())
@@ -754,7 +761,7 @@ function WidgetBody(props: WidgetProps & { morph?: string }) {
   const tinted = layout.tint ? clampBackground(mappedTint(layout.tint.map, read(layout.tint.value, scope))) : undefined
   if (tinted && !art) (style as Record<string,string>)['--hw-brand'] = tinted
   const paint = tilePaint({ artwork:art, conditionTint:tinted, surface:layout.surface, tinted:env.tinted })
-  return <HoldContext.Provider value={hold}>
+  return <HoldContext.Provider value={hold}><NoticeContext.Provider value={explain}>
   {/* The clip would cut the tile's shadow and focus ring, so this pill under the tile draws them (ADR-032). */}
   {continuous && <span className="hw-capsule-shadow" aria-hidden="true" data-theme={env.theme} data-surface={env.surface ?? 'solid'}
     data-quiet={env.lowPower || env.reducedMotion} style={{'--hw-color':style['--hw-color' as never]} as CSSProperties} />}
@@ -797,12 +804,12 @@ function WidgetBody(props: WidgetProps & { morph?: string }) {
     </MarqueeProvider></AppearContext.Provider></MotionProvider>
     {spoken && <span className="hw-tile-status" role="status">{spoken}</span>}
   </article>
-    {notice && <BlockedNotice {...notice} theme={env.theme} />}
+    {notice && <TileNotice {...notice} theme={env.theme} />}
     {/* A sibling, not a child: events inside the portalled drawer must not reach the tile's long-press. */}
     {manifest.drawer && <MoreDrawer title={titles.title} subtitle={titles.subtitle} sections={sections}
       context={{scope:raw,resources,env,onIntent:env.active && variant!=='ambient' ? onIntent.send : undefined}}
       open={drawerOpen && canOpen.current} onOpenChange={setDrawerOpen} dismissible={!pressing}/>}
-  </HoldContext.Provider>
+  </NoticeContext.Provider></HoldContext.Provider>
 }
 export type { WidgetPhoto, WidgetPhotoDetails } from './photo.ts'
 export { samplePhoto } from './photo.ts'

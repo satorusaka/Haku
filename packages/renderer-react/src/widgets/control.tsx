@@ -1,3 +1,4 @@
+import { useConfirm } from './confirm.ts'
 import { useContext, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { conditionMatches, rangeLimits, stepDomain, type WidgetNode } from '@haku/contracts/widgets'
 import { read, type Scope, type WidgetIntent, type WidgetResource } from './model.ts'
@@ -21,6 +22,8 @@ type Props = {
   redacted?: boolean
   /** A switch whose `[data-thumb]` child can be dragged across, as the drawer's switches. */
   thumb?: boolean
+  /** An accent button's own colour, resolved from the widget's palette. */
+  color?: string
 }
 
 export function Control(props: Props) {
@@ -33,14 +36,14 @@ export function Control(props: Props) {
   const actual = read(action?.value, scope)
   const ready = !!(resource?.availability === 'ready' && onIntent && action &&
     (node.type==='stepper' ? policy && (stepDomain(node,resource.report)?.index(actual) ?? -1)>=0 :
-      node.type === 'button' ? true : range ? limits && policy && (typeof actual === 'number' || actual == null) : typeof actual === 'boolean') && resource.actions.includes(action.action.name))
+      node.type === 'button' ? !node.disabled?.length || !conditionMatches(node.disabled,scope) : range ? limits && policy && (typeof actual === 'number' || actual == null) : typeof actual === 'boolean') && resource.actions.includes(action.action.name))
   // A new binding starts over with fresh local state. Anything a state frame can change (actions, readiness, limits, the
   // policy) is read on each render instead: remounting on it dropped a drag in progress.
   return <Surface {...props} key={JSON.stringify([resource?.id,node.action,node.type,range])}
     actual={actual} ready={ready} range={range} />
 }
 
-function Surface({node, resource, onIntent, scope, children, actual, ready, range, redacted, thumb}: Props & {
+function Surface({node, resource, onIntent, scope, children, actual, ready, range, redacted, thumb, color}: Props & {
   actual:unknown; ready:boolean; range:boolean
 }) {
   const policy = resolvePolicy(node.policy,resource?.policies?.[node.action.name])
@@ -50,6 +53,7 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
   const [target,setTarget] = useState<number|boolean|string>()
   const [commandPending,setCommandPending] = useState(false)
   const sending = useRef(false)
+  const press = useConfirm(node.type === 'button' ? node : undefined)
   const [draft,setDraft] = useState<number>()
   const [error,setError] = useState<string>()
   const drag = useRef<{id:number; start:number; x:number; y:number; initial:number; moved:boolean; sent?:number} | undefined>(undefined)
@@ -116,11 +120,13 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
   // a moving blind's slats and reading move as one; anything else over the move duration. Under a finger, it follows 1:1.
   // A stepper's values are steps, so they roll rather than count.
   const glideFor = travelling ? travelDuration : moveDuration
+  // A button is busy while its command is on its way, or while the widget says so (an update under way).
+  const busy = commandPending || node.type === 'button' && !!node.busy?.length && conditionMatches(node.busy,scope)
   const drawnValue = useNumberGlide(value, glideFor, node.type === 'range' && draft === undefined, travelling)
   const drawnActual = useNumberGlide(actual, glideFor, node.type === 'range', travelling)
   const drawn = drawnValue.value
   // Read-outs count in the destination's precision; the fill below uses the unrounded glide.
-  const state = {actual:readout(drawnActual.value, actual) ?? null, target:target ?? null, value:readout(drawn, value) ?? null, draft:draft ?? null, disabled:!ready, pending:target !== undefined || commandPending, error:error ?? null}
+  const state = {actual:readout(drawnActual.value, actual) ?? null, target:target ?? null, value:readout(drawn, value) ?? null, draft:draft ?? null, disabled:!ready, pending:target !== undefined || busy, error:error ?? null}
   // A rejection shows on the tile, in the host's words (its state line, else a corner mark), not inside the control.
   const content = <CountingContext.Provider value={drawnValue.moving || drawnActual.moving}>
     {children(state)}
@@ -129,11 +135,14 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
     return <Stepper node={node} domain={stepDomain(node,resource?.report ?? null)}
       state={state} send={send} delivery={policy?.send} visuals={children}>{content}</Stepper>
   }
-  if (node.type==='button') return <button type="button" className="hw-control" aria-label={node.label} data-appear={appeared || undefined}
+  if (node.type==='button') return <button ref={press.ref} type="button" className="hw-control" aria-label={node.label} data-appear={appeared || undefined}
+    data-look={node.shape && (node.look ?? 'regular')} data-size={node.size} data-confirming={press.armed || undefined}
+    data-color={node.color} style={color ? {'--hw-lit-key':color} as CSSProperties : undefined}
+    onKeyDown={event => { if (node.confirm && event.repeat) event.preventDefault() }}
     data-input={node.action.input} data-action={node.action.name} data-blocked={!ready || undefined}
-    data-plain={node.plain} data-emphasis={node.emphasis} data-shape={node.shape} data-outset={node.outset} aria-disabled={!ready || undefined} aria-busy={commandPending} data-pending={commandPending}
+    data-plain={node.plain} data-emphasis={node.emphasis} data-shape={node.shape} data-outset={node.outset} aria-disabled={!ready || undefined} aria-busy={busy} data-pending={busy}
     onClick={() => {
-      if (!ready || !onIntent || !stream.current || sending.current) return
+      if (!ready || busy || !onIntent || !stream.current || sending.current || !press.confirmed()) return
       const args = node.sendValue !== undefined ? {[node.arg!]:node.sendValue} : node.args ?? {}
       sending.current = true
       setCommandPending(true)
