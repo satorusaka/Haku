@@ -90,6 +90,11 @@ export {
   v1ExtensionActivationSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema, v1ReleaseNoteSchema, v1ExtensionUpdateCheckSchema, v1ExtensionTestBuildCheckSchema, v1ExtensionDeveloperModeSchema, v1ExtensionUpdateStateSchema, v1ExtensionUpdateWaitingSchema, v1ExtensionUpdatePolicySchema, v1ExtensionHouseholdPolicySchema,
   v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1ExtensionSummarySchema, v1GitHubAccountSchema, v1GitHubDeviceFlowSchema, v1GitHubDeviceStatusSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema,
 } from './v1-extension-studio.ts'
+export {
+  extensionComputerCodeSchema, v1ExtensionComputerBuildSchema, v1ExtensionComputerCodeSchema, v1ExtensionComputerFoundSchema, v1ExtensionComputerInstallSchema,
+  v1ExtensionComputerListSchema, v1ExtensionComputerRequestSchema, v1ExtensionComputerRequestedSchema, v1ExtensionComputerSchema, v1ExtensionComputerStatusSchema,
+} from './v1-extension-computers.ts'
+export type { V1ExtensionComputer, V1ExtensionComputerBuild, V1ExtensionComputerRequest, V1ExtensionComputerStatus } from './v1-extension-computers.ts'
 export type { V1ExtensionPreview, V1ExtensionReleaseList, V1ExtensionTestBuildCheck, V1ExtensionSummary, V1ReleaseNote, V1ExtensionUpdateState } from './v1-extension-studio.ts'
 
 export {

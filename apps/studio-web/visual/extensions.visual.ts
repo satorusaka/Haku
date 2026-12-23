@@ -548,7 +548,7 @@ test("the tray says what Haku did with updates, and why one waits (HAK-400)", as
 })
 
 const busTestBuild = { ...busInstalled, activeVersion: "1.2.0", previousVersion: "1.0.0", manifest: busManifest("1.2.0"), commit: null,
-  testBuild: { file: "bus-1.2.0.haku", uploadedAt: date }, update: updateState({ candidate: null }) }
+  testBuild: { file: "bus-1.2.0.haku", uploadedAt: date, computer: null }, update: updateState({ candidate: null }) }
 const busCheck = (replaces: object | null, runtimeWidening: Widening = []) => {
   const { widgets, manifest } = busPreview("1.2.0", true)
   return { repository: busRepository, version: "1.2.0", manifest, manifestDigest: pin.manifestDigest, widgets, capabilities: [], codeNoticeSeen: true,

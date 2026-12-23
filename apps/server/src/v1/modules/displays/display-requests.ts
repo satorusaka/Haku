@@ -74,9 +74,16 @@ async function sweep(db: Pick<PoolClient, 'query'>) {
   await db.query(`DELETE FROM haku_v1.display_requests WHERE NOT (${live})`)
 }
 
-async function insertWithFreshCode<T>(attempt: (code: string) => Promise<T>) {
+/** Runs `attempt` with a new code until one is free. */
+export async function insertWithFreshCode<T>(db: Pick<PoolClient, 'query'>, attempt: (code: string) => Promise<T>) {
   for (let tries = 0; ; tries++) {
-    try { return await attempt(newCode()) } catch (error) {
+    await db.query('SAVEPOINT fresh_code')
+    try {
+      const result = await attempt(newCode())
+      await db.query('RELEASE SAVEPOINT fresh_code')
+      return result
+    } catch (error) {
+      await db.query('ROLLBACK TO SAVEPOINT fresh_code')
       // About 887 million codes for at most 20 live requests: a clash is rare, and a new draw settles it.
       if ((error as { code?: string }).code !== '23505' || tries >= 4) throw error
     }
@@ -91,21 +98,11 @@ export async function createDisplayRequest(db: PoolClient, screen: V1ScreenRepor
   if (waiting >= maximumWaitingRequests) throw new V1Problem(429, 'TOO_MANY_DISPLAY_REQUESTS', 'Too Many Requests', 60)
   const id = randomUUID()
   const secret = opaqueToken()
-  const row = await insertWithFreshCode(async code => {
-    await db.query('SAVEPOINT fresh_code')
-    try {
-      const { rows: [inserted] } = await db.query<{ code: string; codeExpiresAt: Date }>(`
-        INSERT INTO haku_v1.display_requests (id, secret_digest, code, code_expires_at, screen, client)
-        VALUES ($1, $2, $3, statement_timestamp() + interval '${codeMinutes} minutes', $4, $5)
-        RETURNING code, code_expires_at AS "codeExpiresAt"
-      `, [id, digestToken(secret), code, screen, client])
-      await db.query('RELEASE SAVEPOINT fresh_code')
-      return inserted!
-    } catch (error) {
-      await db.query('ROLLBACK TO SAVEPOINT fresh_code')
-      throw error
-    }
-  })
+  const row = await insertWithFreshCode(db, async code => (await db.query<{ code: string; codeExpiresAt: Date }>(`
+    INSERT INTO haku_v1.display_requests (id, secret_digest, code, code_expires_at, screen, client)
+    VALUES ($1, $2, $3, statement_timestamp() + interval '${codeMinutes} minutes', $4, $5)
+    RETURNING code, code_expires_at AS "codeExpiresAt"
+  `, [id, digestToken(secret), code, screen, client])).rows[0]!)
   return { id, secret, code: row.code, codeExpiresAt: row.codeExpiresAt.toISOString(), checkInSeconds }
 }
 
@@ -131,21 +128,11 @@ export async function checkInDisplayRequest(db: PoolClient, secret: string | und
   }
   if (row.state === 'denied') return { state: 'denied' }
   const rotate = row.codeExpiresAt.getTime() <= Date.now()
-  const next = rotate ? await insertWithFreshCode(async code => {
-    await db.query('SAVEPOINT fresh_code')
-    try {
-      const { rows: [updated] } = await db.query<{ code: string; codeExpiresAt: Date }>(`
-        UPDATE haku_v1.display_requests SET code = $2, code_expires_at = statement_timestamp() + interval '${codeMinutes} minutes',
-          last_seen_at = statement_timestamp()
-        WHERE id = $1 RETURNING code, code_expires_at AS "codeExpiresAt"
-      `, [row.id, code])
-      await db.query('RELEASE SAVEPOINT fresh_code')
-      return updated!
-    } catch (error) {
-      await db.query('ROLLBACK TO SAVEPOINT fresh_code')
-      throw error
-    }
-  }) : (await db.query<{ code: string; codeExpiresAt: Date }>(`
+  const next = rotate ? await insertWithFreshCode(db, async code => (await db.query<{ code: string; codeExpiresAt: Date }>(`
+    UPDATE haku_v1.display_requests SET code = $2, code_expires_at = statement_timestamp() + interval '${codeMinutes} minutes',
+      last_seen_at = statement_timestamp()
+    WHERE id = $1 RETURNING code, code_expires_at AS "codeExpiresAt"
+  `, [row.id, code])).rows[0]!) : (await db.query<{ code: string; codeExpiresAt: Date }>(`
     UPDATE haku_v1.display_requests SET last_seen_at = statement_timestamp() WHERE id = $1
     RETURNING code, code_expires_at AS "codeExpiresAt"
   `, [row.id])).rows[0]!

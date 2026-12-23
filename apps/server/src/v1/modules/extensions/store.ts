@@ -20,7 +20,7 @@ type Release = {
   /** Null for a bundled release and for a test build. */
   commit: string | null; manifestDigest: string
   /** The file a test build came from, and when (HAK-600). */
-  testFile: string | null; uploadedAt: Date | null
+  testFile: string | null; uploadedAt: Date | null; testComputer: string | null
 }
 type WidgetReference = { definitionId: string; versionId: string }
 const extensionFields = `id, package_key AS "packageKey", repository, github_id AS "githubId", bundled, curated,
@@ -38,13 +38,13 @@ export const authorVersion = (version: string) => version.replace(/\+.*$/, '')
 export const runsTestBuild = (extension: Pick<Installed, 'activeVersion'> & { bundled?: boolean }) => !extension.bundled && isBuild(extension.activeVersion)
 
 /** A stored release and its extension as the API shows them. */
-export function presentStoredRelease({ testFile: _file, uploadedAt: _at, ...release }: Release) {
+export function presentStoredRelease({ testFile: _file, uploadedAt: _at, testComputer: _computer, ...release }: Release) {
   return { ...release, version: authorVersion(release.version) }
 }
-export function presentExtension({ bundled: _bundled, ...extension }: Installed, release: Pick<Release, 'testFile' | 'uploadedAt'> | undefined) {
+export function presentExtension({ bundled: _bundled, ...extension }: Installed, release: Pick<Release, 'testFile' | 'uploadedAt' | 'testComputer'> | undefined) {
   return {
     ...extension, activeVersion: extension.activeVersion && authorVersion(extension.activeVersion),
-    testBuild: release?.testFile ? { file: release.testFile, uploadedAt: release.uploadedAt!.toISOString() } : null,
+    testBuild: release?.testFile ? { file: release.testFile, uploadedAt: release.uploadedAt!.toISOString(), computer: release.testComputer } : null,
   }
 }
 
@@ -94,17 +94,18 @@ export async function getInstalledExtension(db: Pool | PoolClient, id: string) {
 export async function getExtensionRelease(db: Pool | PoolClient, id: string, version: string | null) {
   const { rows: [release] } = await db.query<Release>(`
     SELECT version, manifest, capabilities, commit_sha AS commit, manifest_digest AS "manifestDigest",
-      test_file AS "testFile", uploaded_at AS "uploadedAt"
+      test_file AS "testFile", uploaded_at AS "uploadedAt", test_computer AS "testComputer"
     FROM haku_v1.extension_releases WHERE extension_id = $1 AND version = $2
   `, [id, version])
   return release
 }
 
 export async function listInstalledExtensions(db: Pool) {
-  const { rows } = await db.query<Installed & Pick<Release, 'manifest' | 'manifestDigest' | 'commit' | 'testFile' | 'uploadedAt'>>(`
+  const { rows } = await db.query<Installed & Pick<Release, 'manifest' | 'manifestDigest' | 'commit' | 'testFile' | 'uploadedAt' | 'testComputer'>>(`
     SELECT extension.id, extension.repository, extension.github_id AS "githubId", extension.bundled, extension.curated, extension.package_key AS "packageKey",
       extension.active_version AS "activeVersion", extension.previous_version AS "previousVersion", release.manifest,
-      release.manifest_digest AS "manifestDigest", release.commit_sha AS commit, release.test_file AS "testFile", release.uploaded_at AS "uploadedAt"
+      release.manifest_digest AS "manifestDigest", release.commit_sha AS commit, release.test_file AS "testFile", release.uploaded_at AS "uploadedAt",
+      release.test_computer AS "testComputer"
     FROM haku_v1.extensions AS extension JOIN haku_v1.extension_releases AS release
       ON release.extension_id = extension.id AND release.version = extension.active_version
     WHERE NOT extension.bundled ORDER BY extension.package_key
@@ -311,13 +312,13 @@ async function knownOrStageRelease(db: PoolClient, extension: Installed, staged:
   await stageRelease(db, id, version, staged, staged.commit)
 }
 
-async function stageRelease(db: PoolClient, id: string, version: string, staged: ExtensionRelease, commit: string | null, { testFile = null, bundled = false }: { testFile?: string | null; bundled?: boolean } = {}) {
+async function stageRelease(db: PoolClient, id: string, version: string, staged: ExtensionRelease, commit: string | null, { testFile = null, testComputer = null, bundled = false }: { testFile?: string | null; testComputer?: string | null; bundled?: boolean } = {}) {
   const test = testFile !== null
   await registerCapabilities(db, id, staged.capabilities, test)
   await db.query(`
-    INSERT INTO haku_v1.extension_releases (extension_id, version, commit_sha, manifest_digest, manifest, capabilities, runtime_module, icon, test_file, uploaded_at)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $9::text IS NULL THEN NULL ELSE statement_timestamp() END)
-  `, [id, version, commit, staged.manifestDigest, staged.manifest, JSON.stringify(staged.capabilities), staged.runtimeModule ?? null, staged.icon ?? null, testFile])
+    INSERT INTO haku_v1.extension_releases (extension_id, version, commit_sha, manifest_digest, manifest, capabilities, runtime_module, icon, test_file, uploaded_at, test_computer)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $9::text IS NULL THEN NULL ELSE statement_timestamp() END, $10)
+  `, [id, version, commit, staged.manifestDigest, staged.manifest, JSON.stringify(staged.capabilities), staged.runtimeModule ?? null, staged.icon ?? null, testFile, testComputer])
   for (const widget of staged.widgets.slice().sort((a, b) => a.key.localeCompare(b.key))) {
     const stored = await stageWidgetVersion(db, widget, id, bundled, test)
     await db.query(`
@@ -347,7 +348,7 @@ async function claimExtension(db: PoolClient, id: string, source: Pick<Source, '
  * Installs an unpublished build from a file, over whatever version of the extension is there (HAK-600). The Owner has
  * allowed what it asks for. Displays change right away; one that can't refuses the build.
  */
-export async function installTestBuild(db: PoolClient, staged: ExtensionRelease, file: string) {
+export async function installTestBuild(db: PoolClient, staged: ExtensionRelease, file: string, computer: string | null = null) {
   await lockExtensions(db)
   const { id: key, repository } = staged.manifest
   const existing = await extensionByKey(db, key)
@@ -365,7 +366,7 @@ export async function installTestBuild(db: PoolClient, staged: ExtensionRelease,
   if (extension.activeVersion === version) return {
     extension, release: await getExtensionRelease(db, extension.id, version), affectedDisplayIds: [], heldDisplayIds: [], integrationIds: [],
   }
-  await stageRelease(db, extension.id, version, staged, null, { testFile: file })
+  await stageRelease(db, extension.id, version, staged, null, { testFile: file, testComputer: computer })
   // The published version stays the one to go back to, however many test builds follow.
   const previous = runsTestBuild(extension) ? extension.previousVersion : extension.activeVersion ?? extension.previousVersion
   return activateRelease(db, extension, version, previous, { holdDisplays: false, approved: true })
