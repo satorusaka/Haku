@@ -590,7 +590,8 @@ test("a file Haku can't install says which part is wrong (HAK-600)", async ({ pa
   await expect(dialog.getByRole("alert")).toContainText("arrivals.widget.json: Haku runs widget format 1.")
   await expect(dialog.getByRole("button", { name: "Choose another file" })).toBeVisible()
   await capture(page, info, "HAK-600-refused")
-  await dialog.getByRole("button", { name: "Close" }).click()
+  await page.keyboard.press("Escape")
+  await expect(dialog).toHaveCount(0)
   // Not an extension at all: the one thing wrong is about the whole file.
   await mockExtensions(page, { extensions: [], testBuilds: { enabled: true, refused: { code: "INVALID_EXTENSION_FILE",
     issues: [{ path: "", code: "INVALID", message: "This isn’t an extension packed with haku pack." }] } } })
