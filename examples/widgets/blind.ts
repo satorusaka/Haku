@@ -1,5 +1,5 @@
 import {
-  add, button, disc, div, group, icon, input, line, mapClamp,
+  add, button, div, group, input, line, mapClamp,
   bleed, frame, modify, mul, overlay, padding, range, rect, repeat, scene, sceneSize, setting, stack, sub, text, textSetting, value, when, widget, preview,
 } from 'haku-sdk/widgets'
 import { moment } from './samples.ts'
@@ -18,15 +18,15 @@ const travelling = [
   { field: state, equals: 'open', not: true },
   { field: state, equals: 'closed', not: true },
 ] as const
-// v2's Stop chip: a 40-unit lit disc, 14 units in from the top-trailing corner, only while the cover travels.
+// Stop is a lit round button, 14 units in from the top-trailing corner, only while the cover travels (HAK-602).
 const stop = when(modify(button(undefined, cover.action('stop'), {
-  label: 'Stop', emphasis: 'accent', style: () => disc(icon('stop', undefined, 20, true)),
+  label: 'Stop', shape: 'round', look: 'accent', icon: 'stop', filled: true,
 }), padding(14)),
   { field: cover.field('supports.stop'), equals: true },
   ...travelling,
 )
 // The name wraps to two lines (Jimmy, 16 Dec 2026; v2 kept one). While the Stop chip shows it keeps one line and ends
-// 48 units sooner, so the chip never covers it and no word breaks beside it, as v2.
+// 52 units sooner, so the button never covers it and no word breaks beside it, as v2.
 const stopShown = [{ field: cover.field('supports.stop'), equals: true }, ...travelling] as const
 const title = stack({ axis: 'vertical', align: 'stretch', gap: 0 },
   { ...text(setting(settings, 'label'), 'title', { size: 16, weight: 'medium', lines: 2 }), when: [{ any: [
@@ -35,7 +35,7 @@ const title = stack({ axis: 'vertical', align: 'stretch', gap: 0 },
   ] }] },
   when(stack({ axis: 'horizontal', align: 'start' },
     text(setting(settings, 'label'), 'title', { size: 16, weight: 'medium', lines: 1 }),
-    modify(text(' ', 'label'), frame({ width: 48 })),
+    modify(text(' ', 'label'), frame({ width: 52 })),
   ), ...stopShown),
 )
 

@@ -284,6 +284,31 @@ Media additions (HAK-312, as v2's Media widget):
 
 A layout's `padding` may also be `{vertical, start, end}`: v2's compact named control (2×1 Switch, Icon switch, Light, Fan, Slider, Button, Warmth and Climate) uses `{vertical: 6, start: 16, end: 12}`, so the name wraps to two lines above its state. Beside a glyph, a column of text now gives way instead of running past the tile, so its text wraps to its `lines`.
 
+### Buttons
+
+A `button` with a `shape` is one of Haku's default buttons (HAK-602). Haku lays out its icon and label and draws its states, so buttons match across widgets:
+
+```ts
+button(undefined, server.action('restart'), { label: 'Restart', shape: 'pill', icon: 'restart_alt' })
+button(undefined, server.action('stop'), { label: 'Stop', shape: 'round', look: 'danger', icon: 'stop', filled: true, confirm: true })
+```
+
+| Option | Values |
+| --- | --- |
+| `shape` | `round` (a 44-unit circle), `pill` (30 units tall, as wide as its content) or `wide` (30 units tall, shares the row's free width) |
+| `look` | `accent` (lit in the widget's key colour), `regular` (grey, the default), `quiet` (no background) or `danger` (red) |
+| `size` | `small`, for list rows: a 30-unit circle, or 26 units tall. Every size keeps a 44 px target, so leave 44 px between the centres of neighbouring buttons |
+| `icon`, `filled` | A Material Symbols name or an icon setting, drawn filled when `filled` is true |
+| `show` | `icon`, `label` or `both`. A round button shows its icon and the others both, or the label when there is no icon |
+| `color` | A palette colour for an `accent` button, instead of the key colour |
+| `confirm` | `true` acts on a second tap |
+| `busy`, `disabled` | Conditions, as `when` takes |
+
+- **Second tap.** With `confirm`, the first tap lights the button and shows "Tap again to" and the label under it. The second sends the command. Four seconds without one, or a tap elsewhere, puts it back. Pass a string to word the note yourself. Use it for actions that interrupt something, such as stopping a server. It guards against a stray tap, not against someone who shouldn't have access.
+- **Busy.** A turning glyph takes the icon's place while the command is on its way, and while the `busy` conditions hold, for work the device reports later. The button takes no taps meanwhile.
+- **Disabled.** A button dims when its resource can't take the action, and while the `disabled` conditions hold, such as Next on the last page.
+- **Your own content.** `style` replaces the icon and label and keeps the shape, look and states. For a button that looks like nothing here, leave `shape` out, as Media's transport does.
+
 ### Photos
 
 `photosSetting()` lets the Owner choose photos from a connection such as Immich (HAK-548). Studio shows the same choices as a Photos background: collections or single photos, order, how often they change and **Prefer photos that fit**, which compares photos with the tile's shape. Haku plays them, so a widget only draws the current photo:

@@ -563,6 +563,15 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
         fail('DEFINITION_MISSING',path+'/paint','accent, accentSecondary or a palette colour',n.paint,'Use accent, accentSecondary or add the colour to the palette.')
       if (n.type === 'range') conditions(n.travel,'travel')
       if (n.type === 'choice') conditions(n.selected,'selected')
+      if (n.type === 'button') {
+        conditions(n.busy,'busy')
+        conditions(n.disabled,'disabled')
+        for (const key of ['look','size','color','confirm','busy','disabled'] as const)
+          if (n[key] !== undefined && !n.shape) fail('INVALID_SHAPE',path+'/'+key,'a button with a shape','no shape','Give the button a shape: round, pill or wide.')
+        if (n.shape && (n.emphasis || n.plain || n.outset)) fail('INVALID_SHAPE',path,'look','emphasis, plain or outset','A button with a shape is styled by look: accent, regular, quiet or danger.')
+        if (n.color !== undefined && n.look !== 'accent') fail('INVALID_SHAPE',path+'/color',"look: 'accent'",n.look ?? 'regular','Only an accent button takes a colour.')
+        if (n.color !== undefined && !palette.includes(n.color)) fail('DEFINITION_MISSING',path+'/color','a palette colour',n.color,'Add the colour to the palette.')
+      }
       switch (n.type) {
         case 'scene':
           checkScene(n,path,copies,graphicsCost,palette,fail,(code,at,expected,actual,hint) => {

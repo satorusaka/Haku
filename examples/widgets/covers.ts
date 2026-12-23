@@ -37,16 +37,13 @@ export const nameBlock = (name: WidgetRef, lines: WidgetNode[], size: 14 | 16): 
 /** The Owner's icon on v2's grey chip. */
 export const chip = (glyph: WidgetRef): WidgetNode => disc(icon(glyph, undefined, 20), false)
 
-type Shape = 'round' | 'pill' | 'wide'
-/** A filled button: an arrow (and a label on a pill), or a lit Stop. */
-export function coverButton(action: 'open' | 'close' | 'stop', shape: Shape, label: string, when: WidgetPredicate[], words?: string): WidgetNode {
-  const glyph = action === 'open' ? 'keyboard_arrow_up' : action === 'close' ? 'keyboard_arrow_down' : 'stop'
-  const size = shape === 'pill' ? 13 : 24
+/** One of Haku's default buttons (HAK-602): an arrow, with its word on a pill, or a lit Stop. */
+export function coverButton(action: 'open' | 'close' | 'stop', shape: 'round' | 'pill' | 'wide', label: string, when: WidgetPredicate[]): WidgetNode {
   return {
     ...button(undefined, cover.action(action), {
-      label, shape, ...(action === 'stop' ? { emphasis: 'accent' as const } : {}),
-      style: () => words === undefined ? icon(glyph, undefined, size, action === 'stop')
-        : stack({ axis: 'horizontal', align: 'center', gap: 9 }, icon(glyph, undefined, size, action === 'stop'), text(words, 'label', { size: 13, weight: 'regular' })),
+      label, shape, show: shape === 'pill' ? 'both' : 'icon',
+      icon: action === 'open' ? 'keyboard_arrow_up' : action === 'close' ? 'keyboard_arrow_down' : 'stop',
+      ...(action === 'stop' ? { look: 'accent' as const, filled: true } : {}),
     }),
     when,
   }

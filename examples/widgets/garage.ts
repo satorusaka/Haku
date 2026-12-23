@@ -43,9 +43,9 @@ const base = widget('demo.garage', '1.0.0', 'Garage door', [cover], {
     chip(glyph),
     // Stretched, so a long name truncates instead of pushing the buttons off the tile (HAK-295 follow-up).
     stack({ axis: 'vertical', align: 'stretch', justify: 'center', fill: true }, nameBlock(name, lines, 14)),
-    coverButton('open', 'pill', 'Open', [is('closed'), supports('open')], 'Open'),
-    coverButton('close', 'pill', 'Close', [is('open'), supports('close')], 'Close'),
-    coverButton('stop', 'pill', 'Stop', [moving, supports('stop')], 'Stop'),
+    coverButton('open', 'pill', 'Open', [is('closed'), supports('open')]),
+    coverButton('close', 'pill', 'Close', [is('open'), supports('close')]),
+    coverButton('stop', 'pill', 'Stop', [moving, supports('stop')]),
   ), open),
 }, settings)
 
