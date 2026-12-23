@@ -1,8 +1,10 @@
-import { extensionRepositorySchema, extensionVersionSchema, v1ExtensionCatalogSchema } from '@haku/contracts'
+import { compareVersions, extensionRepositorySchema, extensionVersionSchema, isNewerVersion, v1ExtensionCatalogSchema } from '@haku/contracts'
+import type { V1ReleaseNote } from '@haku/contracts'
 import { z } from 'zod'
 import { V1Problem } from '../../problem.ts'
 import { HttpReadError, readHttpBytes, readHttpJson } from '../integrations/bounded-http.ts'
 import { ExtensionReleaseError, manifestMaxBytes, manifestPath, releaseCompatibility, sha256, validateExtensionRelease } from '@haku/extension-host/release'
+import { releaseNotes } from './release-notes.ts'
 
 const commitSha = z.string().regex(/^[a-f0-9]{40}$/)
 const gitObject = z.object({ type: z.enum(['tag', 'commit']), sha: commitSha })
@@ -17,41 +19,14 @@ const releaseReadSize = 30
 const compatibilityRetainedFor = 24 * 60 * 60 * 1000
 const releaseResponse = z.array(z.object({
   tag_name: z.string().max(256), draft: z.boolean(), prerelease: z.boolean(), published_at: z.iso.datetime().nullable(),
+  body: z.string().nullish(),
 })).max(100)
 
 type Compatibility = ReturnType<typeof releaseCompatibility>['compatibility'] | 'unknown'
 export type ExtensionReleaseSummary = {
   version: string; publishedAt: string | null; prerelease: boolean; compatibility: Compatibility; serverMajor: number | null
+  notes: V1ReleaseNote[]
 }
-
-/** Compares two versions by semantic version precedence: negative when `left` is newer, so it sorts newest first. */
-export function compareVersions(left: string, right: string) {
-  const parse = (version: string) => {
-    const [core, pre] = version.split(/-(.*)/s)
-    return { parts: core.split('.').map(Number), pre: pre?.split('.') }
-  }
-  const a = parse(left)
-  const b = parse(right)
-  for (let index = 0; index < 3; index++) if (a.parts[index] !== b.parts[index]) return b.parts[index] - a.parts[index]
-  // A prerelease sorts below its release; identifiers compare one by one, numbers below names (semver 11.4).
-  if (!a.pre || !b.pre) return a.pre ? 1 : b.pre ? -1 : 0
-  for (let index = 0; index < Math.max(a.pre.length, b.pre.length); index++) {
-    const x = a.pre[index]
-    const y = b.pre[index]
-    if (x === y) continue
-    if (x === undefined) return 1
-    if (y === undefined) return -1
-    const xNumber = /^\d+$/.test(x)
-    const yNumber = /^\d+$/.test(y)
-    if (xNumber && yNumber) return Number(y) - Number(x)
-    if (xNumber !== yNumber) return xNumber ? 1 : -1
-    return x < y ? 1 : -1
-  }
-  return 0
-}
-
-/** Whether `version` is newer than `than`. */
-export const isNewerVersion = (version: string, than: string) => compareVersions(version, than) < 0
 
 /**
  * Reads GitHub's REST API, which allows 60 unauthenticated requests an hour for each public IP address, shared by
@@ -212,7 +187,7 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
         if (!listed.success) throw invalidSource()
         const tagged = listed.data.flatMap(release => {
           const version = extensionVersionSchema.safeParse(release.tag_name.startsWith('v') ? release.tag_name.slice(1) : undefined)
-          return !release.draft && version.success ? [{ version: version.data, publishedAt: release.published_at, prerelease: release.prerelease }] : []
+          return !release.draft && version.success ? [{ version: version.data, publishedAt: release.published_at, prerelease: release.prerelease, notes: releaseNotes(release.body ?? '') }] : []
         }).sort((left, right) => compareVersions(left.version, right.version))
         // When there are too many, the oldest prereleases go first, so a run of them can't push stable releases off.
         const dropped = new Set(tagged.filter(release => release.prerelease).slice(Math.max(0, releaseListSize - tagged.filter(release => !release.prerelease).length)))

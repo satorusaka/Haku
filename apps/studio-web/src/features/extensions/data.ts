@@ -52,7 +52,7 @@ export const useReleasePreview = (repository: string, version: string | undefine
 /** A repository's newest releases with compatibility (K11). The server caches GitHub's answer for five minutes. */
 export const useReleases = (repository: string) => useQuery({
   queryKey: extensionKeys.releases(repository), retry: false, staleTime: 300_000,
-  queryFn: ({ signal }) => extensionsV1.releases(repository, signal),
+  queryFn: ({ signal }) => oneAtATime(() => extensionsV1.releases(repository, signal)),
 })
 
 /** Refreshes everything an installed extension changes: its lists, the editor's widget catalog and connector choices. */
@@ -108,7 +108,7 @@ export function contentsLabel(widgetCount: number, hasIntegration: boolean) {
 }
 
 let updateChecks: Promise<unknown> = Promise.resolve()
-/** Runs update checks one at a time: the server reads GitHub two requests at a time and refuses more (HAK-394). */
+/** Runs update checks and release lists one at a time: the server reads GitHub two requests at a time and refuses more (HAK-394). */
 function oneAtATime<T>(check: () => Promise<T>) {
   const next = updateChecks.then(check, check)
   updateChecks = next.catch(() => undefined)

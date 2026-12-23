@@ -15,6 +15,7 @@ import {
   releaseChanges, releaseWidgets, useExtensionImpact, useInstalledWidgets, useAvailableUpdate, useRemove, useRollback, useUpdate,
   type InstalledExtension,
 } from "./data"
+import { UpdateNotes } from "./release-notes"
 import { RuntimePermissions } from "./runtime-permissions"
 
 type Action = "update" | "rollback" | "remove"
@@ -135,6 +136,7 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
       <Button variant={action === "remove" ? "destructive" : "jade"} loading={mutation.isPending}
         disabled={blocked || impact.isPending || (action === "update" && !latest.data)} onClick={confirm}>{copy.confirm}</Button>
     </>}>
+    {action === "update" && latest.data && <UpdateNotes repository={extension.repository} installed={active} target={latest.data.version} />}
     <dl className="-mx-4">
       {action === "update" && <>
         <DetailRow label="Compatibility" meta="Needs Haku Server 1"><StatusBadge tone="positive">Compatible</StatusBadge></DetailRow>

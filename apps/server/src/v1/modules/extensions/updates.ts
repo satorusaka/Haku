@@ -6,7 +6,7 @@ import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
 import { recordAudit, systemAudit } from '../operations/audit.ts'
 import { noticeStudio } from '../studio/changes.ts'
-import { compareVersions, isNewerVersion } from './github.ts'
+import { compareVersions, isNewerVersion } from '@haku/contracts'
 import type { createGitHubExtensions, StagedExtension } from './github.ts'
 import { getInstalledExtension, getExtensionRelease, lockExtensions, rollbackExtension, updateExtension } from './store.ts'
 

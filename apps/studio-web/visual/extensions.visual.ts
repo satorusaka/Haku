@@ -101,10 +101,12 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
     }
     if (path === "/extensions/releases") {
       const release = (version: string, day: number, extra = {}) => ({ version, publishedAt: `2026-11-${day}T09:00:00.000Z`,
-        prerelease: false, compatibility: "compatible", serverMajor: 1, ...extra })
+        prerelease: false, compatibility: "compatible", serverMajor: 1, notes: [], ...extra })
       return route.fulfill({ json: { latestCompatible: "1.1.0", items: [
         release("2.0.0", 21, { compatibility: "incompatible", serverMajor: 2 }), release("1.2.0-rc.1", 19, { prerelease: true }),
-        release("1.1.0", 18), release("1.0.1", 12), release("1.0.0", 10),
+        release("1.1.0", 18, { notes: [
+          { kind: "text", text: "The temperature widget now fits a single cell." }, { kind: "item", text: "Temperature adds a 1×1 size" }, { kind: "item", text: "Clearer message when the thermometer can’t be reached" },
+        ] }), release("1.0.1", 12, { notes: [{ kind: "text", text: "Fixes readings below zero." }] }), release("1.0.0", 10),
       ] } })
     }
     if (path === "/extensions/installed") return route.fulfill({ json: list(extensions ?? (busWidening ? [busInstalled] : isInstalled ? [installed] : [])) })
@@ -224,6 +226,11 @@ test("Installed shows updates and the update, rollback and removal previews", as
   const update = page.getByRole("dialog", { name: "Update Sample temperature readout to 1.1.0?" })
   await expect(update).toContainText("Temperature adds 1×1")
   await expect(update).toContainText("Climate panel")
+  // Every version between the installed one and the update, and no prerelease (HAK-591).
+  const notes = update.getByRole("region", { name: "What’s new" })
+  await expect(notes.getByRole("heading", { level: 4 })).toHaveText([/^1\.1\.0/, /^1\.0\.1/])
+  await expect(notes).toContainText("Fixes readings below zero.")
+  await capture(page, info, "HAK-591-update-notes")
   await shot(page, info, "K30-update-preview.png")
   await update.getByRole("button", { name: "Cancel" }).click()
   await expect(update).toHaveCount(0)

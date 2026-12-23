@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { compareVersions, createGitHubExtensions } from '../src/v1/modules/extensions/github.ts'
+import { compareVersions } from '@haku/contracts'
+import { createGitHubExtensions } from '../src/v1/modules/extensions/github.ts'
+import { releaseNotes } from '../src/v1/modules/extensions/release-notes.ts'
 import { HttpReadError, rateLimitRetryAt } from '../src/v1/modules/integrations/bounded-http.ts'
 
 // HAK-374: GitHub allows 60 unauthenticated API requests an hour for a whole network, so Haku reads file contents
@@ -23,7 +25,7 @@ async function fakeGitHub() {
       state.tokens.push(token)
       if (Date.now() < state.limitedUntil) throw limited()
       if (path === '/repos/' + repository + '/releases?per_page=30') {
-        return [{ tag_name: 'v1.1.0', draft: false, prerelease: false, published_at: '2026-12-01T00:00:00Z' }]
+        return [{ tag_name: 'v1.1.0', draft: false, prerelease: false, published_at: '2026-12-01T00:00:00Z', body: 'Shows **used** space too.' }]
       }
       throw new HttpReadError('httpStatus', 404)
     },
@@ -57,6 +59,7 @@ test('the curated catalog and release manifests come from raw files, not the API
 
   const releases = await extensions.releases(repository)
   assert.deepEqual(releases.map(release => [release.version, release.compatibility]), [['1.1.0', 'compatible']])
+  assert.deepEqual(releases[0].notes, [{ kind: 'text', text: 'Shows used space too.' }])
   assert.deepEqual(github.state.api, ['/repos/' + repository + '/releases?per_page=30'], 'A release list costs one API call.')
   assert.deepEqual(github.state.raw.slice(1), [repository + '@v1.1.0:haku-extension.json'])
 })
@@ -157,4 +160,17 @@ test('a curated release must match the commit and manifest digest the catalog pi
   assert.equal((await github(repinned).stage(repository, '1.1.0')).pin, 'mismatch', 'The manifest isn\'t the one reviewed.')
   const elsewhere = { ...pinned, repositories: [{ ...pinned.repositories[0], version: '1.0.0' }] }
   assert.equal((await github(elsewhere).stage(repository, '1.1.0')).pin, null, 'Only the version the catalog recommends is pinned.')
+})
+
+test('release notes become plain headings, paragraphs and items (HAK-591)', () => {
+  const note = (kind, text) => ({ kind, text })
+  assert.deepEqual(releaseNotes('For Haku 0.1.0, which can\'t install\r\nearlier versions.\r\n\r\n## Changes ##\n* **Rows** stay [level](https://x.test)\n  even when wrapped\n1. `2×2` up to 8×8\n- [x] Done\n\nThanks'),
+    [note('text', 'For Haku 0.1.0, which can\'t install earlier versions.'), note('heading', 'Changes'), note('item', 'Rows stay level even when wrapped'),
+      note('item', '2×2 up to 8×8'), note('item', 'Done'), note('text', 'Thanks')])
+  assert.deepEqual(releaseNotes('<!-- draft\nnote --><img src=x onerror=alert(1)>\n![shot](https://x.test/a.png)\n| a | b |\n---\n## Empty\n## What\'s Changed\n* Fix by @someone in https://github.com/a/b/pull/1\n\n**Full Changelog**: https://github.com/a/b/compare/v1...v2'),
+    [note('heading', 'What\'s Changed'), note('item', 'Fix')])
+  assert.deepEqual(releaseNotes(''), [])
+  const long = releaseNotes('- ' + 'a'.repeat(500) + '\n' + '- b\n'.repeat(40))
+  assert.deepEqual([long.length, long[0].text.length, long[1].text, long.at(-1).text], [30, 401, 'b', 'b…'])
+  assert.ok(releaseNotes('<!--'.repeat(50_000)).length === 0)
 })
