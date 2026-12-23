@@ -22,7 +22,7 @@ import { RuntimePermissions } from "./runtime-permissions"
 type Action = "update" | "rollback" | "remove"
 
 /** Display names for ids, from the fleet the Owner can see. */
-function useDisplayNames(ids: string[] | undefined) {
+export function useDisplayNames(ids: string[] | undefined) {
   const fleet = useFleet()
   return (ids ?? []).map(id => fleet.displays.find(display => display.id === id)?.name ?? "A display")
 }
@@ -34,7 +34,7 @@ export function UpdateNowButton({ extension, onDone }: { extension: InstalledExt
   const [shown, setShown] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   return <>
-    <Button ref={trigger} variant="jade" size="sm" loading={update.isPending} disabled={!update.data}
+    <Button ref={trigger} variant="jade" loading={update.isPending} disabled={!update.data}
       onClick={() => { setShown(true); setOpen(true) }}>{update.data ? `Update to ${update.data.version}` : "Update"}</Button>
     {shown && <LifecycleDialog action="update" extension={extension} open={open} onOpenChange={setOpen}
       finalFocus={() => trigger.current} onDismissed={() => setShown(false)}
@@ -42,15 +42,30 @@ export function UpdateNowButton({ extension, onDone }: { extension: InstalledExt
   </>
 }
 
+/** "Roll back" beside the version kept for it. */
+export function RollbackButton({ extension, onDone }: { extension: InstalledExtension; onDone: (message: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [shown, setShown] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  return <>
+    <Button ref={trigger} variant="outline" size="sm" onClick={() => { setShown(true); setOpen(true) }}>Roll back</Button>
+    {shown && <LifecycleDialog action="rollback" extension={extension} open={open} onOpenChange={setOpen}
+      finalFocus={() => trigger.current} onDismissed={() => setShown(false)}
+      onDone={message => { setOpen(false); onDone(message) }} />}
+  </>
+}
+
 /** Update, roll back or remove an installed extension (K30–K34). Each switches in one step and reports back through onDone. */
-export function ExtensionActions({ extension, onDone }: { extension: InstalledExtension; onDone: (message: string) => void }) {
+export function ExtensionActions({ extension, onDone, variant = "ghost" }: {
+  extension: InstalledExtension; onDone: (message: string) => void; variant?: "ghost" | "outline"
+}) {
   const update = useAvailableUpdate(extension.id).data
   const [action, setAction] = useState<Action | null>(null)
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   function show(next: Action) { setAction(next); setOpen(true) }
   return <>
-    <ActionMenu label={`${extension.manifest.title} actions`} variant="ghost" triggerRef={trigger}>
+    <ActionMenu label={`${extension.manifest.title} actions`} variant={variant} triggerRef={trigger}>
       {update && <MenuItem onClick={() => show("update")}><StudioIcon icon={ReloadIcon} aria-hidden />Update to {update.version}</MenuItem>}
       {extension.previousVersion && <MenuItem onClick={() => show("rollback")}>
         <StudioIcon icon={ArrowTurnBackwardIcon} aria-hidden />Roll back to {extension.previousVersion}

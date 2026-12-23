@@ -1,12 +1,14 @@
 import type { V1ReleaseNote } from "@haku/contracts"
 import { compareVersions, isNewerVersion } from "@haku/contracts"
-import { ArrowUpRight01Icon } from "@hugeicons/core-free-icons"
+import { ArrowDown01Icon, ArrowUpRight01Icon } from "@hugeicons/core-free-icons"
+import { useState, type ReactNode } from "react"
 import { StudioIcon } from "@/components/haku/icon"
+import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import { useReleases, type ReleaseSummary } from "./data"
 
-const releaseDate = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" })
+export const releaseDate = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" })
 
 /** What an update brings: the target and every release between it and the installed one, newest first. */
 export function releasesBetween(releases: ReleaseSummary[], installed: string, target: string) {
@@ -59,4 +61,51 @@ export function UpdateNotes({ repository, installed, target }: { repository: str
         <ReleaseNotes notes={release.notes} />
       </li>)}</ol>}
   </section>
+}
+
+export function GitHubReleaseLink({ repository, version }: { repository: string; version: string }) {
+  return <a href={`https://github.com/${repository}/releases/tag/v${version}`} target="_blank" rel="noreferrer"
+    className="inline-flex items-center gap-1 text-xs text-haku-secondary hover:text-foreground">
+    GitHub<StudioIcon icon={ArrowUpRight01Icon} aria-hidden className="size-3.5" />
+  </a>
+}
+
+const dots = { available: "bg-warning", installed: "bg-haku-positive", other: "bg-haku-tertiary" }
+
+/** One version on the line under its extension or group, with notes that fold away. Goes in a `VersionLine`. */
+export function Version({ release, tone = "other", open = true, badge, action }: {
+  release: ReleaseSummary; tone?: keyof typeof dots; open?: boolean; badge?: ReactNode; action?: ReactNode
+}) {
+  const [shown, setShown] = useState(open)
+  const [first] = release.notes
+  return <li className="group/version relative border-b border-haku-divider-subtle py-4 ps-15 last:border-b-0">
+    <span aria-hidden className="absolute top-0 left-[21.5px] h-full w-px bg-haku-divider group-last/version:h-7" />
+    <span aria-hidden className={cn("absolute top-[25px] left-[17.5px] size-[9px] rounded-full ring-4 ring-background", dots[tone])} />
+    <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1.5">
+      <h3 className="shrink-0 font-mono text-sm font-medium tabular-nums">{release.version}</h3>
+      {release.publishedAt && <span className="shrink-0 text-xs text-haku-secondary">{releaseDate.format(new Date(release.publishedAt))}</span>}
+      {badge}
+      {!first ? <span className="text-sm text-haku-secondary">No release notes</span>
+        : !shown && <span className="min-w-0 flex-1 truncate text-sm text-haku-secondary max-sm:hidden">{first.text}</span>}
+      <span className="ms-auto flex shrink-0 items-center gap-2">
+        {action}
+        {first ? <Button variant="ghost" size="icon-sm" aria-label={`Release notes of ${release.version}`} aria-expanded={shown} onClick={() => setShown(!shown)}>
+          <StudioIcon icon={ArrowDown01Icon} aria-hidden className={cn("transition-transform motion-reduce:transition-none", shown && "rotate-180")} />
+        </Button> : <span aria-hidden className="size-8 sm:size-7" />}
+      </span>
+    </div>
+    {shown && first && <ReleaseNotes notes={release.notes} className="mt-2 pb-1" />}
+  </li>
+}
+
+export const VersionLine = ({ children, label }: { children: ReactNode; label: string }) => <ol aria-label={label} className="pt-1 pb-2">{children}</ol>
+
+/** The versions between the installed one and `target` on a line, or why there are none to show. */
+export function VersionsBetween({ repository, installed, target, openCount = 3 }: { repository: string; installed: string; target: string; openCount?: number }) {
+  const releases = useReleases(repository)
+  if (releases.isPending) return <p role="status" className="flex items-center gap-2 py-5 text-sm text-haku-secondary"><Spinner />Loading release notes…</p>
+  const included = releases.data ? releasesBetween(releases.data.items, installed, target) : []
+  if (!included.length) return <p role="status" className="py-5 text-sm text-haku-secondary">{releases.isError ? "Couldn’t load release notes." : "No release notes"}</p>
+  return <VersionLine label="New versions">{included.map((release, index) => <Version key={release.version} release={release}
+    tone={index ? "other" : "available"} open={index < openCount} action={<GitHubReleaseLink repository={repository} version={release.version} />} />)}</VersionLine>
 }

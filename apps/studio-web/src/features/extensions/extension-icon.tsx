@@ -6,17 +6,19 @@ import { StudioIcon } from "@/components/haku/icon"
 import { loadIconCatalog, useIconCatalog } from "@/features/editor/settings/icon-catalog"
 
 /** An extension's own icon as the server drew it, else its symbol on a tile, else a puzzle piece (HAK-592). */
-export function ExtensionIcon({ manifest: { icon, iconFile, repository, version } }: {
+export function ExtensionIcon({ manifest: { icon, iconFile, repository, version }, size = 44 }: {
   manifest: Pick<V1ExtensionManifest, "icon" | "iconFile" | "repository" | "version">
+  size?: number
 }) {
   const [failed, setFailed] = useState<string>()
   useIconCatalog()
   useEffect(() => { if (icon) void loadIconCatalog() }, [icon])
+  const shape = { width: size, height: size, borderRadius: size / 4 }
   if (iconFile && failed !== iconFile.sha256) {
     return <img alt="" src={`/api/v1/extensions/icon?${new URLSearchParams({ repository, version, digest: iconFile.sha256 })}`}
-      onError={() => setFailed(iconFile.sha256)} className="size-11 shrink-0 rounded-[11px] object-cover" />
+      onError={() => setFailed(iconFile.sha256)} style={shape} className="shrink-0 object-cover" />
   }
-  return <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-[11px] border border-haku-divider bg-haku-raised text-haku-secondary">
-    {icon ? <HakuIcon name={icon} width={22} height={22} /> : <StudioIcon icon={PuzzleIcon} className="size-5.5" />}
+  return <span aria-hidden style={shape} className="grid shrink-0 place-items-center border border-haku-divider bg-haku-raised text-haku-secondary">
+    {icon ? <HakuIcon name={icon} width={size / 2} height={size / 2} /> : <StudioIcon icon={PuzzleIcon} size={size / 2} />}
   </span>
 }

@@ -61,13 +61,12 @@ export default function Extensions({ page = "discover" }: { page?: ExtensionsPag
   }
   const { title } = pages[page]
   return <LiveShell section="extensions" page={page} title={title} detail parent={{ label: "Extensions", to: "/extensions" }}>
-    <PageHeader title={title}
-      actions={(page === "discover" && catalog.data?.items.length) || (page === "sources" && sources.data?.length) ? addButton() : undefined} />
-    {/* Installed is a full-width table, like Displays; the other pages keep the page margins. */}
-    {page === "installed" ? <div className="pb-10"><Installed query={installed} /></div>
+    {page !== "updates" && <PageHeader title={title}
+      actions={(page === "discover" && catalog.data?.items.length) || (page === "sources" && sources.data?.length) ? addButton() : undefined} />}
+    {/* Installed and Updates run edge to edge, like Displays; the other pages keep the page margins. */}
+    {page === "updates" ? <UpdatesPage query={installed} /> : page === "installed" ? <div className="pb-10"><Installed query={installed} /></div>
       : <div className="px-4 pb-10 sm:px-6 lg:px-10">
         {page === "discover" && <Browse catalog={catalog} installed={installed.data ?? []} addButton={addButton} />}
-        {page === "updates" && <UpdatesPage query={installed} />}
         {page === "sources" && <Sources query={sources} addButton={addButton} />}
       </div>}
     <AddRepository open={adding} onOpenChange={setAdding} finalFocus={() => addTrigger.current} />
