@@ -4,14 +4,14 @@ A tag on main, such as `v0.1.0`, publishes that version: one image for amd64 and
 
 ## Versions
 
-- **Patch** (0.1.1) has fixes only and no migrations, so putting the old version back needs no backup.
+- **Patch** (0.1.1) has fixes only and no migrations, so putting the old version back needs no backup. It has to work with the `compose.yaml` of the earlier patches, because people get it with a pull.
 - **Minor** (0.2.0) can have features, migrations and breaking changes.
 - **Candidate** (0.2.0-rc.1) rehearses a release. It uses the notes of the version it is for.
 
 | Image tag | Moves |
 | --- | --- |
 | `0.1.0`, `0.1.0-rc.1` | Never |
-| `0.1` | To each 0.1.x release |
+| `0.1` | To each 0.1.x release. The `compose.yaml` of those releases runs it. |
 | `latest` | To each newest stable release |
 | `edge` | To each commit on main that passes the checks |
 

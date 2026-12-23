@@ -53,7 +53,9 @@ test('notes have to name each setting that changed, and a patch has no migration
 
 test('the repository’s own files can be released', () => {
   const compose = releasedCompose(read('compose.yaml'), parseVersion('0.1.0'))
-  assert.equal(compose.match(/ghcr\.io\/satorusaka\/haku:0\.1\.0\}/g).length, 3)
+  assert.equal(compose.match(/ghcr\.io\/satorusaka\/haku:0\.1\}/g).length, 3, 'a stable release runs its minor version, for later fixes')
+  const candidate = releasedCompose(read('compose.yaml'), parseVersion('0.1.0-rc.1'))
+  assert.equal(candidate.match(/ghcr\.io\/satorusaka\/haku:0\.1\.0-rc\.1\}/g).length, 3, 'a candidate runs itself')
   assert.ok(!compose.includes('haku:local'))
   const template = [...read('example.env').matchAll(/^#? ?(HAKU_[A-Z0-9_]+)=/gm)].map(match => match[1])
   assert.deepEqual(template.toSorted(), [...settings(compose, '').keys()].toSorted(), 'example.env and compose.yaml name the same settings')

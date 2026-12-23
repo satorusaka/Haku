@@ -63,7 +63,7 @@ export function noteProblems(notes) {
 export function settings(compose, example) {
   const found = new Map([...example.matchAll(/^#? ?(HAKU_[A-Z0-9_]+)=/gm)].map(match => [match[1], '']))
   for (const [, name, use] of compose.matchAll(/\$\{(HAKU_[A-Z0-9_]+)([^}]*)\}/g)) found.set(name, use)
-  // Its default is the release's own image, so it differs in every release.
+  // Its default is a published image in a release and a local one here, so it always differs.
   if (found.has('HAKU_IMAGE')) found.set('HAKU_IMAGE', '')
   return found
 }
@@ -76,11 +76,15 @@ export function settingChanges(before, after) {
   ]
 }
 
-/** The repository's compose.yaml, running this release's image unless `.env` names another. */
+/**
+ * The repository's compose.yaml, running a published image unless `.env` names another. A stable release runs its minor
+ * version's tag, such as 0.1, so a pull brings the later fixes. A candidate runs itself.
+ */
 export function releasedCompose(compose, version) {
   const source = '${HAKU_IMAGE:-haku:local}'
   if (!compose.includes(source)) throw Error('compose.yaml no longer uses ' + source)
-  return compose.replaceAll(source, `\${HAKU_IMAGE:-${image}:${version.text}}`)
+  const tag = version.candidate === undefined ? `${version.major}.${version.minor}` : version.text
+  return compose.replaceAll(source, `\${HAKU_IMAGE:-${image}:${tag}}`)
 }
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
