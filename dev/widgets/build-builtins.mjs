@@ -69,6 +69,11 @@ export const builtinSources = {
   'haku.parts': 'examples/widgets/parts.ts',
   'haku.category-bars': 'examples/widgets/category-bars.ts',
   'haku.columns': 'examples/widgets/columns.ts',
+  // Haku about itself (HAK-607): is everything working, and what has an update. `haku.status` is the sensor widget.
+  'haku.server-status': 'examples/widgets/haku-server-status.ts',
+  'haku.integrations': 'examples/widgets/haku-integrations.ts',
+  'haku.displays': 'examples/widgets/haku-displays.ts',
+  'haku.updates': 'examples/widgets/haku-updates.ts',
   // Milestone 6 Full Page references (doc 29). They seed now so the catalog is complete; placing a Full Page widget
   // in production comes with the Full Page part of the cutover.
   'haku.weather-1': 'examples/widgets/weather-1.ts',

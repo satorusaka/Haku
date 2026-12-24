@@ -33,6 +33,9 @@ XS is 1×1, XS Wide is 2×1, S is 2×2, M is 4×2, L is 4×4, and XL is 6×4. Fu
 | Numeric metric tile | XS, XS Wide, S, M | large number, unit, delta and optional sparkline; XS number only. Avoid precision overload and misleading delta comparison. |
 | Progress tile | XS Wide, S, M | percentage + subtle progress bar or segmented ring, optional label. Use for storage usage, tasks, battery, backups. |
 | Image tile | S, M, L, XL | image with controlled crop and optional text overlay; support fit/fill, readable text overlay and loading fallback. |
+| Haku status | XS, XS Wide, S, M | Built in (HAK-607). One mark for whether Haku works; M names what doesn't. A waiting update is counted, not trouble. |
+| Integrations, Displays | S, M, L | Built in (HAK-607). How many work, then each one, with trouble pinned first in words and how long. |
+| Updates | XS Wide, S, M, L | Built in (HAK-607). Haku's version, and what has a newer one. Read only. |
 
 ### Weather and environment
 
@@ -96,7 +99,7 @@ In Studio, **Show** selects **Both** (icon and label, the default), **Label**, o
 | Reminders / note board | M, L | pin 2–4 personal notes with quiet icon and date; privacy settings necessary for shared displays. |
 | Transit arrival | S, M, L | service or route number, destination, ETA in minutes, live/scheduled indicator, next 2–4 arrivals; Singapore LTA a candidate integration. Use status of prediction freshness. |
 | Commute/travel time | S, M | next trip destination and ETA, traffic/transit mode, optional alternative. Never invent real-time routes. |
-| RSS/news headlines | M, L, XL | 3–6 headlines with source and timestamp, optional modest thumbnail; no clickbait visual saturation. |
+| RSS/news headlines | M, L, XL | 3–6 headlines with source and timestamp, optional modest thumbnail; no clickbait visual saturation. Ships with the Feeds extension as Headlines, Top story and Latest headline, from XS Wide up (HAK-615). |
 | World clocks | S, M, L | two or more time zones; M emphasizes one secondary city, L can show 3–5 with day/night indicator. No microscopic text. |
 
 ### Homelab and observability

@@ -15,7 +15,7 @@ export function accessRating(manifest: Manifest) {
   const runtime = manifest.runtime
   if (!runtime) return []
   const labels: string[] = []
-  if (runtime.network.length) labels.push("Internet")
+  if (runtime.network.length || runtime.addresses.length || runtime.pictures) labels.push("Internet")
   if (runtime.location) labels.push(runtime.location.precision === "precise" ? "Exact location" : "Approximate location")
   if (runtime.local.length) labels.push("Home network")
   if (runtime.oauth) labels.push("Your account")
@@ -67,6 +67,10 @@ export function RuntimePermissions({ manifest }: { manifest: Manifest }) {
         {list([...new Set(device.protocols.map(protocol => protocolNames[protocol] ?? protocol))])}
         {device.ports.length ? `, ports ${device.ports.join(", ")}` : ""}
       </Line>)}
+      {runtime.addresses.map(entry => <Line key={entry.setting} detail={entry.purpose}>
+        Connects to the addresses you enter in <strong>{settings.get(entry.setting) ?? entry.setting}</strong>
+      </Line>)}
+      {runtime.pictures && <Line detail={runtime.pictures.purpose}>Shows pictures from <strong>any website</strong></Line>}
       {runtime.location && <Line detail={runtime.location.precision === "precise"
         ? `${runtime.location.purpose}. You can give it an approximate location instead on its connection page.`.replace(/\.\. /, ". ")
         : runtime.location.purpose}>

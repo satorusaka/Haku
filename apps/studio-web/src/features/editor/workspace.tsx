@@ -30,7 +30,7 @@ import type { ReviewTarget } from "./publish-review"
 import { createEditorStore } from "./store"
 import { findPlacement, findWidget, firstFree, generateMissingLayouts, insertWidget, lightFootprint, missingLayouts, moveWidgets, nextParkingSpot, parkedFootprint, placementIssue, removeWidgets, type Footprint, type WidgetMove } from "./placement"
 import { fullPageWidgetHasFields, WidgetInspector, type BindableLight } from "./widget-inspector"
-import { footprintsFor, needsSetup, presentedInput, newWidget, placementSizes, unplacedSize, unplacedSpots, type WidgetCatalog } from "./catalog"
+import { footprintsFor, needsSetup, presentedInput, newWidget, withHakuResources, placementSizes, unplacedSize, unplacedSpots, type WidgetCatalog } from "./catalog"
 import { WidgetPicker, type WidgetChoice } from "./widget-picker"
 import { PagePicker, type PageChoice } from "./page-picker"
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip"
@@ -172,7 +172,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     const target = pageId
     const room = Math.max(0, 100 - configuration.pages.reduce((sum, page) => sum + page.widgets.length, 0))
     const widgets = choices.slice(0, room).map(({ entry, size }) => {
-      const widget = newWidget(entry)
+      const widget = withHakuResources(newWidget(entry), entry, resources)
       next = insertWidget(next, target, widget, placementSizes(entry), { landscape: size, portrait: size }, sizeOf)
       return widget
     })

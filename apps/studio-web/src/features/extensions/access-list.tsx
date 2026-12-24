@@ -1,5 +1,5 @@
 import { runtimeOAuthHost, type V1ExtensionManifest } from "@haku/contracts"
-import { CloudIcon, Database01Icon, Key01Icon, Location01Icon, Router01Icon, SecurityCheckIcon, TouchInteraction01Icon, UserCircleIcon } from "@hugeicons/core-free-icons"
+import { CloudIcon, Database01Icon, Image01Icon, Key01Icon, Link01Icon, Location01Icon, Router01Icon, SecurityCheckIcon, TouchInteraction01Icon, UserCircleIcon } from "@hugeicons/core-free-icons"
 import type { ReactNode } from "react"
 import { StudioIcon, type StudioGlyph } from "@/components/haku/icon"
 import { bytes } from "./runtime-permissions"
@@ -31,6 +31,8 @@ export function AccessList({ manifest }: { manifest: V1ExtensionManifest }) {
     {runtime.network.map(entry => <Item key={entry.host} icon={CloudIcon} title={entry.host} detail={entry.purpose} secrets={secretsFor(entry.host)} />)}
     {runtime.local.map(entry => <Item key={entry.setting} icon={Router01Icon} title={`The device you enter for ${label(entry.setting)}`} detail={entry.purpose}
       secrets={secretsFor(`local:${entry.setting}`)} />)}
+    {runtime.addresses.map(entry => <Item key={entry.setting} icon={Link01Icon} title={`The addresses you enter in ${label(entry.setting)}`} detail={entry.purpose} />)}
+    {runtime.pictures && <Item icon={Image01Icon} title="Pictures from any website" detail={runtime.pictures.purpose} />}
     {elsewhere.map(({ key, target }) => <Item key={key + target} icon={Key01Icon} title={target.startsWith("local:") ? `The address you enter for ${label(target.slice(6))}` : target} secrets={[label(key)]} />)}
     {runtime.oauth && <Item icon={UserCircleIcon} title={`Your ${runtime.oauth.provider} account`} detail={`${runtime.oauth.purpose} · ${runtimeOAuthHost(runtime.oauth)}`} />}
     {runtime.location && <Item icon={Location01Icon} title={runtime.location.precision === "precise" ? "Exact location" : "Approximate location"} detail={runtime.location.purpose} />}

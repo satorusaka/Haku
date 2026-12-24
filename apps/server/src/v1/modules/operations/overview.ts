@@ -3,6 +3,7 @@ import type { Pool } from 'pg'
 import { z } from 'zod'
 import { validate } from '../../http.ts'
 import { requireOwner } from '../identity/http.ts'
+import { managedIntegrationSql } from '../integrations/providers.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
 import { readOwnerDisplaySnapshot } from '../runtime/snapshot.ts'
 
@@ -26,15 +27,15 @@ export async function readFleetHealth(pool: Pool, observations?: ObservationCach
         (SELECT count(DISTINCT display.id)::int FROM haku_v1.displays AS display
           JOIN haku_v1.display_pairings AS pairing ON pairing.display_id = display.id AND pairing.revoked_at IS NULL
           WHERE NOT display.archived AND pairing.last_seen_at > statement_timestamp() - ${onlineWindow}) AS "displaysOnline",
-        (SELECT count(*)::int FROM haku_v1.integrations WHERE retired_at IS NULL AND enabled) AS "integrationsTotal",
-        (SELECT count(*)::int FROM haku_v1.integrations WHERE retired_at IS NULL AND enabled AND status = 'ready') AS "integrationsReady"
+        (SELECT count(*)::int FROM haku_v1.integrations WHERE retired_at IS NULL AND enabled AND ${managedIntegrationSql()}) AS "integrationsTotal",
+        (SELECT count(*)::int FROM haku_v1.integrations WHERE retired_at IS NULL AND enabled AND ${managedIntegrationSql()} AND status = 'ready') AS "integrationsReady"
     `),
     pool.query<{ id: string; integrationId: string; capabilities: string[]; connected: boolean; generation: string | null }>(`
       SELECT resource.id, resource.integration_id AS "integrationId", resource.capabilities,
         integration.status = 'ready' AS connected, integration.connection_generation AS generation
       FROM haku_v1.resources AS resource
       JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
-        AND integration.retired_at IS NULL AND integration.enabled
+        AND integration.retired_at IS NULL AND integration.enabled AND ${managedIntegrationSql('integration')}
       WHERE resource.retired_at IS NULL
     `),
   ])

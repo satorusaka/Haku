@@ -23,6 +23,7 @@ export {
   v2ActionNameSchema, v2CapabilityDefinitionSchema, v2CapabilityLimits, v2StandardCapabilities, v2CapabilityNameSchema, v2CapabilityRegistry, v2CapabilityReportMaxBytes, v2ReportValidator,
   v2ControlArgument, v2ResolveField, v2SampleValue, v2StandardCapabilityDefinitions, v2ValueValidator, v2WeatherConditions, v2WorstCaseValue, v2GroupMembersSchema, v2CombinableCapabilities,
 } from './v2-capabilities.ts'
+export { hakuCapabilities, hakuReportItems } from './v2-haku-capabilities.ts'
 export type { V2ArgumentsSchema, V2ArraySchema, V2CapabilityDefinition, V2ObjectSchema, V2ScalarSchema, V2ValueSchema } from './v2-capabilities.ts'
 export type { V2CapabilityContract, V2CapabilityRegistry } from './v2-capabilities.ts'
 export { hoistGroupMembers, v1GroupMemberCapabilities, withGroupMembers } from './v1-group-members.ts'
@@ -72,7 +73,7 @@ export type {
 } from './photos.ts'
 export {
   runtimeHistorySchema,
-  runtimeHostSchema, runtimeIssues, runtimeLiveSchema, runtimeLocalSchema, runtimeNetworkSchema, runtimeProtocols, runtimeRefreshSecondsSchema,
+  runtimeHostSchema, runtimeIssues, runtimeLiveSchema, runtimeLocalSchema, runtimeNetworkSchema, runtimeProtocols, runtimePicturesSchema, runtimeRefreshSecondsSchema,
   runtimeOAuthHakuAddress, runtimeOAuthHost, runtimeOAuthIssues, runtimeOAuthReservedParams, runtimeOAuthSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema, runtimeWidening, sameOAuthProvider,
   v1ExtensionRuntimeSchema, validTopicFilter,
 } from './v1-extension-runtime.ts'

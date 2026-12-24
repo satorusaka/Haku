@@ -17,6 +17,7 @@ import { homeAssistantExtensionOn, switchHomeAssistant } from './modules/integra
 import { createIntegrationLifecycle } from './modules/integrations/lifecycle.ts'
 import { loadRuntimeModuleRegistry } from '@haku/extension-host/registry'
 import { createRuntimeCommands } from './modules/runtime/commands.ts'
+import { createReleaseCheck } from './modules/operations/releases.ts'
 import { pruneExpiredAudit } from './modules/operations/audit.ts'
 import { pruneUnusedImages } from './modules/backgrounds/images.ts'
 import { provisionV1Database } from './provision.ts'
@@ -172,7 +173,9 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
       raise: (event: RaisedEvent) => displayEvents ? displayEvents.sink(integrationId).raise(event) : 'Displays aren’t ready for events yet.',
       resolve: (id: string) => displayEvents?.sink(integrationId).resolve(id),
     })
-    integrations = createIntegrationLifecycle(pool, secret, { runtimeEvents, ...runtimeOptions(env, connection, origin) },
+    const releaseCheck = createReleaseCheck(serverVersion)
+    const hakuStatus = { releases: { version: serverVersion, check: releaseCheck, checkedAt: releaseCheck.checkedAt } }
+    integrations = createIntegrationLifecycle(pool, secret, { runtimeEvents, hakuStatus, ...runtimeOptions(env, connection, origin) },
       () => app?.log.warn('An integration worker could not update its state'))
     displayEvents = createDisplayEvents(pool, integrations.observations, {
       reportFailure: () => app?.log.warn('Display events could not read the displays they move'),
@@ -186,7 +189,7 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
     try { curatedRepository = catalogUrl ? parseRepositoryUrl(catalogUrl) : undefined }
     catch { throw new V1StartupError('HAKU_EXTENSION_CATALOG must be a public GitHub repository URL.') }
     app = createV1App(() => ready, true, {
-      pool, origin, cursorKey: secret, trustedProxies, oidc, integrations, commands, displayEvents, serverVersion, serverBuild: { commit, builtAt }, extensions: {
+      pool, origin, cursorKey: secret, trustedProxies, oidc, integrations, commands, displayEvents, serverVersion, releaseCheck, serverBuild: { commit, builtAt }, extensions: {
         curatedRepository, githubClientId: env.HAKU_GITHUB_CLIENT_ID?.trim() || undefined,
         // Checks and notifies regardless; HAKU_EXTENSION_AUTO_UPDATES=off stops Haku applying updates on its own.
         updates: { intervalMs: 60_000, autoApply: env.HAKU_EXTENSION_AUTO_UPDATES?.trim().toLowerCase() !== 'off' },

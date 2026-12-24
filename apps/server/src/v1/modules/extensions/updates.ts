@@ -4,6 +4,7 @@ import type { V1ExtensionManifest } from '@haku/contracts'
 import type { Pool } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
+import { managedIntegrationSql } from '../integrations/providers.ts'
 import { recordAudit, systemAudit } from '../operations/audit.ts'
 import { noticeStudio } from '../studio/changes.ts'
 import { compareVersions, isNewerVersion } from '@haku/contracts'
@@ -347,7 +348,7 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
           JOIN haku_v1.displays AS display ON display.id = binding.display_id AND display.active_revision_id = binding.revision_id AND NOT display.archived
           WHERE resource.integration_id = integration.id AND resource.retired_at >= $3) AS "lostBindings"
       FROM haku_v1.integrations AS integration
-      WHERE integration.enabled AND integration.retired_at IS NULL
+      WHERE integration.enabled AND integration.retired_at IS NULL AND ${managedIntegrationSql('integration')}
         AND (integration.extension_id IS DISTINCT FROM $1 OR integration.id = ANY($2::uuid[]))
     `, [state.id, state.watchHealthy, new Date(updatedAt)])
     const broken = (status: string) => status === 'offline' || status === 'incompatible' || status === 'invalidCredentials'

@@ -44,8 +44,9 @@ export function releaseHighlights(body: string) {
 }
 
 /**
- * Haku's own releases, read from GitHub at most every six hours and only when someone has Studio open. The request
- * says nothing about this server. When GitHub can't be read, the last list stays in use.
+ * Haku's own releases, read from GitHub at most every six hours, and only while someone has Studio open or a widget
+ * shows Haku's updates (HAK-607). The request says nothing about this server. When GitHub can't be read, the last list
+ * stays in use. `checkedAt` is when GitHub last answered.
  */
 export function createReleaseCheck(build: string, read = (signal: AbortSignal): Promise<unknown> => readHttpJson(releasesUrl, {
   limit: 1024 * 1024, signal, headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Haku' },
@@ -53,6 +54,7 @@ export function createReleaseCheck(build: string, read = (signal: AbortSignal): 
   const current = releasedVersion(build)
   let known: Release[] | undefined
   let nextRead = 0
+  let readAt: Date | null = null
   let reading: Promise<void> | undefined
 
   async function refresh() {
@@ -65,13 +67,14 @@ export function createReleaseCheck(build: string, read = (signal: AbortSignal): 
           url: `${repositoryUrl}/releases/tag/${encodeURIComponent(item.tag_name)}`, notes: releaseHighlights(item.body ?? ''),
         }] : []
       }).sort((left, right) => compareVersions(left.version, right.version))
-      nextRead = Date.now() + refreshAfter
+      readAt = new Date()
+      nextRead = readAt.getTime() + refreshAfter
     } catch (error) {
       nextRead = Math.max(Date.now() + retryAfter, error instanceof HttpReadError ? error.retryAt ?? 0 : 0)
     }
   }
 
-  return async (): Promise<V1AboutReleases> => {
+  return Object.assign(async (): Promise<V1AboutReleases> => {
     if (Date.now() >= nextRead) await (reading ??= refresh().finally(() => { reading = undefined }))
     const present = (release: Release | undefined) => release
       ? { version: release.version, publishedAt: release.publishedAt, url: release.url, notes: release.notes } : null
@@ -83,5 +86,5 @@ export function createReleaseCheck(build: string, read = (signal: AbortSignal): 
       status: !current ? 'source' : latest && isNewerVersion(latest.version, current) ? 'available' : 'current',
       running: present(known.find(release => release.version === current)), latest: present(latest),
     }
-  }
+  }, { checkedAt: () => readAt })
 }

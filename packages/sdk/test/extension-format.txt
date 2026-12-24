@@ -13,7 +13,7 @@
 "used"
 1
 { account, field, link, note, steps, title }
-{ actions, addresses, calendar, events, history, live, local, location, module, network, oauth, photos, refreshSeconds, sendTo, storageBytes, storageVersion }
+{ actions, addresses, calendar, events, history, live, local, location, module, network, oauth, photos, pictures, refreshSeconds, sendTo, storageBytes, storageVersion }
 { address, authorizeParams, authorizeUrl, clientAuth, clientId, clientSecret, deviceUrl, flow, provider, purpose, revokeUrl, scopes, sendTo, tokenUrl }
 { addresses, allowNone, default, help, icon, key, label, max, maxItems, maxLength, min, options, placeholder, required, secret, section, step, type, unit, visibleWhen }
 { apiKey, household, settings }
@@ -34,6 +34,7 @@
 { picks, search }
 { ports, protocols, purpose, setting, topics }
 { precision, purpose }
+{ purpose }
 { purpose, setting }
 { url }
 

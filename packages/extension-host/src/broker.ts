@@ -73,6 +73,13 @@ const addressSecrets = (addresses: Iterable<URL>) => [...addresses].flatMap(({ h
   try { return [href, rest, decodeURI(rest)] } catch { return [href, rest] }
 })
 
+/** How many times Haku follows a link the Owner saved, or a picture, to where it has moved (HAK-614). */
+const redirectsMax = 5
+/** Where an answer to `url` says to go instead. */
+function movedTo(url: URL, { status, headers }: RawResponse) {
+  return [301, 302, 303, 307, 308].includes(status) && headers.location ? URL.parse(headers.location, url) : null
+}
+
 /** How long after a refused password Haku waits before it tries it again. */
 const refusedMs = 15 * 60_000
 
@@ -139,14 +146,46 @@ export function createBroker(options: BrokerOptions) {
 
   /** An image, or an answer that doesn't say what it is (HAK-537): whoever shows it decodes it first. */
   const maybeImage = /^(image\/.*|application\/octet-stream.*|)$/i
-  async function fetchImage(raw: string, signal: AbortSignal, maxBytes: number) {
+  async function fetchImage(raw: string, signal: AbortSignal, maxBytes: number, request = () => requestFor(raw, true, maxBytes)) {
     if (signal.aborted) return undefined
     try {
-      const response = await requestFor(raw, true, maxBytes)
+      const response = await request()
       return response.status === 200 && maybeImage.test(response.headers['content-type'] ?? '') ? response.body : undefined
     } catch (error) {
       if (error instanceof Refused) refuse(raw)
       return undefined
+    }
+  }
+
+  /** A picture on a website the module didn't name, with `runtime.pictures` (HAK-614). It gets nothing but the request: no headers, cookies or secrets. */
+  async function websitePicture(start: URL) {
+    if (new RegExp(encodedHandle.source, 'i').test(start.href)) throw new Refused(`${start.hostname} isn't where that setting may go.`)
+    stats.requests++
+    let url = start
+    for (let hop = 0; ; hop++) {
+      const response = await send(url, await devices.checkPublic(url), 'GET', url.pathname + url.search, { accept: 'image/*' }, undefined, limits.pictureBytes, false)
+      const next = hop < redirectsMax && movedTo(url, response)
+      if (!next) return response
+      url = next
+    }
+  }
+
+  /**
+   * Asks for a saved link, and follows it to where the service has moved it (HAK-614). A public link may lead to any
+   * public website over https, and one on the Owner's network only stays at its host.
+   */
+  async function followed(start: URL, setting: string, ask: (url: URL, to: Destination) => Promise<RawResponse>, follow: boolean) {
+    let url = start
+    let to = await devices.checkAddress(url, setting)
+    const own = to.trustable
+    for (let hop = 0; ; hop++) {
+      const response = await ask(url, to)
+      const next = follow && hop < redirectsMax && movedTo(url, response)
+      if (!next) return response
+      if (own && next.hostname !== start.hostname) throw new Refused('The address leads to another host.')
+      if (!['http:', 'https:'].includes(next.protocol)) throw new Refused(`Protocol ${next.protocol} is not allowed.`)
+      to = own ? await devices.checkAddress(next, setting) : await devices.checkPublic(next)
+      url = next
     }
   }
 
@@ -186,23 +225,27 @@ export function createBroker(options: BrokerOptions) {
     if (!photo) take()
     if (!photo) inFlight++
     try {
-      const to = saved ? await devices.checkAddress(url, saved[1]!) : await devices.check(url)
+      const to = saved ? undefined : await devices.check(url)
       if (carriesSignIn(raw)) await useSignIn()
+      const destination = to?.destination ?? `address:${saved![1]}`
       // URL parsing percent-encodes the handle's separator, so decode it before substituting, then encode the value.
-      const path = saved ? url.pathname + url.search : substitute((url.pathname + url.search).replace(encodedHandle, (_match, key: string) => `⁣haku-secret:${nonce}:${key}⁣`), to.destination, true)
+      const path = saved ? url.pathname + url.search : substitute((url.pathname + url.search).replace(encodedHandle, (_match, key: string) => `⁣haku-secret:${nonce}:${key}⁣`), destination, true)
       const headers: Record<string, string> = {}
       const sent = request.headers && typeof request.headers === 'object' ? request.headers as Record<string, unknown> : {}
       for (const [name, value] of Object.entries(sent)) {
         if (!headerName.test(name)) throw new Refused(`Header ${name.slice(0, 64)} is not allowed.`)
         if (handled.test(name)) continue
-        const text = substitute(String(value), to.destination)
+        const text = substitute(String(value), destination)
         if (/[\r\n\0]/.test(text)) throw new Refused(`Header ${name} has a line break.`)
         headers[name] = text
       }
-      const body = typeof request.body === 'string' ? substitute(request.body, to.destination) : undefined
-      const cookies = jar.get(url.origin)
-      if (cookies?.size) headers.cookie = [...cookies].map(([key, value]) => `${key}=${value}`).join('; ')
-      return await send(url, to, method, path, headers, body, maxBytes)
+      const body = typeof request.body === 'string' ? substitute(request.body, destination) : undefined
+      const ask = (at: URL, to: Destination, path = at.pathname + at.search) => {
+        const cookies = jar.get(at.origin)
+        const cookie: Record<string, string> = cookies?.size ? { cookie: [...cookies].map(([key, value]) => `${key}=${value}`).join('; ') } : {}
+        return send(at, to, method, path, { ...headers, ...cookie }, body, maxBytes)
+      }
+      return to ? await ask(url, to, path) : await followed(url, saved![1]!, ask, method === 'GET' || method === 'HEAD')
     } finally { if (!photo) inFlight-- }
   }
 
@@ -238,7 +281,7 @@ export function createBroker(options: BrokerOptions) {
     }
   }
 
-  async function send(url: URL, to: Destination, method: string, path: string, headers: Record<string, string>, body?: string, maxBytes = limits.responseBytes): Promise<RawResponse> {
+  async function send(url: URL, to: Destination, method: string, path: string, headers: Record<string, string>, body?: string, maxBytes = limits.responseBytes, keepCookies = true): Promise<RawResponse> {
     const secure = url.protocol === 'https:'
     const response = await options.respond?.({ url: url.origin + path, method, headers, body })
     if (response) {
@@ -269,7 +312,7 @@ export function createBroker(options: BrokerOptions) {
         res.on('error', () => reject(new Error(`${url.host} closed the connection.`)))
         res.on('end', () => {
           stats.bytesIn += size
-          for (const line of res.headers['set-cookie'] ?? []) {
+          for (const line of keepCookies ? res.headers['set-cookie'] ?? [] : []) {
             const [pair] = line.split(';')
             const at = pair.indexOf('=')
             if (at <= 0) continue
@@ -279,7 +322,6 @@ export function createBroker(options: BrokerOptions) {
           }
           const responseHeaders: Record<string, string> = {}
           for (const [name, value] of Object.entries(res.headers)) if (name !== 'set-cookie' && value !== undefined) responseHeaders[name] = String(value)
-          // Redirects are returned to the module, never followed.
           resolve({ status: res.statusCode ?? 0, headers: responseHeaders, body: Buffer.concat(chunks) })
         })
       })
@@ -490,10 +532,12 @@ export function createBroker(options: BrokerOptions) {
      * Fetches a picture a report names (HAK-210): a URL under the same rules as the module's own requests, secret
      * handles included. Undefined unless it answers 200 with an image. Displays ask for these, a wall of posters at once,
      * so they wait their turn as photos do instead of using the module's rate budget. The bytes never pass through the sandbox.
+     * With `runtime.pictures`, the URL may also be on any public website (HAK-614).
      */
     async image(reference: string, signal: AbortSignal) {
+      const url = URL.parse(reference)
       const done = await photoTurn()
-      try { return await fetchImage(JSON.stringify({ url: reference }), signal, limits.responseBytes) }
+      try { return await fetchImage(JSON.stringify({ url: reference }), signal, limits.pictureBytes, runtime.pictures && url && !devices.declared(url) ? () => websitePicture(url) : undefined) }
       finally { done() }
     },
     /**

@@ -18,6 +18,8 @@ For the MVP, the proposed approach is to run the trusted Home Assistant adapter 
 
 Each connection names its **provider kind**: `home-assistant` (native code in the server) or `extension` (an installed extension's sandboxed runtime module at `haku-runtime://<module>`, [ADR-041](../decisions/ADR-041-sandboxed-extension-code.md)). `apps/server/src/v1/modules/integrations/providers.ts` describes each kind once: where it runs, its address and sign-in, its capabilities and settings, what it serves (artwork, history, calendar ranges) and command spacing. Code outside the providers reads that description instead of checking a provider's name.
 
+A third kind, `haku`, is Haku reporting on itself (HAK-607). The server makes one such connection when it starts. It runs in the server and serves `haku.status.v1`, `haku.integrations.v1`, `haku.displays.v1` and `haku.updates.v1`, one resource each, for the built-in Haku status, Integrations, Displays and Updates widgets. It goes through the same lifecycle and catalog as any provider, but the Integrations page, Overview, the connection limit and the integration API leave it out (`managedIntegrationSql`). It reads only while a published widget or Studio uses its resources. Like every resource ([ADR-025](../decisions/ADR-025-server-wide-resources.md)), its reports are server-wide: an Editor who can edit any Space can show the names of all integrations and displays, though never their addresses or credentials. A connection counts as down once it has been out of `ready` for a minute, timed from `integrations.not_ready_since`.
+
 Every provider session reports in one event model (`provider-events.ts`): ready, catalog, resource changes, observations, baseline complete, change events and command results, plus how the session ended. The lifecycle, catalog and observations read the same events whichever kind produced them.
 
 ### Hardware and services without an API
@@ -25,6 +27,8 @@ Every provider session reports in one event model (`provider-events.ts`): ready,
 A new integration is an extension with a [runtime module](../sdk/runtime-modules.md). When something can't be reached over the network as it is, such as a USB sensor or a program with no API, run a small agent next to it that serves HTTP, WebSocket or MQTT on a LAN address, and read that agent from the module. The agent can be in any language and holds no Haku credential. The [sample temperature extension](../../examples/sample-temperature/README.md) has both halves. This replaced external WebSocket adapters, which Haku dialled over their own protocol until HAK-522 (21 December 2026).
 
 Weather and Immich come with Haku, from `extensions/`. Immich offers photos (albums, people, tags, favourites, On this day and the whole library) through an API key that can read but not change them. It also has two widgets with the key's own account in numbers, Photo library and Photos by month (HAK-605). Those need `asset.statistics` on the key, and show storage with `server.storage` and the account's name with `user.read`. A key without them still works for photos.
+
+Feeds comes with Haku too (HAK-615): up to 20 RSS or Atom links, each a resource, plus All feeds. It reads each feed about every 15 minutes, a few at a time, and asks only for changes when the site supports that. Its pictures may be on any website (`runtime.pictures`, HAK-614).
 
 Jellyfin, calendar providers, Beszel, and Singapore transit data remain integration candidates.
 

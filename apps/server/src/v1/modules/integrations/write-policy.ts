@@ -1,12 +1,13 @@
 import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { readIntegration } from './lifecycle-store.ts'
+import { managedIntegrationSql } from './providers.ts'
 
 export async function setIntegrationWritePolicy(db: PoolClient, id: string, allowDeviceControl: boolean) {
   const result = await db.query(`
     UPDATE haku_v1.integrations
     SET write_policy_id = CASE WHEN $2 THEN COALESCE(write_policy_id, gen_random_uuid()) ELSE NULL END
-    WHERE id = $1 AND retired_at IS NULL
+    WHERE id = $1 AND retired_at IS NULL AND ${managedIntegrationSql()}
   `, [id, allowDeviceControl])
   if (!result.rowCount) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
   return readIntegration(db, id)
