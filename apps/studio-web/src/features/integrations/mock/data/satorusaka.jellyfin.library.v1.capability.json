@@ -1,0 +1,52 @@
+{
+  "name": "satorusaka.jellyfin.library.v1",
+  "report": {
+    "type": "object",
+    "required": [
+      "server",
+      "movies",
+      "shows",
+      "episodes",
+      "songs",
+      "week",
+      "free",
+      "freeUnit",
+      "used"
+    ],
+    "properties": {
+      "server": {
+        "type": "string",
+        "maxLength": 64
+      },
+      "movies": {
+        "type": "number"
+      },
+      "shows": {
+        "type": "number"
+      },
+      "episodes": {
+        "type": "number"
+      },
+      "songs": {
+        "type": "number"
+      },
+      "week": {
+        "type": "string",
+        "maxLength": 32
+      },
+      "free": {
+        "type": "number",
+        "nullable": true
+      },
+      "freeUnit": {
+        "type": "string",
+        "maxLength": 4
+      },
+      "used": {
+        "type": "number",
+        "nullable": true
+      }
+    }
+  },
+  "actions": {}
+}

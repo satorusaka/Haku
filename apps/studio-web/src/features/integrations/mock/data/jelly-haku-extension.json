@@ -1,0 +1,95 @@
+{
+  "formatVersion": 1,
+  "id": "satorusaka.jellyfin",
+  "title": "Jellyfin",
+  "description": "Who is watching, where you left off and what’s new, from your own Jellyfin.",
+  "icon": "smart_display",
+  "repository": "satorusaka/haku-jellyfin",
+  "version": "1.0.1",
+  "compatibility": {
+    "serverMajor": 1,
+    "haku": "0.2.0"
+  },
+  "sdk": "0.2.2",
+  "widgets": [
+    {
+      "path": "release/satorusaka.jellyfin.continue.widget.json",
+      "sha256": "08724a3fc4e2df6458acd7d3db08cafb1d626b1aa3d1e05aaa70c0486f63aa1f"
+    },
+    {
+      "path": "release/satorusaka.jellyfin.library.widget.json",
+      "sha256": "64d826f4a597595a8d3d14253c9effd444dbe1212ae989de65da2689e149f1f8"
+    },
+    {
+      "path": "release/satorusaka.jellyfin.recent.widget.json",
+      "sha256": "d36f833820300373e9b72f9e75a9ccaeab8cd140dd313ffcb60650c932fa4701"
+    },
+    {
+      "path": "release/satorusaka.jellyfin.watching.widget.json",
+      "sha256": "486be5909ab76963950547226a266add4832c96976e1c0be7ec1983471396aff"
+    }
+  ],
+  "capabilities": [
+    {
+      "path": "release/satorusaka.jellyfin.added.v1.capability.json",
+      "sha256": "be65b0386e7e17b0c59dcff303c2ae4c506b65a14360afa5b31aeaf87199e892"
+    },
+    {
+      "path": "release/satorusaka.jellyfin.continue.v1.capability.json",
+      "sha256": "52c6a71b5a45629c06379d93e706a3cbd379f9f52c1258f2667eae05524d793e"
+    },
+    {
+      "path": "release/satorusaka.jellyfin.library.v1.capability.json",
+      "sha256": "bb4b423519d0e14dcbd2ad8015eb6eabbaa1a83d027763b5e5603acc4d7f4a4a"
+    },
+    {
+      "path": "release/satorusaka.jellyfin.watching.v1.capability.json",
+      "sha256": "6799df0b59e18a21fab385ff4661d08d952afd9c0d8ea400f20763e13c5d064d"
+    }
+  ],
+  "connection": {
+    "settings": [
+      {
+        "key": "address",
+        "label": "Jellyfin address",
+        "type": "address"
+      },
+      {
+        "key": "apiKey",
+        "label": "API key",
+        "secret": true
+      }
+    ],
+    "apiKey": {
+      "setting": "apiKey",
+      "create": {
+        "setting": "address",
+        "path": "/web/#/dashboard/keys"
+      }
+    }
+  },
+  "runtime": {
+    "module": {
+      "path": "release/runtime.js",
+      "sha256": "2a9c096aa86b0da5d753f762a42ae167d3bdfe17672fa38b5920f949b1e16abb"
+    },
+    "refreshSeconds": 15,
+    "local": [
+      {
+        "setting": "address",
+        "protocols": [
+          "http",
+          "https",
+          "ws",
+          "wss"
+        ],
+        "purpose": "Reads what is playing and what is in your library"
+      }
+    ],
+    "sendTo": {
+      "apiKey": [
+        "local:address"
+      ]
+    }
+  }
+}

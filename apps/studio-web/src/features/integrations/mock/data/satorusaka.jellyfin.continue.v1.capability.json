@@ -1,0 +1,84 @@
+{
+  "name": "satorusaka.jellyfin.continue.v1",
+  "report": {
+    "type": "object",
+    "required": [
+      "server",
+      "person",
+      "count",
+      "title",
+      "detail",
+      "percent",
+      "still",
+      "items"
+    ],
+    "properties": {
+      "server": {
+        "type": "string",
+        "maxLength": 64
+      },
+      "person": {
+        "type": "string",
+        "maxLength": 64
+      },
+      "count": {
+        "type": "number"
+      },
+      "title": {
+        "type": "string",
+        "maxLength": 120
+      },
+      "detail": {
+        "type": "string",
+        "maxLength": 64
+      },
+      "percent": {
+        "type": "number"
+      },
+      "still": {
+        "type": "string",
+        "maxLength": 512,
+        "format": "picture",
+        "nullable": true
+      },
+      "items": {
+        "type": "array",
+        "maxItems": 4,
+        "items": {
+          "type": "object",
+          "required": [
+            "title",
+            "detail",
+            "left",
+            "percent",
+            "still"
+          ],
+          "properties": {
+            "title": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "detail": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "left": {
+              "type": "string",
+              "maxLength": 24
+            },
+            "percent": {
+              "type": "number"
+            },
+            "still": {
+              "type": "string",
+              "maxLength": 512,
+              "format": "picture",
+              "nullable": true
+            }
+          }
+        }
+      }
+    }
+  },
+  "actions": {}
+}

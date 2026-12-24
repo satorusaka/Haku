@@ -1,0 +1,106 @@
+{
+  "formatVersion": 1,
+  "id": "satorusaka.kuma",
+  "title": "Uptime Kuma",
+  "description": "Which of your services are up, how they have been doing and what went wrong, from your own Uptime Kuma.",
+  "icon": "monitor_heart",
+  "repository": "satorusaka/haku-uptime-kuma",
+  "version": "1.0.1",
+  "compatibility": {
+    "serverMajor": 1,
+    "haku": "0.2.0"
+  },
+  "sdk": "0.2.2",
+  "widgets": [
+    {
+      "path": "release/satorusaka.kuma.headline.widget.json",
+      "sha256": "a93f6a82568e85a5c0a6522def287099daadebc7c239ebfb0dfa1e973612be72"
+    },
+    {
+      "path": "release/satorusaka.kuma.heartbeats.widget.json",
+      "sha256": "080e8ae1743b8f3ecac801739187f675bac763bb6fce8cba22d527049602f006"
+    },
+    {
+      "path": "release/satorusaka.kuma.incidents.widget.json",
+      "sha256": "8e704505e98f1b986cf8b5756fc4363cd57aa114289a34c2aad8bdc1a3b84ff1"
+    },
+    {
+      "path": "release/satorusaka.kuma.service.widget.json",
+      "sha256": "7a4a0107cd8674ccf45d0e837d1d65c78c704bfcbded37f3d6668307a2863153"
+    }
+  ],
+  "capabilities": [
+    {
+      "path": "release/satorusaka.kuma.incidents.v1.capability.json",
+      "sha256": "ae43680281c474b2b09c8a8ae5e8b285d477fe998b83e8ed667fc1f7b5aa31d7"
+    },
+    {
+      "path": "release/satorusaka.kuma.overview.v1.capability.json",
+      "sha256": "f68e61ec7233ba111e7078bed31649411790dd5f3b4b2da63e8ccfa8f5f028d7"
+    },
+    {
+      "path": "release/satorusaka.kuma.service.v1.capability.json",
+      "sha256": "611451d47b50267d646b4b83a6fe9fdcd8ae51426a4d2b19f022fe508d21c64c"
+    }
+  ],
+  "connection": {
+    "settings": [
+      {
+        "key": "address",
+        "label": "Uptime Kuma address",
+        "type": "address"
+      },
+      {
+        "key": "username",
+        "label": "User name",
+        "help": "Version 3 has no use for it: enter anything."
+      },
+      {
+        "key": "password",
+        "label": "Password or API key",
+        "help": "Your password for version 2, an API key for version 3.",
+        "secret": true
+      }
+    ]
+  },
+  "runtime": {
+    "module": {
+      "path": "release/runtime.js",
+      "sha256": "3b69c841aeeddc0938c91ad791b9cb0c73c1dffedf13b365f70caa5188348399"
+    },
+    "refreshSeconds": 60,
+    "live": "used",
+    "local": [
+      {
+        "setting": "address",
+        "protocols": [
+          "http",
+          "https",
+          "ws",
+          "wss"
+        ],
+        "purpose": "Reads your services from Uptime Kuma"
+      }
+    ],
+    "sendTo": {
+      "password": [
+        "local:address"
+      ]
+    },
+    "history": [
+      {
+        "kind": "sample",
+        "windows": [
+          "6h",
+          "24h",
+          "7d"
+        ],
+        "resolutions": [
+          "raw",
+          "hour"
+        ],
+        "maxItems": 400
+      }
+    ]
+  }
+}

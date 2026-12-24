@@ -1,0 +1,278 @@
+{
+  "name": "satorusaka.kuma.overview.v1",
+  "report": {
+    "type": "object",
+    "required": [
+      "state",
+      "up",
+      "down",
+      "total",
+      "words",
+      "short",
+      "reason",
+      "since",
+      "month",
+      "bars",
+      "services"
+    ],
+    "properties": {
+      "state": {
+        "type": "string",
+        "maxLength": 12,
+        "enum": [
+          "up",
+          "slow",
+          "down",
+          "maintenance",
+          "paused"
+        ]
+      },
+      "up": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "down": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "total": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "words": {
+        "type": "string",
+        "maxLength": 80
+      },
+      "short": {
+        "type": "string",
+        "maxLength": 80
+      },
+      "reason": {
+        "type": "string",
+        "maxLength": 80
+      },
+      "since": {
+        "type": "string",
+        "maxLength": 32,
+        "nullable": true
+      },
+      "month": {
+        "type": "string",
+        "maxLength": 8
+      },
+      "bars": {
+        "type": "object",
+        "required": [
+          "down",
+          "slow",
+          "all"
+        ],
+        "properties": {
+          "down": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "slow": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "all": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "services": {
+        "type": "array",
+        "maxItems": 36,
+        "items": {
+          "type": "object",
+          "required": [
+            "id",
+            "name",
+            "state",
+            "day",
+            "since",
+            "checks",
+            "pinSmall",
+            "pinWide",
+            "pinLarge"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 16
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "state": {
+              "type": "string",
+              "maxLength": 12,
+              "enum": [
+                "up",
+                "slow",
+                "down",
+                "maintenance",
+                "paused"
+              ]
+            },
+            "day": {
+              "type": "string",
+              "maxLength": 8
+            },
+            "since": {
+              "type": "string",
+              "maxLength": 32,
+              "nullable": true
+            },
+            "checks": {
+              "type": "object",
+              "required": [
+                "from",
+                "w0a",
+                "w0b",
+                "w1a",
+                "w1b",
+                "w2a",
+                "w2b",
+                "d0a",
+                "d0b",
+                "d1a",
+                "d1b",
+                "d2a",
+                "d2b",
+                "d3a",
+                "d3b",
+                "d4a",
+                "d4b",
+                "d5a",
+                "d5b",
+                "m0a",
+                "m0b"
+              ],
+              "properties": {
+                "from": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "w0a": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "w0b": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "w1a": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "w1b": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "w2a": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "w2b": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "d0a": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "d0b": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "d1a": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "d1b": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "d2a": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "d2b": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "d3a": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "d3b": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "d4a": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "d4b": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "d5a": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "d5b": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "m0a": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "m0b": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                }
+              }
+            },
+            "pinSmall": {
+              "type": "boolean"
+            },
+            "pinWide": {
+              "type": "boolean"
+            },
+            "pinLarge": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    }
+  },
+  "actions": {}
+}

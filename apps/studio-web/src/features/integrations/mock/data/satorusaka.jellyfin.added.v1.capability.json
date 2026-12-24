@@ -1,0 +1,66 @@
+{
+  "name": "satorusaka.jellyfin.added.v1",
+  "report": {
+    "type": "object",
+    "required": [
+      "server",
+      "count",
+      "title",
+      "detail",
+      "still",
+      "items"
+    ],
+    "properties": {
+      "server": {
+        "type": "string",
+        "maxLength": 64
+      },
+      "count": {
+        "type": "number"
+      },
+      "title": {
+        "type": "string",
+        "maxLength": 120
+      },
+      "detail": {
+        "type": "string",
+        "maxLength": 64
+      },
+      "still": {
+        "type": "string",
+        "maxLength": 512,
+        "format": "picture",
+        "nullable": true
+      },
+      "items": {
+        "type": "array",
+        "maxItems": 8,
+        "items": {
+          "type": "object",
+          "required": [
+            "title",
+            "detail",
+            "poster"
+          ],
+          "properties": {
+            "title": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "detail": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "poster": {
+              "type": "string",
+              "maxLength": 512,
+              "format": "picture",
+              "nullable": true
+            }
+          }
+        }
+      }
+    }
+  },
+  "actions": {}
+}

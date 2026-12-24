@@ -1,0 +1,81 @@
+{
+  "name": "satorusaka.beszel.server.v1",
+  "report": {
+    "type": "object",
+    "required": [
+      "name",
+      "status",
+      "cpu",
+      "memory",
+      "disk",
+      "temperature",
+      "uptime",
+      "uptimeUnit",
+      "since",
+      "day"
+    ],
+    "properties": {
+      "name": {
+        "type": "string",
+        "maxLength": 64
+      },
+      "status": {
+        "type": "string",
+        "maxLength": 8,
+        "enum": [
+          "up",
+          "down",
+          "paused",
+          "pending"
+        ]
+      },
+      "cpu": {
+        "type": "number",
+        "nullable": true
+      },
+      "memory": {
+        "type": "number",
+        "nullable": true
+      },
+      "disk": {
+        "type": "number",
+        "nullable": true
+      },
+      "temperature": {
+        "type": "number",
+        "nullable": true
+      },
+      "uptime": {
+        "type": "number",
+        "nullable": true
+      },
+      "uptimeUnit": {
+        "type": "string",
+        "maxLength": 8,
+        "nullable": true
+      },
+      "since": {
+        "type": "string",
+        "maxLength": 32,
+        "nullable": true
+      },
+      "day": {
+        "type": "array",
+        "maxItems": 24,
+        "items": {
+          "type": "object",
+          "required": [
+            "cpu"
+          ],
+          "properties": {
+            "cpu": {
+              "type": "number",
+              "nullable": true
+            }
+          }
+        }
+      }
+    }
+  },
+  "actions": {}
+}

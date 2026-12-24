@@ -24,6 +24,7 @@ const IntegrationDetail = lazy(() => import("@/features/integrations/integration
 const ReplaceIntegration = lazy(() => import("@/features/integrations/replace-integration"))
 const AddIntegration = lazy(() => import("@/features/integrations/add-integration"))
 const SetupEntry = lazy(() => import("@/features/setup/setup").then(module => ({ default: module.SetupEntry })))
+const IntegrationsMock = lazy(() => import("@/features/integrations/mock/pages"))
 const Setup = lazy(() => import("@/features/setup/setup"))
 const Overview = lazy(() => import("@/features/overview/overview"))
 const Extensions = lazy(() => import("@/features/extensions/extensions").then(module => ({ default: () => <module.default /> })))
@@ -107,6 +108,7 @@ export function App() {
         <Route path="/settings" element={<OwnerRoute screen={HouseholdSettings} />} />
         <Route path="/settings/calendars" element={<OwnerRoute screen={HouseholdCalendars} />} />
         <Route path="/activity" element={<OwnerRoute screen={OwnerActivity} />} />
+        <Route path="/integrations-mock/:page" element={<Suspense fallback={null}><IntegrationsMock /></Suspense>} />
         <Route path="/integrations" element={<OwnerRoute screen={Integrations} />} />
         <Route path="/integrations/new" element={<OwnerRoute screen={AddIntegration} />} />
         <Route path="/integrations/:integrationId/replace" element={<OwnerRoute screen={ReplaceIntegration} />} />

@@ -1,0 +1,99 @@
+{
+  "formatVersion": 1,
+  "id": "satorusaka.beszel",
+  "title": "Beszel",
+  "description": "Your servers and containers, from your own Beszel hub.",
+  "icon": "dns",
+  "repository": "satorusaka/haku-beszel",
+  "version": "1.0.0",
+  "compatibility": {
+    "serverMajor": 1
+  },
+  "sdk": "0.2.0",
+  "widgets": [
+    {
+      "path": "release/satorusaka.beszel.containers.widget.json",
+      "sha256": "58765cb8536d95f2fd7c30b219b041788b6ce607b6717be88c8777b38eb722a9"
+    },
+    {
+      "path": "release/satorusaka.beszel.server.widget.json",
+      "sha256": "fdc7312f385b643f5889df1165780f15f8d7fc03891e773f7ee32f1b5226e3fe"
+    },
+    {
+      "path": "release/satorusaka.beszel.servers.widget.json",
+      "sha256": "89f10ca2641f6ac10b54ca861229c4a997b7c5ec3a4e9812c8e2dc287869ccaa"
+    }
+  ],
+  "capabilities": [
+    {
+      "path": "release/satorusaka.beszel.containers.v1.capability.json",
+      "sha256": "f98d1603008fa5c2b344f50c7bf0e26f4e96aba0dbddbe9f4f1e42aa8292b5e7"
+    },
+    {
+      "path": "release/satorusaka.beszel.server.v1.capability.json",
+      "sha256": "04e811fa2bb5cce95cfde29fbe7bc15bdd221238f0c35d1492b7f96f55cd258a"
+    },
+    {
+      "path": "release/satorusaka.beszel.servers.v1.capability.json",
+      "sha256": "d633c0846c0a03916f95ef620c10b3c0d71aa3307d90f010298c7f06f135194a"
+    }
+  ],
+  "connection": {
+    "settings": [
+      {
+        "key": "address",
+        "label": "Hub address",
+        "type": "address"
+      },
+      {
+        "key": "apiKey",
+        "label": "API key",
+        "secret": true,
+        "maxLength": 512
+      }
+    ],
+    "apiKey": {
+      "setting": "apiKey",
+      "create": {
+        "setting": "address",
+        "path": "/settings/api-keys"
+      }
+    }
+  },
+  "runtime": {
+    "module": {
+      "path": "release/runtime.js",
+      "sha256": "a527f48c6a86cacec83d8698191b237f8a69be57968b1b5b1afa68a94e6bc2a4"
+    },
+    "refreshSeconds": 30,
+    "local": [
+      {
+        "setting": "address",
+        "protocols": [
+          "http",
+          "https"
+        ],
+        "purpose": "Reads your servers from Beszel"
+      }
+    ],
+    "sendTo": {
+      "apiKey": [
+        "local:address"
+      ]
+    },
+    "history": [
+      {
+        "kind": "sample",
+        "windows": [
+          "6h",
+          "24h",
+          "7d"
+        ],
+        "resolutions": [
+          "raw"
+        ],
+        "maxItems": 288
+      }
+    ]
+  }
+}

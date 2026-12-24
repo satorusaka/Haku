@@ -1,0 +1,113 @@
+{
+  "name": "satorusaka.jellyfin.watching.v1",
+  "report": {
+    "type": "object",
+    "required": [
+      "server",
+      "count",
+      "converting",
+      "people",
+      "more",
+      "title",
+      "detail",
+      "percent",
+      "still",
+      "items"
+    ],
+    "properties": {
+      "server": {
+        "type": "string",
+        "maxLength": 64
+      },
+      "count": {
+        "type": "number"
+      },
+      "converting": {
+        "type": "number"
+      },
+      "people": {
+        "type": "string",
+        "maxLength": 160
+      },
+      "more": {
+        "type": "string",
+        "maxLength": 8
+      },
+      "title": {
+        "type": "string",
+        "maxLength": 120
+      },
+      "detail": {
+        "type": "string",
+        "maxLength": 120
+      },
+      "percent": {
+        "type": "number",
+        "nullable": true
+      },
+      "still": {
+        "type": "string",
+        "maxLength": 512,
+        "format": "picture",
+        "nullable": true
+      },
+      "items": {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+          "type": "object",
+          "required": [
+            "title",
+            "person",
+            "device",
+            "poster",
+            "percent",
+            "left",
+            "paused",
+            "converting",
+            "how"
+          ],
+          "properties": {
+            "title": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "person": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "device": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "poster": {
+              "type": "string",
+              "maxLength": 512,
+              "format": "picture",
+              "nullable": true
+            },
+            "percent": {
+              "type": "number",
+              "nullable": true
+            },
+            "left": {
+              "type": "string",
+              "maxLength": 24
+            },
+            "paused": {
+              "type": "boolean"
+            },
+            "converting": {
+              "type": "boolean"
+            },
+            "how": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        }
+      }
+    }
+  },
+  "actions": {}
+}
