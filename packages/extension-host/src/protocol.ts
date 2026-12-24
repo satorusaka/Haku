@@ -14,6 +14,8 @@ export type RunnerLimits = {
   wallMs: number
   resultBytes: number
   responseBytes: number
+  /** The largest picture of a report Haku fetches: a news site may only have the full-size one (HAK-614). */
+  pictureBytes: number
   /** The largest photo Haku fetches for a photo source, and how many it fetches at once (HAK-542). */
   photoBytes: number
   photosInFlight: number
@@ -28,7 +30,7 @@ export type RunnerLimits = {
 export const defaultRunnerLimits: RunnerLimits = {
   heapBytes: 32 * 1024 * 1024, wasmBytes: 48 * 1024 * 1024, stackBytes: 192 * 1024,
   loadCpuMs: 1000, catalogCpuMs: 2000, resolveCpuMs: 5000, callCpuMs: 250, wallMs: 15_000, resultBytes: 256 * 1024,
-  responseBytes: 2 * 1024 * 1024, photoBytes: 25 * 1024 * 1024, photosInFlight: 4, calendarBytes: 10 * 1024 * 1024, requestMs: 10_000, inFlight: 4, burst: 300, perMinute: 600,
+  responseBytes: 2 * 1024 * 1024, pictureBytes: 10 * 1024 * 1024, photoBytes: 25 * 1024 * 1024, photosInFlight: 4, calendarBytes: 10 * 1024 * 1024, requestMs: 10_000, inFlight: 4, burst: 300, perMinute: 600,
 }
 
 export type RunnerHandler = 'catalog' | 'refresh' | 'follow' | 'invoke' | 'message' | 'history' | 'calendar' | 'options' | 'check' | 'browse' | 'search' | 'resolve'

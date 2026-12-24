@@ -15,7 +15,7 @@ Extensions have a new look, and show what an update brings before you install it
 - **Discover:** browse extensions in a redesigned list or a grid, with their widgets shown before you install. A refresh button checks for new releases.
 - **Extension pages:** see an extension’s widgets, access, connections and earlier versions in one place. Installed also shows memory use. Extensions can have their own icon, but Haku 0.1 can’t install a release that includes one.
 - **For extension developers:** start with `npx haku-sdk init`, then try your own extension from a file before you publish it, with `haku pack` and Developer mode under Extensions › Sources. `haku-sdk` has ready-made buttons, also for each row of a list, and lists with pages. Widgets can show pictures such as posters, and an extension can name the oldest Haku it works on.
-- **Immich widgets:** Photo library counts your photos, videos, albums and people, and Photos by month shows the last year. Turn on `asset.statistics`, `server.storage` and `user.read` for your Immich key to fill them in.
+- **New widgets:** Feeds shows headlines from news sites and blogs by RSS, with pictures. Immich counts your photo library and shows the last year by month: turn on `asset.statistics`, `server.storage` and `user.read` for its key.
 - **About:** shows the database version. The Diagnostics page is gone, because Overview, Integrations and About cover it.
 
 ## 0.1.0

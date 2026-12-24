@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import {
-  runtimeEventsSchema, runtimeHistorySchema, runtimeIssues, runtimeLiveSchema, runtimeLocalSchema, v1ExtensionConnectionSettingTypes, connectionSettingsMax, runtimeOAuthIssues, runtimeOAuthSchema, runtimeNetworkSchema, runtimePhotosSchema, runtimeRefreshSecondsSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema,
+  runtimeEventsSchema, runtimeHistorySchema, runtimeIssues, runtimeLiveSchema, runtimeLocalSchema, v1ExtensionConnectionSettingTypes, connectionSettingsMax, runtimeOAuthIssues, runtimeOAuthSchema, runtimeNetworkSchema, runtimePhotosSchema, runtimePicturesSchema, runtimeRefreshSecondsSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema,
 } from '@haku/contracts'
 import type { V1ExtensionManifest } from '@haku/contracts'
 import { z } from 'zod'
@@ -40,6 +40,8 @@ export const runtimeDeclarationSchema = z.strictObject({
   events: runtimeEventsSchema.default([]),
   /** Photos the module offers (HAK-542). */
   photos: runtimePhotosSchema.optional(),
+  /** Pictures from any public website (HAK-614). */
+  pictures: runtimePicturesSchema.optional(),
 }).superRefine((runtime, context) => {
   runtime.settings.forEach((setting, index) => {
     if (!setting.secret && setting.sendTo.length) context.addIssue({ code: 'custom', path: ['settings', index, 'sendTo'], message: 'Only a secret setting has sendTo.' })
@@ -74,7 +76,7 @@ export function runtimeDeclarationFromManifest(manifest: V1ExtensionManifest): R
     refreshSeconds: runtime.refreshSeconds, live: runtime.live, network: runtime.network, local: runtime.local,
     household: runtime.location?.precision ?? 'none',
     settings: (manifest.connection?.settings ?? []).map(setting => ({ key: setting.key, type: setting.type ?? 'text', secret: setting.secret, sendTo: runtime.sendTo[setting.key] ?? [] })),
-    storageBytes: runtime.storageBytes, actions: runtime.actions, apiKey: manifest.connection?.apiKey?.setting, oauth: runtime.oauth, history: runtime.history, calendar: runtime.calendar, events: runtime.events, photos: runtime.photos,
+    storageBytes: runtime.storageBytes, actions: runtime.actions, apiKey: manifest.connection?.apiKey?.setting, oauth: runtime.oauth, history: runtime.history, calendar: runtime.calendar, events: runtime.events, photos: runtime.photos, pictures: runtime.pictures,
   })
 }
 
