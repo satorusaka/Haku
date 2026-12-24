@@ -13,7 +13,7 @@ afterEach(() => { vi.restoreAllMocks() })
 
 const text = { secret: false, required: true, maxLength: 256 }
 const provider: IntegrationProvider = {
-  id: "photos", kind: "extension", extensionId: "photos", title: "Immich", description: null, icon: null, builtIn: false, credit: null, connections: 0,
+  id: "photos", kind: "extension", extensionId: "photos", title: "Immich", description: null, icon: null, builtIn: false, credit: null, guide: null, connections: 0,
   endpoint: "haku-runtime://example.photos", address: null, signsInAtAddress: false, token: null, controls: false, household: false, testableSettings: [],
   apiKey: { setting: "apiKey", create: { setting: "address", path: "/user-settings?isOpen=api-keys", scheme: "http" } },
   settings: [{ ...text, key: "address", label: "Server address", type: "address" }, { ...text, key: "apiKey", label: "API key", type: "text", secret: true }],
@@ -41,6 +41,17 @@ it("links to the page that creates a key once the address is typed, and shows a 
   await waitFor(() => expect(document.activeElement).toBe(key))
   fireEvent.change(key, { target: { value: "another" } })
   expect(screen.queryByText("Turn on album.read for this key.")).toBeNull()
+})
+
+it("links to the setup guide of an extension that has one", async () => {
+  const guide = "https://github.com/example/photos#set-it-up"
+  const connect = (guide: string | null) => <Connect provider={{ ...provider, guide }} phone={false} open onOpenChange={() => {}} finalFocus={() => null} onDismissed={() => {}} />
+  const { unmount } = show(connect(guide))
+  expect((await screen.findByRole("link", { name: "Setup guide" })).getAttribute("href")).toBe(guide)
+  unmount()
+  show(connect(null))
+  await screen.findByRole("textbox", { name: "Server address" })
+  expect(screen.queryByRole("link", { name: "Setup guide" })).toBeNull()
 })
 
 it("replaces a key only once it is accepted", async () => {

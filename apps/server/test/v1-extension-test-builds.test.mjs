@@ -209,6 +209,8 @@ test('a test build changes freely under one version, until that version is publi
   const { id } = first.extension
   const [active] = await list()
   assert.equal(active.testBuild.file, 'buses.haku')
+  const guide = async () => (await call('GET', '/integration-providers')).items.find(item => item.extensionId === id).guide
+  assert.equal(await guide(), null, 'Its repository may not be there yet.')
   v1ExtensionDetailSchema.parse(await call('GET', '/extensions/installed/' + id))
   assert.deepEqual((await call('GET', '/widgets?limit=100')).items.map(item => item.extension), [{ id, title: 'Buses', version: '1.0.0' }])
   assert.deepEqual(await call('GET', `/extensions/installed/${id}/update`), { update: null }, 'Its repository has no release, or doesn’t exist.')
@@ -229,6 +231,7 @@ test('a test build changes freely under one version, until that version is publi
   const { update, result } = await takePublished(first.extension, '1.0.0')
   assert.deepEqual(update.runtimeWidening.map(item => item.kind), ['code'], 'The published version asks for itself: nothing was approved before the test builds.')
   assert.deepEqual([result.extension.activeVersion, result.extension.githubId, result.extension.testBuild, result.extension.previousVersion], ['1.0.0', '404', null, null])
+  assert.equal(await guide(), `https://github.com/${repository}#set-it-up`)
   assert.equal((await call('GET', '/capabilities')).items[0].report.properties.count.maximum, 20)
   assert.equal((await call('GET', '/widgets?limit=100')).items[0].title, 'Published')
   assert.deepEqual(await rows('SELECT version FROM haku_v1.extension_releases'), [{ version: '1.0.0' }])

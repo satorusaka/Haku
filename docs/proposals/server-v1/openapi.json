@@ -20581,7 +20581,8 @@
           "testableSettings",
           "controls",
           "household",
-          "credit"
+          "credit",
+          "guide"
         ],
         "properties": {
           "id": {
@@ -20775,6 +20776,13 @@
           },
           "household": {
             "type": "boolean"
+          },
+          "guide": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The README of an extension from GitHub, at its setup steps."
           },
           "credit": {
             "anyOf": [

@@ -243,6 +243,9 @@ export function Connect({ provider, returned, phone, open, onOpenChange, finalFo
         : <Button variant="jade" type="submit" form={formId} loading={busy}>{busy ? "Testing…" : "Add integration"}</Button>}
     </>}>
     {!added && <form id={formId} onSubmit={event => void submit(event)} className="grid gap-4" noValidate>
+      {provider.guide && <a href={provider.guide} target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-1 text-sm underline underline-offset-2">
+        Setup guide<StudioIcon icon={ArrowUpRight01Icon} aria-hidden className="size-3.5" />
+      </a>}
       <Field invalid={submitted && !validName}>
         <FieldLabel>Name <span className="text-haku-secondary">(optional)</span></FieldLabel>
         <Input ref={name} value={config.name} onChange={event => change("name", event.target.value)}

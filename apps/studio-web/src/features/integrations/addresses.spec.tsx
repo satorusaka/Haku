@@ -13,7 +13,7 @@ beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }) })
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 const provider: IntegrationProvider = {
-  id: "calendar", kind: "extension", extensionId: "calendar", title: "Calendar", description: null, icon: null, builtIn: true, credit: null, connections: 1,
+  id: "calendar", kind: "extension", extensionId: "calendar", title: "Calendar", description: null, icon: null, builtIn: true, credit: null, guide: null, connections: 1,
   endpoint: "haku-runtime://haku.calendar-links", address: null, signsInAtAddress: false, token: null, controls: false, household: false, testableSettings: [], apiKey: null,
   settings: [{
     key: "calendars", label: "Calendars", help: "Haku only reads it.", type: "addresses", maxItems: 3, required: true, secret: false, maxLength: 256,

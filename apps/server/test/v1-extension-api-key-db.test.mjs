@@ -105,6 +105,7 @@ test('an API key is checked on connecting and on replacing, and waits for the Ow
   // Studio learns which setting is the key, and where to create one.
   const providers = (await owner('GET', '/integration-providers')).items.map(item => v1IntegrationProviderSchema.parse(item))
   assert.deepEqual(providers.map(item => item.apiKey), [null, { setting: 'apiKey', create: { setting: 'address', path: '/settings/api-keys', scheme: 'http' } }])
+  assert.deepEqual(providers.map(item => item.guide), [null, `https://github.com/${repository}#set-it-up`])
 
   const add = (apiKey, status) => owner('POST', '/integrations', { name: 'Read later', kind: 'extension', endpoint: 'haku-runtime://demo.read-later', extensionId: extension.id,
     settings: { address: 'articles.lan:8080', apiKey } }, status)
