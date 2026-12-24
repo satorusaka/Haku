@@ -9,6 +9,12 @@ export const meta = () => [
 
 const action = 'inline-flex h-9 items-center rounded-[0.625rem] px-3.5 text-sm font-medium transition-colors'
 
+// Both themes' pictures are on the page. Lazy loading keeps the hidden one from downloading.
+const picture = {
+  width: 2376, height: 696, loading: 'lazy' as const,
+  alt: 'Haku widgets on a green background: a clock, a calendar, the weather, bus arrivals, news, music, films, lights, air conditioning, energy use and servers',
+}
+
 export default function Home() {
   const options = baseOptions()
   return (
@@ -21,10 +27,15 @@ export default function Home() {
           <Link href="/docs/extend/make-an-extension" className={`${action} border hover:bg-fd-accent`}>Build an extension</Link>
         </div>
       </div>
-      <div className="mt-14 flex justify-center px-4 pb-16 md:mt-16">
-        <img src="/display.webp" width={1320} height={778} className="h-auto w-full max-w-[48.75rem]"
-          alt="A display with a calendar, a clock, the weather, music, and controls for the air conditioner, a fan and a lamp" />
+      <div className="mt-14 border-y md:mt-16">
+        <img src="/displays-dark.webp" {...picture} className="hidden h-174 w-full object-cover dark:block" />
+        <img src="/displays-light.webp" {...picture} className="h-174 w-full object-cover dark:hidden" />
       </div>
+      <p className="mx-auto max-w-3xl px-4 py-6 text-center text-xs text-balance text-fd-muted-foreground [&_a]:underline [&_a]:underline-offset-2">
+        Film posters © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a> and <a href="https://creativecommons.org/licenses/by/4.0/">4.0</a>.
+        Photos by <a href="https://unsplash.com/@vidarnm">Vidar Nordli-Mathisen</a> and <a href="https://unsplash.com/@intricateexplorer">Intricate Explorer</a>.
+        Music from the <a href="https://opengoldbergvariations.org/">Open Goldberg Variations</a>.
+      </p>
     </HomeLayout>
   )
 }
