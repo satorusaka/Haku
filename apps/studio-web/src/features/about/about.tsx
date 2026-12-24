@@ -3,6 +3,7 @@ import { ArrowUpRight01Icon, BookOpen01Icon, Bug01Icon, Copy01Icon, GithubIcon, 
 import type { IconSvgElement } from "@hugeicons/react"
 import { useEffect, useState } from "react"
 import { problemMessage } from "@/api/errors"
+import { dotted } from "@/components/haku/dotted"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -61,7 +62,7 @@ export default function About() {
             <Button variant="jade" render={<a href={releases.data.latest.url} {...newTab} />}>See what’s new<StudioIcon icon={ArrowUpRight01Icon} aria-hidden /></Button>}
         </div>
       </div>
-      <div aria-hidden className="h-64 min-w-0 bg-haku-canvas bg-[radial-gradient(var(--haku-studio-divider)_1px,transparent_1px)] bg-size-[20px_20px] max-md:order-first md:h-[26rem] md:p-5 [&>div]:overflow-visible">
+      <div aria-hidden className={cn("h-64 min-w-0 max-md:order-first md:h-[26rem] md:p-5 [&>div]:overflow-visible", dotted)}>
         <Wall><div className="absolute inset-0 grid place-content-center justify-items-center gap-7 font-haku text-white">
           <img src={mark} alt="" className="size-32" />
           <p className="text-[56px] leading-none font-light">Haku</p>

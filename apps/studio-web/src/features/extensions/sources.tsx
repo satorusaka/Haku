@@ -2,6 +2,7 @@ import { Delete02Icon, GithubIcon, PuzzleIcon, ReloadIcon } from "@hugeicons/cor
 import type { ReactNode } from "react"
 import { Link } from "react-router"
 import { problemMessage } from "@/api/errors"
+import { DottedGap } from "@/components/haku/dotted"
 import { EmptyState } from "@/components/haku/empty-state"
 import { StudioIcon } from "@/components/haku/icon"
 import { PageHeader } from "@/components/haku/page-header"
@@ -15,7 +16,7 @@ import { useEntries } from "./discover"
 import { ExtensionIcon } from "./extension-icon"
 import { GitHubAccount } from "./github-account"
 import { Developer } from "./test-build"
-import { dotted, inset, Status } from "./updates"
+import { inset, Status } from "./updates"
 
 const catalogStates = {
   ready: <Status tone="positive">Reachable</Status>,
@@ -68,7 +69,7 @@ function Source({ icon, title, detail, aside, children }: { icon: ReactNode; tit
       {children.length > 0 ? <ul className={cn("pt-1 pb-2", inset)}>{children}</ul>
         : <p className={cn("py-5 text-sm text-haku-secondary", inset)}>{title === "Your repositories" ? "No repositories added" : "No extensions"}</p>}
     </section>
-    <div aria-hidden className={cn("h-6 border-y border-haku-divider-subtle", dotted)} />
+    <DottedGap />
   </>
 }
 

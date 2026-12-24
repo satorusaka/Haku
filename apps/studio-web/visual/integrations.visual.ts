@@ -1058,3 +1058,18 @@ test("a connection nothing uses has nothing to replace", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Nothing uses this integration" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Review" })).toHaveCount(0)
 })
+
+test("Settings opened by its address never shows Overview first, so a first press isn't lost (HAK-658)", async ({ page }) => {
+  await mockIntegrations(page)
+  await page.addInitScript(() => {
+    let pressed = false
+    // The very first device control switch on the page, in the frame it appears.
+    new MutationObserver(() => {
+      const control = document.querySelector<HTMLElement>('[role=switch][aria-label="Device control"]')
+      if (control && !pressed) { pressed = true; control.click() }
+    }).observe(document, { childList: true, subtree: true })
+  })
+  await page.goto(`integrations/${incumbent}?tab=settings`)
+  await expect(page.getByRole("dialog", { name: "Allow device control for Home Assistant · Home?" })).toBeVisible()
+  await expect(page.getByRole("tab", { name: "Settings", includeHidden: true })).toHaveAttribute("aria-selected", "true")
+})

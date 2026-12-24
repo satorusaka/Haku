@@ -2,6 +2,7 @@ import { CheckmarkCircle02Icon, PuzzleIcon, ReloadIcon, Rocket01Icon } from "@hu
 import { Fragment, useState, type ReactNode } from "react"
 import { Link } from "react-router"
 import { problemMessage } from "@/api/errors"
+import { DottedGap } from "@/components/haku/dotted"
 import { EmptyState } from "@/components/haku/empty-state"
 import { StudioIcon } from "@/components/haku/icon"
 import { PageHeader } from "@/components/haku/page-header"
@@ -89,7 +90,6 @@ function lastChecked(installed: InstalledExtension[]) {
 }
 
 export const inset = "px-4 sm:px-6 lg:px-10"
-export const dotted = "bg-haku-canvas bg-[radial-gradient(var(--haku-studio-divider)_1px,transparent_1px)] bg-size-[20px_20px]"
 
 /** What happens to a waiting update, in a few words: why it waits, or when it installs. */
 export function candidateNote(candidate: NonNullable<UpdateState["candidate"]>) {
@@ -132,7 +132,7 @@ export function UpdatesPage({ query }: { query: ReturnType<typeof useInstalledEx
           : !available.length && <div className={cn("py-6", inset)}><EmptyState icon={<StudioIcon icon={CheckmarkCircle02Icon} />} title="Everything’s up to date" /></div>}
         {available.map(item => <Fragment key={item.id}>
           <UpdateBlock extension={item} onDone={setNotice} />
-          <div aria-hidden className={cn("h-6 border-y border-haku-divider-subtle", dotted)} />
+          <DottedGap />
         </Fragment>)}
         {(changes.length > 0 || skipped.length > 0) && <section aria-label="History" className={cn("border-b border-haku-divider-subtle pt-6 pb-3", !available.length && "border-t", inset)}>
           <h2 className="text-sm font-medium">History</h2>
