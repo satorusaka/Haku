@@ -3,7 +3,7 @@ title: Reverse proxy
 description: Give Haku an HTTPS address with Caddy, nginx or another proxy.
 ---
 
-Haku listens on `127.0.0.1:3000`. Your proxy handles HTTPS and passes the whole address on to it, WebSockets included. Use a certificate your displays trust.
+Haku listens on `127.0.0.1:3000`. Your proxy handles HTTPS and passes everything on to it, WebSockets included. Use a certificate your displays trust.
 
 ## Caddy
 
@@ -13,11 +13,9 @@ haku.example.com {
 }
 ```
 
-Caddy passes WebSockets on by itself.
-
 ## nginx
 
-Start from the [nginx example](../../../../deploy/nginx.conf). It turns on WebSockets, allows 75 seconds without traffic and accepts uploads of up to 20 MB. In Nginx Proxy Manager, turn on **Websockets Support** and allow the same waiting time.
+Start from the [nginx example](../../../../deploy/nginx.conf). In Nginx Proxy Manager, turn on **Websockets Support**, and allow 75 seconds without traffic.
 
 ## A proxy on another server
 
@@ -25,8 +23,8 @@ Set `HAKU_BIND_ADDRESS` in `.env` to this server's private address, and point th
 
 ## A proxy in Docker
 
-On the same server, a proxy in a container can join Haku's outbound network, `<project>_egress`, and use `http://haku:8080`. `<project>` is the name of the folder that holds `compose.yaml`, unless you chose another project name.
+On the same server, a proxy in a container can join Haku's `<project>_egress` network and use `http://haku:8080`. `<project>` is the name of Haku's folder, unless you chose another.
 
 ## Visitors' addresses
 
-Haku ignores forwarded headers until you say which proxies to trust. Set `HAKU_TRUSTED_PROXIES` to the proxy's address as Haku sees it, which Docker can change. Separate several with commas.
+To let Haku see visitors' own addresses, set `HAKU_TRUSTED_PROXIES` to the proxy's address as Haku sees it, which Docker can change.

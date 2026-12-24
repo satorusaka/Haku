@@ -3,16 +3,16 @@ title: Build extensions
 description: What an extension can do, and where to read more.
 ---
 
-An extension adds widgets to Haku, and can connect a service that Haku doesn't know yet. You write it in TypeScript with [`haku-sdk`](https://www.npmjs.com/package/haku-sdk), in a GitHub repository of your own. People install it from Studio.
+An extension adds widgets to Haku, and can connect a new service. You write it in TypeScript with [`haku-sdk`](https://www.npmjs.com/package/haku-sdk), in your own GitHub repository, and people install it from Studio.
 
-- **A widget** describes its layout, and Haku draws it. It fits the display's theme, glass and sizes without extra work.
+- **A widget** describes its layout, and Haku draws it in the display's theme and size.
 - **A module** is optional code that reads a service. Haku runs it in a sandbox, and it reaches only the hosts it names.
 
 [Make an extension](make-an-extension.md) goes from an empty folder to a published one.
 
 ## Read more on GitHub
 
-This guide is new. Until it covers more, these pages have the details. They are written for people who work on Haku too, so parts of them go further than you need.
+These pages are for people who work on Haku too, so parts of them go further than you need.
 
 | Page | For |
 | --- | --- |
