@@ -43,9 +43,9 @@ it("lists Photos under Media, not Time & date (HAK-548)", () => {
   expect(categoryOf(photos)).toBe("media")
 })
 
-const home = { id: "ha", title: "Home Assistant", icon: null, photos: false, capabilities: ["light.control.v1", "media.playback.v1", "weather.forecast.v1", "calendar.range.v1"] }
-const immich = { id: "immich", title: "Immich", icon: null, photos: true, capabilities: [] }
-const forecast = { id: "open-meteo", title: "Weather", icon: null, photos: false, capabilities: ["weather.forecast.v1"] }
+const home = { id: "ha", title: "Home Assistant", icon: null, iconUrl: null, photos: false, capabilities: ["light.control.v1", "media.playback.v1", "weather.forecast.v1", "calendar.range.v1"] }
+const immich = { id: "immich", title: "Immich", icon: null, iconUrl: null, photos: true, capabilities: [] }
+const forecast = { id: "open-meteo", title: "Weather", icon: null, iconUrl: null, photos: false, capabilities: ["weather.forecast.v1"] }
 
 it("puts a widget under every integration that can fill it, and an extension's own only under itself", () => {
   const under = (key: string) => [home, immich, forecast, { ...home, id: "sample-temperature-readout", title: "Sample" }]

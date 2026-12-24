@@ -8,6 +8,15 @@ import type { IconName, V1ExtensionConnectionSetting } from '@haku/contracts'
 
 /** The bundled extension that takes the place of the built-in Home Assistant connection (HAK-524). */
 export const homeAssistantExtension = 'haku.home-assistant'
+const homeAssistantCapabilities = [
+  'light.power.v1', 'light.control.v1', 'light.warmth.v1', 'climate.control.v1', 'media.playback.v1', 'cover.position.v1', 'fan.control.v1',
+  'control.power.v1', 'control.level.v1', 'control.number.v1', 'control.mode.v1', 'control.press.v1', 'sensor.number.v1', 'sensor.state.v1',
+  'calendar.events.v1', 'calendar.range.v1', 'weather.forecast.v1',
+]
+/** What the integrations that come with Haku offer, where their manifest doesn't say, so Studio can show it before they are connected. */
+export const knownCapabilities: Readonly<Record<string, readonly string[]>> = {
+  'home-assistant': homeAssistantCapabilities, [homeAssistantExtension]: homeAssistantCapabilities, 'haku.open-meteo': ['weather.forecast.v1'],
+}
 /** What stands in for a credential on a connection that runs extension code, whose secrets are settings. */
 export const runtimeCredential = 'haku-runtime'
 

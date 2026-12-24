@@ -1,8 +1,9 @@
 import { apiKeyScheme } from '@haku/contracts'
 import type { V1ExtensionManifest, V1IntegrationProvider } from '@haku/contracts'
 import type { Pool } from 'pg'
+import { extensionIconUrl } from '../extensions/icons.ts'
 import { addressSettings } from './connection-context.ts'
-import { homeAssistantExtension, providerKinds, providerOf } from './providers.ts'
+import { homeAssistantExtension, knownCapabilities, providerKinds, providerOf } from './providers.ts'
 
 /** The address that runs an installed extension's code on this server (ADR-041). */
 const runtimeEndpoint = (extensionKey: string) => `haku-runtime://${extensionKey}`
@@ -36,11 +37,12 @@ export async function listProviders(pool: Pool): Promise<V1IntegrationProvider[]
   const replaced = extensions.some(({ manifest }) => manifest.id === homeAssistantExtension)
   const builtIn = providerKinds.map(kind => ({ kind, provider: providerOf(kind) }))
     .filter(({ provider }) => provider.execution === 'native' && !replaced).map(({ kind, provider }) => ({
-    id: provider.kind, kind, extensionId: null, title: provider.title, description: provider.description, icon: provider.icon,
+    id: provider.kind, kind, extensionId: null, title: provider.title, description: provider.description, icon: provider.icon, iconUrl: null,
     builtIn: true, connections: connections(provider.kind), credit: null, guide: null, endpoint: null,
     address: provider.address && { placeholder: provider.address.placeholder },
     signsInAtAddress: provider.signIn.includes('oauth-at-address'), token: provider.token, apiKey: null,
     settings: Array.isArray(provider.settings) ? provider.settings : [], testableSettings: [], controls: true, household: false,
+    capabilities: [...knownCapabilities[provider.kind] ?? []], photos: false,
   }))
   return [...builtIn, ...extensions.map(({ id, bundled, test, manifest }) => {
     const at = addressSettings(manifest)
@@ -48,6 +50,7 @@ export async function listProviders(pool: Pool): Promise<V1IntegrationProvider[]
     const [address, token] = [at?.address, at?.token].map(key => settings.find(setting => setting.key === key))
     return {
       id, kind: 'extension' as const, extensionId: id, title: manifest.title, description: manifest.description ?? null, icon: manifest.icon ?? null,
+      iconUrl: extensionIconUrl(manifest),
       builtIn: bundled, connections: connections('extension', id), credit: manifest.credit ?? null,
       // A test build's repository may not be there yet.
       guide: bundled || test ? null : setupGuide(manifest.repository), endpoint: at ? null : runtimeEndpoint(manifest.id),
@@ -58,6 +61,8 @@ export async function listProviders(pool: Pool): Promise<V1IntegrationProvider[]
       testableSettings: (manifest.runtime?.local ?? []).flatMap(device => device.setting && device.setting !== at?.address ? [device.setting] : []),
       // A module that declares no actions has no controls.
       controls: manifest.runtime?.actions !== false, household: Boolean(manifest.connection?.household),
+      capabilities: [...knownCapabilities[manifest.id] ?? (manifest.runtime?.calendar ? ['calendar.events.v1', 'calendar.range.v1'] : [])],
+      photos: Boolean(manifest.runtime?.photos),
     }
   })]
 }

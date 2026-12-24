@@ -34,7 +34,7 @@ export function AccessList({ manifest }: { manifest: V1ExtensionManifest }) {
     {runtime.addresses.map(entry => <Item key={entry.setting} icon={Link01Icon} title={`The addresses you enter in ${label(entry.setting)}`} detail={entry.purpose} />)}
     {runtime.pictures && <Item icon={Image01Icon} title="Pictures from any website" detail={runtime.pictures.purpose} />}
     {elsewhere.map(({ key, target }) => <Item key={key + target} icon={Key01Icon} title={target.startsWith("local:") ? `The address you enter for ${label(target.slice(6))}` : target} secrets={[label(key)]} />)}
-    {runtime.oauth && <Item icon={UserCircleIcon} title={`Your ${runtime.oauth.provider} account`} detail={`${runtime.oauth.purpose} · ${runtimeOAuthHost(runtime.oauth)}`} />}
+    {runtime.oauth && <Item icon={UserCircleIcon} title={`Your ${runtime.oauth.provider} account`} detail={[runtime.oauth.purpose, runtimeOAuthHost(runtime.oauth)].filter(Boolean).join(" · ")} />}
     {runtime.location && <Item icon={Location01Icon} title={runtime.location.precision === "precise" ? "Exact location" : "Approximate location"} detail={runtime.location.purpose} />}
     <Item icon={Database01Icon} title="Storage" detail={`Up to ${bytes(runtime.storageBytes)} on this server`} />
     <Item icon={TouchInteraction01Icon} title={runtime.actions ? "Widget controls" : "No control"}

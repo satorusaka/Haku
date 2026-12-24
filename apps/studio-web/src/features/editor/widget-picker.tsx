@@ -46,7 +46,7 @@ export function extensionsOf(entries: CatalogEntry[]) {
 }
 
 /** A connected integration, or an installed extension with widgets, as the picker groups by it. */
-type WidgetIntegration = Pick<V1WidgetIntegration, "id" | "title" | "icon"> & Partial<V1WidgetIntegration>
+type WidgetIntegration = Pick<V1WidgetIntegration, "id" | "title" | "icon" | "iconUrl"> & Partial<V1WidgetIntegration>
 
 /**
  * Whether a widget goes under an integration: an extension's own widgets under that extension, and a built-in one under
@@ -63,7 +63,7 @@ export function worksWith(entry: CatalogEntry, { id, capabilities = [], photos =
 /** The connected integrations, and the extensions whose widgets are installed but not connected, by name. */
 export function integrationsOf(entries: CatalogEntry[], connected: V1WidgetIntegration[]): WidgetIntegration[] {
   const all = new Map<string, WidgetIntegration>(connected.map(item => [item.id, item]))
-  for (const { extension } of entries) if (extension && !all.has(extension.id)) all.set(extension.id, { id: extension.id, title: extension.title, icon: null })
+  for (const { extension } of entries) if (extension && !all.has(extension.id)) all.set(extension.id, { id: extension.id, title: extension.title, icon: null, iconUrl: null })
   return [...all.values()].sort((a, b) => a.title.localeCompare(b.title))
 }
 

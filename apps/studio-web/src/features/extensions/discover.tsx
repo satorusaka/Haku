@@ -33,7 +33,7 @@ const viewKey = "haku.studio.discoverView"
 const savedView = (): View => { try { return localStorage.getItem(viewKey) === "grid" ? "grid" : "rows" } catch { return "rows" } }
 
 /** An extension as Discover shows it: from this server once installed, else from its release on GitHub. */
-type Entry = {
+export type Entry = {
   repository: string
   curated: boolean
   title: string
@@ -205,7 +205,7 @@ function Cell({ entry }: { entry: Entry }) {
 }
 
 /** The first widget at its usual size, a Full Page one only when there's nothing else. */
-function Thumbnail({ widgets }: { widgets: WidgetManifest[] }) {
+export function Thumbnail({ widgets }: { widgets: WidgetManifest[] }) {
   const entries = widgets.map((manifest): CatalogEntry => ({ id: manifest.key, key: manifest.key, title: manifest.title, manifest }))
   const entry = entries.find(item => !isFullPageWidget(item)) ?? entries[0]
   if (!entry) return null

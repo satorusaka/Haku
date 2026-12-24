@@ -5877,8 +5877,8 @@
             "humanSession": []
           }
         ],
-        "x-authorization": "Owner",
-        "description": "The square icon a release ships, redrawn by the server as a WebP of 192 px; the publisher's file is never served. An installed release's icon comes from the database, another's from its files on GitHub without an API call. Private and immutable, because the digest names the file. A release whose icon has another digest is not found.",
+        "x-authorization": "Human",
+        "description": "The square icon a release ships, redrawn by the server as a WebP of 192 px; the publisher's file is never served. An installed release's icon comes from the database, for anyone signed in; another's comes from its files on GitHub without an API call, for the Owner only. Private and immutable, because the digest names the file. A release whose icon has another digest is not found.",
         "parameters": [
           {
             "name": "repository",
@@ -21391,6 +21391,7 @@
           "title",
           "description",
           "icon",
+          "iconUrl",
           "builtIn",
           "connections",
           "endpoint",
@@ -21403,7 +21404,9 @@
           "controls",
           "household",
           "credit",
-          "guide"
+          "guide",
+          "capabilities",
+          "photos"
         ],
         "properties": {
           "id": {
@@ -21449,6 +21452,13 @@
                 "type": "null"
               }
             ]
+          },
+          "iconUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where this server serves the logo the extension ships, or null when it has none."
           },
           "builtIn": {
             "type": "boolean"
@@ -21628,6 +21638,19 @@
               }
             ],
             "description": "The service its data must be credited to, with a link."
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "maxItems": 64,
+            "description": "What it is known to offer before it is connected, beside its own widgets. Empty when only a connection can tell."
+          },
+          "photos": {
+            "type": "boolean",
+            "description": "Whether it offers photos to backgrounds and Photos widgets."
           }
         },
         "description": "What the Owner can connect: how it looks, where it connects, how it signs in and what it asks for."
@@ -22058,6 +22081,13 @@
               "null"
             ]
           },
+          "iconUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where this server serves the logo the extension ships, or null when it has none."
+          },
           "capabilities": {
             "type": "array",
             "items": {
@@ -22073,6 +22103,7 @@
           "id",
           "title",
           "icon",
+          "iconUrl",
           "capabilities",
           "photos"
         ],

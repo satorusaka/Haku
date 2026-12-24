@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useSearchParams } from "react-router"
 import type { V1IntegrationDeviceSignIn } from "@haku/contracts"
 import { studioApi, type Integration, type IntegrationSignIn } from "@/api/client"
@@ -33,16 +33,16 @@ function signInOutcome(code: string | null, providerError: string | null, provid
  * the extension never sees them. OAuth sends the Owner to the provider's page and back; a device sign-in shows a code
  * to enter on the provider's site. Revoke forgets the sign-in.
  */
-export function SignInRow({ integration }: { integration: Integration }) {
+export function SignInRow({ integration, frame }: { integration: Integration; /** Lays it out in a narrow column, inside what this returns. */ frame?: (rows: ReactNode) => ReactNode }) {
   const signIn = useQuery({
     queryKey: integrationKeys.signIn(integration.id),
     queryFn: ({ signal }) => studioApi.integrationSignIn(integration.id, signal),
   })
   if (!signIn.data) return null
-  return <SignInRows integration={integration} signIn={signIn.data} />
+  return frame ? frame(<SignInRows integration={integration} signIn={signIn.data} narrow />) : <SignInRows integration={integration} signIn={signIn.data} />
 }
 
-function SignInRows({ integration, signIn }: { integration: Integration; signIn: IntegrationSignIn }) {
+function SignInRows({ integration, signIn, narrow }: { integration: Integration; signIn: IntegrationSignIn; narrow?: boolean }) {
   const client = useQueryClient()
   const phone = useMediaQuery("(width < 768px)")
   const [params, setParams] = useSearchParams()
@@ -74,8 +74,8 @@ function SignInRows({ integration, signIn }: { integration: Integration; signIn:
   const revoke = useMutation({ mutationFn: () => studioApi.revokeIntegrationSignIn(integration.id), onSuccess: refresh })
   const redirecting = start.isPending || (start.isSuccess && "authorizeUrl" in start.data)
   const busy = redirecting || revoke.isPending
-  return <div className="border-t border-haku-divider-subtle">
-    <dl className="[&>div]:border-b-0"><DetailRow label={`${signIn.provider} account`} stack>
+  return <div className={narrow ? undefined : "border-t border-haku-divider-subtle"}>
+    <dl className={narrow ? "grid gap-4 [&>div]:block [&>div]:min-h-0 [&>div]:border-b-0 [&>div]:p-0 [&_dd]:mt-2 [&_dt]:pt-0" : "[&>div]:border-b-0"}><DetailRow label={`${signIn.provider} account`} stack>
       <StatusBadge tone={signIn.signedIn ? "positive" : "warning"}>{signIn.signedIn ? "Signed in" : "Not signed in"}</StatusBadge>
       {outcome && <p role={outcome.ok ? "status" : "alert"} className={"text-sm " + (outcome.ok ? "text-haku-secondary" : "text-destructive-foreground")}>{outcome.text}</p>}
       {signIn.problem && <p role="alert" className="text-sm text-warning-foreground">{signIn.problem}</p>}

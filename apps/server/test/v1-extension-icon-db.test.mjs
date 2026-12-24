@@ -104,6 +104,15 @@ test('an extension’s icon is redrawn by the server, before and after it is ins
   assert.equal(installed.statusCode, 201, installed.body)
   const { rows: [{ stored }] } = await pool.query('SELECT icon IS NOT NULL AS stored FROM haku_v1.extension_releases')
   assert.equal(stored, true)
+  // Editors see an installed extension's icon in Add widgets. Only the Owner has a release's icon read from GitHub (HAK-644).
+  const [space] = (await inject('GET', '/spaces', undefined, cookie)).json().items
+  const invite = (await inject('POST', '/invitations', { spaceIds: [space.id] }, cookie)).json()
+  const joined = await inject('POST', '/auth/invitations/redeem', { code: invite.code, username: 'Editor', password: 'test-only-editor-password' })
+  const editor = joined.headers['set-cookie'].split(';')[0]
+  const seen = (as, sha256) => inject('GET', `/extensions/icon?repository=${repository}&version=1.0.0&digest=${sha256}`, undefined, as)
+  assert.equal((await seen(editor, digest)).statusCode, 200)
+  assert.equal((await seen(editor, '0'.repeat(64))).statusCode, 403)
+  assert.equal((await seen(undefined, digest)).statusCode, 401)
   await app.close()
   online = false
   app = createV1App(() => true, false, { pool, origin, cursorKey: randomBytes(32), extensions: githubExtensions(read) })

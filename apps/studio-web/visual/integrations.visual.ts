@@ -188,67 +188,56 @@ for (const theme of ["dark", "light"] as const) {
     await page.addInitScript(value => localStorage.setItem("haku.studio.theme", value), theme)
     await mockIntegrations(page)
     await page.goto("integrations")
-    const list = page.getByRole(info.project.name === "phone-390" ? "list" : "table", { name: "Integrations", exact: true })
-    await expect(list.getByText("1 resource").first()).toBeVisible()
+    const list = page.getByRole("table", { name: "Integrations", exact: true })
+    await expect(list.getByRole("row").nth(1)).toContainText("Garage sensors")
+    if (info.project.name === "desktop-1440") await expect(list.getByText("Hallway clock")).toBeVisible()
     await expect(page).toHaveScreenshot(`I1-${theme}.png`, { scale: "css" })
-    if (info.project.name === "phone-390") {
-      await page.getByRole("button", { name: "View Home Assistant · Home" }).click()
-      const sheet = page.getByRole("dialog", { name: "Home Assistant · Home", exact: true })
-      await expect(sheet.getByText("2 resources · 1 disabled", { exact: true })).toBeVisible()
-      await expect(sheet.getByText("Off", { exact: true })).toBeVisible()
-      await expect(page).toHaveScreenshot(`N6-${theme}.png`, { scale: "css" })
-      await sheet.getByRole("button", { name: "Open details" }).click()
-    } else {
-      await page.getByRole("link", { name: "Home Assistant · Home" }).click()
-    }
+    await page.getByRole("link", { name: "Home Assistant · Home" }).click()
     await expect(page.getByRole("heading", { name: "Home Assistant · Home", level: 1 })).toBeFocused()
-    await expect(page.getByText("Every Space", { exact: true })).toBeVisible()
+    await expect(page.getByRole("region", { name: "Used on" }).getByRole("link", { name: "Hallway clock 1 widget" })).toBeVisible()
     await expect(page).toHaveScreenshot(`I6-${theme}.png`, { scale: "css" })
-    // Home Assistant's device control sits on its Settings tab (HAK-390).
-    await page.getByRole("tab", { name: "Settings" }).click()
     await page.getByRole("switch", { name: "Device control" }).click()
     const confirmation = page.getByRole("dialog", { name: "Allow device control for Home Assistant · Home?" })
     await expect(confirmation.getByText("Hallway clock", { exact: false })).toBeVisible()
     await expect(page).toHaveScreenshot(`I15-${theme}.png`, { scale: "css" })
     await confirmation.getByRole("button", { name: "Cancel" }).click()
     await expect(page.getByRole("switch", { name: "Device control" })).toBeFocused()
-    await page.getByRole("tab", { name: "Resources" }).click()
-    const catalog = page.getByRole(info.project.name === "phone-390" ? "list" : "table", { name: "Resources", exact: true })
+    await page.getByRole("button", { name: "Lights" }).click()
+    const catalog = page.getByRole("table", { name: "Resources", exact: true })
     await expect(catalog.getByText("Front light", { exact: true })).toBeVisible()
     await expect(catalog.getByRole("switch", { name: "Enable Front light" })).toBeChecked()
     await expect(catalog.getByRole("switch", { name: "Enable Porch light" })).not.toBeChecked()
-    await expect(catalog.getByText(/\b1 widget$/)).toBeVisible()
+    if (info.project.name !== "phone-390") await expect(catalog.getByText("1 widget", { exact: true })).toBeVisible()
     await expect(page).toHaveScreenshot(`I7-${theme}.png`, { scale: "css" })
   })
 }
 
-test("device parts sit under their device by their own name (ADR-036)", async ({ page }, info) => {
+test("device parts sit under their device by their own name (ADR-036)", async ({ page }) => {
   const state = await mockIntegrations(page)
   state.parts = true
   await page.goto(`integrations/${incumbent}?tab=resources`)
-  const catalog = page.getByRole(info.project.name === "phone-390" ? "list" : "table", { name: "Resources", exact: true })
-  const rows = catalog.getByRole(info.project.name === "phone-390" ? "listitem" : "row")
+  const catalog = page.getByRole("table", { name: "Resources", exact: true })
+  const rows = catalog.getByRole("row")
   await expect(rows.filter({ hasText: "Fan mode" })).toHaveAttribute("data-part", "true")
-  const names = await rows.evaluateAll(items => items.map(item => item.querySelector("td, div > div")?.textContent ?? ""))
-  expect(names.filter(Boolean)).toEqual(["Bedroom AC", "Fan mode", "Target temperature", "Front light", "Porch light"])
+  const names = await rows.evaluateAll(items => items.map(item => item.querySelector("td:not([colspan])")?.childNodes ?? []).map(nodes => [...nodes].find(node => node.nodeType === 3)?.textContent ?? ""))
+  expect(names.filter(Boolean)).toEqual(["Front light", "Porch light", "Bedroom AC", "Fan mode", "Target temperature"])
   await expect(catalog.getByRole("switch", { name: "Enable Bedroom AC · Fan mode" })).toBeChecked()
   await expect(page).toHaveScreenshot("I7-parts.png", { scale: "css" })
 })
 
-test("integration filters use the URL and list errors can retry", async ({ page }, info) => {
+test("integration filters use the URL and list errors can retry", async ({ page }) => {
   const state = await mockIntegrations(page)
   state.unavailable = true
   await page.goto("integrations")
   await expect(page.getByRole("heading", { name: "Couldn’t load integrations" })).toBeVisible()
   state.unavailable = false
   await page.getByRole("button", { name: "Try again" }).click()
-  const list = page.getByRole(info.project.name === "phone-390" ? "list" : "table", { name: "Integrations", exact: true })
+  const list = page.getByRole("table", { name: "Integrations", exact: true })
   await expect(list.getByText("Home Assistant · Home", { exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Filter by status" }).click()
   await page.getByRole("menuitemradio", { name: "Offline" }).click()
   await expect(page).toHaveURL(/status=offline/)
   await expect(list.getByText("Home Assistant · Home", { exact: true })).toHaveCount(0)
-  if (info.project.name === "phone-390") await page.getByRole("button", { name: "Search integrations" }).click()
   await page.getByRole("searchbox", { name: "Search integrations" }).fill("unknown")
   await expect(page).toHaveURL(/q=unknown/)
   await expect(page.getByRole("heading", { name: "No integrations match your filters" })).toBeVisible()
@@ -259,13 +248,13 @@ test("integration filters use the URL and list errors can retry", async ({ page 
 test("adding Home Assistant with a token tests it in one step and only stops when the test fails", async ({ page }, info) => {
   const state = await mockIntegrations(page)
   await page.goto("integrations/new")
-  await page.getByRole("button", { name: "Add Home Assistant" }).click()
+  await page.getByRole("button", { name: "Add another Home Assistant" }).click()
   const dialog = page.getByRole("dialog", { name: "Connect Home Assistant" })
   const endpoint = dialog.getByRole("textbox", { name: "Address" })
   await endpoint.fill("wss://lake.example")
   await dialog.getByRole("button", { name: "Use an access token instead" }).click()
   await dialog.getByLabel("Long-lived access token").fill("fixture-credential")
-  const add = dialog.getByRole("button", { name: "Add integration" })
+  const add = dialog.getByRole("button", { name: "Connect", exact: true })
   await add.click()
   await expect(dialog.getByText("Enter an address that starts with http:// or https://.")).toBeVisible()
   expect(state.addRequests).toBe(0)
@@ -281,7 +270,7 @@ test("adding Home Assistant with a token tests it in one step and only stops whe
   await capture(page, info, "K13b-integration-added")
   await expect(success.getByRole("button", { name: "Close", exact: true })).toBeFocused()
   await success.getByRole("button", { name: "Close", exact: true }).click()
-  await expect(page.getByRole("button", { name: "Add Home Assistant" })).toBeFocused()
+  await expect(page.getByRole("button", { name: "Add another Home Assistant" })).toBeFocused()
   expect(state.addRequests).toBe(2)
   expect(state.tests.at(-1)).not.toHaveProperty("name")
 })
@@ -289,7 +278,7 @@ test("adding Home Assistant with a token tests it in one step and only stops whe
 test("a Home Assistant address can be tested before the token, and the name can stay empty", async ({ page }, info) => {
   const state = await mockIntegrations(page)
   await page.goto("integrations/new")
-  await page.getByRole("button", { name: "Add Home Assistant" }).click()
+  await page.getByRole("button", { name: "Add another Home Assistant" }).click()
   const dialog = page.getByRole("dialog", { name: "Connect Home Assistant" })
   await dialog.getByRole("textbox", { name: "Address" }).fill("https://offline.example")
   await dialog.getByRole("button", { name: "Test Address" }).click()
@@ -337,7 +326,8 @@ test("Home Assistant connections can be renamed and moved to a new address", asy
   await expect(page.getByRole("status").filter({ hasText: "Connection updated. Haku is reconnecting." })).toBeVisible()
   expect(state.updates.at(-1)).toEqual({ kind: "home-assistant", name: "Home Assistant · Flat", endpoint: "https://ha.flat.example", credential: "fixture-token" })
   await expect(page.getByText("https://ha.flat.example")).toBeVisible()
-  await expect(page.getByRole("button", { name: "Rotate token" })).toBeVisible()
+  await page.getByRole("button", { name: "Integration actions" }).click()
+  await expect(page.getByRole("menuitem", { name: "Rotate token" })).toBeVisible()
 })
 
 test("Home Assistant signs in on its own login page by default, with a long-lived token as the fallback", async ({ page }, info) => {
@@ -349,7 +339,7 @@ test("Home Assistant signs in on its own login page by default, with a long-live
     return route.fulfill({ status: 200, contentType: "text/html", body: "<title>Login</title><p>Login</p>" })
   })
   await page.goto("integrations/new")
-  await page.getByRole("button", { name: "Add Home Assistant" }).click()
+  await page.getByRole("button", { name: "Add another Home Assistant" }).click()
   const dialog = page.getByRole("dialog", { name: "Connect Home Assistant" })
   await expect(dialog.getByLabel("Long-lived access token")).toHaveCount(0)
   await expect(dialog.getByText("You’ll sign in on your Home Assistant, then come back here.")).toBeVisible()
@@ -361,7 +351,7 @@ test("Home Assistant signs in on its own login page by default, with a long-live
   // The token stays one click away.
   await dialog.getByRole("button", { name: "Use an access token instead" }).click()
   await expect(dialog.getByLabel("Long-lived access token")).toBeVisible()
-  await expect(dialog.getByRole("button", { name: "Add integration" })).toBeVisible()
+  await expect(dialog.getByRole("button", { name: "Connect", exact: true })).toBeVisible()
   await capture(page, info, "K15b-home-assistant-token-fallback")
   await dialog.getByRole("button", { name: "Sign in with Home Assistant instead" }).click()
 
@@ -402,7 +392,8 @@ test("a signed-in Home Assistant connection says so, and signs in again instead 
   expect(state.signIns.at(-1)).toEqual({ endpoint: "https://cabin.example:8123", name: "Home Assistant · Cabin", integrationId: cabin, allowDeviceControl: false })
 
   await page.goto(`integrations/${cabin}`)
-  await page.getByRole("button", { name: "Sign in again" }).click()
+  await page.getByRole("button", { name: "Integration actions" }).click()
+  await page.getByRole("menuitem", { name: "Sign in again" }).click()
   await page.waitForURL(/cabin\.example\/auth\/authorize/)
   expect(state.signIns.at(-1)).toEqual({ endpoint: "https://cabin.example", name: "Home Assistant · Cabin", integrationId: cabin, allowDeviceControl: false })
 })
@@ -419,11 +410,12 @@ async function capture(page: Page, info: TestInfo, name: string) {
 test("a connection that runs extension code shows its status and recent log (HAK-207)", async ({ page }, info) => {
   const state = await mockIntegrations(page)
   await page.goto(`integrations/${buses}`)
-  const section = page.getByRole("region", { name: "Extension code" }).or(page.locator("section").filter({ has: page.getByRole("heading", { name: "Extension code" }) }))
+  const section = page.locator("main")
   await expect(section.getByText("Running", { exact: true })).toBeVisible()
-  await expect(section.getByText("147 · 2 failed calls", { exact: true })).toBeVisible()
+  await expect(section.getByText("2 failed calls", { exact: true })).toBeVisible()
   await expect(section.getByText("tracker.example.net (3)")).toBeVisible()
   await expect(section.getByText("59 MB")).toBeVisible()
+  await section.getByRole("button", { name: "Show log" }).click()
   const log = section.getByRole("list", { name: "Recent log, newest first" })
   await expect(log.getByRole("listitem")).toHaveCount(5)
   await expect(log.getByRole("listitem").first()).toContainText("Stop 59009: 6 services")
@@ -458,7 +450,7 @@ test("a connection that runs extension code shows its status and recent log (HAK
   // Connections that don't run code here have no such section.
   await page.goto(`integrations/${incumbent}`)
   await expect(page.getByRole("heading", { name: "Home Assistant · Home" })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Extension code" })).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "On this server" })).toHaveCount(0)
 })
 
 // An installed extension that runs its code on the server (ADR-041) is listed beside the built-ins.
@@ -489,7 +481,7 @@ test("an extension that uses an account signs in with OAuth on its connection pa
   state.signIn = signIn
   state.runtime = { ...state.runtime, untrustedCertificates: [] }
   await page.goto(`integrations/${buses}`)
-  const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "Extension code" }) })
+  const section = page.getByRole("region", { name: "Account" })
   await expect(section.getByText("Not signed in", { exact: true })).toBeVisible()
   await expect(section.getByRole("textbox", { name: "Redirect URI" })).toHaveValue(signIn.redirectUri)
   await capture(page, info, "K11a-oauth-signed-out")
@@ -523,7 +515,7 @@ test("a device sign-in shows the code to enter on the provider's site (HAK-510)"
   }
   state.runtime = { ...state.runtime, untrustedCertificates: [] }
   await page.goto(`integrations/${buses}`)
-  const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "Extension code" }) })
+  const section = page.getByRole("region", { name: "Account" })
   await expect(section.getByRole("textbox", { name: "Redirect URI" })).toHaveCount(0)
   await section.getByRole("button", { name: "Sign in to Google" }).click()
   const dialog = page.getByRole("dialog", { name: "Sign in to Google" })
@@ -559,11 +551,11 @@ test("a connection lists what the Owner approved for its code (HAK-511)", async 
     ],
   }
   await page.goto(`integrations/${buses}`)
-  const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "Access" }) })
+  const section = page.getByRole("region", { name: "Access" })
   await expect(section.getByText("Sends your LTA account key to datamall2.mytransport.sg")).toBeVisible()
   await expect(section.getByText("satorusaka/haku-sg-bus-arrivals")).toBeVisible()
-  // Device control is a setting, there only when the connection has something to control (HAK-390).
-  await expect(page.getByRole("heading", { name: "Device control" })).toHaveCount(0)
+  // Device control is there only when the connection has something to control (HAK-390).
+  await expect(page.getByRole("region", { name: "Device control" }).getByText("Read-only")).toBeVisible()
   await expect(page.getByRole("tab", { name: "Settings" })).toHaveCount(0)
   await capture(page, info, "K11g-access")
 })
@@ -573,15 +565,15 @@ test("an extension that runs on the server is added from Add integration, with n
   state.installed = [busExtension]
   await page.goto("integrations/new")
   const kinds = page.getByRole("list", { name: "Integrations to add" })
-  // Every provider is the same card: what it is, what it does and how many are connected (HAK-517).
+  // Every provider is the same card: what it is, what it does and how its connections are (HAK-517).
   const card = (title: string) => kinds.getByRole("listitem").filter({ has: page.getByRole("heading", { name: title }) })
   await expect(card("Bus arrivals").getByText("Next buses at the stops you choose, from LTA DataMall.")).toBeVisible()
   await expect(card("Bus arrivals").getByText("Extension", { exact: true })).toBeVisible()
-  await expect(card("Home Assistant").getByText("Built-in", { exact: true })).toBeVisible()
-  await expect(card("Home Assistant").getByText("2 connected")).toBeVisible()
-  await expect(kinds.getByRole("link", { name: "Browse extensions" })).toBeVisible()
+  // One of the two Home Assistants is offline, and a problem shows before the count.
+  await expect(card("Home Assistant").getByText("Offline")).toBeVisible()
+  await expect(page.getByRole("link", { name: "All extensions" })).toBeVisible()
   await capture(page, info, "K10a-add-integration-list")
-  await kinds.getByRole("button", { name: "Add Bus arrivals" }).click()
+  await kinds.getByRole("button", { name: "Connect Bus arrivals" }).click()
   const dialog = page.getByRole("dialog", { name: "Connect Bus arrivals" })
   await expect(dialog.getByRole("textbox", { name: "Name (optional)" })).toHaveAttribute("placeholder", "Bus arrivals")
   await expect(dialog.getByLabel("Address")).toHaveCount(0)
@@ -589,7 +581,7 @@ test("an extension that runs on the server is added from Add integration, with n
   await expect(dialog.getByText("Allow device control")).toHaveCount(0)
   await dialog.getByLabel("LTA account key").fill("fixture-account-key")
   await capture(page, info, "K10b-connect-runtime-extension")
-  await dialog.getByRole("button", { name: "Add integration" }).click()
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click()
   await expect(page.getByRole("dialog", { name: "Integration added" })).toBeVisible()
   expect(state.tests.at(-1)).toEqual({ kind: "extension", endpoint: "haku-runtime://example.bus",
     extensionId: busExtension.id, settings: { accountKey: "fixture-account-key" }, allowDeviceControl: false })
@@ -604,7 +596,7 @@ test("a runtime connection reads as its extension and edits only its name and se
       lastGoodAt, extensionId: busExtension.id } }) : route.fallback())
   await page.goto(`integrations/${buses}`)
   await expect(page.getByRole("heading", { name: "Bus arrivals", level: 1 })).toBeVisible()
-  await expect(page.locator("header").getByText("Extension", { exact: true })).toBeVisible()
+  await expect(page.getByRole("region", { name: "About" }).getByText("Extension", { exact: true })).toBeVisible()
   await expect(page.getByText("haku-runtime://")).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Rotate token" })).toHaveCount(0)
   await page.getByRole("button", { name: "Edit connection" }).click()
@@ -639,7 +631,7 @@ test("extension settings ask for a choice, a number, a toggle and a testable add
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(result) })
   })
   await page.goto("integrations/new")
-  await page.getByRole("list", { name: "Integrations to add" }).getByRole("button", { name: "Add NAS stats" }).click()
+  await page.getByRole("list", { name: "Integrations to add" }).getByRole("button", { name: "Connect NAS stats" }).click()
   const dialog = page.getByRole("dialog", { name: "Connect NAS stats" })
   await expect(dialog.getByRole("spinbutton", { name: "Check every" })).toHaveValue("60")
   await expect(dialog.getByRole("switch")).toBeChecked()
@@ -654,12 +646,12 @@ test("extension settings ask for a choice, a number, a toggle and a testable add
   await dialog.getByLabel("API key").fill("fixture-api-key")
   await capture(page, info, "K12a-typed-settings")
   await dialog.getByRole("spinbutton", { name: "Check every" }).fill("70")
-  await dialog.getByRole("button", { name: "Add integration" }).click()
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click()
   await expect(dialog.getByText("Check every goes in steps of 15.")).toBeVisible()
   await capture(page, info, "K12b-number-out-of-step")
   await dialog.getByRole("spinbutton", { name: "Check every" }).fill("90")
   await dialog.getByRole("switch").click()
-  await dialog.getByRole("button", { name: "Add integration" }).click()
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click()
   await expect(page.getByRole("dialog", { name: "Integration added" })).toBeVisible()
   expect(state.tests.at(-1)).toMatchObject({ settings: { address: "https://nas.lan:5001", apiKey: "fixture-api-key", every: "90", history: "false" } })
 })
@@ -707,7 +699,7 @@ test("an extension signs in with an API key, explains a refusal, and takes a new
   })
 
   await page.goto("integrations/new")
-  await page.getByRole("list", { name: "Integrations to add" }).getByRole("button", { name: "Add Immich" }).click()
+  await page.getByRole("list", { name: "Integrations to add" }).getByRole("button", { name: "Connect Immich" }).click()
   const dialog = page.getByRole("dialog", { name: "Connect Immich" })
   const create = dialog.getByRole("link", { name: "Create a key in Immich" })
   await expect(create).toHaveCount(0)
@@ -717,17 +709,17 @@ test("an extension signs in with an API key, explains a refusal, and takes a new
   await expect(create).toHaveAttribute("href", "http://192.168.1.20:2283/user-settings?isOpen=api-keys")
   await dialog.getByLabel("API key").fill("narrow-key")
   await capture(page, info, "K14b-api-key-create-link")
-  await dialog.getByRole("button", { name: "Add integration" }).click()
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click()
   await expect(dialog.getByText("Turn on album.read and asset.view for this key.")).toBeVisible()
   await expect(dialog.getByLabel("API key")).toBeFocused()
   await capture(page, info, "K14c-api-key-missing-permission")
   await dialog.getByLabel("API key").fill(good)
-  await dialog.getByRole("button", { name: "Add integration" }).click()
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click()
   await expect(page.getByRole("dialog", { name: "Integration added" })).toBeVisible()
 
   Object.assign(connection, { status: "invalidCredentials", problem: "Immich doesn’t know this key." })
   await page.goto(`integrations/${id}`)
-  const alert = page.getByRole("alert").filter({ hasText: "The API key no longer works" })
+  const alert = page.getByRole("alert").filter({ hasText: "Immich refused the API key" })
   await expect(alert).toContainText("Immich doesn’t know this key.")
   await capture(page, info, "K14d-api-key-stopped-working")
   await page.goto(`integrations/${id}?tab=settings`)
@@ -942,9 +934,9 @@ test("Home Assistant's Settings tab chooses what comes in, names and read ahead,
   })
   await capture(page, info, "K16d-home-assistant-settings-saved")
 
-  // The Overview keeps the connection; device control lives on Settings.
+  // The Overview has the same switch.
   await page.getByRole("tab", { name: "Overview" }).click()
-  await expect(page.getByRole("switch", { name: "Device control" })).toHaveCount(0)
+  await expect(page.getByRole("switch", { name: "Device control" })).not.toBeChecked()
 })
 
 // Replace one connection with another (HAK-518): suggested matches, the Owner's choices, then one step across displays.
@@ -995,7 +987,7 @@ test("one connection replaces another across displays, and can be undone (HAK-51
   await page.route("**/api/v1/integration-replacements/*/undo", route => { undone++; return route.fulfill({ json: { keptDisplays: [] } }) })
 
   await page.goto(`integrations/${cabin}`)
-  await expect(page.getByText("10 widgets on 3 displays")).toBeVisible()
+  await expect(page.getByRole("region", { name: "Used on" }).getByRole("listitem")).toHaveText(["Hallway4 widgets", "Kitchen3 widgets", "Bedroom3 widgets"])
   await page.getByRole("button", { name: "Integration actions" }).click()
   await capture(page, info, "M4a-detail-menu")
   await page.getByRole("menuitem", { name: "Replace with another…" }).click()

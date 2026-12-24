@@ -1,5 +1,5 @@
 // An API key as a connection's sign-in (HAK-540): where to create one, why one was refused, and replacing it.
-import { Alert02Icon, ArrowUpRight01Icon } from "@hugeicons/core-free-icons"
+import { ArrowUpRight01Icon } from "@hugeicons/core-free-icons"
 import { useId, useRef, useState, type FormEvent } from "react"
 import { apiKeyPage } from "@haku/contracts"
 import type { Integration, IntegrationProvider } from "@/api/client"
@@ -7,7 +7,6 @@ import { RequestError } from "@haku/browser"
 import { problemMessage } from "@/api/errors"
 import { StudioIcon } from "@/components/haku/icon"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
-import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -28,18 +27,6 @@ export function CreateKeyLink({ provider, values }: { provider: Provider; values
   return <a href={page} target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-1 text-sm underline underline-offset-2">
     Create a key in {provider.title}<StudioIcon icon={ArrowUpRight01Icon} aria-hidden className="size-3.5" />
   </a>
-}
-
-/** On the connection's page once its key stopped working: the extension's reason, and the way back. */
-export function ApiKeyProblem({ integration, provider, onReplace }: {
-  integration: Integration; provider: IntegrationProvider | undefined; onReplace: () => void
-}) {
-  if (!provider?.apiKey || integration.status !== "invalidCredentials") return null
-  return <Alert variant="error" className="mt-3 max-w-[43rem]">
-    <StudioIcon icon={Alert02Icon} aria-hidden /><AlertTitle>The API key no longer works</AlertTitle>
-    {integration.problem && <AlertDescription>{integration.problem}</AlertDescription>}
-    <AlertAction><Button variant="outline" size="sm" onClick={onReplace}>Replace key</Button></AlertAction>
-  </Alert>
 }
 
 /** Asks for a new key and saves it at once: Haku tries it first and keeps the old one when it is refused. */

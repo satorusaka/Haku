@@ -1,3 +1,4 @@
+import type { V1ExtensionManifest } from '@haku/contracts'
 import type { validateExtensionRelease } from '@haku/extension-host/release'
 import sharp from 'sharp'
 import { V1Problem } from '../../problem.ts'
@@ -21,6 +22,10 @@ export async function drawIcon(file: Uint8Array, path: string) {
 export async function withDrawnIcon({ iconFile, ...release }: Checked): Promise<ExtensionRelease> {
   return iconFile ? { ...release, icon: await drawIcon(iconFile, release.manifest.iconFile!.path) } : release
 }
+
+/** Where a stored release's icon is served, named by its file's digest. */
+export const extensionIconUrl = ({ iconFile, repository, version }: Pick<V1ExtensionManifest, 'iconFile' | 'repository' | 'version'>) =>
+  iconFile ? `/api/v1/extensions/icon?${new URLSearchParams({ repository, version, digest: iconFile.sha256 })}` : null
 
 /** The icons last drawn for releases that aren't installed. Loads one at a time, so a page of them can't flood GitHub. */
 export function createIconCache(maximum = 128) {

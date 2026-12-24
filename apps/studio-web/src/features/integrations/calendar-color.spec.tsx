@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, expect, it, vi } from "vitest"
 import { studioApi, type Integration, type IntegrationResource } from "@/api/client"
 import { integrationKeys } from "./data"
-import { ResourceList } from "./integration-detail"
+import { ResourceList } from "./integration-resources"
 
 Element.prototype.getAnimations ??= () => []
 afterEach(() => { vi.restoreAllMocks() })
@@ -27,8 +27,8 @@ it("gives each calendar a swatch that sets its colour in every widget", async ()
   render(<QueryClientProvider client={client}>
     <ResourceList integration={{ id: "ha" } as Integration} resources={catalog} search="" phone={false} clearSearch={() => {}} />
   </QueryClientProvider>)
-  // Only calendars have one; the table and the phone list each show it.
-  expect(screen.getAllByRole("button", { name: "Colour of Family: Amber" })).toHaveLength(2)
+  // Only calendars have one.
+  expect(screen.getAllByRole("button", { name: "Colour of Family: Amber" })).toHaveLength(1)
   expect(screen.queryByRole("button", { name: /Colour of Kitchen/ })).toBeNull()
   fireEvent.click(screen.getAllByRole("button", { name: "Colour of Work: Blue" })[0]!)
   fireEvent.click(await screen.findByRole("menuitemradio", { name: "Green" }))
