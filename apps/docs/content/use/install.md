@@ -5,7 +5,7 @@ description: Run Haku on your own server with Docker Compose.
 
 ## What you need
 
-- A Linux server, amd64 or arm64, with Docker and Docker Compose.
+- Docker with Docker Compose, on an amd64 or arm64 machine that stays on.
 - An HTTPS address for Haku, from a reverse proxy such as Caddy or nginx. Your displays have to trust its certificate, or they can't work offline.
 
 ## Install

@@ -28,7 +28,7 @@ Haku makes these files on first start, in `secrets`. It keeps the ones it finds,
 | `secrets/encryption/key` | Unlocks the saved sign-ins to your services. Keep a copy away from the server, and apart from your backups. |
 | `secrets/db-app/password`, `secrets/db-migration/password`, `secrets/db-admin/password` | The database's passwords. Changing a file doesn't change the password in the database. |
 
-Docker makes the folder as root, so use `sudo` to copy from it.
+On Linux, Docker makes the folder as root, so use `sudo` to copy from it.
 
 ## Where Haku keeps data
 
