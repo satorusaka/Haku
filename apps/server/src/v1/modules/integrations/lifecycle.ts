@@ -171,6 +171,8 @@ export function createIntegrationLifecycle(
   const omittedResources = new Map<string, number>()
   /** Why each extension's API key was refused, in the extension's words (HAK-540). Kept until its next session. */
   const keyProblems = new Map<string, string>()
+  /** Why each connection's module last stopped and what it had logged, until it runs again (HAK-619). */
+  const stopped = new Map<string, Pick<RuntimeStatus, 'logs'> & { problem: string | null }>()
   /** When each connection's accounts last had their password refused (HAK-557), kept across its sessions. */
   const refusedAccounts = new Map<string, Map<string, number>>()
   // The household location modules last heard about, to reconnect them only when it changes.
@@ -315,6 +317,7 @@ export function createIntegrationLifecycle(
         } else if (update.type === 'baseline.end') {
           current = await recordIntegrationStatus(pool, id, generation, 'ready')
           reachedBaseline = current
+          if (current) stopped.delete(id)
           if (current && !signal.aborted && !sessionSignal.aborted) observations.setConnected(id, generation, true)
           if (current) changed(id)
         }
@@ -351,6 +354,10 @@ export function createIntegrationLifecycle(
       status = outcome === 'invalidCredentials' || outcome === 'incompatible' ? outcome : 'offline'
       const problem = status === 'invalidCredentials' ? session.problem?.() : undefined
       if (problem) keyProblems.set(id, problem)
+      if (session.status && !signal.aborted) {
+        const { logs } = await session.status()
+        if (!signal.aborted) stopped.set(id, { problem: session.problem?.() ?? null, logs })
+      }
     } catch (error) {
       status = failure(error)
     } finally {
@@ -394,6 +401,7 @@ export function createIntegrationLifecycle(
     if (existing) {
       existing.interrupted = true
       existing.wake?.abort()
+      stopped.delete(id)
       return
     }
     const worker: Worker = { interrupted: false }
@@ -941,6 +949,10 @@ export function createIntegrationLifecycle(
     async runtimeStatus(id: string): Promise<RuntimeStatus | undefined> {
       return connected.get(id)?.session.status?.()
     },
+    /** What the module left behind when it stopped, or undefined while it runs. */
+    runtimeStop(id: string) {
+      return stopped.get(id)
+    },
     invoke(id: string, generation: string, invocation: ProviderInvocation, signal: AbortSignal): Promise<InvocationOutcome> {
       const connection = connected.get(id)
       const remaining = Date.parse(invocation.expiresAt) - Date.now()
@@ -1200,6 +1212,7 @@ export function createIntegrationLifecycle(
       observations.forget(id)
       signIns.forget(id)
       rejected.delete(id)
+      stopped.delete(id)
       restarts.delete(id)
       omittedResources.delete(id)
       keyProblems.delete(id)

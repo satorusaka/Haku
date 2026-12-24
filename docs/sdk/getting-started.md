@@ -184,6 +184,16 @@ npx haku pack
 
 `pack` builds the extension into one file, such as `air-quality-1.0.0.haku`. In Studio, open **Extensions › Sources**, turn on **Developer mode** and choose the file. It runs as a test build: connections, displays and all. Change your code, pack and upload again as often as you like, without raising the version.
 
+To see each save on your displays instead, let your computer send the builds itself:
+
+```sh
+npx haku dev --server https://haku.local
+```
+
+Use the address you open Studio at. `haku dev` shows a code the first time: enter it in Studio under **Extensions › Sources › Connect computer**. The first build waits for you to install it, and a later one only when it asks for more access. After that, saving a file updates every display that uses the extension. The module runs on the server, and its log, the requests Haku refused and the reports it got wrong appear in your terminal. A save that doesn't build changes nothing. Ctrl+C stops, and the last build stays.
+
+The access is for this extension only. Haku ends it after 30 days without use, or when you remove the computer in Studio.
+
 A test build replaces the published version if you have it installed. The extension's page has **Go back** to return to it, with its data as it was.
 
 ## 8. Release it

@@ -165,6 +165,9 @@ export const v1NotificationSchema = z.discriminatedUnion('kind', [
    */
   z.object({ ...notificationBase, kind: z.literal('extensionUpdateAvailable'), extension: z.object({ id: z.string().min(1).max(200), label: name, repository: z.string().max(200) }), version: z.string().max(64),
     reason: z.enum(['major', 'minor', 'permissions', 'settings', 'releaseChanged', 'releaseRemoved', 'refused']).nullable() }),
+  /** Derived: a build `haku dev` sent waits for the Owner: the first one, or one that needs new access (HAK-621). Owners only. */
+  z.object({ ...notificationBase, kind: z.literal('extensionBuildWaiting'), extension: z.object({ id: z.string().min(1).max(200), label: name, repository: z.string().max(200) }),
+    computer: name, first: z.boolean() }),
   z.object({ ...notificationBase, kind: z.literal('integrationDisconnected'), integration: z.object({ id, name }) }),
   /**
    * Derived: a display that couldn't take a widget's new version and kept the one it was published with (HAK-463),
@@ -174,7 +177,7 @@ export const v1NotificationSchema = z.discriminatedUnion('kind', [
     kept: z.string().max(64), latest: z.string().max(64), problem: z.object({ code: z.string().max(64), message: z.string().max(512) }).nullable() }),
 ])
 export type V1Notification = z.infer<typeof v1NotificationSchema>
-export const v1NotificationKinds = ['displayRequest', 'displayPaired', 'displayOffline', 'extensionUpdated', 'extensionRolledBack', 'extensionUpdateAvailable', 'integrationDisconnected', 'displayHeldBack'] as const
+export const v1NotificationKinds = ['displayRequest', 'displayPaired', 'displayOffline', 'extensionUpdated', 'extensionRolledBack', 'extensionUpdateAvailable', 'extensionBuildWaiting', 'integrationDisconnected', 'displayHeldBack'] as const
 
 /** GET /api/v1/notifications: newest first, display requests first of all. */
 export const v1NotificationFeedSchema = z.object({

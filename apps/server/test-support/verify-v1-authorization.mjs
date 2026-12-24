@@ -6,6 +6,8 @@ const spec = JSON.parse(await readFile(new URL('../../../docs/proposals/server-v
 const streams = new Set(['/api/v1/runtime/stream', '/api/v1/studio/stream'])
 const publicAuthorization = 'Public'
 const pairingAuthorization = 'Pairing'
+const computerAuthorization = 'Extension computer'
+const securitySchemes = { [pairingAuthorization]: 'displaySession', [computerAuthorization]: 'extensionComputer' }
 const humanAuthorization = new Set([
   'Owner', 'Owner or Editor in the target Space', 'Current user', 'Human',
   'Any signed-in user for active versions. Owner may also retrieve retained versions.',
@@ -32,10 +34,10 @@ export async function verifyV1Authorization(server, actual, actors) {
   for (const { method, path, operation } of routes) {
     const label = method.toUpperCase() + ' ' + path
     const auth = operation['x-authorization']
-    const known = auth === publicAuthorization || auth === pairingAuthorization || humanAuthorization.has(auth)
+    const known = auth === publicAuthorization || auth in securitySchemes || humanAuthorization.has(auth)
     assert.ok(known, 'Declare an authorization policy for ' + label)
     assert.deepEqual(operation.security, auth === publicAuthorization ? []
-      : [{ [auth === pairingAuthorization ? 'displaySession' : 'humanSession']: [] }], label)
+      : [{ [securitySchemes[auth] ?? 'humanSession']: [] }], label)
     const id = randomUUID()
     const url = path.replace(/\{[^}]+\}/g, id) + (path.endsWith('/runtime/snapshot') ? '?revisionId=' + id : '')
     const checkedBeforeAuth = {
@@ -61,7 +63,9 @@ export async function verifyV1Authorization(server, actual, actors) {
     if (method !== 'get') await refuse(undefined, 403, 'https://foreign-origin.test')
     if (auth === publicAuthorization) continue
     await refuse(undefined, 401)
-    if (auth === pairingAuthorization) {
+    if (auth === computerAuthorization) {
+      for (const actor of [actors.owner, actors.editor, actors.pairing]) await refuse(actor, 401)
+    } else if (auth === pairingAuthorization) {
       await refuse(actors.owner, 401)
       await refuse(actors.editor, 401)
     } else {

@@ -157,6 +157,7 @@ export function queriesFor(change: V1StudioChange): ((key: QueryKey) => boolean)
       // Not the catalog or release lists: those come from GitHub, not from this server.
       return [
         key => startsWith(key, ["extensions", "installed"]),
+        key => startsWith(key, ["extensions", "computers"]),
         key => startsWith(key, ["extensions", "update-policy"]),
         key => startsWith(key, ["editor", "widgets"]),
       ]

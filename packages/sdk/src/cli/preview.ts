@@ -1,12 +1,11 @@
 // `haku preview`: a local page that draws every widget with Haku's renderer and follows edits. Each edit loads the
 // extension in a new process, so nothing is left over from the version before.
 import { fork } from 'node:child_process'
-import { watch } from 'node:fs'
 import { createServer } from 'node:http'
 import type { ServerResponse } from 'node:http'
-import { dirname } from 'node:path'
 import type { WidgetManifest, WidgetRegistry } from '@haku/contracts/widgets'
 import { pageAssets } from '../pages.ts'
+import { watchSources } from './watch.ts'
 
 export type PreviewState = { widgets: WidgetManifest[]; capabilities: WidgetRegistry; problems: string[] }
 
@@ -49,20 +48,15 @@ export async function preview(root: string, port: number, out: (line: string) =>
   out(`Preview at http://127.0.0.1:${typeof address === 'object' && address ? address.port : port}`)
   for (const problem of state.problems) out(`✗ ${problem}`)
 
-  let timer: NodeJS.Timeout | undefined
   let running = Promise.resolve()
-  const watcher = watch(/\.\w+$/.test(root) ? dirname(root) : root, { recursive: true }, (_event, name) => {
-    if (!name || !/\.(m?[jt]s|json)$/.test(name) || /(^|[\\/])(node_modules|release|\.git)[\\/]/.test(name)) return
-    clearTimeout(timer)
-    timer = setTimeout(() => {
-      running = running.then(async () => {
-        const next = await describe(root, registry)
-        // While an edit is broken, keep drawing the last widgets that worked, under the problem.
-        state = next.widgets.length || !next.problems.length ? next : { ...state, problems: next.problems }
-        for (const response of open) response.write(`data: ${JSON.stringify(state)}\n\n`)
-        for (const problem of next.problems) out(`✗ ${problem}`)
-      })
-    }, 100)
+  const unwatch = watchSources(root, () => {
+    running = running.then(async () => {
+      const next = await describe(root, registry)
+      // While an edit is broken, keep drawing the last widgets that worked, under the problem.
+      state = next.widgets.length || !next.problems.length ? next : { ...state, problems: next.problems }
+      for (const response of open) response.write(`data: ${JSON.stringify(state)}\n\n`)
+      for (const problem of next.problems) out(`✗ ${problem}`)
+    })
   })
-  return { server, async close() { clearTimeout(timer); watcher.close(); for (const response of open) response.end(); await new Promise(resolve => server.close(resolve)) } }
+  return { server, async close() { unwatch(); for (const response of open) response.end(); await new Promise(resolve => server.close(resolve)) } }
 }

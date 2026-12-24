@@ -1,7 +1,7 @@
 import { RequestError } from "@haku/browser"
 import { extensionsV1 } from "@haku/browser/v1"
 import type {
-  V1ExtensionPreview, V1ExtensionReleaseList, V1ExtensionTestBuildCheck, V1ExtensionSummary, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
+  V1ExtensionComputer, V1ExtensionPreview, V1ExtensionReleaseList, V1ExtensionTestBuildCheck, V1ExtensionSummary, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
 } from "@haku/contracts"
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { widgetFootprintLabel, type WidgetManifest } from "@haku/contracts/widgets"
@@ -30,6 +30,9 @@ export const extensionKeys = {
   github: ["extensions", "github"] as const,
   updatePolicy: ["extensions", "update-policy"] as const,
   developerMode: ["extensions", "developer-mode"] as const,
+  computers: ["extensions", "computers"] as const,
+  computerBuild: (id: string) => ["extensions", "computers", id, "build"] as const,
+  computerCode: (code: string) => ["extensions", "computer-code", code] as const,
 }
 
 /** The route for a repository's extension page, such as /extensions/example-public/haku-sample-temperature. */
@@ -265,7 +268,10 @@ export function useSetDeveloperMode() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (enabled: boolean) => extensionsV1.setDeveloperMode(enabled),
-    onSuccess: ({ enabled }) => client.setQueryData(extensionKeys.developerMode, enabled),
+    onSuccess: ({ enabled }) => {
+      client.setQueryData(extensionKeys.developerMode, enabled)
+      return client.invalidateQueries({ queryKey: extensionKeys.computers })
+    },
   })
 }
 
@@ -275,10 +281,51 @@ export const useCheckTestBuild = () => useMutation({ mutationFn: (file: File) =>
 export function useInstallTestBuild() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ file, check }: { file: File; check: TestBuildCheck }) => extensionsV1.installTestBuild(file, check),
-    onSettled: () => refreshActivation(client),
+    mutationFn: ({ source, check }: { source: TestBuildSource; check: TestBuildCheck }) =>
+      source instanceof File ? extensionsV1.installTestBuild(source, check) : extensionsV1.installComputerBuild(source.id, check),
+    onSettled: () => Promise.all([refreshActivation(client), client.invalidateQueries({ queryKey: ["notifications"] })]),
   })
 }
+
+export type ExtensionComputer = V1ExtensionComputer
+/** A test build comes from a file the Owner chose, or from a computer running haku dev (HAK-621). */
+export type TestBuildSource = File | ExtensionComputer
+
+export const useComputers = (enabled = true) => useQuery({
+  queryKey: extensionKeys.computers, enabled, queryFn: ({ signal }) => extensionsV1.computers(signal).then(page => page.items),
+})
+
+/** The computer whose saves an installed extension follows right now, if any. */
+export function useLiveComputer(extension: InstalledExtension | undefined) {
+  const computers = useComputers(Boolean(extension?.testBuild))
+  return extension?.testBuild ? computers.data?.find(computer => computer.live && computer.extension.id === extension.packageKey) : undefined
+}
+
+/** The computer showing this code. A code nobody shows is an answer, so it isn't asked again. */
+export const useComputerByCode = (code: string, enabled: boolean) => useQuery({
+  queryKey: extensionKeys.computerCode(code), enabled, retry: false, gcTime: 0, queryFn: ({ signal }) => extensionsV1.findComputer(code, signal),
+})
+
+export function useApproveComputer() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (code: string) => extensionsV1.approveComputer(code),
+    onSuccess: () => client.invalidateQueries({ queryKey: extensionKeys.computers }),
+  })
+}
+
+export function useRemoveComputer() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => extensionsV1.removeComputer(id),
+    onSettled: () => Promise.all([client.invalidateQueries({ queryKey: extensionKeys.computers }), client.invalidateQueries({ queryKey: ["notifications"] })]),
+  })
+}
+
+/** The build that waits on a computer, checked again whenever a newer one arrives. */
+export const useComputerBuild = (id: string, enabled: boolean) => useQuery({
+  queryKey: extensionKeys.computerBuild(id), enabled, retry: false, gcTime: 0, queryFn: ({ signal }) => extensionsV1.computerBuild(id, signal),
+})
 
 /** Widget keys and footprints that differ between two releases, for the update preview. */
 export function releaseChanges(current: { key: string; title: string; layouts: { footprint: string }[] }[], next: typeof current) {

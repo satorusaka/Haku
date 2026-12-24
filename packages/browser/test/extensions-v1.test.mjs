@@ -108,7 +108,7 @@ test('a test build is checked, then sent again as it was checked (HAK-600)', asy
       return response({ ...release, capabilities: [], codeNoticeSeen: true, icon: null, replaces: null, displayIds: [],
         runtimeWidening: [{ kind: 'host', text: 'Contact example.net' }] })
     }
-    return response({ extension: { ...installed, githubId: null, testBuild: { file: 'metrics.haku', uploadedAt: '2026-12-24T00:00:00.000Z' } },
+    return response({ extension: { ...installed, githubId: null, testBuild: { file: 'metrics.haku', uploadedAt: '2026-12-24T00:00:00.000Z', computer: null } },
       release: { version: pin.version, commit: null, manifestDigest: pin.manifestDigest, manifest }, affectedDisplayIds: [], heldDisplayIds: [], integrationIds: [] }, 201)
   })
   const file = new File(['packed'], 'metrics.haku')

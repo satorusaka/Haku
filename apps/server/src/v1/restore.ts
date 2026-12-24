@@ -29,9 +29,12 @@ export async function invalidateV1RestoredAccess(client: Client) {
         WHERE retired_at IS NULL AND (secret_envelope IS NOT NULL OR write_policy_id IS NOT NULL);
     `)
     // A screen waiting to be added, or approved and not yet collected, starts over with a new code (HAK-405). The
-    // table is missing only on the older schemas the restore rehearsal runs on.
-    const { rows: [requests] } = await client.query<{ name: string | null }>("SELECT to_regclass('haku_v1.display_requests')::text AS name")
-    if (requests?.name) await client.query('DELETE FROM haku_v1.display_requests')
+    // tables are missing only on the older schemas the restore rehearsal runs on.
+    // So does a computer that sends builds of an extension (HAK-619).
+    for (const table of ['haku_v1.display_requests', 'haku_v1.extension_computers']) {
+      const { rows: [found] } = await client.query<{ name: string | null }>('SELECT to_regclass($1)::text AS name', [table])
+      if (found?.name) await client.query(`DELETE FROM ${table}`)
+    }
     await recordAudit(client, { actorType: 'system', actorId: null, requestId: randomUUID() }, 'installation.restore', [])
     await client.query('COMMIT')
   } catch (error) {

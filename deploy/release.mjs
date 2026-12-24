@@ -12,7 +12,6 @@ import { fileURLToPath } from 'node:url'
 const image = 'ghcr.io/satorusaka/haku'
 const migrationsFolder = 'apps/server/migrations/v1/'
 const headings = ['Breaking changes', 'New or changed settings', 'Migration steps', 'What’s new', 'Fixes']
-const maxHighlights = 6
 
 export function parseVersion(text) {
   const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-rc\.([1-9]\d*))?$/.exec(text)
@@ -53,9 +52,6 @@ export function noteProblems(notes) {
   const known = found.filter(heading => headings.includes(heading)).map(heading => headings.indexOf(heading))
   if (known.some((place, index) => index && place <= known[index - 1])) problems.push(`Put the headings in this order: ${headings.join(', ')}.`)
   if (!found.length) problems.push('The notes have no headings.')
-  const highlights = notes.split(/^### /m).find(part => part.startsWith('What’s new'))?.match(/^[-*] /gm) ?? []
-  // Studio's About page shows this many.
-  if (highlights.length > maxHighlights) problems.push(`Keep What’s new to ${maxHighlights} points.`)
   return problems
 }
 

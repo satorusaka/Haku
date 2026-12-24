@@ -21,22 +21,26 @@ function parseFrame(input: Record<string, unknown>): ProviderFrame {
  * `capabilities` are the ones this connection may serve: the standard ones and those of the extension it is linked to.
  * The connection serves those its ready frame lists; other advertised capabilities, such as unknown versions or those of
  * another extension, are unsupported and their resources, reports and events are left out. A report or event that
- * doesn't match its capability's schema is dropped and counted with `onRejected`; the connection stays open.
+ * doesn't match its capability's schema is dropped and counted with `onRejected`, which hears what was wrong; the connection stays open.
  */
 export function createProviderIngress(
-  capabilities: V2CapabilityRegistry = v2StandardCapabilities, onRejected: (count: number) => void = () => {},
+  capabilities: V2CapabilityRegistry = v2StandardCapabilities, onRejected: (count: number, problems: string[]) => void = () => {},
 ) {
   let lastSequence = 0
   let advertised: Set<string> | undefined
   let supported = new Set<string>()
   const validators = new Map<string, ReturnType<typeof v2ReportValidator>>()
-  function validReport(capability: string, value: unknown) {
+  /** What is wrong with a report, or undefined when it matches its capability. */
+  function reportProblem(key: string, capability: string, value: unknown) {
     let validator = validators.get(capability)
     if (!validator) {
       validator = v2ReportValidator(capabilities[capability])
       validators.set(capability, validator)
     }
-    return validator.safeParse(value).success
+    const checked = validator.safeParse(value)
+    if (checked.success) return undefined
+    const [issue] = checked.error.issues
+    return `${capability} for ${key}${issue?.path.length ? ` at ${issue.path.join('.')}` : ''}: ${issue?.message ?? 'doesn’t match its capability.'}`
   }
   let snapshotId: string | undefined
   let nextBatch = 0
@@ -96,8 +100,13 @@ export function createProviderIngress(
         for (const observation of frame.observations) requireKnown(observation.key, observation.capability)
         {
           const relevant = frame.observations.filter(item => supported.has(item.capability))
-          const accepted = relevant.filter(item => item.value === null || validReport(item.capability, item.value))
-          if (accepted.length < relevant.length) onRejected(relevant.length - accepted.length)
+          const problems: string[] = []
+          const accepted = relevant.filter(item => {
+            const problem = item.value === null ? undefined : reportProblem(item.key, item.capability, item.value)
+            if (problem) problems.push(problem)
+            return !problem
+          })
+          if (problems.length) onRejected(problems.length, problems)
           return { ...frame, observations: accepted, baseline: stage === 'baseline' }
         }
       case 'baseline.end':
@@ -121,9 +130,12 @@ export function createProviderIngress(
         if (stage !== 'live') throw new ProviderProtocolError('Events require a complete baseline.')
         requireKnown(frame.key, frame.capability)
         if (!supported.has(frame.capability)) return null
-        if (!validReport(frame.capability, frame.value)) {
-          onRejected(1)
-          return null
+        {
+          const problem = reportProblem(frame.key, frame.capability, frame.value)
+          if (problem) {
+            onRejected(1, [problem])
+            return null
+          }
         }
         break
       case 'result':
