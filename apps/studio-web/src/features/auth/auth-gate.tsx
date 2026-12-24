@@ -10,9 +10,11 @@ import { useStudioStream } from "@/api/studio-stream"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { usePageTitle } from "@/hooks/use-page-title"
 import { SessionProvider } from "@/session/session"
 
 export function AuthMessage({ title, children }: { title: string; children?: ReactNode }) {
+  usePageTitle()
   return (
     <main className="grid min-h-dvh place-items-center bg-haku-canvas px-4 text-haku-primary">
       <div className="grid max-w-md justify-items-center gap-3 text-center">

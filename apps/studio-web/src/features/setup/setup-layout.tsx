@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
+import { usePageTitle } from "@/hooks/use-page-title"
 import { cn } from "@/lib/utils"
 import { Brand } from "@/shell/app-shell"
 import "./setup.css"
@@ -24,6 +25,7 @@ export function SetupLayout({ step, title, note, actions, screen, onSkip, childr
   onSkip?: () => void
   children: ReactNode
 }) {
+  usePageTitle("Setup")
   const skip = onSkip && <Button variant="ghost" size="sm" onClick={onSkip}>Skip setup</Button>
   return <main className="studio-shell-type flex h-dvh flex-col-reverse text-haku-primary lg:flex-row">
     <section aria-labelledby="setup-title" className="flex min-h-0 flex-1 flex-col bg-background lg:w-[46%] lg:max-w-[600px] lg:flex-none lg:border-e lg:border-haku-divider-subtle">

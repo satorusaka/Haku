@@ -125,6 +125,31 @@ for (const theme of ["dark", "light"] as const) {
   })
 }
 
+test("each page names its browser tab", async ({ page }) => {
+  const server = await mockStudio(page)
+  await page.route("**/api/v1/widgets*", route => route.fulfill({ json: { items: [], nextCursor: null } }))
+  await page.route(`**/api/v1/spaces/${space.id}/resources*`, route => route.fulfill({ json: { items: [], nextCursor: null } }))
+  await page.goto("")
+  await expect(page).toHaveTitle("Sign in · Haku Studio")
+  server.signedIn = true
+  await page.goto("displays")
+  await expect(page).toHaveTitle("Displays · Haku Studio")
+  await page.getByRole("link", { name: "Kitchen panel", exact: true }).click()
+  await expect(page).toHaveTitle("Kitchen panel · Displays · Haku Studio")
+  await page.goto(`displays/${display.id}/editor`)
+  await expect(page).toHaveTitle("Edit Kitchen panel · Haku Studio")
+  // Narrow screens show the editor inside the shell, which names the tab the same way.
+  await page.setViewportSize({ width: 600, height: 900 })
+  await expect(page.getByRole("button", { name: "Open navigation" })).toBeVisible()
+  await expect(page).toHaveTitle("Edit Kitchen panel · Haku Studio")
+  await page.goBack()
+  await expect(page).toHaveTitle("Kitchen panel · Displays · Haku Studio")
+  await page.goto("extensions/installed")
+  await expect(page).toHaveTitle("Installed · Extensions · Haku Studio")
+  await page.goto("no-such-page")
+  await expect(page).toHaveTitle("Page not found · Haku Studio")
+})
+
 test("a display's cell previews its own theme, and opens the display wherever it is clicked", async ({ page }, info) => {
   await mockStudio(page, true)
   await page.goto("displays")

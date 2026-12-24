@@ -3,6 +3,7 @@ import { Link } from "react-router"
 import { useAuthState, useFleet } from "@/api/queries"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { usePageTitle } from "@/hooks/use-page-title"
 import { useSession } from "@/session/session"
 import { AppShell } from "@/shell/app-shell"
 import { navGroups } from "@/shell/nav"
@@ -22,7 +23,7 @@ const groups = navGroups.map(group => ({
   items: group.items.map(item => Object.hasOwn(sectionLabels, item.id) ? { ...item, available: true } : item),
 }))
 
-export function LiveShell({ title, detail, section = "displays", page, parent, children }: {
+export function LiveShell({ title, detail, section = "displays", page, parent, tabTitle, children }: {
   title: string
   detail?: boolean
   section?: keyof typeof sectionLabels
@@ -30,8 +31,11 @@ export function LiveShell({ title, detail, section = "displays", page, parent, c
   page?: string
   /** Where a detail page's breadcrumb leads, when not the section itself. */
   parent?: { label: string; to: string }
+  /** Names the browser tab, when the page and its section don’t say enough. */
+  tabTitle?: string
   children: ReactNode
 }) {
+  usePageTitle(...tabTitle ? [tabTitle] : [title, detail ? sectionLabels[section] : undefined])
   const session = useSession()
   const owner = session.account.role === "owner"
   const setupOpen = useAuthState().data?.setupOpen

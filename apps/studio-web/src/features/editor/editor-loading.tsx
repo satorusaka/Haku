@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils"
 import { useSession } from "@/session/session"
 import { StudioPreferences } from "@/shell/app-shell"
 import { useMediaQuery } from "@/shell/use-media-query"
-import { EditorHeader, useEditorParent, useElementHeight } from "./editor-chrome"
+import { EditorHeader, editorTabTitle, useEditorParent, useElementHeight } from "./editor-chrome"
 import { InspectorSections } from "./inspector-sections"
 import { defaultViewport, PAGE_BEZEL_SIZE, pageLabelSpace, pageOrigins } from "./model"
 import "./editor.css"
@@ -45,7 +45,7 @@ export function EditorLoading({ displayId, name, configuration, appearance = "da
   const screen = screenOf(configuration, wide ? appearance : "dark")
   const status = !error && <p role="status" className="sr-only">Loading editor…</p>
 
-  if (!wide) return <LiveShell title={name ?? "Display"} detail>
+  if (!wide) return <LiveShell title={name ?? "Display"} tabTitle={editorTabTitle(name)} detail>
     <div data-frame-only={frameOnly || undefined} className="mx-auto grid w-full max-w-xl content-start gap-4 px-4 pt-4 pb-10">
       {status}
       {error ?? <PhonePlaceholders displayId={displayId} name={name} screen={screen} />}

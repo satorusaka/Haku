@@ -26,7 +26,7 @@ import { useStore } from "zustand"
 import { createEditorStore } from "./store"
 import { copyPageInto, type EditorDraft, type EditorPage } from "./model"
 import { publicationChanges, PublishReview, reviewIssues, sameConfiguration, sameDraft, type ReviewTarget } from "./publish-review"
-import { useEditorParent } from "./editor-chrome"
+import { editorTabTitle, useEditorParent } from "./editor-chrome"
 import { EditorLoading } from "./editor-loading"
 import { EditorWorkspace } from "./workspace"
 import { ComplicationCatalogContext, StudioSpaceContext, type WidgetCatalog } from "./catalog"
@@ -401,7 +401,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
           <MenuItem onClick={() => setTouring(true)}>Show the tour</MenuItem>
         </ActionMenu>}
       </> : undefined}
-      narrowShell={content => <LiveShell title={name} detail>{content}</LiveShell>}
+      narrowShell={content => <LiveShell title={name} tabTitle={editorTabTitle(name)} detail>{content}</LiveShell>}
       narrowStatus={<>
         <p role="status">{view === "published" ? "Live" : "Draft"} · {view === "published" ? lastSeenLabel(published!.publishedAt)
           : dirty ? "Unsaved changes" : unpublishedChanges ? `${unpublishedChanges} unpublished ${unpublishedChanges === 1 ? "change" : "changes"}`

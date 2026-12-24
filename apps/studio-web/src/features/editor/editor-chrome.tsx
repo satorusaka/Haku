@@ -4,6 +4,7 @@ import { ArrowLeft02Icon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { Skeleton } from "@/components/ui/skeleton"
+import { usePageTitle } from "@/hooks/use-page-title"
 import { Brand, ShellBrand, ShellHeader, ShellHeaderActions } from "@/shell/app-shell"
 
 /** Where the editor goes back to: the display, or guided setup when that opened it (`?setup`). */
@@ -11,6 +12,9 @@ export function useEditorParent(displayId: string) {
   const settingUp = useSearchParams()[0].has("setup")
   return settingUp ? { settingUp, pagesLink: "/setup/page", pagesLabel: "Setup" } : { settingUp, pagesLink: `/displays/${displayId}`, pagesLabel: "Displays" }
 }
+
+/** Tells the editor’s browser tab apart from the display’s own page. */
+export const editorTabTitle = (name?: string) => name ? `Edit ${name}` : "Editor"
 
 /** The editor's top bar, shared with its loading state so nothing moves when the editor opens. */
 export function EditorHeader({ name, pagesLink, pagesLabel = "Displays", saveState, children }: {
@@ -22,6 +26,7 @@ export function EditorHeader({ name, pagesLink, pagesLabel = "Displays", saveSta
   saveState?: ReactNode
   children?: ReactNode
 }) {
+  usePageTitle(editorTabTitle(name))
   const back = pagesLabel === "Displays" ? "Back to the display" : `Back to ${pagesLabel}`
   return <ShellHeader>
     <ShellBrand><Link to="/overview" aria-label="Haku, go to Overview" className="inline-flex rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"><Brand label="Haku" /></Link></ShellBrand>

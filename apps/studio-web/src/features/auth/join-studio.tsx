@@ -13,6 +13,7 @@ import { Card, CardHeader, CardPanel } from "@/components/ui/card"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Brand } from "@/shell/app-shell"
+import { usePageTitle } from "@/hooks/use-page-title"
 import { AuthMessage } from "./auth-gate"
 
 export default function JoinStudio() {
@@ -37,6 +38,7 @@ export default function JoinStudio() {
 }
 
 function JoinForm({ initialCode, oidcAvailable }: { initialCode: string; oidcAvailable: boolean }) {
+  usePageTitle("Join")
   const client = useQueryClient()
   const navigate = useNavigate()
   const [code, setCode] = useState(initialCode)
