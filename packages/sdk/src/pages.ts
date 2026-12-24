@@ -1,6 +1,7 @@
 // The browser pages the preview and the fit check draw widgets in: Haku's own renderer, styles and fonts in one script
 // and one stylesheet. The compiled package ships them built; in the Haku repository they are built from source.
 import { existsSync, readFileSync } from 'node:fs'
+import { isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
@@ -29,10 +30,10 @@ export async function buildIconDrawings() {
   return gzipSync(JSON.stringify(readIconCatalog().icons))
 }
 
-/** Builds a page from the checked-out renderer. */
-export async function buildPage(name: PageName): Promise<PageAssets & { licenses: string }> {
+/** Builds a page, or another script by its path, from the checked-out renderer. */
+export async function buildPage(name: PageName | (string & {})): Promise<PageAssets & { licenses: string }> {
   const { build } = await import('vite')
-  const entry = fileURLToPath(new URL(`../pages/${name === 'fit' ? 'fit.jsx' : 'preview.tsx'}`, import.meta.url))
+  const entry = isAbsolute(name) ? name : fileURLToPath(new URL(`../pages/${name === 'fit' ? 'fit.jsx' : 'preview.tsx'}`, import.meta.url))
   const bundle = await build({
     configFile: false, envFile: false, logLevel: 'error',
     root: fileURLToPath(new URL('../../../', import.meta.url)),
