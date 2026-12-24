@@ -95,6 +95,11 @@ function appearance(m:WidgetModifier,tone:(index:WidgetExpr,keep:boolean)=>strin
     }
   }
 }
+/** A picture kept at a ratio takes its size from media.css, so a frame leaves out the side it doesn't set: `auto` there
+ * would beat the ratio, and a `width: 'fill'` picture had no height (HAK-624). */
+const unsized = (m:WidgetModifier) => m.op !== 'frame' ? {} : {
+  ...(typeof m.width === 'number' ? {} : {width:undefined}), ...(typeof m.height === 'number' ? {} : {height:undefined}),
+}
 const bleedSides: Record<Extract<WidgetModifier,{op:'bleed'}>['sides'], ('top'|'bottom'|'leading'|'trailing')[]> = {
   all:['top','bottom','leading','trailing'], horizontal:['leading','trailing'], vertical:['top','bottom'],
   top:['top'], bottom:['bottom'], leading:['leading'], trailing:['trailing'],
@@ -137,7 +142,7 @@ export function Modified({node,path,render,tone,opener}:{node:WidgetNode;path:st
       onKeyDown:(event:KeyboardEvent)=>{if (event.key==='Enter'||event.key===' ') {event.preventDefault();open()}}} : {}
     output = <div {...button} {...offer} className="hw-modifier" data-image={node.type === 'image' || undefined} data-aspect={aspect ? true : undefined} data-flex-content={['fitList','dateGrid','dayColumns'].includes(node.type) || undefined}
         data-graphic={node.type === 'scene' || node.type === 'chart' || undefined} data-op={m.op} data-path={pointer}
-        style={{...appearance(m,tone), ...(aspect ? {'--hw-aspect':aspect} : {})} as CSSProperties}
+        style={{...appearance(m,tone), ...(aspect ? {'--hw-aspect':aspect, ...unsized(m)} : {})} as CSSProperties}
         data-concentric={(m.op==='clip' && m.radius==='concentric') || undefined}
         data-stretch={(fillFrom >= 0 && i <= fillFrom) || undefined}
         data-frame-width={(m.op==='frame' && typeof m.width==='number') || undefined} data-frame-height={(m.op==='frame' && typeof m.height==='number') || undefined}

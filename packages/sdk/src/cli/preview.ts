@@ -4,7 +4,7 @@ import { fork } from 'node:child_process'
 import { createServer } from 'node:http'
 import type { ServerResponse } from 'node:http'
 import type { WidgetManifest, WidgetRegistry } from '@haku/contracts/widgets'
-import { pageAssets } from '../pages.ts'
+import { iconDrawings, pageAssets } from '../pages.ts'
 import { watchSources } from './watch.ts'
 
 export type PreviewState = { widgets: WidgetManifest[]; capabilities: WidgetRegistry; problems: string[] }
@@ -23,7 +23,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
 <style>body{margin:0;background:#18191b}</style></head><body><div id="app"></div><script src="/page.js"></script></body></html>`
 
 export async function preview(root: string, port: number, out: (line: string) => void, registry?: string) {
-  const page = await pageAssets('preview')
+  const [page, icons] = await Promise.all([pageAssets('preview'), iconDrawings()])
   let state = await describe(root, registry)
   const open = new Set<ServerResponse>()
   const files: Record<string, [type: string, body: string]> = {
@@ -38,6 +38,9 @@ export async function preview(root: string, port: number, out: (line: string) =>
       open.add(response)
       response.on('close', () => open.delete(response))
       return
+    }
+    if (request.url === '/icons.json') {
+      return void response.writeHead(200, { 'content-type': 'application/json', 'content-encoding': 'gzip', 'cache-control': 'no-store' }).end(icons)
     }
     const file = files[request.url ?? '']
     if (!file) return void response.writeHead(404).end()

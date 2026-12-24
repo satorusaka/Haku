@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { guidelineHints, isWidget, widgetFootprintCorners, previewData, previewHints, standardRegistry, type WidgetPackage, type WidgetRegistry } from '@haku/contracts/widgets'
+import { registerIcons, type IconData } from '@haku/renderer-react'
 import { WidgetPreview } from '@haku/renderer-react/widgets'
 import '@haku/renderer-react/widgets.css'
 import type { PreviewState } from '../src/cli/preview.ts'
@@ -66,5 +67,10 @@ function Preview() {
       : !state.problems.length && <p style={{ color: '#ccc', font: '14px system-ui', padding: 24 }}>This extension has no widgets.</p>}
   </>
 }
+
+// Any Material Symbols name is valid in a widget, and a display gets the drawings it needs from its server. Here the
+// whole set comes at once, and widgets redraw when it does (HAK-623).
+fetch('/icons.json').then(response => response.json() as Promise<Record<string, IconData>>).then(registerIcons)
+  .catch(error => console.error('The icons could not be loaded, so some are blank.', error))
 
 createRoot(document.getElementById('app')!).render(<Preview />)

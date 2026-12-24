@@ -819,7 +819,7 @@ function WidgetBody(props: WidgetProps & { morph?: string }) {
 }
 export type { WidgetPhoto, WidgetPhotoDetails } from './photo.ts'
 export { samplePhoto } from './photo.ts'
-export { inspectLayout } from './layout.ts'
+export { collapsedContent, inspectLayout } from './layout.ts'
 export { toneDark, toneLight } from './tones.ts'
 export { SceneRenderer, deriveSceneClock, deriveSweepAngles, sweepPeriods, type SceneRendererProps, type SweepAngles } from './scene-renderer.tsx'
 export { widgetBackground, type WidgetBackground } from './page-background.tsx'

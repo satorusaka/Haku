@@ -8,7 +8,7 @@ import { dirname, join, posix, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { readTemplate } from '../src/init.ts'
-import { buildPage, pageNames } from '../src/pages.ts'
+import { buildIconDrawings, buildPage, pageNames } from '../src/pages.ts'
 
 const sdk = fileURLToPath(new URL('..', import.meta.url))
 const packages = dirname(sdk.replace(/\/$/, ''))
@@ -45,6 +45,7 @@ const pages = await Promise.all(pageNames.map(async name => [name, await buildPa
 for (const [name, { js }] of pages) await writeFile(join(folder, `lib/pages/${name}.js`), js)
 if (new Set(pages.map(([, { css }]) => css)).size !== 1) throw Error('The pages have different styles, and the package ships one stylesheet.')
 await writeFile(join(folder, 'lib/pages/page.css'), pages[0][1].css)
+await writeFile(join(folder, 'lib/pages/icons.json.gz'), await buildIconDrawings())
 // The preview page has the fit page's libraries and more.
 await writeFile(join(folder, 'LIBRARY_LICENSES.md'), pages.find(([name]) => name === 'preview')[1].licenses)
 

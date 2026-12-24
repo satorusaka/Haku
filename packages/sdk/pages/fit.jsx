@@ -5,11 +5,15 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { previewData } from '@haku/contracts/widgets'
-import { Widget, inspectLayout, previewResources, samplePhoto } from '@haku/renderer-react/widgets'
+import { Widget, collapsedContent, inspectLayout, previewResources, samplePhoto } from '@haku/renderer-react/widgets'
 import '@haku/renderer-react/widgets.css'
 import { fitNow, fitReports, fitSettings, longLabel, longPhoto } from '../src/widgets/fit/data.ts'
 
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+
+/** Each element drawn at no size, once however many rows repeat it. */
+const collapsed = (element, data) => [...new Map(collapsedContent(element, { names: data !== 'long' }).map(({ path, width, height, required }) =>
+  [path, { path, available: { width, height }, required: { width: Math.max(width, required), height: Math.max(height, required) } }])).values()]
 
 window.fitTargets = async ({ manifest, registry, footprint, data, targets }) => {
   const sample = previewData(manifest, footprint, registry)
@@ -31,7 +35,7 @@ window.fitTargets = async ({ manifest, registry, footprint, data, targets }) => 
   await frame()
   await frame()
   if (Array.from(document.fonts).some(font => font.status === 'error')) throw Error('Font unavailable')
-  const reports = Array.from(main.querySelectorAll('section > .hw'), element => inspectLayout(element))
+  const reports = Array.from(main.querySelectorAll('section > .hw'), element => ({ ...inspectLayout(element), collapsed: collapsed(element, data) }))
   root.unmount()
   main.remove()
   return reports

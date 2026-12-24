@@ -38,6 +38,8 @@ export type Release = {
   files: Map<string, Buffer>
   registry: WidgetRegistry
   hints: string[]
+  /** The author's file and line an element comes from, when the release was built from its source. */
+  sourceOf(key: string, path: string): string | undefined
 }
 
 const json = (value: unknown) => Buffer.from(JSON.stringify(value, null, 2) + '\n')
@@ -72,15 +74,20 @@ async function bundleModule(root: string, entry: string) {
   }
 }
 
+/** The author's file and line of an element, or of the nearest one around it that has one. */
+function sourceAt(pointers: Record<string, string>, path: string) {
+  let at = path
+  while (at && !pointers[at]) at = at.slice(0, at.lastIndexOf('/'))
+  return pointers[at]?.replace(/^at (?:.*\()?(?:file:\/\/)?(.*?)\)?$/, '$1')
+}
+
 /** Widget problems with the line of the author's source they come from. */
 function widgetProblems(widget: WidgetManifest, registry: WidgetRegistry) {
   const errors = validateManifest(widget, registry).filter(({ severity }) => severity === 'error')
   if (!errors.length) return []
   const pointers = sourceMap(widget)
   return errors.map(({ code, path, hint }) => {
-    let at = path
-    while (at && !pointers[at]) at = at.slice(0, at.lastIndexOf('/'))
-    const source = pointers[at]?.replace(/^at (?:.*\()?(?:file:\/\/)?(.*?)\)?$/, '$1')
+    const source = sourceAt(pointers, path)
     return `${widget.key} ${path || '/'}: ${hint} (${code})${source ? `\n    ${source}` : ''}`
   })
 }
@@ -120,7 +127,14 @@ export async function buildRelease(root: string, given?: ExtensionConfig): Promi
   const checked = await checkRelease(manifestBytes, async path => files.get(path)!, about.repository, about.version)
   files.set(manifestPath, manifestBytes)
   const hints = widgets.flatMap(widget => [...guidelineHints(widget), ...previewHints(widget)].map(({ code, path, hint }) => `${widget.key} ${path || '/'}: ${hint} (${code})`))
-  return { ...checked, files, registry, hints }
+  // The checked widgets are read back from their files, so the lines come from the author's own objects.
+  const pointers = new Map<string, Record<string, string>>()
+  const sourceOf = (key: string, path: string) => {
+    const widget = widgets.find(item => item.key === key)
+    if (widget && !pointers.has(key)) pointers.set(key, sourceMap(widget))
+    return sourceAt(pointers.get(key) ?? {}, path)
+  }
+  return { ...checked, files, registry, hints, sourceOf }
 }
 
 /** Reads a folder's built release from disk, for extensions without a haku.config.ts. */
@@ -137,7 +151,7 @@ export async function readRelease(root: string): Promise<Release> {
     files.set(file, data)
     return data
   }, String(about?.repository), String(about?.version))
-  return { ...checked, files, registry: { ...v2CapabilityRegistry(checked.capabilities), ...standardRegistry }, hints: [] }
+  return { ...checked, files, registry: { ...v2CapabilityRegistry(checked.capabilities), ...standardRegistry }, hints: [], sourceOf: () => undefined }
 }
 
 /** Builds from haku.config.ts when there is one, or reads the built release. */

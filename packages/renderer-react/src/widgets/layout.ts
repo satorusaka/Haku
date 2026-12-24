@@ -150,6 +150,28 @@ function inspect(root:HTMLElement) {
   return {status,path,available,required,alternative:Number(selected?.dataset.choice ?? 0),removed,short,attempts:Number(root.dataset.attempts ?? 1)}
 }
 
+/** The smallest a picture may get before it no longer reads as one, in units. */
+const smallestPicture = 8
+
+/**
+ * Content that is there but drawn at no size, which overflow can't show: a picture squeezed to a sliver, or words, a
+ * chart or a list in a box with no width or height (HAK-624). Only the fit check asks; a display draws what it can.
+ * `names: false` lets text narrow to nothing: beside a name at its longest, other text gives way by design (doc 37).
+ */
+export function collapsedContent(root:HTMLElement, {names = true}:{names?:boolean} = {}) {
+  const scale = screenScale(root)
+  const unit = parseFloat(getComputedStyle(root).getPropertyValue('--u')) || 1
+  return tileElements(root,'.hw-image,.hw-text,.hw-value,.hw-chart,.hw-scene,.hw-columns,.hw-list').flatMap(el => {
+    if (!visible(el) || el.closest('.hw-list-scroll,[aria-hidden="true"]')) return []
+    if (el.matches('.hw-text,.hw-value') && !el.textContent?.trim()) return []
+    if (el.matches('.hw-columns,.hw-list') && el.dataset.total === '0') return []
+    const {width,height} = layoutRect(el,scale)
+    const least = el.matches('.hw-image') ? smallestPicture*unit : 0.5
+    const narrow = width < least && (names || !el.matches('.hw-text,.hw-value'))
+    return narrow || height < least ? [{path:el.closest<HTMLElement>('[data-path]')?.dataset.path ?? '',width,height,required:least}] : []
+  })
+}
+
 /** Keep one ordered fit group per fitting context. Never search subsets. */
 export function fitContents(root:HTMLElement, budget:number) {
   const choices = tileElements(root,'[data-choice]')

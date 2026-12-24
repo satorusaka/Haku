@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { iconNames } from '@haku/contracts'
 import { readExtensionFile } from '@haku/extension-host/extension-file'
 import { guideFiles } from '../scripts/guide.mjs'
 
@@ -119,6 +120,14 @@ test('verify fails on files that don’t match the source, a module that can’t
   assert.doesNotMatch(stdout, /ready to publish/)
 })
 
+test('an element’s place in the source is known after a build, for the fit check to name', async t => {
+  const { root } = await sample(t)
+  const { buildRelease } = await import('../src/release-files.ts')
+  const { widgets: [widget], sourceOf } = await buildRelease(root)
+  assert.match(sourceOf(widget.key, '/layouts/0/root'), /src\/widget\.ts:\d+:\d+$/)
+  assert.equal(sourceOf('demo.other', '/layouts/0/root'), undefined)
+})
+
 test('preview serves the widgets to this machine only, and follows edits', async t => {
   const { root, edit } = await sample(t)
   const child = spawn(process.execPath, [cli, 'preview', '--port', '0'], { cwd: root, env })
@@ -132,6 +141,9 @@ test('preview serves the widgets to this machine only, and follows edits', async
   assert.equal(await get('/'), 200)
   assert.equal(await get('/page.js'), 200)
   assert.equal(await get('/', 'elsewhere.example'), 403)
+  const icons = await (await fetch(`http://127.0.0.1:${port}/icons.json`)).json()
+  assert.ok(icons.checklist.regular.length && icons.deployed_code.fill.length)
+  assert.deepEqual([...iconNames].filter(name => !icons[name]?.regular.length), [], 'every icon a widget may name has a drawing')
 
   const updates = await fetch(`http://127.0.0.1:${port}/updates`)
   const reader = updates.body.pipeThrough(new TextDecoderStream()).getReader()
