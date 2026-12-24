@@ -149,6 +149,14 @@ try {
     await mount(modify(scene([100,100],[line(0,0,sceneSize.width,sceneSize.height,1,'accent')],{equivalent:'Contain proof'}),frame({width,height})),{width:316,height:316})
     assert.deepEqual(await page.locator('svg[data-scene]').evaluate(e=>[e.viewBox.baseVal.width,e.getAttribute('preserveAspectRatio'),+e.querySelector('line').getAttribute('x2')]),[100,'xMidYMid meet',100])
   }
+  // A bar in a framed column keeps the frame's width at every zoom: its rounded height must not feed its width (HAK-640).
+  for (const zoom of [75,85,95,100,105,120,140]) {
+    const bar = modify(scene('fill',[rect(0,0,sceneSize.width,4,'accent')],{equivalent:'Bar'}),frame({width:'fill',height:4}))
+    await mount(row(modify(stack({axis:'vertical',align:'stretch',gap:3},label('8 %'),bar),frame({width:72}))),{width:632,height:316,zoom})
+    await page.waitForTimeout(400)
+    const drawn = await page.locator('svg[data-fit="fill"]').evaluate(e=>e.getBoundingClientRect().width)
+    assert.ok(Math.abs(drawn-72*zoom/100)<0.1,`a 72-unit bar is ${drawn} px wide at ${zoom}%`)
+  }
   // Size-derived repeats keep a fixed pitch: a taller box draws more slats, and a fill scene draws in layout units, so 75% draws the same count.
   for (const [height,zoom,expected] of [[80,100,10],[160,100,20],[160,75,20]]) {
     const pitch = 8

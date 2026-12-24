@@ -98,6 +98,10 @@
   contain: inline-size;
   width: 100%;
 }
+/* A scene that fills its box takes that box's size and asks for none back. Its viewBox follows the measured box, so as a
+   natural ratio it fed the box's width from its rounded height: a bar in a framed column got narrower on every measure
+   (HAK-640). The size here is an SVG's own when it has no viewBox, as on the first draw. */
+.hw .hw-scene[data-fit="fill"] { contain: size; contain-intrinsic-size: 300px 150px; }
 /* A modified scene or chart in a stack (for example a chart carrying corner overlays) grows like a bare one. */
 .hw [data-arranged] > .hw-modifier[data-graphic],
 .hw [data-arranged] .hw-modifier[data-graphic] > .hw-modifier[data-graphic] { display: flex; flex: 1 1 0; align-self: stretch; min-width: 0; min-height: 0; }
