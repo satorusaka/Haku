@@ -1,9 +1,13 @@
 import { refreshHouseholdFollowersLater } from '../displays/household-followers.ts'
+import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
+import { inV1Transaction } from '../../database.ts'
 import { displaysShowingPhotosSql } from '../photos/playlists.ts'
 import { V1Problem } from '../../problem.ts'
 import { registerIntegration } from './catalog.ts'
 import type { IntegrationEnrollment, IntegrationKind } from './catalog.ts'
+import { hakuProvider, managedIntegrationSql } from './providers.ts'
+import { hakuInstanceId, hakuStatusEndpoint } from './providers/haku/session.ts'
 
 export type Status = 'connecting' | 'ready' | 'offline' | 'invalidCredentials' | 'incompatible' | 'disabled'
 type Integration = {
@@ -13,18 +17,20 @@ type Integration = {
 const summary = `id, name, kind, enabled, write_policy_id IS NOT NULL AS "allowDeviceControl", status, last_good_at AS "lastGoodAt",
   extension_id AS "extensionId"`
 const maxIntegrations = 16
+/** Haku's own connection is never listed, counted or changed here: to the Owner it doesn't exist. */
+const managed = managedIntegrationSql()
 
 export async function listIntegrations(pool: Pool, after: string | null, limit: number) {
   const { rows } = await pool.query<Integration>(`
     SELECT ${summary} FROM haku_v1.integrations
-    WHERE retired_at IS NULL AND ($1::uuid IS NULL OR id > $1) ORDER BY id LIMIT $2
+    WHERE retired_at IS NULL AND ${managed} AND ($1::uuid IS NULL OR id > $1) ORDER BY id LIMIT $2
   `, [after, limit])
   return rows
 }
 
 export async function readIntegration(db: Pool | PoolClient, id: string) {
   const { rows: [integration] } = await db.query<Integration>(`
-    SELECT ${summary} FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL
+    SELECT ${summary} FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL AND ${managed}
   `, [id])
   if (!integration) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
   return integration
@@ -33,7 +39,7 @@ export async function readIntegration(db: Pool | PoolClient, id: string) {
 export async function createIntegration(db: PoolClient, cipher: Parameters<typeof registerIntegration>[1], input: IntegrationEnrollment, providerInstanceId: string) {
   await db.query('SELECT pg_advisory_xact_lock(68426712::bigint)')
   const { rows: [capacity] } = await db.query<{ count: number }>(`
-    SELECT count(*)::int AS count FROM haku_v1.integrations WHERE retired_at IS NULL
+    SELECT count(*)::int AS count FROM haku_v1.integrations WHERE retired_at IS NULL AND ${managed}
   `)
   if (capacity.count >= maxIntegrations) throw new V1Problem(409, 'INTEGRATION_LIMIT', 'Conflict')
   return readIntegration(db, (await registerIntegration(db, cipher, input, providerInstanceId)).id)
@@ -47,7 +53,7 @@ export async function readIntegrationConfiguration(pool: Pool, id: string) {
     SELECT kind, name, endpoint, provider_instance_id AS "providerInstanceId", configuration_version AS version,
       extension_id AS "extensionId", secret_envelope AS "secretEnvelope",
       settings_envelope AS "settingsEnvelope"
-    FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL
+    FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL AND ${managed}
   `, [id])
   if (!configuration) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
   return configuration
@@ -99,7 +105,7 @@ export async function renameIntegration(db: PoolClient, id: string, version: str
 export async function requestIntegrationReconnect(db: PoolClient, id: string) {
   const result = await db.query(`
     UPDATE haku_v1.integrations SET status = 'connecting', connection_generation = NULL, catalog_sequence = 0
-    WHERE id = $1 AND enabled AND retired_at IS NULL
+    WHERE id = $1 AND enabled AND retired_at IS NULL AND ${managed}
   `, [id])
   if (result.rowCount) return
   await readIntegration(db, id)
@@ -109,7 +115,7 @@ export async function requestIntegrationReconnect(db: PoolClient, id: string) {
 export async function setIntegrationEnabled(db: PoolClient, id: string, enabled: boolean) {
   const { rows: [current] } = await db.query<Integration & { hasCredential: boolean }>(`
     SELECT ${summary}, secret_envelope IS NOT NULL AS "hasCredential"
-    FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL FOR UPDATE
+    FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL AND ${managed} FOR UPDATE
   `, [id])
   if (!current) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
   const { hasCredential, ...integration } = current
@@ -154,7 +160,7 @@ export async function readIntegrationImpact(db: Pool | PoolClient, id: string) {
       SELECT count(*)::int FROM haku_v1.resources AS resource
       WHERE resource.integration_id = integration.id AND resource.retired_at IS NULL
     ) AS "resourceCount"
-    FROM haku_v1.integrations AS integration WHERE integration.id = $1 AND integration.retired_at IS NULL
+    FROM haku_v1.integrations AS integration WHERE integration.id = $1 AND integration.retired_at IS NULL AND ${managedIntegrationSql('integration')}
   `, [id])
   if (!impact) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
   return impact
@@ -162,7 +168,7 @@ export async function readIntegrationImpact(db: Pool | PoolClient, id: string) {
 
 export async function retireIntegration(db: PoolClient, id: string) {
   // Publication locks these same provider rows before validating bindings.
-  const { rowCount } = await db.query('SELECT 1 FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL FOR UPDATE', [id])
+  const { rowCount } = await db.query(`SELECT 1 FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL AND ${managed} FOR UPDATE`, [id])
   if (!rowCount) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
   const { displayIds } = await readIntegrationImpact(db, id)
   if (displayIds.length) {
@@ -178,4 +184,25 @@ export async function retireIntegration(db: PoolClient, id: string) {
   `, [id])
   // A runtime module's store goes with its connection (ADR-041).
   await db.query('DELETE FROM haku_v1.runtime_module_store WHERE integration_id = $1', [id])
+}
+
+/**
+ * Haku's own connection (HAK-607), made at the first start and put back after a restore turned every connection off.
+ * It has nothing to sign in to, so the credential is a stand-in.
+ */
+export async function ensureHakuIntegration(pool: Pool, cipher: Parameters<typeof registerIntegration>[1]) {
+  await inV1Transaction(pool, async db => {
+    await db.query('SELECT pg_advisory_xact_lock(68426712::bigint)')
+    const { rows: [found] } = await db.query<{ id: string; enabled: boolean }>(
+      'SELECT id, enabled FROM haku_v1.integrations WHERE kind = $1 AND retired_at IS NULL', [hakuProvider])
+    const id = found?.id ?? randomUUID()
+    if (!found) {
+      await db.query(`
+        INSERT INTO haku_v1.integrations (id, name, kind, endpoint, secret_envelope, provider_instance_id) VALUES ($1, 'Haku', $2, $3, $4, $5)
+      `, [id, hakuProvider, hakuStatusEndpoint, cipher.seal(id, hakuProvider), hakuInstanceId])
+    } else if (!found.enabled) {
+      await db.query(`UPDATE haku_v1.integrations SET enabled = true, status = 'connecting', secret_envelope = $2 WHERE id = $1`,
+        [id, cipher.seal(id, hakuProvider)])
+    }
+  })
 }

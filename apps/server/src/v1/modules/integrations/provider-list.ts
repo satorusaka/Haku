@@ -31,8 +31,9 @@ export async function listProviders(pool: Pool): Promise<V1IntegrationProvider[]
     connected.filter(row => row.kind === kind && (extensionId === undefined || row.extensionId === extensionId)).reduce((total, row) => total + row.count, 0)
   // The extension takes the built-in connection's place (HAK-524).
   const replaced = extensions.some(({ manifest }) => manifest.id === homeAssistantExtension)
-  const builtIn = providerKinds.map(providerOf).filter(provider => provider.execution === 'native' && !replaced).map(provider => ({
-    id: provider.kind, kind: provider.kind, extensionId: null, title: provider.title, description: provider.description, icon: provider.icon,
+  const builtIn = providerKinds.map(kind => ({ kind, provider: providerOf(kind) }))
+    .filter(({ provider }) => provider.execution === 'native' && !replaced).map(({ kind, provider }) => ({
+    id: provider.kind, kind, extensionId: null, title: provider.title, description: provider.description, icon: provider.icon,
     builtIn: true, connections: connections(provider.kind), credit: null, endpoint: null,
     address: provider.address && { placeholder: provider.address.placeholder },
     signsInAtAddress: provider.signIn.includes('oauth-at-address'), token: provider.token, apiKey: null,

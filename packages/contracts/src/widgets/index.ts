@@ -1,4 +1,5 @@
 import { v2StandardCapabilities } from '../v2-capabilities.ts'
+import { hakuCapabilities } from '../v2-haku-capabilities.ts'
 import type { ComplicationManifest, WidgetDiagnostic, WidgetManifest, WidgetPackage, WidgetRegistry } from './types.ts'
 import { byteLimit, bytes, complicationSchema, developmentEnvelope, duplicateKey, error, guardData, manifestSchema, pointerPart } from './wire.ts'
 import type { PhotoSelection } from '../photos.ts'
@@ -36,6 +37,8 @@ if (events?.type === 'array' && events.items.type === 'object') {
   events.items.properties.location = { type: 'string', maxLength: 64, nullable: true }
 }
 Object.assign(standardRegistry, historyCapabilities, { [calendarRangeCapability]: calendarRangeContract })
+/** What a connection to a provider may serve: every standard capability but Haku's reports about itself (HAK-607). */
+export const providerRegistry = Object.fromEntries(Object.entries(standardRegistry).filter(([name]) => !hakuCapabilities.has(name))) as typeof standardRegistry
 export { developmentEnvelope }
 export { widgetChoiceBudgets, widgetDrawerBudgets, widgetPresetBudgets, widgetPresetKeyPattern, widgetTextSetting } from './wire.ts'
 export { checkPresets, findPreset, presetManifest, presetSuggestion, suggestionMatches, type WidgetSuggestionCandidate } from './presets.ts'

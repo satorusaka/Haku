@@ -1,6 +1,6 @@
 import type { V1WidgetIntegration } from '@haku/contracts'
 import type { Pool } from 'pg'
-import { offersPhotosSql, providerOf } from '../integrations/providers.ts'
+import { managedIntegrationSql, offersPhotosSql, providerOf } from '../integrations/providers.ts'
 
 /** The connected integrations and what each can feed a widget, so Studio's Add widgets picker can group by them. */
 export async function listWidgetIntegrations(pool: Pool): Promise<V1WidgetIntegration[]> {
@@ -15,7 +15,7 @@ export async function listWidgetIntegrations(pool: Pool): Promise<V1WidgetIntegr
     LEFT JOIN haku_v1.resources AS resource ON resource.integration_id = integration.id
       AND resource.retired_at IS NULL AND resource.enablement_id IS NOT NULL
     LEFT JOIN LATERAL unnest(resource.capabilities) AS capability (name) ON true
-    WHERE integration.enabled AND integration.retired_at IS NULL
+    WHERE integration.enabled AND integration.retired_at IS NULL AND ${managedIntegrationSql('integration')}
     GROUP BY extension.id, integration.kind, release.manifest
   `)
   return rows.map(({ kind, title, icon, ...row }) => ({ ...row, title: title ?? providerOf(kind).title, icon: icon ?? providerOf(kind).icon }))

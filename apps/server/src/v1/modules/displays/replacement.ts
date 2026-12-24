@@ -8,6 +8,7 @@ import { standardRegistry, type WidgetManifest } from '@haku/contracts/widgets'
 import type { Pool, PoolClient } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
+import { managedIntegrationSql } from '../integrations/providers.ts'
 import { recordAudit, type AuditActor } from '../operations/audit.ts'
 import { displaysShowingPhotosSql } from '../photos/playlists.ts'
 import { lockSpace } from '../spaces/store.ts'
@@ -115,7 +116,7 @@ async function readInputs(db: Queryable): Promise<InputsOf> {
 
 async function readConnection(db: Queryable, id: string) {
   const { rows: [found] } = await db.query<{ id: string; kind: string; extensionId: string | null; enabled: boolean }>(
-    'SELECT id, kind, extension_id AS "extensionId", enabled FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL', [id])
+    `SELECT id, kind, extension_id AS "extensionId", enabled FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL AND ${managedIntegrationSql()}`, [id])
   if (!found) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
   return found
 }
