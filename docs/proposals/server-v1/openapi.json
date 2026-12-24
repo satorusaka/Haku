@@ -21098,7 +21098,8 @@
           "version",
           "publishedAt",
           "url",
-          "notes"
+          "notes",
+          "moreNotes"
         ],
         "properties": {
           "version": {
@@ -21125,6 +21126,11 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          "moreNotes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many more notes the release has than are listed here."
           }
         }
       },
