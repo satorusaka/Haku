@@ -22,6 +22,7 @@ export type RunnerLimits = {
   /** The largest calendar file Haku reads for a module (HAK-551). */
   calendarBytes: number
   requestMs: number
+  /** Requests, and exchanges, at once. The rest wait for their turn. */
   inFlight: number
   burst: number
   perMinute: number

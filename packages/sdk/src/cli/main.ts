@@ -93,7 +93,7 @@ async function verify(root: string) {
   ])
   if (release.module !== undefined) step('The module starts in the sandbox', await moduleProblems(release))
   if (release.widgets.length) out('  Drawing the widgets at every size. This can take a few minutes.')
-  if (release.widgets.length) step('Every widget fits at every size', await fitProblems(release))
+  if (release.widgets.length) step('Every widget fits at every size', await fitProblems(root, release))
   if (problems.length) return false
   out(`✓ ${summary(release)} is ready to publish as v${release.manifest.version}`)
   return true
@@ -109,9 +109,14 @@ async function moduleProblems({ manifest, module }: Release) {
   } catch (error) { return [error instanceof Error ? error.message : String(error)] }
 }
 
-async function fitProblems({ widgets, registry }: Release) {
-  const { FitBrowserError, checkFits, describeFinding } = await import('../widgets/fit/fit.ts')
-  try { return (await checkFits(widgets, registry)).map(describeFinding) }
+async function fitProblems(root: string, { widgets, registry, sourceOf }: Release) {
+  const { FitBrowserError, checkFits, describeProblem, groupFindings } = await import('../widgets/fit/fit.ts')
+  try {
+    return groupFindings(await checkFits(widgets, registry)).map(problem => {
+      const source = sourceOf(problem.key, problem.path)
+      return describeProblem(problem, widgets.find(({ key }) => key === problem.key), source?.replace(join(root, '/'), '')).join('\n      ')
+    })
+  }
   catch (error) {
     if (!(error instanceof FitBrowserError)) throw error
     return [`No browser could start: install Google Chrome, or set HAKU_FIT_BROWSER to a Chromium. (${error.message.split('\n')[0]})`]

@@ -8,7 +8,7 @@ import { dirname, join, posix, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { readTemplate } from '../src/init.ts'
-import { buildPage, pageNames } from '../src/pages.ts'
+import { buildIconDrawings, buildPage, pageNames } from '../src/pages.ts'
 
 const sdk = fileURLToPath(new URL('..', import.meta.url))
 const packages = dirname(sdk.replace(/\/$/, ''))
@@ -45,6 +45,7 @@ const pages = await Promise.all(pageNames.map(async name => [name, await buildPa
 for (const [name, { js }] of pages) await writeFile(join(folder, `lib/pages/${name}.js`), js)
 if (new Set(pages.map(([, { css }]) => css)).size !== 1) throw Error('The pages have different styles, and the package ships one stylesheet.')
 await writeFile(join(folder, 'lib/pages/page.css'), pages[0][1].css)
+await writeFile(join(folder, 'lib/pages/icons.json.gz'), await buildIconDrawings())
 // The preview page has the fit page's libraries and more.
 await writeFile(join(folder, 'LIBRARY_LICENSES.md'), pages.find(([name]) => name === 'preview')[1].licenses)
 
@@ -67,13 +68,19 @@ for (const file of (await readdir(types, { recursive: true })).filter(name => na
   }))
 }
 
+// Declares globals, so it is no module TypeScript would write a declaration for.
+await cp(join(sdk, 'src/sandbox.d.ts'), join(types, 'sandbox.d.ts'))
+
 const typesOf = name => `./types/${relative(packages, join(sdk, entries[name])).replace(/\.ts$/, '.d.ts')}`
 await writeFile(join(folder, 'package.json'), JSON.stringify({
   name: source.name, version: source.version, description: 'Build and test extensions for Haku smart displays.', license: 'MIT', type: 'module',
   repository: { type: 'git', url: 'git+https://github.com/satorusaka/Haku.git', directory: 'packages/sdk' },
   engines: repository.engines,
   bin: { haku: './lib/cli.js' },
-  exports: Object.fromEntries(['widgets', 'runtime', 'extension', 'testing'].map(name => [`./${name}`, { types: typesOf(name), default: `./lib/${name}.js` }])),
+  exports: {
+    ...Object.fromEntries(['widgets', 'runtime', 'extension', 'testing'].map(name => [`./${name}`, { types: typesOf(name), default: `./lib/${name}.js` }])),
+    './sandbox': { types: './types/sandbox.d.ts' },
+  },
   dependencies,
 }, null, 2) + '\n')
 await cp(join(sdk, 'README.md'), join(folder, 'README.md'))

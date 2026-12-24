@@ -133,6 +133,7 @@ export async function startRunner(options: {
     exited = true
     clearInterval(keeping)
     connections.closeAll()
+    broker.stop()
     failAll(`The runner stopped (${signal ?? code}).`)
     for (const resolve of waiting.values()) resolve({ type: 'fatal', message: 'The runner stopped.' })
     waiting.clear()
@@ -181,6 +182,7 @@ export async function startRunner(options: {
   } catch (error) {
     child.kill('SIGKILL')
     connections.closeAll()
+    broker.stop()
     throw error
   } finally { clearTimeout(deadline) }
 
@@ -218,6 +220,7 @@ export async function startRunner(options: {
     },
     stop() {
       connections.closeAll()
+      broker.stop()
       child.kill('SIGKILL')
     },
   }

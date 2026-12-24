@@ -301,14 +301,34 @@ test('a media report’s artwork is fetched under the module’s rules, and only
   assert.equal(JSON.parse(await slow.fetch(JSON.stringify({ url: 'https://api.example.com/info' }))).status, 200)
 })
 
-test('the request checker limits rates and requests in flight', { skip: !hasOpenssl }, async () => {
+test('the request checker limits rates, and sends a few requests at once while the rest wait', { skip: !hasOpenssl }, async () => {
   const net = broker({ limits: { ...defaultRunnerLimits, burst: 3, perMinute: 1 } })
   const answers = await Promise.all(Array.from({ length: 5 }, () => ask(net, { url: 'https://api.example.com/' })))
   assert.equal(answers.filter(answer => answer.status === 200).length, 3)
   assert.equal(answers.filter(answer => /rate limit/.test(answer.error ?? '')).length, 2)
-  const busy = broker({ limits: { ...defaultRunnerLimits, inFlight: 1 } })
-  const both = await Promise.all([ask(busy, { url: 'https://api.example.com/' }), ask(busy, { url: 'https://api.example.com/' })])
-  assert.equal(both.filter(answer => /in flight/.test(answer.error ?? '')).length, 1)
+  let running = 0, most = 0
+  const order = []
+  const slowly = async ({ url }) => {
+    most = Math.max(most, ++running)
+    order.push(Number(new URL(url).pathname.slice(1)))
+    await new Promise(resolve => setTimeout(resolve, 20))
+    running--
+    return { status: 200, headers: {}, body: Buffer.from('ok') }
+  }
+  const many = (net, count) => Promise.all(Array.from({ length: count }, (_, index) => ask(net, { url: `https://api.example.com/${index}` })))
+  assert.ok((await many(broker({ respond: slowly }), 10)).every(({ status }) => status === 200))
+  assert.equal(most, defaultRunnerLimits.inFlight)
+  assert.deepEqual(order, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+  // A call that has ended can't use the answers, so what still waits then is never sent.
+  order.length = 0
+  const late = await many(broker({ respond: slowly, limits: { ...defaultRunnerLimits, inFlight: 1, wallMs: 10 } }), 3)
+  assert.deepEqual([order, late.map(({ status, error }) => status ?? error)], [[0], [200, ...Array(2).fill('The request waited too long for its turn.')]])
+  order.length = 0
+  const stopping = broker({ respond: slowly, limits: { ...defaultRunnerLimits, inFlight: 1 } })
+  const asked = many(stopping, 3)
+  await new Promise(resolve => setTimeout(resolve, 5))
+  stopping.stop()
+  assert.deepEqual([order, (await asked).map(({ status, error }) => status ?? error)], [[0], [200, 'The extension stopped.', 'The extension stopped.']])
 })
 
 const hostile = `globalThis.__module = {

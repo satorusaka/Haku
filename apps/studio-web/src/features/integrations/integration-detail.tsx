@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { clearSignInDraft, readSignInReturn, signInOutcome, withoutSignInReturn } from "./address-sign-in"
 import { ApiKeyDialog } from "./api-key"
-import { supportsControl, useIntegration, useIntegrationResources, useProvider, useReconnectIntegration } from "./data"
+import { supportsControl, useIntegration, useIntegrationResources, useProvider, useProviders, useReconnectIntegration } from "./data"
 import { DeviceControlSwitch } from "./device-control"
 import { useIntegrationConnection } from "./integration-connection"
 import { IntegrationActions, useSignInAgain } from "./integration-lifecycle"
@@ -80,6 +80,7 @@ function IntegrationContent({ integration, heading, error }: {
   const reconnect = useReconnectIntegration(integration.id)
   // What the provider declares gets its own tab (doc 12, HAK-390).
   const provider = useProvider(integration)
+  const providers = useProviders()
   const declared = provider?.settings ?? []
   const connection = useIntegrationConnection(integration)
   const [replacingKey, setReplacingKey] = useState(false)
@@ -185,8 +186,9 @@ function IntegrationContent({ integration, heading, error }: {
               clearSearch={() => { setSearch(""); setKind("") }} empty={empty} />}
         </TabsPanel>
         {hasSettings && <TabsPanel value="settings">
-          {!declared.length || !provider ? deviceControl
-            : connection.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading settings…</p>
+          {/* Waits for the providers too: drawing device control before they load would replace its switch, and close what it opened. */}
+          {providers.isPending || (declared.length > 0 && connection.isPending) ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading settings…</p>
+            : !declared.length || !provider ? deviceControl
             : connection.isError ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load settings" description={problemMessage(connection.error)}
               action={<Button variant="outline" onClick={() => void connection.refetch()}><StudioIcon icon={RefreshIcon} />Try again</Button>} />
             : <IntegrationSettings integration={integration} declared={declared} title={provider.builtIn ? integration.name : provider.title}

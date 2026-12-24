@@ -12,7 +12,7 @@ import { sdkVersion } from './version.ts'
 /** The sample's files by path, and the versions of the tools it needs. */
 export type Template = { files: Record<string, string>; scripts: Record<string, string>; tools: Record<string, string> }
 
-const sampleFiles = ['haku.config.ts', 'tsconfig.json', 'src/module.ts', 'src/widget.ts', 'test/module.test.ts']
+const sampleFiles = ['haku.config.ts', 'tsconfig.json', 'src/tsconfig.json', 'src/module.ts', 'src/widget.ts', 'test/module.test.ts']
 
 /** Reads the template from the checked-out sample. The compiled package ships it as template.json. */
 export function readTemplate(): Template {

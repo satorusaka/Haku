@@ -12,6 +12,7 @@ import type { Destination } from './devices.ts'
 import { startMqtt } from './mqtt.ts'
 import { eventsPerCall } from './protocol.ts'
 import type { RunnerLimits } from './protocol.ts'
+import { createTurns } from './turns.ts'
 
 export const connectionLimits = {
   /** Connections one module may hold open at once. */
@@ -112,7 +113,7 @@ function payload(data: Buffer, binary?: boolean): Pick<ConnectionEvent, 'text' |
 /** With `pingMs`, a WebSocket that says nothing for two pings counts as closed, for a module whose values rely on it. */
 export function createConnections(broker: Broker, limits: RunnerLimits, onEvent: (event: ConnectionEvent) => void, { pingMs }: { pingMs?: number } = {}) {
   const held = new Map<string, Held>()
-  let exchanging = 0
+  const exchanges = createTurns(limits.inFlight, limits.wallMs)
   let keptBytes = 0
   let stopped = false
 
@@ -367,10 +368,8 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
   async function exchange(request: Record<string, unknown>) {
     const url = typeof request.url === 'string' ? URL.parse(request.url) : null
     if (!url || !['tcp:', 'udp:'].includes(url.protocol)) throw new Refused('An exchange is tcp or udp.')
-    if (exchanging >= limits.inFlight) throw new Refused('Too many exchanges in flight.')
     broker.take()
-    exchanging++
-    try {
+    return exchanges.run(async () => {
       const to = await broker.devices.check(url, [])
       const data = await encodeCurrent(request as Data, to.destination, connectionLimits.sendBytes)
       const timeoutMs = Math.min(limits.requestMs, Math.max(1, Number(request.timeoutMs) || limits.requestMs))
@@ -380,7 +379,7 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
       const until = typeof request.until === 'string' && request.until ? Buffer.from(request.until.slice(0, 256), 'utf8') : undefined
       const { received, complete } = await stream(to, data, until, maxBytes, timeoutMs)
       return { ...payload(received, binary), complete }
-    } finally { exchanging-- }
+    })
   }
 
   /** Writes the data, then reads until the marker, the device closes, the size limit or the time limit. */
@@ -502,6 +501,7 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
     },
     closeAll() {
       stopped = true
+      exchanges.clear()
       for (const connection of held.values()) {
         clearTimeout(connection.timer)
         release(connection)

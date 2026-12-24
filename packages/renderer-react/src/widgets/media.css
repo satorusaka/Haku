@@ -43,18 +43,27 @@
    container and the image inside is the largest box of that ratio that fits, centred, with the wrapper's corners (Media's
    3×6 and 4×6 covers). Container units, not aspect-ratio, so it stays square whichever side runs out (HAK-372). The
    column has to get its width from its parent (a stretched or filling stack), as every tile root does. */
-.hw .hw-column:has(> [data-aspect]) { container-type: inline-size; }
-.hw .hw-column > [data-aspect] {
+.hw :is(.hw-column,.hw-columns-cell):has(> [data-aspect]) { container-type: inline-size; }
+.hw :is(.hw-column,.hw-columns-cell) > [data-aspect] {
   flex: 0 1 auto; min-height: 0; align-self: stretch; width: auto; height: calc(100cqw / var(--hw-aspect)); aspect-ratio: auto;
 }
 /* What shares the column keeps its content's height; the image is the one that gives way. */
 .hw .hw-column:has(> [data-aspect]) > :not([data-aspect]) { min-height: auto; }
-.hw .hw-column > .hw-modifier[data-aspect] { container-type: size; display: grid; place-items: center; }
-.hw .hw-column > .hw-modifier[data-aspect] > [data-aspect] {
+/* A clipped line has no minimum of its own, so text says it outright. */
+.hw .hw-column:has(> [data-aspect], > .hw-columns [data-aspect]) > :is(.hw-text,.hw-value) { flex-shrink: 0; }
+.hw :is(.hw-column,.hw-columns-cell) > .hw-modifier[data-aspect] { container-type: size; display: grid; place-items: center; }
+.hw :is(.hw-column,.hw-columns-cell) > .hw-modifier[data-aspect] > [data-aspect] {
   width: min(100cqw, 100cqh * var(--hw-aspect)); height: min(100cqh, 100cqw / var(--hw-aspect));
   border-radius: inherit; corner-shape: inherit; overflow: hidden;
 }
 .hw .hw-modifier[data-aspect] > [data-aspect] { width: 100%; height: 100%; aspect-ratio: auto; margin: 0; }
+/* The same in `columns` (HAK-624): what holds the picture takes its cell's width, since a size container has none of its
+   own, and the row of cells gives up height with its stack, so the pictures get smaller and their titles stay. */
+.hw .hw-columns:has([data-aspect]) { min-height: 0; grid-template-rows: minmax(0, auto); }
+.hw .hw-columns-cell:has([data-aspect]) { max-height: 100%; min-height: 0; }
+.hw .hw-columns-cell :is(.hw-column,.hw-modifier):has([data-aspect]) { align-self: stretch; min-height: 0; }
+/* With no wrapper to be its size container, a picture that got shorter gets narrower by its own ratio. */
+.hw :is(.hw-columns-cell,.hw-columns-cell .hw-column) > .hw-image[data-aspect] { align-self: center; max-width: 100%; aspect-ratio: var(--hw-aspect); }
 
 /* v2's groove on a tile (as the drawer's level): a recess, a secondary fill that ends square under a 2-unit edge line. */
 .hw :is(.hw-column,.hw-row,.hw-grid,.hw-range-ends) .hw-control[data-track="groove"] {

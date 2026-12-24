@@ -9,5 +9,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["haku.config.ts", "src", "test"]
+  "include": ["haku.config.ts", "test"]
 }

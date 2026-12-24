@@ -7,7 +7,10 @@
     "./widgets": "./src/widgets/index.ts",
     "./runtime": "./src/runtime-module.ts",
     "./extension": "./src/extension.ts",
-    "./testing": "./src/testing.ts"
+    "./testing": "./src/testing.ts",
+    "./sandbox": {
+      "types": "./src/sandbox.d.ts"
+    }
   },
   "bin": {
     "haku": "./src/cli/main.ts"

@@ -18,7 +18,7 @@ try {
   const folder = join(parent, 'haku-air-quality')
   // This version may not be on npm yet, so the packed one takes its place.
   run(folder, 'npm', 'install', '--save-dev', '--no-audit', '--no-fund', sdk)
-  run(folder, 'npx', 'tsc')
+  run(folder, 'npm', 'run', 'check')
   run(folder, 'npm', 'test')
   run(folder, 'npx', 'haku', 'build')
   run(folder, 'npx', 'haku', 'verify')

@@ -133,7 +133,13 @@ It is a soft guideline: nothing here blocks validation or publishing.
   "3,000"), and digits never shrink. When a row runs short, the lowest `layoutPriority` gives way first: text from data
   is 0, words the author wrote ("Off", a " · " separator) and units are 1. Icons, numbers, controls, pictures, scenes and
   nodes with a set `frame` width keep their size. Optional and preferred content keeps its width too and drops out whole
-  when it doesn't fit, before a unit is dropped. No `frame({ width: 'fill' })` is needed to make a name truncate.
+  when it doesn't fit, before a unit is dropped. No `frame({ width: 'fill' })` is needed to make a name truncate. A
+  `fitList` or `repeatList` takes at most the width it is offered too, so its rows truncate in any stack (HAK-628).
+- Pictures in `columns` (HAK-624): a picture with an `aspect` is as wide as its column, and when the tile is short it
+  gives up height and keeps its ratio, so the title under it stays. `columns(source, { item: item => stack({ axis:
+  'vertical', gap: 4 }, image(item.poster, icon('movie'), 'Poster', 2 / 3), text(item.title, 'caption', { lines: 1 })) })`
+  needs no `frame`. In a stack that is only as wide as its content, such as an item of a horizontal `repeatList`, a
+  picture needs a `frame` width, and the fit check says when it has none.
 - `layoutPriority(n)`, a whole number from -3 to 3, changes how soon a node gives way, as SwiftUI's: give a short status
   `layoutPriority(1)` and the name beside it truncates first. `fixedSize()` keeps a node at its natural width whatever
   it is offered, and nothing inside it shrinks; if it can't fit, the fit check reports it. Neither draws anything, so

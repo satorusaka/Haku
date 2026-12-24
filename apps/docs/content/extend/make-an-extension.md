@@ -31,7 +31,20 @@ Node runs TypeScript files as they are, so imports name the `.ts` file. `tsconfi
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["haku.config.ts", "src", "test"]
+  "include": ["haku.config.ts", "test"]
+}
+```
+
+A module runs in Haku's sandbox, which has neither Node's globals nor a browser's. A second file has TypeScript check `src` against what is there, so a `DOMParser` or a `setInterval` is an error in your editor instead of on a display. `src/tsconfig.json`:
+
+```json
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": ["haku-sdk/sandbox"]
+  },
+  "include": ["."]
 }
 ```
 
@@ -164,7 +177,7 @@ test('says so when the service is down', async t => {
 `startModule` runs the module in the sandbox Haku uses, with the same request checks and limits. Your test answers its requests and sets the time. Call `stop()` when the test ends.
 
 ```sh
-npx tsc && node --test
+npx tsc && npx tsc -p src && node --test
 ```
 
 | Option | For |
@@ -206,6 +219,6 @@ npx haku build
 npx haku verify
 ```
 
-`build` writes `haku-extension.json` and `release/`. Commit both. `verify` checks that they match your source, that Haku accepts them, that the module starts in the sandbox, and that every widget fits at every size a display can give it. Run it in CI too.
+`build` writes `haku-extension.json` and `release/`. Commit both. `verify` checks that they match your source, that Haku accepts them, that the module starts in the sandbox, and that every widget fits at every size a display can give it. A widget that doesn't fit is listed once for each element, with its line in your source and the size where it is worst. Run it in CI too.
 
 Then push, and publish a GitHub release tagged `v1.0.0`, the `version` in `haku.config.ts`. The release's text on GitHub is what people read in Studio before they update, so say what changed in a few plain lines. In Studio, add the repository under **Extensions**. For the next release, raise `version`, and also the version of each widget you changed.

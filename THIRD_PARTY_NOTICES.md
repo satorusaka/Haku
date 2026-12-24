@@ -32,7 +32,7 @@ SOFTWARE.
 
 ## Google Material Symbols
 
-Display and its Studio previews use a generated subset of Google Material Symbols Rounded, sourced from `@iconify-json/material-symbols`. Artwork © Google. The generator converts the upstream SVG data into inline path data.
+Display and its Studio previews use a generated subset of Google Material Symbols Rounded, and `haku-sdk` ships the whole set for its preview, sourced from `@iconify-json/material-symbols`. Artwork © Google. The generator converts the upstream SVG data into inline path data.
 
 ```text
 Apache License

@@ -1,4 +1,4 @@
-// Dates in a time zone for a module (HAK-567), which has no Intl of its own. The sandbox process loads this file, so it
+// Dates in a time zone for a module (HAK-567), whose engine has no Intl. The sandbox process loads this file, so it
 // stands alone.
 const formats = new Map<string, Intl.DateTimeFormat>()
 function format(zone: string) {

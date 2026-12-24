@@ -1,5 +1,6 @@
 /* v2's Repeat (HAK-313): a column of rows that take its width, or a row of items spread edge to edge. */
-.hw .hw-repeat { display:flex; flex-direction:column; align-items:stretch; min-width:0; min-height:0; }
+/* As a list (HAK-628), at most the width its stack offers. */
+.hw .hw-repeat { display:flex; flex-direction:column; align-items:stretch; min-width:0; max-width:100%; min-height:0; }
 .hw .hw-repeat[data-axis="horizontal"] { flex-direction:row; align-items:start; align-self:stretch; }
 .hw .hw-repeat[data-justify="between"] { justify-content:space-between; }
 .hw .hw-repeat[data-justify="end"] { justify-content:flex-end; }

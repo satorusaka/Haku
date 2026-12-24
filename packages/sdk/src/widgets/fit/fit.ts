@@ -48,7 +48,10 @@ export type FitFinding = {
   required: { width: number; height: number }
 }
 
-type Report = Pick<FitFinding, 'status' | 'path' | 'available' | 'required'>
+type Report = Pick<FitFinding, 'status' | 'path' | 'available' | 'required'> & {
+  /** Content drawn at no size (HAK-624): the smallest size it needs, and the size it has. */
+  collapsed: Pick<FitFinding, 'path' | 'available' | 'required'>[]
+}
 
 /** Every size a footprint is checked at. Tiles that come out the same size on two shapes are checked once. */
 export function fitTargets(manifest: Pick<WidgetManifest, 'layouts'>, footprint: string): FitTarget[] {
@@ -125,10 +128,11 @@ export async function startFitChecker(options: { executablePath?: string } = {})
             const reports = await draw({ manifest, registry, footprint: placed, data, targets: targets.map(({ env }) => ({ variant, env })) })
             if (reports.length !== targets.length) throw Error('The fit check lost a tile: ' + manifest.key + ' ' + placed)
             for (const [index, report] of reports.entries()) {
-              if (report.status === 'ok') continue
               const { env, ...target } = targets[index]!
-              findings.push({ key: manifest.key, ...target, variant, data, status: report.status, path: report.path,
-                available: report.available, required: report.required })
+              const { collapsed, ...overflow } = report
+              for (const { status, path, available, required } of [
+                ...(overflow.status === 'ok' ? [] : [overflow]), ...collapsed.map(item => ({ status: 'CONTENT_COLLAPSED', ...item })),
+              ]) findings.push({ key: manifest.key, ...target, variant, data, status, path, available, required })
             }
           }
         }
@@ -162,12 +166,70 @@ export async function checkFits(widgets: readonly WidgetManifest[], registry: Wi
   return found.flat()
 }
 
+const sizeOf = (box: { width: number; height: number }) => `${Math.round(box.width)}×${Math.round(box.height)}`
+const placeOf = (finding: FitFinding) => finding.footprint === 'page'
+  ? `page at ${finding.screen} ${finding.orientation}`
+  : `${finding.footprint} on ${finding.screen} ${finding.orientation} at ${finding.displayZoom}%`
+
 /** One line per finding, for a terminal or a CI log. */
 export function describeFinding(finding: FitFinding) {
-  const size = (box: { width: number; height: number }) => `${Math.round(box.width)}×${Math.round(box.height)}`
-  const where = finding.footprint === 'page'
-    ? `page at ${finding.screen} ${finding.orientation}`
-    : `${finding.footprint} on ${finding.screen} ${finding.orientation} at ${finding.displayZoom}%`
-  return `${finding.key} ${where}, ${finding.variant}, ${finding.data} data: ${finding.status} at ${finding.path || '/'} ` +
-    `(needs ${size(finding.required)}, has ${size(finding.available)})`
+  return `${finding.key} ${placeOf(finding)}, ${finding.variant}, ${finding.data} data: ${finding.status} at ${finding.path || '/'} ` +
+    `(needs ${sizeOf(finding.required)}, has ${sizeOf(finding.available)})`
+}
+
+export type FitProblem = {
+  key: string
+  /** The element's JSON pointer in its widget: the layout, then the way to the element. */
+  path: string
+  status: string
+  worst: FitFinding
+  /** How many drawings (sizes, variants and data) show it. */
+  count: number
+}
+
+/** How far a finding is from fitting, in px. */
+const shortBy = ({ required, available }: FitFinding) => Math.max(required.width - available.width, required.height - available.height)
+
+/** The findings as one problem per element (HAK-627): the same mistake shows at dozens of sizes. Worst first, by widget. */
+export function groupFindings(findings: readonly FitFinding[]): FitProblem[] {
+  const groups = new Map<string, FitProblem>()
+  for (const finding of findings) {
+    const id = [finding.key, finding.status, finding.path].join('\n')
+    const group = groups.get(id)
+    if (!group) groups.set(id, { key: finding.key, path: finding.path, status: finding.status, worst: finding, count: 1 })
+    else {
+      group.count++
+      if (shortBy(finding) > shortBy(group.worst)) group.worst = finding
+    }
+  }
+  const widgets = [...new Set(findings.map(({ key }) => key))]
+  return [...groups.values()].sort((a, b) => widgets.indexOf(a.key) - widgets.indexOf(b.key) || shortBy(b.worst) - shortBy(a.worst))
+}
+
+/** What an element is, in the author's words: its type, and its text when it has some of its own. */
+function elementOf(manifest: WidgetManifest | undefined, path: string) {
+  let node: unknown = manifest
+  for (const step of path.split('/').slice(1)) node = (node as Record<string, unknown> | undefined)?.[step.replaceAll('~1', '/').replaceAll('~0', '~')]
+  const { type, op, text } = (node ?? {}) as { type?: unknown; op?: unknown; text?: unknown }
+  const names: Record<string, string> = { fitList: 'list', column: 'vertical stack', row: 'horizontal stack' }
+  if (typeof type === 'string') return (names[type] ?? type) + (typeof text === 'string' ? ` “${text}”` : '')
+  return typeof op === 'string' ? `${op} modifier` : 'element'
+}
+
+/** A problem as a few lines: what is wrong and where in the source, then the worst case and how often it shows. */
+export function describeProblem(problem: FitProblem, manifest?: WidgetManifest, source?: string): string[] {
+  const { key, path, status, worst, count } = problem
+  const layout = manifest?.layouts[Number(path.split('/')[2])]?.footprint ?? worst.footprint
+  const over = { width: Math.ceil(worst.required.width - worst.available.width), height: Math.ceil(worst.required.height - worst.available.height) }
+  const past = [...(over.width > 0 ? [`${over.width} px too wide`] : []), ...(over.height > 0 ? [`${over.height} px too tall`] : [])].join(' and ')
+  const what = status === 'CONTENT_COLLAPSED' ? `is drawn at ${sizeOf(worst.available)} px, too small to see`
+    : status === 'REQUIRED_OVERFLOW' ? past ? `is ${past}` : 'has a control something else covers'
+      : status === 'FIT_BUDGET' ? 'has too many alternatives to try' : status === 'RENDER_FAILED' ? 'could not be drawn' : status
+  return [
+    `${key}, ${layout} layout: the ${elementOf(manifest, path)} ${what}`,
+    ...(source ? [source] : []),
+    `${count === 1 ? 'Only' : 'Worst'} at ${placeOf(worst)}, ${worst.variant}, ${worst.data === 'long' ? 'with its longest text' : 'with the preview’s data'}` +
+      (count === 1 ? '' : `. ${count - 1} more ${count === 2 ? 'size or state shows' : 'sizes and states show'} it`),
+    `${path || '/'} (${status})`,
+  ]
 }

@@ -2,6 +2,7 @@
 // and one stylesheet. The compiled package ships them built; in the Haku repository they are built from source.
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { gzipSync } from 'node:zlib'
 
 export type PageAssets = { js: string; css: string }
 export const pageNames = ['fit', 'preview'] as const
@@ -11,6 +12,21 @@ export async function pageAssets(name: PageName): Promise<PageAssets> {
   const script = new URL(`./pages/${name}.js`, import.meta.url)
   if (existsSync(script)) return { js: readFileSync(script, 'utf8'), css: readFileSync(new URL('./pages/page.css', import.meta.url), 'utf8') }
   return buildPage(name)
+}
+
+/**
+ * Every icon a widget may name, as gzipped JSON for the preview page (HAK-623). The renderer bundles only the few Haku
+ * draws itself, and a server sends each display the others it needs.
+ */
+export async function iconDrawings(): Promise<Buffer> {
+  const file = new URL('./pages/icons.json.gz', import.meta.url)
+  return existsSync(file) ? readFileSync(file) : buildIconDrawings()
+}
+
+/** The drawings from the checked-out Material Symbols package. */
+export async function buildIconDrawings() {
+  const { readIconCatalog } = await import('@haku/contracts/icon-catalog')
+  return gzipSync(JSON.stringify(readIconCatalog().icons))
 }
 
 /** Builds a page from the checked-out renderer. */

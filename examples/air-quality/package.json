@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "tsc && haku check",
+    "check": "tsc && tsc -p src && haku check",
     "build": "haku build",
     "preview": "haku preview",
     "verify": "haku verify",
