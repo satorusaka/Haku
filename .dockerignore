@@ -9,3 +9,4 @@
 deploy/secrets
 secrets
 backups
+apps/docs

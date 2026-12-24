@@ -38,7 +38,7 @@ The [authorization and threat model](security.md) is the policy for the signed-i
 
 The initial Debian-based scans found high and critical dependencies. The patched images use pinned Alpine bases, a fixed XML package, and a native PostgreSQL privilege helper. The archived RC.2 images passed the high and critical scan on both architectures. The artifacts include the Trivy results and vulnerability database metadata. [Exact RC.2 scans](https://github.com/satorusaka/Haku/actions/runs/44881069197)
 
-Haku uses one app process with one PostgreSQL database and a reverse proxy on the owner’s host. Diagnose failures with the health routes, Owner diagnostics, structured local logs and Owner audit history. Limit log access to operators because setup uses a short-lived console code. Keep the archive and encryption key in protected separate backup locations. Protect live state and approvals through the documented [recovery procedure](../../deployment/operations.md#backup-and-restore).
+Haku uses one app process with one PostgreSQL database and a reverse proxy on the owner’s host. Diagnose failures with the health routes, Owner diagnostics, structured local logs and Owner audit history. Limit log access to operators because setup uses a short-lived console code. Keep the archive and encryption key in protected separate backup locations. Protect live state and approvals through the documented [recovery procedure](../../../apps/docs/content/use/back-up.md).
 
 ## Qualification evidence
 

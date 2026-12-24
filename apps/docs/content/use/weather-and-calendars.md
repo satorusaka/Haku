@@ -1,4 +1,7 @@
-# Weather and calendars
+---
+title: Weather and calendars
+description: Connect a calendar from Google, Apple, Outlook or your own server, and choose where the weather is for.
+---
 
 Weather and Calendar come with Haku and need no other service, such as Home Assistant. First-time setup offers both. Later, add them in Studio under **Integrations**, **Add integration**.
 
