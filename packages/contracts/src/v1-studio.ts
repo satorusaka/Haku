@@ -114,6 +114,8 @@ export const v1IntegrationProviderSchema = z.object({
   builtIn: z.boolean(), connections: z.int().nonnegative(),
   /** The service its data must be credited to, with a link. */
   credit: extensionCreditSchema.nullable(),
+  /** The README of an extension from GitHub, at its "Set it up" part. */
+  guide: z.url({ protocol: /^https$/ }).max(300).nullable(),
   /** The address of a provider that runs on the Haku server, and so asks for none. */
   endpoint: z.string().max(2048).nullable(),
   /** The address the Owner types otherwise, with what it looks like. */

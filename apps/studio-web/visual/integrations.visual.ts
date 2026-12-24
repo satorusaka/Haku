@@ -711,6 +711,7 @@ test("an extension signs in with an API key, explains a refusal, and takes a new
   const dialog = page.getByRole("dialog", { name: "Connect Immich" })
   const create = dialog.getByRole("link", { name: "Create a key in Immich" })
   await expect(create).toHaveCount(0)
+  await expect(dialog.getByRole("link", { name: "Setup guide" })).toHaveAttribute("href", /^https:\/\/github\.com\/.+#set-it-up$/)
   await capture(page, info, "K14a-api-key-no-address")
   await dialog.getByRole("textbox", { name: "Server address" }).fill("192.168.1.20:2283")
   await expect(create).toHaveAttribute("href", "http://192.168.1.20:2283/user-settings?isOpen=api-keys")
