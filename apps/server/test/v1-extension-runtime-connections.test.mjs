@@ -442,6 +442,18 @@ test('an answer is only as large as the connection asked for, and what is not a 
   await ask({ op: 'close', name: 'nas' })
 })
 
+test('a connection that skips large messages stays open, and says where one was', async t => {
+  const { open, request, events } = await lists(t)
+  await open({ skipLarge: true })
+  // Alone, and while a request waits for its own answer.
+  await request({ type: 'flood' }, { timeoutMs: 200 })
+  await until(() => events.length === 1, 'the skipped message')
+  assert.deepEqual([events[0].connection, events[0].type], ['nas', 'skipped'])
+  assert.match(events[0].reason, /over 256 KiB/)
+  assert.equal((await request({ type: 'burst' })).answer.ok, true, 'the same connection still answers')
+  assert.ok(!events.some(event => event.type === 'closed'))
+})
+
 test('a module reads 10,000 items in the sandbox at the limits every module has', async t => {
   const { route } = await lists(t)
   const code = `globalThis.__module = {

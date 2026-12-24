@@ -136,11 +136,12 @@ export type RuntimeCalendarAnswer = {
 }
 /**
  * What happened on a connection the module opened. `open` comes after Haku reconnects. `dropped` has the connection
- * `*` and says how many messages were discarded while the module was busy.
+ * `*` and says how many messages were discarded while the module was busy. `skipped` stands where a message too large to
+ * hand over was, on a connection opened with `skipLarge`.
  */
 export type RuntimeConnectionEvent = {
   connection: string
-  type: 'open' | 'message' | 'closed' | 'dropped'
+  type: 'open' | 'message' | 'closed' | 'dropped' | 'skipped'
   topic?: string
   reason?: string
   dropped?: number
@@ -208,7 +209,7 @@ export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> 
     delete(key: string): Promise<void>
   }
   connections: {
-    open(name: string, url: string, options?: { headers?: Record<string, string>; protocols?: string[]; subscribe?: string[]; username?: string; password?: string; answerBytes?: number }): Promise<unknown>
+    open(name: string, url: string, options?: { headers?: Record<string, string>; protocols?: string[]; subscribe?: string[]; username?: string; password?: string; answerBytes?: number; skipLarge?: boolean }): Promise<unknown>
     /**
      * Sends a JSON request over a WebSocket and waits for the message that carries its id back. Haku sets the `id`.
      * Name a long `list` by its path, such as `result.items`, to read it in pages of up to 250 items with only `fields`.
