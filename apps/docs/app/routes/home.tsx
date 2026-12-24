@@ -15,7 +15,7 @@ export default function Home() {
     <HomeLayout {...options} nav={{ ...options.nav, children: <Guides className="max-sm:hidden" /> }} className="[--fd-layout-width:100%]">
       <div className="flex flex-col items-center px-4 pt-16 text-center md:pt-20">
         <h1 className="text-4xl tracking-tight text-balance md:text-5xl">Haku documentation</h1>
-        <p className="mt-4 max-w-xl text-lg text-balance text-fd-muted-foreground">Turn the screens around your home into displays, and build your own widgets for them.</p>
+        <p className="mt-4 max-w-xl text-lg text-balance text-fd-muted-foreground">Self-hosted smart displays for your home, with widgets you can build yourself.</p>
         <div className="mt-7 flex flex-wrap justify-center gap-2">
           <Link href="/docs/use/install" className={`${action} bg-cta text-cta-foreground hover:bg-cta-hover`}>Install Haku</Link>
           <Link href="/docs/extend/make-an-extension" className={`${action} border hover:bg-fd-accent`}>Build an extension</Link>

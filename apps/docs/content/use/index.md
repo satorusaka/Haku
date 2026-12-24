@@ -3,7 +3,7 @@ title: Use Haku
 description: What Haku is, and where to start.
 ---
 
-Haku turns tablets, wall panels and other screens into displays for your home. It runs on a server of yours, with Docker.
+Haku is a self-hosted smart display for your home. It runs with Docker on a server of yours, and shows on tablets, wall panels and any other screen with a browser.
 
 - **Studio** is where you design pages, connect services and manage your displays. You open it in a browser.
 - **A display** is any screen with a browser. You pair it by the code it shows, and it keeps showing its pages when the server is away.
