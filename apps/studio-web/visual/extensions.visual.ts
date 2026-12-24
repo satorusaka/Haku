@@ -267,6 +267,57 @@ test("Refresh in Discover reads the catalog, then the releases that aren't insta
   await expect(cards.getByRole("listitem").first()).toBeVisible()
 })
 
+test("an added repository comes first in Discover until it's installed (HAK-657)", async ({ page }, info) => {
+  await page.clock.install()
+  await mockExtensions(page)
+  let state: "before" | "added" | "installed" = "before"
+  await page.route("**/api/v1/extensions/sources", route => {
+    if (route.request().method() !== "POST") return route.fallback()
+    state = "added"
+    return route.fulfill({ status: 201, json: { id: uuid("72"), repository: busRepository, githubId: "9002" } })
+  })
+  await page.route("**/api/v1/extensions/catalog", route => route.fulfill({ json: { curatedStatus: "ready", items: [
+    { repository, curated: true, title: "Sample temperature readout", version: "1.0.0" },
+    ...state === "before" ? [] : [{ repository: busRepository, curated: false, title: busRepository, version: null }],
+  ] } }))
+  await page.route("**/api/v1/extensions/installed", route => state === "installed" ? route.fulfill({ json: { items: [busInstalled], nextCursor: null } }) : route.fallback())
+  await page.goto("extensions")
+  const others = page.getByRole("list", { name: "Extensions", exact: true }), added = page.getByRole("list", { name: "Just added" })
+  await expect(others.getByRole("heading", { level: 2 })).toHaveText(["Sample temperature readout"])
+  await expect(added).toHaveCount(0)
+  // What was searched for doesn't hide the new extension.
+  const search = page.getByRole("searchbox", { name: "Search extensions" })
+  await page.getByRole("radio", { name: "Curated" }).click()
+  await search.fill("temperature")
+  await page.getByRole("button", { name: "Add repository" }).click()
+  const dialog = page.getByRole("dialog", { name: "Add repository" })
+  await dialog.getByRole("textbox", { name: "Repository URL" }).fill(`https://github.com/${busRepository}`)
+  await dialog.getByRole("button", { name: "Add repository" }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(added.getByRole("heading", { level: 2 })).toHaveText(["Bus arrivals"])
+  await expect(added.getByRole("list", { name: "Widget previews" })).toBeVisible()
+  await expect(others.getByRole("heading", { level: 2 })).toHaveText(["Sample temperature readout"])
+  await expect(search).toHaveValue("")
+  await expect(page.getByRole("radio", { name: "All" })).toBeChecked()
+  await capture(page, info, "HAK-657-just-added-rows")
+  await page.getByRole("radio", { name: "Grid" }).click()
+  await expect(added.getByRole("link", { name: "Install Bus arrivals" })).toBeVisible()
+  await capture(page, info, "HAK-657-just-added-grid")
+  // It's still first after looking at another page, and joins the others once it's installed.
+  await page.getByRole("radio", { name: "Rows" }).click()
+  await added.getByRole("link", { name: "Bus arrivals", exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`/extensions/${busRepository}$`))
+  await page.goBack()
+  await expect(added).toBeVisible()
+  state = "installed"
+  await page.clock.fastForward("01:00") // the installed list is read again
+  await added.getByRole("link", { name: "Bus arrivals", exact: true }).click()
+  await expect(page.getByRole("button", { name: /^Update/ }).first()).toBeVisible()
+  await page.goBack()
+  await expect(others.getByRole("heading", { level: 2 })).toHaveText(["Sample temperature readout", "Bus arrivals"])
+  await expect(added).toHaveCount(0)
+})
+
 test("Install in Discover opens the extension with its install dialog, once (HAK-594)", async ({ page }) => {
   await mockExtensions(page)
   await page.goto("extensions")

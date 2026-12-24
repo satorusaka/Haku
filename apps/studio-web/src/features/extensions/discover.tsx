@@ -19,7 +19,7 @@ import { WidgetRegistryContext } from "@/features/editor/registry"
 import { WidgetThumbnail } from "@/features/editor/widget-picker"
 import { cn } from "@/lib/utils"
 import {
-  extensionPath, releaseWidgets, useInstalledWidgets, useRefreshDiscover, useSummaries, type CatalogItem, type CuratedStatus, type InstalledExtension, type useCatalog,
+  extensionPath, releaseWidgets, useInstalledWidgets, useJustAdded, useRefreshDiscover, useSummaries, type CatalogItem, type CuratedStatus, type InstalledExtension, type useCatalog,
 } from "./data"
 import { ExtensionIcon } from "./extension-icon"
 import { dotted, inset, Status } from "./updates"
@@ -83,6 +83,14 @@ export function Discover({ catalog, installed, addButton }: {
   const [view, setView] = useState(savedView)
   const entries = useEntries(catalog.data?.items ?? none, installed)
   const refresh = useRefreshDiscover()
+  const justAdded = useJustAdded()
+  const [shownAdded, setShownAdded] = useState(justAdded)
+  // A search or source that's still set could hide what was just added.
+  if (justAdded !== shownAdded) {
+    setShownAdded(justAdded)
+    setSearch("")
+    setOrigin("all")
+  }
   function show(next: View) {
     setView(next)
     try { localStorage.setItem(viewKey, next) } catch { /* Private browsing: kept until the page closes. */ }
@@ -91,6 +99,9 @@ export function Discover({ catalog, installed, addButton }: {
   const term = search.trim().toLowerCase()
   const visible = entries.filter(item => (origin === "all" || item.curated === (origin === "curated"))
     && (!term || `${item.title} ${item.repository} ${item.manifest?.description ?? ""}`.toLowerCase().includes(term)))
+  const added = justAdded.flatMap(repository => visible.find(item => item.repository === repository && !item.installed) ?? [])
+  const rest = visible.filter(item => !added.includes(item))
+  const list = view === "grid" ? <Grid entries={rest} /> : <Rows entries={rest} />
   const empty = catalog.isError ? <EmptyState icon={<StudioIcon icon={PuzzleIcon} />} title="Couldn’t load extensions" description={problemMessage(catalog.error)}
     action={<Button variant="outline" onClick={() => void catalog.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
     : catalog.data && !entries.length ? <EmptyState icon={<StudioIcon icon={PuzzleIcon} />} title="No extensions to browse"
@@ -121,7 +132,15 @@ export function Discover({ catalog, installed, addButton }: {
     </PageHeader>
     {catalog.isPending ? <p role="status" className={cn("flex items-center gap-2 py-6", inset)}><Spinner />Loading extensions…</p>
       : empty ? <div className={cn("border-t border-haku-divider-subtle py-6", inset)}>{empty}</div>
-      : view === "grid" ? <Grid entries={visible} /> : <Rows entries={visible} />}
+      : !added.length ? list : <>
+        <Band title="Just added" />
+        <Rows label="Just added" entries={added} added />
+        {rest.length > 0 && <>
+          <div aria-hidden className={cn("h-6 shrink-0", dotted)} />
+          <Band title="All extensions" />
+          {list}
+        </>}
+      </>}
   </div>
 }
 
@@ -144,11 +163,16 @@ function Previews({ entry, widgets, children }: { entry: Entry; widgets?: Widget
   return children
 }
 
-function Rows({ entries }: { entries: Entry[] }) {
-  return <ul aria-label="Extensions" className="border-t border-haku-divider-subtle">{entries.map(entry => <Row key={entry.repository} entry={entry} />)}</ul>
+function Band({ title }: { title: string }) {
+  return <h2 className={cn("border-t border-haku-divider-subtle bg-haku-raised py-3 text-sm font-medium", inset)}>{title}</h2>
 }
 
-function Row({ entry }: { entry: Entry }) {
+function Rows({ entries, label = "Extensions", added }: { entries: Entry[]; label?: string; added?: boolean }) {
+  return <ul aria-label={label} className="border-t border-haku-divider-subtle">{entries.map(entry => <Row key={entry.repository} entry={entry} added={added} />)}</ul>
+}
+
+/** An extension that was just added gets the primary Install button. */
+function Row({ entry, added }: { entry: Entry; added?: boolean }) {
   const widgets = useEntryWidgets(entry)
   return <li className="grid border-b border-haku-divider-subtle md:grid-cols-[20rem_minmax(0,1fr)]">
     <div className="flex min-w-0 flex-col border-haku-divider-subtle px-4 py-6 sm:px-6 md:border-e lg:ps-10">
@@ -158,7 +182,7 @@ function Row({ entry }: { entry: Entry }) {
       <p className="mt-3 text-xs text-haku-tertiary">{facts(entry)}</p>
       <div className="mt-5 flex min-h-9 items-center md:mt-auto md:pt-5 sm:min-h-8">
         {entry.installed ? <Status tone="positive">Installed</Status>
-          : entry.manifest && <Button variant="outline" aria-label={`Install ${entry.title}`} render={<Link to={extensionPath(entry.repository)} state={{ install: entry.version }} />}>Install</Button>}
+          : entry.manifest && <Button variant={added ? "jade" : "outline"} aria-label={`Install ${entry.title}`} render={<Link to={extensionPath(entry.repository)} state={{ install: entry.version }} />}>Install</Button>}
       </div>
     </div>
     <div className={cn("grid h-56 md:h-72", dotted)}>

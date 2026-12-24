@@ -3,7 +3,7 @@ import { extensionsV1 } from "@haku/browser/v1"
 import type {
   V1ExtensionComputer, V1ExtensionPreview, V1ExtensionRemoval, V1ExtensionReleaseList, V1ExtensionTestBuildCheck, V1ExtensionSummary, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
 } from "@haku/contracts"
-import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { skipToken, useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { widgetFootprintLabel, type WidgetManifest } from "@haku/contracts/widgets"
 import { studioApi } from "@/api/client"
 
@@ -77,11 +77,19 @@ export function refreshExtensions(client: QueryClient) {
   ])
 }
 
+const justAddedKey = ["extensions-just-added"] as const
+const noneAdded: string[] = []
+/** The repositories added since Studio loaded, newest first (HAK-657). Every add gives a new list, also of one that's in it. */
+export const useJustAdded = () => useQuery<string[]>({ queryKey: justAddedKey, queryFn: skipToken, staleTime: Infinity, gcTime: Infinity }).data ?? noneAdded
+
 export function useAddSource() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (url: string) => extensionsV1.addSource(url),
-    onSuccess: () => refreshExtensions(client),
+    onSuccess: ({ repository }) => {
+      client.setQueryData<string[]>(justAddedKey, (added = noneAdded) => [repository, ...added.filter(item => item !== repository)])
+      return refreshExtensions(client)
+    },
   })
 }
 
