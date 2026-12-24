@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { StatusBadge } from "@/shell/status-badge"
+import { LabelBadge } from "@/shell/status-badge"
 import { InspectorSections } from "../inspector-sections"
 
 /**
@@ -14,7 +14,7 @@ export function FullPageInspector({ pageName, subtitle, home, widget, page }: {
     <div>
       <div className="flex items-center gap-2">
         <h2 className="min-w-0 wrap-anywhere text-xl font-normal">{pageName}</h2>
-        {home && <StatusBadge tone="positive">Home</StatusBadge>}
+        {home && <LabelBadge>Home</LabelBadge>}
       </div>
       <p className="mt-1 wrap-anywhere font-mono text-xs text-haku-secondary">{subtitle}</p>
     </div>

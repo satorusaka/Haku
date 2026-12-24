@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { Badge } from "@/components/ui/badge"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useParams } from "react-router"
 import {
@@ -33,6 +32,7 @@ import { LiveShell } from "@/features/live-shell"
 import { actionLabels } from "@/features/operations/activity"
 import { describeConfiguration, isOnline } from "@/lib/display-profile"
 import { cn } from "@/lib/utils"
+import { StatusBadge } from "@/shell/status-badge"
 import { useIsOwner } from "@/session/session"
 import { AddDisplayDialog } from "./add-display-dialog"
 import { DisplayActions } from "./display-actions"
@@ -106,7 +106,7 @@ function DisplayOverview({ displayId }: { displayId: string }) {
           <div className="grid min-w-0 gap-2">
             <div className="flex flex-wrap items-center gap-3">
               <h1 tabIndex={-1} ref={heading} className="wrap-anywhere text-2xl leading-8 font-normal outline-none">{current.name}</h1>
-              {state && <StatusPill state={state} lastSeen={screen.data?.lastSeenAt ?? current.lastSeenAt} />}
+              {state && <ScreenStatus state={state} lastSeen={screen.data?.lastSeenAt ?? current.lastSeenAt} />}
             </div>
             {summary && <p className="m-0 text-sm text-haku-secondary">{summary}</p>}
           </div>
@@ -136,15 +136,12 @@ function DisplayOverview({ displayId }: { displayId: string }) {
   )
 }
 
-function StatusPill({ state, lastSeen }: { state: ScreenState; lastSeen: string | null }) {
+function ScreenStatus({ state, lastSeen }: { state: ScreenState; lastSeen: string | null }) {
   const { time } = useClock()
-  const tone = state === "online" ? "bg-haku-positive" : state === "offline" ? "bg-warning" : "bg-haku-tertiary"
-  const text = state === "online" ? `Online · seen ${lastSeen ? ago(lastSeen) : "just now"}`
-    : state === "offline" ? `Offline${lastSeen ? ` · last seen ${Date.now() - Date.parse(lastSeen) < 86_400_000 ? time(lastSeen) : ago(lastSeen)}` : ""}`
-      : "No screen yet"
-  return <Badge role="status" variant="outline" size="lg" className="gap-2 rounded-full border-haku-divider bg-haku-raised px-2.5 text-xs font-normal text-haku-secondary sm:text-xs dark:bg-haku-raised">
-    <span aria-hidden className={cn("size-1.5 rounded-full", tone, state === "online" && "shadow-[0_0_0_3px] shadow-haku-positive/20")} />{text}
-  </Badge>
+  if (state === "none") return <StatusBadge role="status" size="lg">No screen yet</StatusBadge>
+  if (state === "online") return <StatusBadge role="status" size="lg" tone="positive" detail={`seen ${lastSeen ? ago(lastSeen) : "just now"}`}>Online</StatusBadge>
+  const seen = lastSeen && (Date.now() - Date.parse(lastSeen) < 86_400_000 ? time(lastSeen) : ago(lastSeen))
+  return <StatusBadge role="status" size="lg" tone="warning" detail={seen ? `last seen ${seen}` : undefined}>Offline</StatusBadge>
 }
 
 function Section({ title, aside, children, className }: { title: string; aside?: ReactNode; children: ReactNode; className?: string }) {

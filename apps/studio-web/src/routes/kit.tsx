@@ -8,6 +8,7 @@ import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, Dia
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu"
 import { Toolbar, ToolbarButton } from "@/components/ui/toolbar"
 import { ToastProvider, toastManager } from "@/components/ui/toast"
+import { LabelBadge, StatusBadge } from "@/shell/status-badge"
 import { useTheme } from "@/theme/theme"
 
 function ThemeMenu() {
@@ -25,6 +26,25 @@ function ThemeMenu() {
       </MenuPopup>
     </Menu>
   )
+}
+
+/** Every badge, and the same ones in columns too narrow for them. */
+function Badges() {
+  return <section aria-label="Badges" className="mt-4 grid justify-items-start gap-3 bg-haku-canvas p-4">
+    <div className="flex flex-wrap gap-2">
+      <StatusBadge tone="positive">Connected</StatusBadge>
+      <StatusBadge tone="warning" detail="since 14:05">Offline</StatusBadge>
+      <StatusBadge tone="danger">Invalid credentials</StatusBadge>
+      <StatusBadge tone="info">Test build</StatusBadge>
+      <StatusBadge>Disabled</StatusBadge>
+      <StatusBadge busy>Connecting</StatusBadge>
+      <StatusBadge tone="positive" size="lg" detail="seen 12s ago">Online</StatusBadge>
+      <LabelBadge>Built-in</LabelBadge>
+    </div>
+    {[190, 130, 64].map(width => <div key={width} data-testid={`narrow-${width}`} style={{ width }} className="flex border-e border-dashed">
+      <StatusBadge tone="warning" detail="since 14:05">Offline</StatusBadge>
+    </div>)}
+  </section>
 }
 
 export default function Kit() {
@@ -55,6 +75,7 @@ export default function Kit() {
                   <StudioIcon icon={icon} />{label}
                 </ToolbarButton>)}
             </Toolbar>}
+            {params.has("badges") && <Badges />}
             <div className="mt-8 grid gap-5">
               <section className="rounded-xl border bg-card text-card-foreground">
                 <h2 className="border-b px-5 py-4 font-semibold">Actions and feedback</h2>

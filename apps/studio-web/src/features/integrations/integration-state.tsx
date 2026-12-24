@@ -5,7 +5,7 @@ import type { ReactNode } from "react"
 import type { Integration, IntegrationResource } from "@/api/client"
 import { Button } from "@/components/ui/button"
 import { useProviders } from "./data"
-import { StatusBadge } from "@/shell/status-badge"
+import { LabelBadge, StatusBadge } from "@/shell/status-badge"
 
 type Kinded = Pick<Integration, "kind" | "extensionId">
 
@@ -16,7 +16,7 @@ export function useKindLabel() {
     kind !== "extension" || providers?.some(provider => provider.extensionId === extensionId && provider.builtIn) ? "Built-in" : "Extension"
 }
 
-export const SourceBadge = ({ builtIn }: { builtIn: boolean }) => <StatusBadge tone={builtIn ? "neutral" : "info"}>{builtIn ? "Built-in" : "Extension"}</StatusBadge>
+export const SourceBadge = ({ builtIn }: { builtIn: boolean }) => <LabelBadge>{builtIn ? "Built-in" : "Extension"}</LabelBadge>
 
 export const statusLabel: Record<Integration["status"], string> = {
   connecting: "Connecting",
@@ -30,7 +30,7 @@ export const statusLabel: Record<Integration["status"], string> = {
 export function ConnectionStatus({ status, apiKey }: { status: Integration["status"]; /** Whether it signs in with an API key. */ apiKey?: boolean }) {
   const tone = status === "ready" ? "positive" : status === "offline" ? "warning"
     : status === "invalidCredentials" || status === "incompatible" ? "danger" : "neutral"
-  return <StatusBadge tone={tone}>{apiKey && status === "invalidCredentials" ? "API key refused" : statusLabel[status]}</StatusBadge>
+  return <StatusBadge tone={tone} busy={status === "connecting"}>{apiKey && status === "invalidCredentials" ? "API key refused" : statusLabel[status]}</StatusBadge>
 }
 
 /** Connections that need the Owner come first, then the rest, by name. */

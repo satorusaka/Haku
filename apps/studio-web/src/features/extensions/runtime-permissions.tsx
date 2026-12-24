@@ -1,6 +1,6 @@
 import { runtimeOAuthHost, type V1ExtensionManifest } from "@haku/contracts"
 import { useId, type ReactNode } from "react"
-import { StatusBadge } from "@/shell/status-badge"
+import { LabelBadge } from "@/shell/status-badge"
 
 type Manifest = V1ExtensionManifest
 const protocolNames: Record<string, string> = {
@@ -26,7 +26,7 @@ export function accessRating(manifest: Manifest) {
 export function AccessRating({ manifest }: { manifest: Manifest }) {
   const labels = accessRating(manifest)
   if (!labels.length) return null
-  return <span className="inline-flex flex-wrap gap-1.5">{labels.map(label => <StatusBadge key={label} tone="info">{label}</StatusBadge>)}</span>
+  return <span className="inline-flex flex-wrap gap-1.5">{labels.map(label => <LabelBadge key={label}>{label}</LabelBadge>)}</span>
 }
 
 /** Recent CPU as a share of one core, such as 0.4%. */

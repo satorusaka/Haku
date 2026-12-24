@@ -6,7 +6,7 @@ import { ReactFlowProvider } from "@xyflow/react"
 import { pageProfile, type Orientation, type V1Configuration } from "@haku/contracts"
 import { useStore } from "zustand"
 import { loadIconCatalog } from "./settings/icon-catalog"
-import { Add01Icon, ArrowLeft02Icon, ArrowMoveUpRightIcon, ArrowRight02Icon, ClipboardPasteIcon, Copy01Icon, Copy02Icon, DashboardSquareRemoveIcon, DashboardSquareAddIcon, Delete02Icon, Home01Icon, Layers01Icon, MagicWand01Icon, PencilEdit02Icon, Redo02Icon, Settings02Icon, Undo02Icon } from "@hugeicons/core-free-icons"
+import { Add01Icon, ArrowLeft02Icon, ArrowMoveUpRightIcon, ArrowRight01Icon, ArrowRight02Icon, ClipboardPasteIcon, Copy01Icon, Copy02Icon, DashboardSquareRemoveIcon, DashboardSquareAddIcon, Delete02Icon, Home01Icon, Layers01Icon, MagicWand01Icon, PencilEdit02Icon, Redo02Icon, Settings02Icon, Undo02Icon } from "@hugeicons/core-free-icons"
 import { Alert } from "@/components/ui/alert"
 import { ActionMenu } from "@/components/haku/action-menu"
 import { StudioIcon } from "@/components/haku/icon"
@@ -458,11 +458,11 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const orientationSwitch = <OrientationSwitch value={orientation} available={orientations.filter(item => configuration.profiles[item])} onChange={setOrientation} />
   const unplacedBadge = unplaced > 0 && <StatusBadge tone="warning">{unplaced} unplaced</StatusBadge>
   // Selects every widget that still needs a resource, so each can be set up from the inspector in turn.
-  const unreadyButton = wide && unready.length > 0 && <Button variant="ghost" size="sm" className="h-auto p-0 hover:bg-transparent"
+  const unreadyButton = wide && unready.length > 0 && <Button variant="ghost" size="sm" className="h-auto p-0 hover:bg-transparent hover:brightness-110"
     onClick={() => {
       setWidgetIds(unready.map(widget => widget.id))
       setFocusWidget({ id: unready[0]!.id })
-    }}><StatusBadge tone="warning">{unready.length} {unready.length === 1 ? "needs" : "need"} setup</StatusBadge></Button>
+    }}><StatusBadge tone="warning" trailing={<StudioIcon icon={ArrowRight01Icon} aria-hidden className="-mx-0.5 size-3" />}>{unready.length} {unready.length === 1 ? "needs" : "need"} setup</StatusBadge></Button>
   const missing = !readOnly && wide && missingLayouts(configuration).length > 0
 
   const Heading = narrowShell ? "h1" : "h2"

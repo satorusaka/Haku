@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/haku/empty-state"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { lastSeenLabel } from "@/lib/display-profile"
-import { StatusBadge } from "@/shell/status-badge"
+import { LabelBadge, StatusBadge } from "@/shell/status-badge"
 import { orderedPages } from "./page-order"
 
 export function PublicationHistory({ display }: { display: Display }) {
@@ -60,7 +60,7 @@ function PageList({ configuration }: { configuration: Configuration }) {
           {[page.layouts.landscape && "Landscape", page.layouts.portrait && "Portrait"].filter(Boolean).join(" · ") || "No layouts"}
         </p>
       </div>
-      {page.id === configuration.homePageId && <StatusBadge tone="neutral">Home</StatusBadge>}
+      {page.id === configuration.homePageId && <LabelBadge>Home</LabelBadge>}
       <p className="text-xs text-haku-secondary">{page.widgets.length} {page.widgets.length === 1 ? "widget" : "widgets"}</p>
     </li>)}
   </ul>

@@ -25,7 +25,7 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { LiveShell } from "@/features/live-shell"
 import { cn } from "@/lib/utils"
 import { useMediaQuery } from "@/shell/use-media-query"
-import { StatusBadge } from "@/shell/status-badge"
+import { LabelBadge, StatusBadge } from "@/shell/status-badge"
 import {
   contentsLabel, extensionPath, releaseWidgets, shortDigest, useExtensionDetail, useExtensionImpact, useInstall, useInstalledExtensions, useInstalledWidgets,
   useLiveComputer, useReleasePreview, useReleases, type ExtensionPreview, type InstalledExtension, type ReleaseSummary,
@@ -360,11 +360,11 @@ function Releases({ repository, releases, installed, rollback, inspected, onInsp
   ].filter(group => group.items.length)
   function badge(item: ReleaseSummary) {
     return <>
-      {item.prerelease && <StatusBadge>Prerelease</StatusBadge>}
+      {item.prerelease && <LabelBadge>Prerelease</LabelBadge>}
       {item.compatibility === "incompatible" && <StatusBadge tone="warning">{item.needsHaku ? `Needs Haku ${item.needsHaku}` : "Needs a newer Haku"}</StatusBadge>}
       {item.compatibility === "invalid" && <StatusBadge tone="danger">Not an extension</StatusBadge>}
       {item.version === inspected ? <StatusBadge tone="info">Viewing</StatusBadge>
-        : !installed && item.version === releases.data?.latestCompatible && <StatusBadge>Newest compatible</StatusBadge>}
+        : !installed && item.version === releases.data?.latestCompatible && <LabelBadge>Newest compatible</LabelBadge>}
     </>
   }
   function inspect(event: FormEvent<HTMLFormElement>) {
