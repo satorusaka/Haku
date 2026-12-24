@@ -1,5 +1,5 @@
 import {
-  v1ExtensionActivationSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema, v1ExtensionSummarySchema, v1ExtensionUpdateCheckSchema,
+  v1ExtensionActivationSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1ExtensionRemovalSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema, v1ExtensionSummarySchema, v1ExtensionUpdateCheckSchema,
   v1ExtensionUpdateStateSchema, v1ExtensionHouseholdPolicySchema, v1ExtensionDeveloperModeSchema, v1ExtensionTestBuildCheckSchema,
   v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1GitHubAccountSchema, v1GitHubDeviceFlowSchema, v1GitHubDeviceStatusSchema,
 } from '@haku/contracts'
@@ -50,6 +50,8 @@ export const extensionsV1 = {
   installed: (signal?: AbortSignal) => apiV1(base + '/installed', v1ExtensionInstalledListSchema, { signal }),
   detail: (packageId: string, signal?: AbortSignal) => apiV1(installedPath(packageId), v1ExtensionDetailSchema, { signal }),
   impact: (packageId: string, signal?: AbortSignal) => apiV1(installedPath(packageId) + '/impact', v1ExtensionImpactSchema, { signal }),
+  /** What removing it takes with it, for the Remove dialog. */
+  removal: (packageId: string, signal?: AbortSignal) => apiV1(installedPath(packageId) + '/removal', v1ExtensionRemovalSchema, { signal }),
   /** Verifies a release of an installed extension. */
   release: (packageId: string, version: string, signal?: AbortSignal) =>
     apiV1(installedPath(packageId) + '/release?' + new URLSearchParams({ version }), v1ExtensionPreviewSchema, { signal }),

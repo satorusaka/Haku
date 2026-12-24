@@ -1,13 +1,14 @@
 import { RequestError } from "@haku/browser"
 import { extensionsV1 } from "@haku/browser/v1"
 import type {
-  V1ExtensionPreview, V1ExtensionReleaseList, V1ExtensionTestBuildCheck, V1ExtensionSummary, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
+  V1ExtensionPreview, V1ExtensionRemoval, V1ExtensionReleaseList, V1ExtensionTestBuildCheck, V1ExtensionSummary, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
 } from "@haku/contracts"
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { widgetFootprintLabel, type WidgetManifest } from "@haku/contracts/widgets"
 import { studioApi } from "@/api/client"
 
 export type ExtensionPreview = V1ExtensionPreview
+export type ExtensionRemoval = V1ExtensionRemoval
 export type ExtensionSummary = V1ExtensionSummary
 export type CatalogItem = ReturnType<typeof v1ExtensionBrowseSchema.parse>["items"][number]
 export type CuratedStatus = ReturnType<typeof v1ExtensionBrowseSchema.parse>["curatedStatus"]
@@ -23,6 +24,7 @@ export const extensionKeys = {
   installed: ["extensions", "installed"] as const,
   detail: (id: string) => ["extensions", "installed", id] as const,
   impact: (id: string) => ["extensions", "installed", id, "impact"] as const,
+  removal: (id: string) => ["extensions", "installed", id, "removal"] as const,
   releases: (repository: string) => ["extensions", "releases", repository] as const,
   preview: (repository: string, version: string | undefined) => ["extensions", "preview", repository, version ?? "latest"] as const,
   summary: (repository: string) => ["extensions", "summary", repository] as const,
@@ -46,6 +48,10 @@ export const useExtensionDetail = (id: string | undefined) => useQuery({
 })
 export const useExtensionImpact = (id: string) => useQuery({
   queryKey: extensionKeys.impact(id), queryFn: ({ signal }) => extensionsV1.impact(id, signal),
+})
+/** What removing it takes with it (HAK-643), read fresh each time the Owner asks. */
+export const useExtensionRemoval = (id: string, enabled: boolean) => useQuery({
+  queryKey: extensionKeys.removal(id), enabled, staleTime: 0, gcTime: 0, queryFn: ({ signal }) => extensionsV1.removal(id, signal),
 })
 /** Verifies a release on GitHub. Failed checks are answers, not outages, so they aren't retried. */
 export const useReleasePreview = (repository: string, version: string | undefined, enabled = true) => useQuery({

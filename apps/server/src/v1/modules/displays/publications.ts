@@ -110,7 +110,7 @@ export async function withoutRetiredWidgets(pool: Pool | PoolClient, configurati
     'SELECT id FROM haku_v1.widget_definitions WHERE id = ANY($1::uuid[]) AND retired', [referenced],
   )
   const retired = new Set(rows.map(row => row.id))
-  return retired.size ? withoutRemovedWidgets(configuration, id => retired.has(id)) : configuration
+  return retired.size ? withoutRemovedWidgets(configuration, item => retired.has(item.definitionId)) : configuration
 }
 
 export async function appendRevision(db: PoolClient, displayId: string, configuration: V1Configuration, bindings: Awaited<ReturnType<typeof prepareRevisionBindings>>) {

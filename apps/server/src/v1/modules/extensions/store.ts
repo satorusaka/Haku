@@ -1,5 +1,5 @@
 import type { WidgetManifest } from '@haku/contracts/widgets'
-import type { V1ExtensionManifest, V2CapabilityDefinition } from '@haku/contracts'
+import type { V1ExtensionManifest, V1ExtensionRemoval, V2CapabilityDefinition } from '@haku/contracts'
 import { hakuRepository } from '@haku/extension-host/release'
 import type { ExtensionRelease } from './icons.ts'
 import type { Pool, PoolClient } from 'pg'
@@ -10,6 +10,11 @@ import { displaysLosingPhotos, displaysShowingPhotosSql } from '../photos/playli
 import { applyGrants, connectionsBeforeTestBuilds, readGrants, refuseRedefinedSecrets, restorePublishedGrants, savePublishedGrants } from './grants.ts'
 import { checkWidgetCapabilities, dropTestCapabilities, readCapabilityRegistry, registerCapabilities, requireCapabilitiesUnused } from './capabilities.ts'
 import type { StagedExtension } from './github.ts'
+import { clearExtensionFromDisplays, planExtensionRemoval } from '../displays/extension-removal.ts'
+import { refreshHouseholdFollowersLater } from '../displays/household-followers.ts'
+import { retireIntegration } from '../integrations/lifecycle-store.ts'
+import { recordAudit } from '../operations/audit.ts'
+import type { AuditActor } from '../operations/audit.ts'
 
 type Source = { id: string; repository: string; githubId: string }
 /** `githubId` is null for an extension that comes with Haku (HAK-521), and for one never installed from GitHub (HAK-600). */
@@ -418,15 +423,35 @@ export async function retireBundledExtension(db: PoolClient, extension: Installe
   await activateRelease(db, extension, null, extension.activeVersion)
 }
 
-export async function removeExtension(db: PoolClient, id: string) {
+/** What removing an extension would take with it, for the Owner to confirm. */
+export async function extensionRemoval(db: PoolClient, id: string): Promise<V1ExtensionRemoval> {
+  const extension = await getInstalledExtension(db, id)
+  const attached = await connections(db, id)
+  const plans = await planExtensionRemoval(db, extension.id, attached.map(connection => connection.id))
+  return {
+    connections: attached.map(({ id, name }) => ({ id, name })),
+    displays: plans.filter(plan => plan.widgetCount || plan.photoBackground).map(({ display, widgetCount, photoBackground }) => ({ id: display.id, name: display.name, widgetCount, photoBackground })),
+  }
+}
+
+/**
+ * Removes an extension with everything that uses it (HAK-643): its widgets leave every published display and draft, and
+ * its connections are retired. All or nothing. Returns what changed, to tell displays and end the connections' sessions.
+ */
+export async function removeExtension(db: PoolClient, id: string, audit: AuditActor) {
   await lockExtensions(db)
   const extension = await getInstalledExtension(db, id)
   await lockExtensionWidgets(db, id)
-  const impact = await extensionImpact(db, extension)
-  if (impact.connections.length || impact.displayIds.length) {
-    throw new V1Problem(409, 'EXTENSION_IN_USE', 'Conflict', undefined, { affectedDisplayIds: impact.displayIds })
+  const integrationIds = (await connections(db, id)).map(connection => connection.id)
+  const displayIds = await clearExtensionFromDisplays(db, id, integrationIds, audit)
+  for (const integrationId of integrationIds) {
+    await retireIntegration(db, integrationId)
+    await recordAudit(db, audit, 'integration.retire', [integrationId])
   }
+  // A widget that follows the household moves on to the next calendar, weather source or player.
+  if (integrationIds.length) refreshHouseholdFollowersLater(db)
   await activateRelease(db, extension, null, runsTestBuild(extension) ? extension.previousVersion : extension.activeVersion)
+  return { displayIds, integrationIds }
 }
 
 /**

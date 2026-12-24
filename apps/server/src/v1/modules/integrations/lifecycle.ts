@@ -256,6 +256,28 @@ export function createIntegrationLifecycle(
     void revokeHomeAssistantSignIn(endpoint, credential, socketOptions)
   }
 
+  /**
+   * Reads what ending a connection needs while it is still there. Call the answer once the transaction that retires it
+   * commits: it signs out at the provider, stops the session and forgets what Haku held for it.
+   */
+  async function beforeRetire(id: string) {
+    const current = await readIntegrationConfiguration(pool, id).catch(() => undefined)
+    const found = current?.kind === 'extension' ? await runtimeConnection(id) : undefined
+    const signedIn = found?.definition.runtime.oauth ? await runtimeStore.loadOAuth(id) : null
+    return () => {
+      if (found) endSignIn(found, signedIn)
+      observations.forget(id)
+      signIns.forget(id)
+      rejected.delete(id)
+      restarts.delete(id)
+      omittedResources.delete(id)
+      keyProblems.delete(id)
+      if (current) revokeReplaced(current.kind, id, current.endpoint, current.secretEnvelope)
+      changed(id)
+      wake(id)
+    }
+  }
+
   function changed(id: string, change: IntegrationChange = stateChanged) {
     for (const listener of listeners) listener(id, change)
   }
@@ -1192,21 +1214,11 @@ export function createIntegrationLifecycle(
       wake(id)
     },
     async retire(id: string, audit: AuditActor) {
-      const current = await readIntegrationConfiguration(pool, id).catch(() => undefined)
-      const found = current?.kind === 'extension' ? await runtimeConnection(id) : undefined
-      const signedIn = found?.definition.runtime.oauth ? await runtimeStore.loadOAuth(id) : null
+      const retired = await beforeRetire(id)
       await auditedChange(pool, audit, 'integration.retire', [id], db => retireIntegration(db, id))
-      if (found) endSignIn(found, signedIn)
-      observations.forget(id)
-      signIns.forget(id)
-      rejected.delete(id)
-      restarts.delete(id)
-      omittedResources.delete(id)
-      keyProblems.delete(id)
-      if (current) revokeReplaced(current.kind, id, current.endpoint, current.secretEnvelope)
-      changed(id)
-      wake(id)
+      retired()
     },
+    beforeRetire,
     async setEnabled(id: string, enabled: boolean, audit: AuditActor) {
       const result = await inV1Transaction(pool, async db => {
         const change = await setIntegrationEnabled(db, id, enabled)

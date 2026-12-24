@@ -370,7 +370,6 @@ test('extensions verify GitHub releases and retain published bindings through up
   }
   assert.equal(await expectBinding('1.0.0', 2), published.id)
   assert.deepEqual((await body('GET', path + '/impact')).displayIds, [display.id])
-  await call('DELETE', path, undefined, 409)
   async function update(version, expectStatus = 200) {
     const staged = await body('GET', path + '/release?version=' + version)
     const { repository: _, ...approved } = approval(staged)
@@ -441,6 +440,19 @@ test('extensions verify GitHub releases and retain published bindings through up
   assert.equal((await body('PUT', provider, edit)).enabled, false)
   await call('PUT', provider + '/enabled', { enabled: true })
   await expectBinding('1.0.0', 2)
+
+  // Removing it takes the widget off the display and ends the connection, live (HAK-643).
+  const signedIn = cookie(await call('POST', '/auth/session', { username: 'Editor', password }, 200, ''))
+  await call('GET', path + '/removal', undefined, 403, signedIn)
+  const removal = await body('GET', path + '/removal')
+  assert.deepEqual(removal, { connections: [{ id: enrolled.json().id, name: config.name }],
+    displays: [{ id: display.id, name: 'Metrics screen', widgetCount: 1, photoBackground: false }] })
+  await call('DELETE', path, undefined, 403, signedIn)
+  await call('DELETE', path, undefined, 204)
+  assert.deepEqual((await snapshot()).configuration.pages[0].widgets, [])
+  assert.deepEqual((await body('GET', displayPath + '/draft', undefined, 200, signedIn)).configuration.pages[0].widgets, [])
+  await call('GET', provider, undefined, 404)
+  assert.deepEqual((await body('GET', installed)).items, [])
 })
 
 test('migration 0056 refuses old-form extension packages and re-seeds the built-ins on a clean database', { skip: !database }, async t => {

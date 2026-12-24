@@ -89,9 +89,9 @@ export { remapPlacements, switchedProfile, withProfile } from './recalibration.t
 export { pageProfile, pageZoomAvailable, remapPages, setPageZoom } from './page-grid.ts'
 export {
   v1ExtensionActivationSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema, v1ReleaseNoteSchema, v1ExtensionUpdateCheckSchema, v1ExtensionTestBuildCheckSchema, v1ExtensionDeveloperModeSchema, v1ExtensionUpdateStateSchema, v1ExtensionUpdateWaitingSchema, v1ExtensionUpdatePolicySchema, v1ExtensionHouseholdPolicySchema,
-  v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1ExtensionSummarySchema, v1GitHubAccountSchema, v1GitHubDeviceFlowSchema, v1GitHubDeviceStatusSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema,
+  v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1ExtensionSummarySchema, v1GitHubAccountSchema, v1GitHubDeviceFlowSchema, v1GitHubDeviceStatusSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1ExtensionRemovalSchema,
 } from './v1-extension-studio.ts'
-export type { V1ExtensionPreview, V1ExtensionReleaseList, V1ExtensionTestBuildCheck, V1ExtensionSummary, V1ReleaseNote, V1ExtensionUpdateState } from './v1-extension-studio.ts'
+export type { V1ExtensionPreview, V1ExtensionReleaseList, V1ExtensionRemoval, V1ExtensionTestBuildCheck, V1ExtensionSummary, V1ReleaseNote, V1ExtensionUpdateState } from './v1-extension-studio.ts'
 
 export {
   defaultDisplaySettings, defaultHouseholdFormats, firstWeekday, isLocale, isTimeZone, v1AppearanceScheduleSchema, v1DisplaySettingsDocumentSchema, v1DisplaySettingsSchema,

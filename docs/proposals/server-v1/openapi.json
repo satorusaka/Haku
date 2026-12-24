@@ -6123,7 +6123,7 @@
       },
       "delete": {
         "operationId": "removeExtension",
-        "summary": "Remove an unused extension",
+        "summary": "Remove an extension with its widgets and connections",
         "tags": [
           "Extensions"
         ],
@@ -6133,6 +6133,7 @@
           }
         ],
         "x-authorization": "Owner",
+        "description": "Its widgets, and widgets that need its resources, leave every draft and published display; its connections are retired. Everything happens together or not at all.",
         "parameters": [
           {
             "name": "packageId",
@@ -6162,6 +6163,65 @@
           },
           "409": {
             "$ref": "#/components/responses/Problem409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/extensions/installed/{packageId}/removal": {
+      "get": {
+        "operationId": "previewExtensionRemoval",
+        "summary": "Get what removing the extension takes with it",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "name": "packageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionRemoval"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
           },
           "429": {
             "$ref": "#/components/responses/Problem429"
@@ -16078,6 +16138,65 @@
           "displayIds"
         ],
         "additionalProperties": false
+      },
+      "ExtensionRemoval": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "connections",
+          "displays"
+        ],
+        "properties": {
+          "connections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "name"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "displays": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "name",
+                "widgetCount",
+                "photoBackground"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "widgetCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "photoBackground": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
       },
       "DisplaySettings": {
         "type": "object",

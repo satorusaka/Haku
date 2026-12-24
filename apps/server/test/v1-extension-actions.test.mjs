@@ -191,7 +191,7 @@ test('extension modules serve their own capabilities and actions for linked conn
     return items.length && items
   })
   assert.deepEqual(plain.capabilities, ['sensor.number.v1'], 'an unlinked connection serves standard capabilities only')
-  assert.equal((await owner('DELETE', '/extensions/installed/' + extension.id, undefined, 409)).code, 'EXTENSION_IN_USE')
+  assert.deepEqual((await owner('GET', '/extensions/installed/' + extension.id + '/removal')).connections.map(item => item.id), [linked.id], 'only linked connections go with it')
 
   // Publish the extension's widget. Only a resource from the linked connection can feed it.
   const space = await owner('POST', '/spaces', { name: 'Desk' }, 201)

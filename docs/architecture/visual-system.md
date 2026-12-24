@@ -21,7 +21,7 @@
 - Equal selections on one connection share a list. A list no display shows is removed.
 - A display reads which lists it has in `GET /api/v1/runtime/settings`, reads each list in the order it plays, and loads photos at its screen size. It can load no other photos. Each display has its own shuffle, which holds still when photos join.
 - Photos are fetched when a display first needs them, turned upright, stripped of metadata and made at the same widths and quality as uploaded images. They always fill the screen, cropped around the photo's own focus point or the centre. They are kept in a cache on disk, up to 2 GiB, least recently used first out, and not backed up.
-- Editors can pick from any connection that offers photos. A connection can't be removed while a display shows its photos, in a background or a widget, and an extension update that drops a kind of pick in use is refused.
+- Editors can pick from any connection that offers photos. A connection can't be removed on its own while a display shows its photos, in a background or a widget (removing its extension clears them), and an extension update that drops a kind of pick in use is refused.
 
 - Studio shows one photo in place of the slideshow: in the settings, on the editor's canvas and in page previews. It asks `POST /api/v1/photo-sources/{id}/preview` with the picks, saved or not, and gets up to one landscape and one portrait photo from each of the first 20, plus the picks that no longer exist. Nothing is recorded, and the photos stay in the source's order.
 
