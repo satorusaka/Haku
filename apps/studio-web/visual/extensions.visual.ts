@@ -76,7 +76,8 @@ type Computer = { id: string; name: string; live: boolean; waiting: object | nul
 
 async function mockExtensions(page: Page, { installed: isInstalled = false, curatedStatus = "ready", codeNoticeSeen = false,
   busWidening = undefined as Widening | undefined, extensions = undefined as unknown[] | undefined, householdPolicy = "notify",
-  notifications = [] as unknown[], rcFrom = {}, testBuilds = undefined as TestBuilds | undefined } = {}) {
+  notifications = [] as unknown[], rcFrom = {}, testBuilds = undefined as TestBuilds | undefined,
+  removal = { connections: [{ id: integration.id, name: integration.name }], displays: [{ id: display.id, name: display.name, widgetCount: 2, photoBackground: false }] } } = {}) {
   const list = (items: unknown[]) => ({ items, nextCursor: null })
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
   await page.route("**/api/v1/**", route => {
@@ -194,6 +195,7 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
     if (path === `/extensions/installed/${installed.id}/impact`) {
       return route.fulfill({ json: { connections: [{ id: integration.id, name: integration.name }], displayIds: [display.id] } })
     }
+    if (path === `/extensions/installed/${installed.id}/removal`) return route.fulfill({ json: removal })
     if (path === "/widgets") return route.fulfill({ json: list(isInstalled ? [{ id: uuid("81"), key: widget.key, title: widget.title,
       activeVersionId: uuid("82"), retired: false, extension: { id: uuid("83"), title: "Sample temperature readout", version: "1.0.0" } }] : []) })
     if (path === `/widgets/${uuid("81")}/versions/${uuid("82")}`) {
@@ -372,10 +374,32 @@ test("Installed shows updates and the update, rollback and removal previews", as
   await table.getByRole("button", { name: "Sample temperature readout actions" }).click()
   await page.getByRole("menuitem", { name: "Remove" }).click()
   const removal = page.getByRole("dialog", { name: "Remove Sample temperature readout?" })
-  await expect(removal.getByText("Can’t remove while a display uses it.")).toBeVisible()
-  await expect(removal.getByRole("button", { name: "Remove", exact: true })).toBeDisabled()
-  await capture(page, info, "K34-remove-blocked")
-  await shot(page, info, "K34-remove-blocked.png")
+  await expect(removal).toContainText("2 widgets will be removed from Climate panel.")
+  await expect(removal).toContainText("Its connection and saved settings will be deleted.")
+  await expect(removal.getByRole("button", { name: "Remove", exact: true })).toBeEnabled()
+  await capture(page, info, "K34-remove-in-use")
+  await shot(page, info, "K34-remove-in-use.png")
+})
+
+test("Remove counts widgets over several displays, and says nothing when nothing uses the extension (HAK-643)", async ({ page }, info) => {
+  const panel = (index: string, name: string, widgetCount: number, photoBackground = false) => ({ id: uuid(index), name, widgetCount, photoBackground })
+  const open = async (removal: { connections: { id: string; name: string }[]; displays: ReturnType<typeof panel>[] }) => {
+    await page.unrouteAll({ behavior: "ignoreErrors" })
+    await mockExtensions(page, { installed: true, removal })
+    await page.goto("extensions/installed")
+    await page.getByRole("button", { name: "Sample temperature readout actions" }).click()
+    await page.getByRole("menuitem", { name: "Remove" }).click()
+    return page.getByRole("dialog", { name: "Remove Sample temperature readout?" })
+  }
+  const several = await open({ connections: [], displays: [panel("a1", "Kitchen", 2), panel("a2", "Hallway", 1, true), panel("a3", "Study", 0, true)] })
+  await expect(several).toContainText("3 widgets will be removed from 2 displays.")
+  await expect(several).toContainText("Backgrounds with its photos will be cleared.")
+  await expect(several.getByRole("listitem")).toHaveText([/Kitchen\s+· 2 widgets/, /Hallway\s+· 1 widget, background/, /Study\s+· background/])
+  await capture(page, info, "HAK-643-remove-several")
+  const unused = await open({ connections: [], displays: [] })
+  await expect(unused).toContainText("This deletes its widgets from Haku.")
+  await expect(unused).not.toContainText("will be")
+  await expect(unused.getByRole("button", { name: "Remove", exact: true })).toBeEnabled()
 })
 
 test("Add integration lists an installed extension beside the built-ins", async ({ page }, info) => {

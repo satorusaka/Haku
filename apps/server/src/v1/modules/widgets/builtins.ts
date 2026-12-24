@@ -64,7 +64,7 @@ async function dropFromDrafts(db: PoolClient, removed: Set<string>) {
   for (const draft of drafts) {
     const parsed = v1ConfigurationSchema.safeParse(draft.document)
     if (!parsed.success) continue
-    const configuration = withoutRemovedWidgets(parsed.data, id => removed.has(id))
+    const configuration = withoutRemovedWidgets(parsed.data, item => removed.has(item.definitionId))
     if (configuration === parsed.data) continue
     const instances = new Set(configuration.pages.flatMap(page => page.widgets.map(widget => widget.id)))
     const parking = (v1DraftParkingSchema.safeParse(draft.parking).data ?? []).filter(point => instances.has(point.instanceId))
