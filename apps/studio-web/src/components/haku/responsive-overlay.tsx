@@ -76,5 +76,5 @@ export function ResponsiveOverlay({ phone, open, onOpenChange, onOpenChangeCompl
 }
 
 function HeaderText({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
-  return icon ? <div className="flex items-start gap-3.5">{icon}<div className="flex min-w-0 flex-col gap-1.5">{children}</div></div> : children
+  return icon ? <div className="flex items-start gap-3.5">{icon}<div className="flex min-w-0 flex-col gap-1.5 self-center">{children}</div></div> : children
 }
