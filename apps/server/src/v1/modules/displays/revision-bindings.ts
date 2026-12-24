@@ -10,7 +10,7 @@ import { expandHouseholdBindings } from './household-defaults.ts'
 
 type WidgetReference = { instance_id: string; definition_id: string; version_id: string }
 type ResourceBinding = { instance_id: string; input_key: string; position: number; resource_id: string; capability: string; actions: string[] }
-type RevisionBindings = { widgets: WidgetReference[]; resources: ResourceBinding[] }
+export type RevisionBindings = { widgets: WidgetReference[]; resources: ResourceBinding[] }
 const sampleId = '00000000-0000-4000-8000-000000000000'
 const sampleTime = '2026-01-01T00:00:00.000Z'
 
@@ -265,6 +265,18 @@ export async function prepareRevisionBindings(
     throw new V1Problem(422, 'PUBLICATION_TOO_LARGE', 'Unprocessable Content')
   }
   return { widgets, resources: bindings }
+}
+
+/** What a published revision pins, as it was written. */
+export async function readRevisionBindings(db: PoolClient, displayId: string, revisionId: string): Promise<RevisionBindings> {
+  const { rows: widgets } = await db.query<WidgetReference>(`
+    SELECT instance_id, definition_id, version_id FROM haku_v1.display_revision_widgets WHERE display_id = $1 AND revision_id = $2
+  `, [displayId, revisionId])
+  const { rows: resources } = await db.query<ResourceBinding>(`
+    SELECT instance_id, input_key, position, resource_id, capability, actions FROM haku_v1.display_revision_bindings
+    WHERE display_id = $1 AND revision_id = $2 ORDER BY instance_id, input_key, position
+  `, [displayId, revisionId])
+  return { widgets, resources }
 }
 
 export async function writeRevisionBindings(db: PoolClient, displayId: string, revisionId: string, bindings: RevisionBindings) {

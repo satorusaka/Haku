@@ -325,16 +325,16 @@ export function withoutBuiltInCovers(configuration: V1Configuration): V1Configur
 }
 
 /**
- * Takes out every widget whose definition is gone, such as a built-in Haku no longer ships: its instances, their
- * placements and complications. A Full Page page whose widget is gone becomes an empty page (so Home and the page order
+ * Takes out every widget and complication that `removed` names, such as those of a built-in Haku no longer ships or of
+ * an extension being removed, with their placements. A Full Page page whose widget is gone becomes an empty page (so Home and the page order
  * still hold), and a cover page whose widget is gone is dropped. Returns the same object when nothing is gone.
  */
-export function withoutRemovedWidgets(configuration: V1Configuration, removed: (definitionId: string) => boolean): V1Configuration {
+export function withoutRemovedWidgets(configuration: V1Configuration, removed: (item: { id: string; definitionId: string }) => boolean): V1Configuration {
   let changed = false
   const pages: V1Configuration['pages'] = []
   for (const page of configuration.pages) {
-    const gone = new Set(page.widgets.filter(widget => removed(widget.definitionId)).map(widget => widget.id))
-    const complicated = page.widgets.some(widget => Object.values(widget.complications ?? {}).some(item => removed(item.definitionId)))
+    const gone = new Set(page.widgets.filter(removed).map(widget => widget.id))
+    const complicated = page.widgets.some(widget => Object.values(widget.complications ?? {}).some(removed))
     if (!gone.size && !complicated) {
       pages.push(page)
       continue
@@ -348,7 +348,7 @@ export function withoutRemovedWidgets(configuration: V1Configuration, removed: (
       ...(keepsFullPage ? { fullPage } : {}),
       widgets: page.widgets.filter(widget => !gone.has(widget.id)).map(widget => {
         if (!widget.complications) return widget
-        const complications = Object.fromEntries(Object.entries(widget.complications).filter(([, item]) => !removed(item.definitionId)))
+        const complications = Object.fromEntries(Object.entries(widget.complications).filter(([, item]) => !removed(item)))
         return { ...widget, complications }
       }),
       layouts: Object.fromEntries(Object.entries(page.layouts).map(([side, layout]) =>

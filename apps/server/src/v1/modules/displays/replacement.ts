@@ -85,12 +85,12 @@ export function swapResources(configuration: V1Configuration, swaps: Swaps): { c
   return widgetIds.length ? { configuration: { ...configuration, pages }, widgetIds } : { configuration, widgetIds }
 }
 
-type StoredDisplay = {
+export type StoredDisplay = {
   id: string; name: string; activeRevisionId: string | null; draftVersion: number
   published: V1Configuration | null; draft: V1Configuration | null
 }
 
-async function readDisplays(db: Queryable, lock = false): Promise<StoredDisplay[]> {
+export async function readDisplays(db: Queryable, lock = false): Promise<StoredDisplay[]> {
   const { rows } = await db.query<{ id: string; name: string; activeRevisionId: string | null; draftVersion: number; published: unknown; draft: unknown }>(`
     SELECT display.id, display.name, display.active_revision_id AS "activeRevisionId", draft.version AS "draftVersion",
       revision.document AS published, draft.document AS draft
@@ -269,7 +269,7 @@ async function attempt(db: PoolClient, change: () => Promise<void>) {
   }
 }
 
-async function lockSpaces(db: PoolClient) {
+export async function lockSpaces(db: PoolClient) {
   const { rows } = await db.query<{ id: string }>('SELECT id FROM haku_v1.spaces WHERE NOT archived ORDER BY id')
   for (const { id } of rows) await lockSpace(db, id)
 }

@@ -12,8 +12,8 @@ import { MenuItem } from "@/components/ui/menu"
 import { cn } from "@/lib/utils"
 import { useMediaQuery } from "@/shell/use-media-query"
 import {
-  releaseChanges, releaseWidgets, useExtensionImpact, useInstalledWidgets, useAvailableUpdate, useRemove, useRollback, useUpdate,
-  type InstalledExtension,
+  releaseChanges, releaseWidgets, useExtensionImpact, useExtensionRemoval, useInstalledWidgets, useAvailableUpdate, useRemove, useRollback, useUpdate,
+  type ExtensionRemoval, type InstalledExtension,
 } from "./data"
 import { ExtensionIcon } from "./extension-icon"
 import { UpdateNotes } from "./release-notes"
@@ -112,6 +112,36 @@ export function AccessRow({ manifest, widened }: { manifest: InstalledExtension[
   </Collapsible>
 }
 
+const widgets = (count: number) => `${count} ${count === 1 ? "widget" : "widgets"}`
+
+/** What uses an extension that is about to go: each display with how much it loses, and the connections. */
+function RemovalFacts({ removal, failed }: { removal: ExtensionRemoval | undefined; failed: boolean }) {
+  const unknown = failed ? "Couldn’t check" : "Checking…"
+  return <>
+    <Fact label="Used by">{!removal ? unknown : removal.displays.length ? <ul className="grid gap-1">
+      {removal.displays.map(display => <li key={display.id}>{display.name} <span className="text-haku-secondary">
+        · {[display.widgetCount && widgets(display.widgetCount), display.photoBackground && "background"].filter(Boolean).join(", ")}</span></li>)}
+    </ul> : "No displays"}</Fact>
+    <Fact label="Connections">{!removal ? unknown : removal.connections.map(connection => connection.name).join(", ") || "None"}</Fact>
+  </>
+}
+
+/** Says what goes with the extension before the Owner confirms (HAK-643). */
+function RemovalWarning({ removal: { displays, connections } }: { removal: ExtensionRemoval }) {
+  const losing = displays.filter(display => display.widgetCount)
+  const count = losing.reduce((sum, display) => sum + display.widgetCount, 0)
+  const lines = [
+    count && `${widgets(count)} will be removed from ${losing.length === 1 ? losing[0]!.name : `${losing.length} displays`}.`,
+    displays.some(display => display.photoBackground) && "Backgrounds with its photos will be cleared.",
+    connections.length && `${connections.length === 1 ? "Its connection" : `Its ${connections.length} connections`} and saved settings will be deleted.`,
+  ].filter(line => typeof line === "string")
+  return <Alert variant="warning" className="mt-4">
+    <StudioIcon icon={Alert02Icon} aria-hidden />
+    <AlertTitle>{lines[0]}</AlertTitle>
+    {lines.length > 1 && <AlertDescription>{lines.slice(1).join(" ")}</AlertDescription>}
+  </Alert>
+}
+
 function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, onDismissed, onDone }: {
   action: Action
   extension: InstalledExtension
@@ -136,8 +166,9 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
   const remove = useRemove(extension.id)
   const mutation = action === "update" ? update : action === "rollback" ? rollback : remove
   const target = action === "update" ? latest.data?.version : extension.previousVersion
-  const connections = impact.data?.connections ?? []
-  const blocked = action === "remove" && Boolean(impact.data && (impact.data.displayIds.length || connections.length))
+  const removal = useExtensionRemoval(extension.id, action === "remove")
+  const removes = removal.data && (removal.data.displays.length > 0 || removal.data.connections.length > 0)
+  const checked = action === "remove" ? removal.isSuccess : !impact.isPending
   const changes = action === "update" && latest.data && current ? releaseChanges(current, releaseWidgets(latest.data.widgets.map(widget => widget.package)).widgets) : []
   const affects = displays.length ? displays.join(", ") : impact.isPending ? "Checking…" : "No published displays"
 
@@ -182,7 +213,7 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
     },
     remove: {
       heading: `Remove ${title}?`,
-      description: "This deletes its widgets from Haku.",
+      description: removes ? "You can’t undo this." : "This deletes its widgets from Haku.",
       confirm: "Remove",
     },
   }[action]
@@ -193,7 +224,7 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
     footer={<>
       <Button variant="ghost" disabled={mutation.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
       <Button variant={action === "remove" ? "destructive" : "jade"} loading={mutation.isPending}
-        disabled={blocked || impact.isPending || (action === "update" && !latest.data)} onClick={confirm}>{copy.confirm}</Button>
+        disabled={!checked || (action === "update" && !latest.data)} onClick={confirm}>{copy.confirm}</Button>
     </>}>
     {action === "update" && latest.data && <>
       <NewAccess version={latest.data.version} items={latest.data.runtimeWidening} />
@@ -201,17 +232,13 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
     </>}
     <dl className={cn("divide-y divide-haku-divider-subtle", action === "update" && "border-y border-haku-divider-subtle")}>
       {action === "update" && <Fact label="Widgets">{changes.length ? changes.join(" · ") : current ? "No changes" : "Checking…"}</Fact>}
-      <Fact label={action === "remove" ? "Used by" : "Displays"}>{affects}</Fact>
-      {action === "remove" && <Fact label="Connections">{connections.length ? connections.map(connection => connection.name).join(", ") : "None"}</Fact>}
+      {action === "remove" ? <RemovalFacts removal={removal.data} failed={removal.isError} /> : <Fact label="Displays">{affects}</Fact>}
     </dl>
     {action === "update" && latest.data && <AccessRow manifest={latest.data.manifest} widened={latest.data.runtimeWidening.length > 0} />}
-    {blocked && <Alert variant="error" className="mt-4">
-      <StudioIcon icon={Alert02Icon} aria-hidden />
-      <AlertTitle>{displays.length ? "Can’t remove while a display uses it." : "Can’t remove while it has connections."}</AlertTitle>
-      <AlertDescription>{[
-        displays.length && `Remove its widgets from ${displays.join(", ")} and publish.`,
-        connections.length && `Retire ${connections.map(connection => connection.name).join(", ")} in Integrations.`,
-      ].filter(Boolean).join(" ")} Then try again.</AlertDescription>
+    {removes && <RemovalWarning removal={removal.data} />}
+    {removal.isError && <Alert variant="error" role="alert" className="mt-4">
+      <StudioIcon icon={AlertCircleIcon} aria-hidden />
+      <AlertTitle>{problemMessage(removal.error)}</AlertTitle>
     </Alert>}
     {mutation.isError && <Alert variant="error" role="alert" className="mt-4">
       <StudioIcon icon={AlertCircleIcon} aria-hidden />
