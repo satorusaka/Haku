@@ -103,7 +103,9 @@ function IntegrationContent({ integration, heading, error }: {
   const plainSettings = Object.fromEntries(Object.entries(connection.data?.settings ?? {}).flatMap(([key, saved]) => "value" in saved && saved.value ? [[key, saved.value]] : []))
   // Device control is a setting like any other (HAK-390): there whenever the connection has something to control.
   const controllable = provider?.controls || integration.allowDeviceControl || Boolean(catalog.data?.some(supportsControl))
-  const hasSettings = declared.length > 0 || controllable
+  // Settings opened by its address stays open while it isn't known yet whether there are any: Overview would flash first.
+  const undecided = params.get("tab") === "settings" && (providers.isPending || catalog.isPending)
+  const hasSettings = declared.length > 0 || controllable || undecided
   const requested = params.get("tab") ?? "overview"
   const active = requested === "resources" || (requested === "settings" && hasSettings) ? requested : "overview"
   const openTab = (value: string) => setParams(value === "overview" ? {} : { tab: value }, { replace: true })
@@ -187,7 +189,7 @@ function IntegrationContent({ integration, heading, error }: {
         </TabsPanel>
         {hasSettings && <TabsPanel value="settings">
           {/* Waits for the providers too: drawing device control before they load would replace its switch, and close what it opened. */}
-          {providers.isPending || (declared.length > 0 && connection.isPending) ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading settings…</p>
+          {providers.isPending || (undecided && !declared.length && !controllable) || (declared.length > 0 && connection.isPending) ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading settings…</p>
             : !declared.length || !provider ? deviceControl
             : connection.isError ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load settings" description={problemMessage(connection.error)}
               action={<Button variant="outline" onClick={() => void connection.refetch()}><StudioIcon icon={RefreshIcon} />Try again</Button>} />
