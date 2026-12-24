@@ -26,7 +26,7 @@ export const statusLabel: Record<Integration["status"], string> = {
 export function ConnectionStatus({ status }: { status: Integration["status"] }) {
   const tone = status === "ready" ? "positive" : status === "offline" ? "warning"
     : status === "invalidCredentials" || status === "incompatible" ? "danger" : "neutral"
-  return <StatusBadge tone={tone}>{statusLabel[status]}</StatusBadge>
+  return <StatusBadge tone={tone} busy={status === "connecting"}>{statusLabel[status]}</StatusBadge>
 }
 
 export function ResourceStatus({ availability }: { availability: IntegrationResource["availability"] }) {

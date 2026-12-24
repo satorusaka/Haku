@@ -19,7 +19,7 @@ import { Switch } from "@/components/ui/switch"
 import { LiveShell } from "@/features/live-shell"
 import { useHousehold } from "@/api/queries"
 import { useMediaQuery } from "@/shell/use-media-query"
-import { StatusBadge } from "@/shell/status-badge"
+import { LabelBadge } from "@/shell/status-badge"
 import { integrationKeys, refreshIntegrations, useProviders } from "./data"
 import { ProviderIcon } from "./provider-icon"
 import { apiKeyRefusal } from "./api-key"
@@ -71,7 +71,7 @@ export default function AddIntegration() {
           <CardHeader>
             <div className="mb-2 flex items-start justify-between gap-2">
               <ProviderIcon provider={item} />
-              <StatusBadge tone={item.builtIn ? "positive" : "info"}>{item.builtIn ? "Built-in" : "Extension"}</StatusBadge>
+              <LabelBadge>{item.builtIn ? "Built-in" : "Extension"}</LabelBadge>
             </div>
             <CardTitle render={<h2 />}>{item.title}</CardTitle>
             {item.description && <CardDescription>{item.description}</CardDescription>}

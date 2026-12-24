@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input"
 import { ContextMenu, ContextMenuItem, ContextMenuPopup, ContextMenuSeparator, ContextMenuShortcut, ContextMenuSub, ContextMenuSubPopup, ContextMenuSubTrigger, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { ToolbarButton, ToolbarGroup } from "@/components/ui/toolbar"
 import { StudioIcon } from "@/components/haku/icon"
-import { StatusBadge } from "@/shell/status-badge"
+import { LabelBadge } from "@/shell/status-badge"
 import { orderedPages } from "@/features/displays/page-order"
 import { backgroundImageUrl } from "@/api/client"
 import { useBackgroundPhoto } from "@/features/backgrounds/photo-data"
@@ -209,9 +209,9 @@ function PageFrame({ data }: NodeProps<PageNode>) {
           {!page.cover && <span aria-hidden className="font-mono text-xs text-haku-secondary">{String(data.index + 1).padStart(2, "0")}</span>}
           <span className="truncate">{page.name}</span>
         </Button>}
-      {data.home && <StatusBadge tone="positive">Home</StatusBadge>}
+      {data.home && <LabelBadge>Home</LabelBadge>}
       {/* A cover page (HAK-326) shows above the pages only while its event lasts. */}
-      {page.cover && <StatusBadge tone="info">Cover</StatusBadge>}
+      {page.cover && <LabelBadge>Cover</LabelBadge>}
       <div className="editor-page-actions nodrag nopan ms-auto">{data.actions}</div>
     </div>
     <DisplayBezel size={PAGE_BEZEL_SIZE} selected={data.selected} style={{ marginInline: PAGE_BEZEL_SIZE, top: PAGE_BEZEL_SIZE }}>

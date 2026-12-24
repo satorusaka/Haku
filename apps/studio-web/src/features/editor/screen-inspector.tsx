@@ -10,6 +10,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { addOrientation, changeScreen, firstScreen, orientScreen, placementsIn, removeOrientation, presetFor, screenPresets, unplacedSummary, type Screen, type ScreenChange } from "./screen"
+import { LabelBadge } from "@/shell/status-badge"
 
 // The Display inspector's Screen rows (ADR-028): the screen size and zoom are part of the draft, so a change shows on
 // the display after publishing. A change that moves placements to Unplaced asks first.
@@ -249,7 +250,7 @@ export function LayoutsControl({ configuration, readOnly, labelClassName, onChan
           <span className="text-sm">{layoutNames[item]}</span>
           <span className="font-mono text-xs whitespace-nowrap text-haku-secondary">{grid.cols} × {grid.rows}</span>
           {item === configuration.defaultOrientation && enabled.length > 1 &&
-            <span className="rounded-full border border-haku-divider px-1.5 py-px font-mono text-[10px] tracking-wide text-haku-secondary uppercase">Default</span>}
+            <LabelBadge>Default</LabelBadge>}
           {enabled.length > 1 && !readOnly &&
             <Button variant="ghost" size="sm" className="ms-auto text-haku-secondary" onClick={() => setRemoving(item)}
               aria-label={`Remove ${layoutNames[item].toLowerCase()} layout`}>Remove</Button>}
