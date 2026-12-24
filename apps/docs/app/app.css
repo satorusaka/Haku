@@ -142,6 +142,15 @@ body {
     font-weight: 500;
   }
 
+  /* A link to a section stops below the contents bar, which is there until xl. */
+  & :is(h2, h3) {
+    scroll-margin-top: --spacing(36);
+
+    @variant xl {
+      scroll-margin-top: --spacing(28);
+    }
+  }
+
   & :is(p, li) {
     color: color-mix(in srgb, var(--primary) 84%, transparent);
   }
