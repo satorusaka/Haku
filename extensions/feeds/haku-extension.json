@@ -10,7 +10,7 @@
     "serverMajor": 1,
     "haku": "0.2.0"
   },
-  "sdk": "0.2.2",
+  "sdk": "0.3.0",
   "widgets": [
     {
       "path": "release/haku.feeds.headlines.widget.json",
