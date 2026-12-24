@@ -360,15 +360,15 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
     const failed = page.getByRole("alert").filter({ hasText: "This release failed Haku’s checks" })
     await expect(failed).toContainText(/temperature\.widget\.json doesn’t match the digest in its manifest: expected sha256:\w{4}…\w{4}, received sha256:\w{4}…\w{4}/)
     await expect(page.getByRole("button", { name: "Install 1.0.1" })).toBeDisabled()
-    // The release list checks each manifest (K11): 2.0.0 needs Server 2, and 1.1.0 is the newest that runs here.
+    // The release list checks each manifest (K11): 2.0.0 needs Haku 99.0.0, and 1.1.0 is the newest that runs here.
     await page.goto(detail + "?version=2.0.0")
-    await expect(page.getByRole("alert").filter({ hasText: "Version 2.0.0 needs a newer Haku." }))
-      .toContainText("It needs Haku Server 2; this server runs 1. 1.1.0 is the newest release that works on this server.")
+    await expect(page.getByRole("alert").filter({ hasText: "Version 2.0.0 needs Haku 99.0.0 or newer." }))
+      .toContainText("1.1.0 is the newest release that works on this server.")
     await expect(page.getByRole("button", { name: "Install 2.0.0" })).toBeDisabled()
     await expect(page.getByRole("button", { name: "Install 1.1.0 instead" })).toBeVisible()
     await page.getByRole("tab", { name: "Releases · 4" }).click()
     const releaseRows = page.getByRole("list", { name: "Releases" }).getByRole("listitem")
-    await expect(releaseRows.filter({ hasText: "2.0.0" })).toContainText("Needs Server 2")
+    await expect(releaseRows.filter({ hasText: "2.0.0" })).toContainText("Needs Haku 99.0.0")
     await expect(releaseRows.filter({ hasText: "1.1.0" })).toContainText("Newest compatible")
     await page.getByRole("tab", { name: "Overview" }).click()
 
@@ -491,7 +491,7 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
       await expect(installedTable.getByText("Up to date", { exact: true })).toBeVisible()
       await expect(tile).toContainText("23°C", { timeout: 60_000 })
 
-      // Roll back (K33), then removal is blocked while the display uses it (K34).
+      // Roll back (K33), then remove it with the display's widget and its connection (K34).
       await actions.click()
       await page.getByRole("menuitem", { name: "Roll back to 1.0.0" }).click()
       await page.getByRole("dialog", { name: "Roll back Sample temperature readout to 1.0.0?" }).getByRole("button", { name: "Roll back to 1.0.0" }).click()
@@ -500,10 +500,12 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
       await actions.click()
       await page.getByRole("menuitem", { name: "Remove" }).click()
       const removal = page.getByRole("dialog", { name: "Remove Sample temperature readout?" })
-      await expect(removal.getByText("Can’t remove while a display uses it.")).toBeVisible()
-      await expect(removal.getByRole("button", { name: "Remove", exact: true })).toBeDisabled()
-      await capture(page, info, "extension-remove-blocked")
-      await removal.getByRole("button", { name: "Cancel" }).click()
+      await expect(removal).toContainText("1 widget will be removed from Climate panel.")
+      await capture(page, info, "extension-remove-in-use")
+      await removal.getByRole("button", { name: "Remove", exact: true }).click()
+      await expect(removal).toBeHidden()
+      await expect(tile).toHaveCount(0, { timeout: 60_000 })
+      await expect(installedTable.getByText("Sample temperature readout")).toHaveCount(0)
     } finally {
       await kiosk.close()
     }

@@ -133,7 +133,7 @@ test('takes out removed widgets: grid instances, complications, Full Page widget
       { id: 'playing', name: 'Playing', background: null, widgets: [cover], layouts: empty, fullPage: { instanceId: cover.id }, cover: 'media.playing' },
     ],
   })
-  const result = withoutRemovedWidgets(config, id => id === gone)
+  const result = withoutRemovedWidgets(config, item => item.definitionId === gone)
   assert.deepEqual(result.pages.map(page => page.id), ['home', 'face', 'clock'])
   assert.deepEqual(result.pages[0].widgets.map(item => item.id), [onGrid[1].id])
   assert.deepEqual(result.pages[0].layouts.landscape.placements.map(item => item.instanceId), [onGrid[1].id])

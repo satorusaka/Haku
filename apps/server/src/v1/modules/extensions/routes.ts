@@ -18,7 +18,7 @@ import { withDrawnIcon } from './icons.ts'
 import type { ExtensionRelease } from './icons.ts'
 import type { GitHubRawReader, GitHubReader, StagedExtension } from './github.ts'
 import {
-  addExtensionSource, authorVersion, extensionImpact, getInstalledExtension, getExtensionRelease, installExtension, installTestBuild,
+  addExtensionSource, authorVersion, extensionImpact, extensionRemoval, getInstalledExtension, getExtensionRelease, installExtension, installTestBuild,
   listExtensionSources, listInstalledExtensions, presentExtension, presentStoredRelease, removeExtension, removeExtensionSource,
   rollbackExtension, runsTestBuild, storedExtensionIcon, updateExtension,
 } from './store.ts'
@@ -507,10 +507,22 @@ export function registerExtensionRoutes(
     return inV1Transaction(pool, async db => extensionImpact(db, await getInstalledExtension(db, packageId)))
   })
 
+  app.get(base + '/installed/:packageId/removal', async request => {
+    await requireOwner(pool, request)
+    const { packageId } = validate(packageParams, request.params)
+    return inV1Transaction(pool, db => extensionRemoval(db, packageId))
+  })
+
   app.delete(base + '/installed/:packageId', async (request, reply) => {
     const owner = await requireOwner(pool, request)
     const { packageId } = validate(packageParams, request.params)
-    await auditedChange(pool, humanAudit(owner, request.id), 'extension.remove', [packageId], db => removeExtension(db, packageId))
+    const audit = humanAudit(owner, request.id)
+    // Read while the connections are still there, for ending their sessions and sign-ins afterwards.
+    const { connections } = await inV1Transaction(pool, async db => extensionImpact(db, await getInstalledExtension(db, packageId)))
+    const retired = new Map(await Promise.all(connections.map(async ({ id }) => [id, await integrations?.beforeRetire(id)] as const)))
+    const removed = await auditedChange(pool, audit, 'extension.remove', [packageId], db => removeExtension(db, packageId, audit))
+    for (const id of removed.integrationIds) (retired.get(id) ?? (() => integrations?.refreshExtension([id])))()
+    for (const id of removed.displayIds) changes.emit('display', id)
     return reply.code(204).send()
   })
 

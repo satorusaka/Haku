@@ -176,6 +176,18 @@ export const v1ExtensionImpactSchema = z.object({
   displayIds: z.array(z.uuid()).max(500),
 })
 
+/** What removing an extension takes with it (HAK-643): its connections, and what each display loses, published or in its draft. */
+export const v1ExtensionRemovalSchema = z.object({
+  connections: z.array(z.object({ id: z.uuid(), name: extensionLabelSchema })).max(16),
+  displays: z.array(z.object({
+    id: z.uuid(), name: z.string(),
+    widgetCount: z.int().nonnegative(),
+    /** Its background, or a page's, shows photos from one of the connections. */
+    photoBackground: z.boolean(),
+  })),
+})
+export type V1ExtensionRemoval = z.infer<typeof v1ExtensionRemovalSchema>
+
 /** The update an installed extension should take, verified, or null when it's current (HAK-394). */
 export const v1ExtensionUpdateCheckSchema = z.object({ update: v1ExtensionPreviewSchema.nullable() })
 
