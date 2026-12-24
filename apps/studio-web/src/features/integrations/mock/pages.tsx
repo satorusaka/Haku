@@ -22,8 +22,7 @@ import { useIconCatalog } from "@/features/editor/settings/icon-catalog"
 import { WidgetRegistryContext } from "@/features/editor/registry"
 import { WidgetThumbnail } from "@/features/editor/widget-picker"
 import { AccessList } from "@/features/extensions/access-list"
-import { dotted, inset } from "@/features/extensions/updates"
-import { WidgetStrip } from "@/features/extensions/widget-strip"
+import { inset } from "@/features/extensions/updates"
 import { groups, LiveShell } from "@/features/live-shell"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { cn } from "@/lib/utils"
@@ -176,17 +175,13 @@ function Detail({ connection, tab: first }: { connection: Connection; tab: strin
         <div className="min-w-0 flex-1 basis-56"><p className="text-sm font-medium">{provider.title} refused the API key</p><p className="text-sm text-haku-secondary">Hallway shows its last photos until this is fixed.</p></div>
         <Button variant="jade">Replace key</Button>
       </div>}
-      <section aria-label="About" className={cn("grid border-b lg:grid-cols-[26rem_minmax(0,1fr)]", line)}>
-        <div className={cn("flex min-w-0 flex-col py-6 lg:border-e lg:py-8", line, inset)}>
-          <div className="flex items-center gap-4"><Logo provider={provider} size={64} /><div className="min-w-0">
-            <h1 className="wrap-anywhere text-2xl leading-7 font-normal">{connection.name}</h1>
-            <p className="mt-1 text-xs text-haku-secondary">{connection.name === provider.title ? provider.from : `${provider.title} · ${provider.from}`}</p></div></div>
-          <p className="mt-8 flex flex-wrap items-baseline gap-x-3 font-mono tabular-nums lg:mt-auto lg:pt-8"><span className="text-3xl leading-none">{connection.count}</span><span className="text-sm text-haku-secondary">resources</span></p>
-          <State tone={connection.tone} className="mt-3 text-sm">{connection.status}{!connection.fix && " · heard from just now"}</State>
-          <div className="mt-5 flex flex-wrap gap-2"><Button variant="outline">Edit connection</Button><Button variant="outline"><StudioIcon icon={ReloadIcon} aria-hidden />Reconnect</Button>
-            <ActionMenu label="Integration actions"><MenuItem><StudioIcon icon={Delete02Icon} />Remove</MenuItem></ActionMenu></div>
-        </div>
-        <div className={cn("grid h-64 max-lg:order-first max-lg:border-b sm:h-80 lg:h-[22rem]", line, dotted)}><WidgetStrip widgets={provider.widgets} registry={registry} className="h-full py-7 lg:py-14" /></div>
+      <section aria-label="About" className={cn("flex flex-wrap items-center gap-x-6 gap-y-5 border-b py-6 lg:py-8", line, inset)}>
+        <div className="flex min-w-0 flex-1 basis-72 items-center gap-4"><Logo provider={provider} size={64} /><div className="min-w-0">
+          <h1 className="wrap-anywhere text-2xl leading-7 font-normal">{connection.name}</h1>
+          <p className="mt-1 text-xs text-haku-secondary">{connection.name === provider.title ? provider.from : `${provider.title} · ${provider.from}`}</p>
+          <State tone={connection.tone} className="mt-1.5 text-sm">{connection.status}{!connection.fix && " · heard from just now"}</State></div></div>
+        <div className="flex flex-wrap gap-2"><Button variant="outline">Edit connection</Button><Button variant="outline"><StudioIcon icon={ReloadIcon} aria-hidden />Reconnect</Button>
+          <ActionMenu label="Integration actions"><MenuItem><StudioIcon icon={Delete02Icon} />Remove</MenuItem></ActionMenu></div>
       </section>
       <Tabs value={tab} onValueChange={value => setTab(String(value))} className="gap-0">
         <div className={cn("border-b px-4 sm:px-6 lg:px-[1.875rem]", line)}><TabsList variant="underline" aria-label="Integration details">
