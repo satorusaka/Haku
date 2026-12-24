@@ -14,6 +14,8 @@ npx haku-sdk init haku-air-quality
 
 [Make an extension](make-an-extension.md) goes from there to a published one.
 
+These pages also come with the package, in `node_modules/haku-sdk/docs`. `init` writes an `AGENTS.md` that points coding agents at them.
+
 ## Find your way
 
 | To | Read |

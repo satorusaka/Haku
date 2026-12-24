@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { readTemplate } from '../src/init.ts'
 import { buildIconDrawings, buildPage, pageNames } from '../src/pages.ts'
+import { authorText } from './docs/author-text.mjs'
+import { packagedPages } from './docs/pages.mjs'
 
 const sdk = fileURLToPath(new URL('..', import.meta.url))
 const packages = dirname(sdk.replace(/\/$/, ''))
@@ -57,7 +59,7 @@ const internal = [
 ]
 for (const file of (await readdir(types, { recursive: true })).filter(name => name.endsWith('.d.ts'))) {
   const text = await readFile(join(types, file), 'utf8')
-  await writeFile(join(types, file), text.replace(/(from |import\()(["'])([^"']+)\2/g, (whole, before, quote, name) => {
+  await writeFile(join(types, file), authorText(text).replace(/(from |import\()(["'])([^"']+)\2/g, (whole, before, quote, name) => {
     const [pattern, path] = internal.find(([pattern]) => pattern.test(name)) ?? []
     if (path) {
       const to = posix.relative(dirname(file), name.replace(pattern, path))
@@ -85,6 +87,12 @@ await writeFile(join(folder, 'package.json'), JSON.stringify({
 }, null, 2) + '\n')
 await cp(join(sdk, 'README.md'), join(folder, 'README.md'))
 for (const name of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) await cp(join(packages, '..', name), join(folder, name))
+
+// The guide and the reference, for people and coding agents who read it beside the code.
+for (const [path, text] of await packagedPages()) {
+  await mkdir(dirname(join(folder, 'docs', path)), { recursive: true })
+  await writeFile(join(folder, 'docs', path), text)
+}
 
 const [{ filename, size, unpackedSize }] = JSON.parse(execFileSync('npm', ['pack', '--json', '--pack-destination', output], { cwd: folder }))
 console.error(`${filename}: ${Math.round(size / 1024)} KB, ${Math.round(unpackedSize / 1024)} KB unpacked`)

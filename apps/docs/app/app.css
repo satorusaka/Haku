@@ -164,6 +164,10 @@ body {
     @apply rounded-md border bg-fd-muted px-[0.3125rem] py-px text-[0.8125rem];
   }
 
+  & td:last-child {
+    min-width: 10rem;
+  }
+
   & .example {
     display: flex;
     justify-content: center;

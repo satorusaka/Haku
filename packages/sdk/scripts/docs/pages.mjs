@@ -1,6 +1,7 @@
 // The author's guide: apps/docs/content/extend. It is on the docs site, and pack.mjs ships it in haku-sdk.
+import { statSync } from 'node:fs'
 import { readFile, readdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const guide = fileURLToPath(new URL('../../../../apps/docs/content/extend/', import.meta.url))
@@ -10,6 +11,16 @@ export const pictures = fileURLToPath(new URL('../../../../apps/docs/public/exam
 export async function guidePages() {
   const files = (await readdir(guide, { recursive: true })).filter(name => name.endsWith('.md')).sort()
   return new Map(await Promise.all(files.map(async name => [name, await readFile(join(guide, name), 'utf8')])))
+}
+
+/** The pages as haku-sdk ships them: links to the rest of this repository go to GitHub. */
+export async function packagedPages() {
+  const repository = fileURLToPath(new URL('../../../../', import.meta.url))
+  return new Map([...await guidePages()].map(([name, text]) => [name, text.replace(/\]\((\.\.?\/[^)#]+)(#[^)]*)?\)/g, (link, path, hash = '') => {
+    const file = resolve(dirname(join(guide, name)), path)
+    if (file.startsWith(guide)) return link
+    return `](https://github.com/satorusaka/Haku/${statSync(file).isDirectory() ? 'tree' : 'blob'}/main/${relative(repository, file)}${hash})`
+  })]))
 }
 
 /** The code blocks a page prints. ```ts example="name" sizes="2x2 4x2"``` is a whole widget, shown with its picture. */
