@@ -1,64 +1,44 @@
-import {
-  ArrowDown02Icon as ArrowDownIcon,
-  ArrowRight01Icon,
-  ArrowRight02Icon,
-  ArrowUp02Icon as ArrowUpIcon,
-  FilterIcon,
-  Plug01Icon as PlugIcon,
-  ReloadIcon,
-  Search01Icon as SearchIcon,
-} from "@hugeicons/core-free-icons"
-import { StudioIcon } from "@/components/haku/icon"
+import { Add01Icon, ArrowDataTransferHorizontalIcon, FilterIcon, Plug01Icon as PlugIcon, ReloadIcon, Search01Icon as SearchIcon } from "@hugeicons/core-free-icons"
 import { useQueries } from "@tanstack/react-query"
-import { useRef, useState } from "react"
-import { Link, useNavigate, useSearchParams } from "react-router"
+import { useState } from "react"
+import { Link, useSearchParams } from "react-router"
 import type { Integration, IntegrationResource } from "@/api/client"
 import { problemMessage } from "@/api/errors"
-import { DetailRow } from "@/components/haku/detail-section"
+import { ActionMenu } from "@/components/haku/action-menu"
 import { EmptyState } from "@/components/haku/empty-state"
+import { StudioIcon } from "@/components/haku/icon"
 import { PageHeader } from "@/components/haku/page-header"
-import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
-import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu"
+import { Menu, MenuItem, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { IconTile } from "@/features/extensions/extension-icon"
 import { LiveShell } from "@/features/live-shell"
-import { resourcesQuery, supportsControl, useIntegrations, useReconnectIntegration } from "./data"
+import { cn } from "@/lib/utils"
+import { resourcesQuery, useIntegrationReplacement, useIntegrations, useProvider, useReconnectIntegration } from "./data"
 import {
-  columnLabel, ConnectionStatus, IntegrationToolbar, lastContact, useKindLabel, resourceCount, statusLabel,
-  tableBodyClasses, tableClasses, tableHeadClasses,
+  byUrgency, columnLabel, ConnectionStatus, IntegrationToolbar, sinceContact, statusLabel, tableBodyClasses, tableClasses, tableHeadClasses, useKindLabel,
 } from "./integration-state"
+import { countKinds, kindSummary } from "./resource-kinds"
 
 const addPath = "/integrations/new"
 const detailPath = (id: string) => `/integrations/${id}`
 
-function controlLabel(integration: Integration, resources: IntegrationResource[] | undefined) {
-  if (integration.allowDeviceControl) return "Allowed"
-  if (resources?.length && !resources.some(supportsControl)) return "No supported actions"
-  return "Read-only"
-}
-
+/** Integrations › Connected: every connection in one table, the ones that need the Owner first. */
 export default function IntegrationList() {
   const kindOf = useKindLabel()
   const integrations = useIntegrations()
   const [params, setParams] = useSearchParams()
-  const [sort, setSort] = useState<"ascending" | "descending">("ascending")
-  const [peekId, setPeekId] = useState<string | null>(null)
-  const [peekOpen, setPeekOpen] = useState(false)
-  const trigger = useRef<HTMLButtonElement>(null)
-  const openDetails = useRef(false)
-  const navigate = useNavigate()
+  const [notice, setNotice] = useState("")
   const items = integrations.data ?? []
   const resources = useQueries({ queries: items.map(item => resourcesQuery(item.id)) })
-  const rows = items.map((item, index) => ({ item, catalog: resources[index]! }))
   const search = params.get("q") ?? ""
   const status = params.get("status") ?? ""
   const activeStatus = Object.hasOwn(statusLabel, status) ? status : ""
-  const visible = rows.filter(({ item }) => (!activeStatus || activeStatus === item.status)
-    && `${item.name} ${kindOf(item)}`.toLowerCase().includes(search.trim().toLowerCase()))
-    .sort((first, second) => (sort === "ascending" ? 1 : -1) * first.item.name.localeCompare(second.item.name))
-  const peek = rows.find(row => row.item.id === peekId)
+  const visible = items.map((item, index) => ({ item, resources: resources[index]?.data }))
+    .filter(({ item }) => (!activeStatus || activeStatus === item.status)
+      && `${item.name} ${kindOf(item)}`.toLowerCase().includes(search.trim().toLowerCase()))
+    .sort((first, second) => byUrgency(first.item, second.item))
 
   function setFilter(key: "q" | "status", value: string) {
     const next = new URLSearchParams(params)
@@ -72,16 +52,12 @@ export default function IntegrationList() {
     for (const catalog of resources) void catalog.refetch()
   }
 
-  function add(className?: string) {
-    return <Button variant="jade" className={className} render={<Link to={addPath} />}>
-      Add integration<StudioIcon icon={ArrowRight02Icon} />
-    </Button>
-  }
+  const add = <Button variant="jade" render={<Link to={addPath} />}><StudioIcon icon={Add01Icon} />Add integration</Button>
 
-  return <LiveShell section="integrations" title="Integrations">
-    <PageHeader title="Integrations">
+  return <LiveShell section="integrations" page="connected" title="Connected" detail>
+    <PageHeader title="Connected" actions={items.length > 0 && add}>
       {(items.length > 0 || !integrations.isSuccess) && <IntegrationToolbar label="Search integrations" search={search} onSearch={value => setFilter("q", value)}
-        refreshing={integrations.isFetching} onRefresh={refresh} action={add("ms-auto")}
+        refreshing={integrations.isFetching} onRefresh={refresh}
         filter={<Menu>
           <MenuTrigger render={<Button variant="outline" size="icon" aria-label="Filter by status" aria-pressed={Boolean(activeStatus)} />}>
             <StudioIcon icon={FilterIcon} aria-hidden />
@@ -93,97 +69,84 @@ export default function IntegrationList() {
             </MenuRadioGroup>
           </MenuPopup>
         </Menu>} />}
+      {notice && <p role="status" className="mt-3 text-sm text-haku-secondary">{notice}</p>}
     </PageHeader>
     {integrations.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading integrations…</p>
       : integrations.isError ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load integrations" description={problemMessage(integrations.error)}
         action={<Button variant="outline" onClick={refresh}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
       : !items.length ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="No integrations yet"
-        description="Add a connection to bring resources into Haku." action={add()} />
+        description="Add a connection to bring resources into Haku." action={add} />
       : !visible.length ? <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No integrations match your filters"
         action={<Button variant="outline" onClick={() => setParams({}, { replace: true })}>Clear filters</Button>} />
-      : <>
-        <Table aria-label="Integrations" render={<div className="hidden md:block" />} className={tableClasses}>
-          <TableHeader className={tableHeadClasses}>
-            <TableRow>
-              <TableHead scope="col" aria-sort={sort} className="w-2/5 ps-6 lg:ps-10">
-                <Button variant="ghost" size="sm" className={`-ms-2.5 ${columnLabel}`}
-                  onClick={() => setSort(value => value === "ascending" ? "descending" : "ascending")}>
-                  Name {sort === "ascending" ? <StudioIcon icon={ArrowUpIcon} aria-hidden /> : <StudioIcon icon={ArrowDownIcon} aria-hidden />}
-                </Button>
-              </TableHead>
-              <TableHead scope="col" className={columnLabel}>Kind</TableHead>
-              <TableHead scope="col" className={columnLabel}>Resources</TableHead>
-              <TableHead scope="col" className={`hidden lg:table-cell ${columnLabel}`}>Device control</TableHead>
-              <TableHead scope="col" className={`pe-6 lg:pe-10 ${columnLabel}`}>Status</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody className={tableBodyClasses}>
-            {visible.map(({ item, catalog }) => <TableRow key={item.id}>
-              <TableCell className="ps-6 whitespace-normal lg:ps-10">
-                <Link className="block wrap-anywhere hover:underline" to={detailPath(item.id)}>{item.name}</Link>
-              </TableCell>
-              <TableCell className="text-haku-secondary">{kindOf(item)}</TableCell>
-              <TableCell className="text-haku-secondary">{resourceCount(catalog.data)}</TableCell>
-              <TableCell className="hidden text-haku-secondary lg:table-cell">{controlLabel(item, catalog.data)}</TableCell>
-              <TableCell className="pe-6 lg:pe-10"><ConnectionStatus status={item.status} /></TableCell>
-            </TableRow>)}
-          </TableBody>
-        </Table>
-        <ul aria-label="Integrations" className="px-4 md:hidden">
-          {visible.map(({ item, catalog }) => <li key={item.id} className="border-b border-haku-divider-subtle">
-            <Button variant="ghost" className="h-auto min-h-16 w-full justify-between whitespace-normal px-0 text-start font-normal"
-              aria-label={`View ${item.name}`} aria-haspopup="dialog"
-              onClick={event => { trigger.current = event.currentTarget; openDetails.current = false; setPeekId(item.id); setPeekOpen(true) }}>
-              <span className="min-w-0">
-                <span className="block wrap-anywhere">{item.name}</span>
-                <span className="block text-xs text-haku-secondary">{kindOf(item)}{catalog.data ? ` · ${resourceCount(catalog.data)}` : ""}</span>
-              </span>
-              <span className="flex shrink-0 items-center gap-2">
-                <ConnectionStatus status={item.status} /><StudioIcon icon={ArrowRight01Icon} />
-              </span>
-            </Button>
-          </li>)}
-        </ul>
-      </>}
-    {peek && <IntegrationSheet key={peek.item.id} integration={peek.item} resources={peek.catalog.data}
-      open={peekOpen} onOpenChange={setPeekOpen} afterClose={() => {
-        setPeekId(null)
-        if (openDetails.current) navigate(detailPath(peek.item.id))
-      }}
-      finalFocus={() => openDetails.current ? false : trigger.current}
-      onDetails={() => { openDetails.current = true; setPeekOpen(false) }} />}
+      : <div className="pb-10"><Table aria-label="Integrations" className={tableClasses}>
+        <TableHeader className={tableHeadClasses}>
+          <TableRow>
+            <TableHead scope="col" className={cn("ps-4 sm:w-[27%] sm:ps-6 lg:ps-10", columnLabel)}>Name</TableHead>
+            <TableHead scope="col" className={cn("hidden sm:table-cell", columnLabel)}>Status</TableHead>
+            <TableHead scope="col" className={cn("hidden md:table-cell", columnLabel)}>Resources</TableHead>
+            <TableHead scope="col" className={cn("hidden lg:table-cell", columnLabel)}>Used by</TableHead>
+            <TableHead scope="col" className={cn("hidden xl:table-cell", columnLabel)}>Last contact</TableHead>
+            <TableHead scope="col" className="pe-4 sm:pe-6 lg:pe-10"><span className="sr-only">Actions</span></TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody className={cn(tableBodyClasses, "[&_td]:h-[4.5rem]!")}>
+          {visible.map(({ item, resources: own }) => <Row key={item.id} integration={item} resources={own} onNotice={setNotice} />)}
+        </TableBody>
+      </Table></div>}
   </LiveShell>
 }
 
-function IntegrationSheet({ integration, resources, open, onOpenChange, afterClose, finalFocus, onDetails }: {
-  integration: Integration
-  resources: IntegrationResource[] | undefined
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  afterClose: () => void
-  finalFocus: () => HTMLButtonElement | false | null
-  onDetails: () => void
+function Row({ integration, resources, onNotice }: {
+  integration: Integration; resources: IntegrationResource[] | undefined; onNotice: (message: string) => void
 }) {
   const kindOf = useKindLabel()
+  const provider = useProvider(integration)
   const reconnect = useReconnectIntegration(integration.id)
-  return <ResponsiveOverlay phone open={open} onOpenChange={onOpenChange}
-    onOpenChangeComplete={next => { if (!next) afterClose() }} finalFocus={finalFocus}
-    title={integration.name} description={kindOf(integration)}
-    footer={<>
-      {integration.enabled && <Button variant="jade" loading={reconnect.isPending} onClick={() => reconnect.mutate()}>
-        <StudioIcon icon={ReloadIcon} />Reconnect
-      </Button>}
-      <Button variant={integration.enabled ? "outline" : "jade"} onClick={onDetails}>
-        Open details<StudioIcon icon={ArrowRight02Icon} />
-      </Button>
-    </>}>
-    <dl>
-      <DetailRow label="Status"><ConnectionStatus status={integration.status} /></DetailRow>
-      <DetailRow label="Resources">{resourceCount(resources)}</DetailRow>
-      <DetailRow label="Device control">{integration.allowDeviceControl ? "On" : "Off"}</DetailRow>
-      <DetailRow label="Last contact">{lastContact(integration.lastGoodAt)}</DetailRow>
-    </dl>
-    {reconnect.isError && <Alert variant="error" className="mt-3">{problemMessage(reconnect.error)}</Alert>}
-    {reconnect.isSuccess && <p className="mt-3 text-sm text-haku-secondary" role="status">Reconnect requested.</p>}
-  </ResponsiveOverlay>
+  const kinds = resources && countKinds(resources)
+  const count = kinds?.reduce((total, kind) => total + kind.count, 0)
+  const status = <ConnectionStatus status={integration.status} apiKey={Boolean(provider?.apiKey)} />
+  const { id, name } = integration
+  const askAgain = () => reconnect.mutate(undefined, {
+    onSuccess: () => onNotice(`Reconnecting ${name}.`), onError: error => onNotice(problemMessage(error)),
+  })
+  return <TableRow className="hover:bg-haku-raised">
+    <TableCell className="w-full ps-4 whitespace-normal sm:w-auto sm:ps-6 lg:ps-10">
+      <div className="flex items-center gap-3 py-2">
+        <IconTile size={40} src={provider?.iconUrl ?? null} icon={provider?.icon} />
+        <div className="min-w-0">
+          <p className="wrap-anywhere"><Link className="hover:underline" to={detailPath(id)}>{name}</Link>
+            {provider && !name.includes(provider.title) && <span className="text-haku-tertiary"> · {provider.title}</span>}</p>
+          <p className="text-xs text-haku-secondary">{kindOf(integration)}</p>
+          <span className="mt-1.5 block sm:hidden">{status}</span>
+        </div>
+      </div>
+    </TableCell>
+    <TableCell className="hidden sm:table-cell">{status}</TableCell>
+    <TableCell className="hidden md:table-cell">
+      <span className="font-mono text-xs tabular-nums">{count ?? "—"}</span>
+      {kinds && kinds.length > 0 && <span className="block text-xs text-haku-secondary">{kindSummary(kinds)}</span>}
+    </TableCell>
+    <TableCell className="hidden max-w-56 truncate text-haku-secondary lg:table-cell"><UsedBy id={id} /></TableCell>
+    <TableCell className="hidden text-haku-secondary tabular-nums xl:table-cell">{sinceContact(integration.lastGoodAt)}</TableCell>
+    <TableCell className="pe-4 sm:pe-6 lg:pe-10">
+      <div className="flex justify-end gap-2">
+        {integration.status === "offline" && <Button variant="outline" className="max-sm:hidden" loading={reconnect.isPending} onClick={askAgain}
+          aria-label={`Reconnect ${name}`}>Reconnect</Button>}
+        {integration.status === "invalidCredentials" && <Button variant="outline" className="max-sm:hidden"
+          render={<Link to={detailPath(id)} state={{ fix: true }} />}>{provider?.apiKey ? "Replace key" : "Fix sign-in"}</Button>}
+        <ActionMenu label={`Actions for ${name}`}>
+          {integration.enabled && <MenuItem closeOnClick disabled={reconnect.isPending} onClick={askAgain}><StudioIcon icon={ReloadIcon} aria-hidden />Reconnect</MenuItem>}
+          <MenuItem render={<Link to={`${detailPath(id)}/replace`} />}><StudioIcon icon={ArrowDataTransferHorizontalIcon} aria-hidden />Replace with another…</MenuItem>
+        </ActionMenu>
+      </div>
+    </TableCell>
+  </TableRow>
+}
+
+function UsedBy({ id }: { id: string }) {
+  const { data } = useIntegrationReplacement(id, null)
+  if (!data) return "—"
+  const names = data.displays.map(display => display.name)
+  if (names.length) return names.join(", ")
+  return data.photoDisplays ? `Photos on ${data.photoDisplays} ${data.photoDisplays === 1 ? "display" : "displays"}` : "Not used"
 }

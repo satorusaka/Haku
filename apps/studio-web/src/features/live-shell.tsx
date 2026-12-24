@@ -51,7 +51,7 @@ export function LiveShell({ title, detail, section = "displays", page, parent, t
       counts={{
         displays: !fleet.pending && !fleet.error ? fleet.displays.length : undefined,
         spaces: fleet.spaceCount,
-        integrations: owner && integrations.isSuccess ? integrations.data : undefined,
+        "integrations/connected": owner && integrations.isSuccess ? integrations.data : undefined,
         people: owner && accounts.isSuccess ? accounts.data.length : undefined,
         "extensions/installed": extensions.data?.length,
         "extensions/updates": waiting,

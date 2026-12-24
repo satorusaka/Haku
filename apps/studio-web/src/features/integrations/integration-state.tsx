@@ -7,27 +7,35 @@ import { Button } from "@/components/ui/button"
 import { useProviders } from "./data"
 import { StatusBadge } from "@/shell/status-badge"
 
+type Kinded = Pick<Integration, "kind" | "extensionId">
+
 /** "Built-in" for what comes with Haku, "Extension" for what the Owner installed. */
 export function useKindLabel() {
   const providers = useProviders().data
-  return ({ kind, extensionId }: Pick<Integration, "kind" | "extensionId">) =>
+  return ({ kind, extensionId }: Kinded) =>
     kind !== "extension" || providers?.some(provider => provider.extensionId === extensionId && provider.builtIn) ? "Built-in" : "Extension"
 }
+
+export const SourceBadge = ({ builtIn }: { builtIn: boolean }) => <StatusBadge tone={builtIn ? "neutral" : "info"}>{builtIn ? "Built-in" : "Extension"}</StatusBadge>
 
 export const statusLabel: Record<Integration["status"], string> = {
   connecting: "Connecting",
   ready: "Connected",
   offline: "Offline",
-  invalidCredentials: "Invalid credentials",
+  invalidCredentials: "Sign-in refused",
   incompatible: "Incompatible",
   disabled: "Disabled",
 }
 
-export function ConnectionStatus({ status }: { status: Integration["status"] }) {
+export function ConnectionStatus({ status, apiKey }: { status: Integration["status"]; /** Whether it signs in with an API key. */ apiKey?: boolean }) {
   const tone = status === "ready" ? "positive" : status === "offline" ? "warning"
     : status === "invalidCredentials" || status === "incompatible" ? "danger" : "neutral"
-  return <StatusBadge tone={tone}>{statusLabel[status]}</StatusBadge>
+  return <StatusBadge tone={tone}>{apiKey && status === "invalidCredentials" ? "API key refused" : statusLabel[status]}</StatusBadge>
 }
+
+/** Connections that need the Owner come first, then the rest, by name. */
+export const byUrgency = (first: Integration, second: Integration) => urgency(first) - urgency(second) || first.name.localeCompare(second.name)
+const urgency = ({ status }: Integration) => status === "invalidCredentials" || status === "incompatible" ? 0 : status === "offline" ? 1 : 2
 
 export function ResourceStatus({ availability }: { availability: IntegrationResource["availability"] }) {
   const label = { ready: "Ready", stale: "Stale", unavailable: "Unavailable", retired: "Retired" }[availability]
@@ -61,6 +69,17 @@ export function resourceCount(resources: IntegrationResource[] | undefined) {
 export const lastContact = (timestamp: string | null) => timestamp
   ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(timestamp))
   : "Never"
+
+const clock = new Intl.DateTimeFormat(undefined, { timeStyle: "short" })
+/** "4 min ago" within the hour, "Today, 14:05" within the day, else the date and time. */
+export function sinceContact(timestamp: string | null, now = Date.now()) {
+  if (!timestamp) return "Never"
+  const at = new Date(timestamp)
+  const minutes = Math.floor((now - at.getTime()) / 60_000)
+  if (minutes < 1) return "Just now"
+  if (minutes < 60) return `${minutes} min ago`
+  return at.toDateString() === new Date(now).toDateString() ? `Today, ${clock.format(at)}` : lastContact(timestamp)
+}
 
 export const columnLabel = "font-mono text-xs font-normal tracking-[0.1em] text-haku-tertiary uppercase"
 export const tableClasses = "border-separate border-spacing-0 border-t border-haku-divider-subtle text-left"
