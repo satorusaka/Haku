@@ -20,7 +20,7 @@ The database of `edge` can be ahead of every release. Going back from it to a re
 ## Make a release
 
 1. Run `node deploy/release.mjs changes` to list the settings and migrations that changed since the last stable release.
-2. Write a `## 0.2.0` section at the top of [CHANGELOG.md](../../CHANGELOG.md) and merge it. Use these headings, in this order, and leave out the empty ones: Breaking changes, New or changed settings, Migration steps, What’s new, Fixes. Studio’s About page shows What’s new, up to six points.
+2. Write a `## 0.2.0` section at the top of [CHANGELOG.md](../../CHANGELOG.md) and merge it. Use these headings, in this order, and leave out the empty ones: Breaking changes, New or changed settings, Migration steps, What’s new, Fixes. Put the most important points first: Studio’s About page shows the first six under What’s new and links to the rest.
 3. Check it with `node deploy/release.mjs check 0.2.0`. It needs the repository’s tags, and fails when the notes leave out a changed setting or a patch release has a migration.
 4. Tag the commit on main and push the tag.
 

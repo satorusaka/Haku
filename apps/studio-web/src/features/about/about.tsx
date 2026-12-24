@@ -123,7 +123,7 @@ function News({ releases, pending }: { releases?: V1AboutReleases; pending: bool
     <ul className="flex h-full flex-col divide-y divide-haku-divider-subtle max-md:mt-4 max-md:border-t max-md:border-haku-divider-subtle">
       {release.notes.map((note, index) => <li key={index} className={row}><span aria-hidden className="size-1.5 shrink-0 rounded-full bg-haku-tertiary" />{note}</li>)}
       <li className="flex-1"><a href={release.url} {...newTab} className={cn(row, "group h-full text-haku-secondary outline-none transition-colors hover:bg-haku-raised hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset")}>
-        Release notes<StudioIcon icon={ArrowUpRight01Icon} aria-hidden className="ms-auto size-4 text-haku-tertiary group-hover:text-foreground" />
+        {release.moreNotes ? `${release.moreNotes} more in the release notes` : "Release notes"}<StudioIcon icon={ArrowUpRight01Icon} aria-hidden className="ms-auto size-4 text-haku-tertiary group-hover:text-foreground" />
       </a></li>
     </ul>
   </Band>
