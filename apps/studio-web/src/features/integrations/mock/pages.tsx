@@ -26,15 +26,13 @@ import { inset } from "@/features/extensions/updates"
 import { groups, LiveShell } from "@/features/live-shell"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { cn } from "@/lib/utils"
+import { StatusBadge } from "@/shell/status-badge"
 import { columnLabel, tableBodyClasses, tableClasses, tableHeadClasses } from "../integration-state"
-import { catalog, connections, kinds, Logo, manifests, providerOf, providers, registry, resources, type Connection, type Provider, type Tone } from "./sample"
+import { catalog, connections, kinds, Logo, manifests, providerOf, providers, registry, resources, type Connection, type Provider } from "./sample"
 
 const line = "border-haku-divider-subtle"
 const at = (page: string) => `/integrations-mock/${page}`
-const dots: Record<Tone, string> = { positive: "bg-haku-positive", warning: "bg-warning", neutral: "bg-haku-tertiary", danger: "bg-destructive" }
-const words: Record<Tone, string> = { positive: "text-haku-secondary", warning: "text-warning-foreground", neutral: "text-haku-secondary", danger: "text-destructive-foreground" }
-const State = ({ tone, children, className }: { tone: Tone; children: ReactNode; className?: string }) => <span className={cn("inline-flex max-w-full items-center gap-1.5 text-xs leading-4", words[tone], className)}>
-  <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dots[tone])} /><span className="truncate">{children}</span></span>
+const Source = ({ provider }: { provider: Provider }) => <StatusBadge tone={provider.from === "Comes with Haku" ? "neutral" : "info"}>{provider.from === "Comes with Haku" ? "Built-in" : "Extension"}</StatusBadge>
 const Symbol = ({ name, size = 18, className }: { name: string; size?: number; className?: string }) => { useIconCatalog(); return <HakuIcon name={name} width={size} height={size} className={cn("shrink-0 text-haku-secondary", className)} /> }
 
 function Shell({ page, title, list, children }: { page: "connected" | "add" | string; title: string; list?: boolean; children: ReactNode }) {
@@ -69,7 +67,8 @@ function Connected({ list }: { list: boolean }) {
     </PageHeader>
     <Table aria-label="Integrations" className={tableClasses}>
       <TableHeader className={tableHeadClasses}><TableRow>
-        <TableHead className={cn("ps-4 sm:w-[34%] sm:ps-6 lg:ps-10", columnLabel)}>Name</TableHead>
+        <TableHead className={cn("ps-4 sm:w-[27%] sm:ps-6 lg:ps-10", columnLabel)}>Name</TableHead>
+        <TableHead className={cn("hidden sm:table-cell", columnLabel)}>Status</TableHead>
         <TableHead className={cn("hidden md:table-cell", columnLabel)}>Resources</TableHead>
         <TableHead className={cn("hidden lg:table-cell", columnLabel)}>Used by</TableHead>
         <TableHead className={cn("hidden xl:table-cell", columnLabel)}>Last contact</TableHead>
@@ -81,8 +80,9 @@ function Connected({ list }: { list: boolean }) {
           <TableCell className="w-full whitespace-normal ps-4 sm:w-auto sm:ps-6 lg:ps-10"><div className="flex items-center gap-3">
             <Logo provider={provider} />
             <div className="min-w-0"><p><Link to={at(item.id)} className="hover:underline">{item.name}</Link>{item.name !== provider.title && <span className="text-haku-tertiary"> · {provider.title}</span>}</p>
-              <State tone={item.tone}>{item.status}</State></div>
+              <p className="text-xs text-haku-secondary">{provider.from === "Comes with Haku" ? "Built-in" : "Extension"}</p><span className="mt-1.5 block sm:hidden"><StatusBadge tone={item.tone}>{item.status}</StatusBadge></span></div>
           </div></TableCell>
+          <TableCell className="hidden sm:table-cell"><StatusBadge tone={item.tone}>{item.status}</StatusBadge></TableCell>
           <TableCell className="hidden md:table-cell"><span className="font-mono text-xs tabular-nums">{item.count}</span><span className="block text-xs text-haku-secondary">{item.brings}</span></TableCell>
           <TableCell className="hidden max-w-56 truncate text-haku-secondary lg:table-cell">{item.usedBy.join(", ") || "Not used"}</TableCell>
           <TableCell className="hidden text-haku-secondary tabular-nums xl:table-cell">{item.contact}</TableCell>
@@ -128,7 +128,7 @@ function Grid({ items, install }: { items: Provider[]; install?: boolean }) {
     <div className="flex items-center gap-3 px-4 pt-4 sm:ps-6">
       <Logo provider={item} />
       <div className="min-w-0 flex-1"><h3 className="truncate text-sm leading-5">{item.title}</h3>
-        {item.problem ? <State tone="danger">{item.problem}</State> : item.count ? <State tone="positive">{item.count === 1 ? "Connected" : `${item.count} connected`}</State> : <span className="block truncate text-xs leading-4 text-haku-secondary">{item.from}</span>}</div>
+        <span className="mt-1 flex">{item.problem ? <StatusBadge tone="danger">{item.problem}</StatusBadge> : item.count ? <StatusBadge tone="positive">{item.count === 1 ? "Connected" : `${item.count} connected`}</StatusBadge> : <Source provider={item} />}</span></div>
       <Button variant="outline">{install ? "Install" : item.count ? "Add another" : "Connect"}</Button>
     </div>
     <div className="grid h-60 place-items-center overflow-hidden px-4"><Thumbnail provider={item} /></div>
@@ -178,8 +178,8 @@ function Detail({ connection, tab: first }: { connection: Connection; tab: strin
       <section aria-label="About" className={cn("flex flex-wrap items-center gap-x-6 gap-y-5 border-b py-6 lg:py-8", line, inset)}>
         <div className="flex min-w-0 flex-1 basis-72 items-center gap-4"><Logo provider={provider} size={64} /><div className="min-w-0">
           <h1 className="wrap-anywhere text-2xl leading-7 font-normal">{connection.name}</h1>
-          <p className="mt-1 text-xs text-haku-secondary">{connection.name === provider.title ? provider.from : `${provider.title} · ${provider.from}`}</p>
-          <State tone={connection.tone} className="mt-1.5 text-sm">{connection.status}{!connection.fix && " · heard from just now"}</State></div></div>
+          {connection.name !== provider.title && <p className="mt-0.5 text-sm text-haku-secondary">{provider.title}</p>}
+          <div className="mt-2 flex flex-wrap gap-1.5"><StatusBadge tone={connection.tone}>{connection.status}</StatusBadge><Source provider={provider} /></div></div></div>
         <div className="flex flex-wrap gap-2"><Button variant="outline">Edit connection</Button><Button variant="outline"><StudioIcon icon={ReloadIcon} aria-hidden />Reconnect</Button>
           <ActionMenu label="Integration actions"><MenuItem><StudioIcon icon={Delete02Icon} />Remove</MenuItem></ActionMenu></div>
       </section>
@@ -240,7 +240,7 @@ function Resources() {
         ...resources.filter(item => item.kind === kind.id && item.label.toLowerCase().includes(search.toLowerCase())).map(item => { const off = item.status === "Off"; return <TableRow key={kind.id + item.label} className="hover:bg-haku-raised">
           <TableCell className={cn("relative whitespace-normal", item.part ? "ps-16 sm:ps-[4.5rem] lg:ps-[5.5rem]" : "ps-[2.875rem] sm:ps-[3.375rem] lg:ps-[4.375rem]", off && "text-haku-tertiary")}>{item.part && <span aria-hidden className="absolute inset-y-0 start-[3.25rem] w-px bg-haku-divider sm:start-[3.75rem] lg:start-[4.75rem]" />}{item.label}</TableCell>
           <TableCell className="hidden text-haku-secondary sm:table-cell">{item.widgets ? `${item.widgets} ${item.widgets === 1 ? "widget" : "widgets"}` : "—"}</TableCell>
-          <TableCell className="hidden md:table-cell"><State tone={off ? "neutral" : item.status ? "warning" : "positive"}>{off ? "Off in Haku" : item.status ?? "Ready"}</State></TableCell>
+          <TableCell className="hidden md:table-cell"><StatusBadge tone={off ? "neutral" : item.status ? "warning" : "positive"}>{off ? "Off in Haku" : item.status ?? "Ready"}</StatusBadge></TableCell>
           <TableCell className="pe-4 text-end sm:pe-6 lg:pe-10"><Switch aria-label={`Enable ${item.label}`} defaultChecked={!off} /></TableCell></TableRow> }),
       ])}</TableBody>
     </Table>
