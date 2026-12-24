@@ -3,7 +3,7 @@ import { act, render, screen, within } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, expect, it, vi } from "vitest"
 import type { Integration, IntegrationResource } from "@/api/client"
-import { ResourceList } from "./integration-detail"
+import { ResourceList } from "./integration-resources"
 
 afterEach(() => { vi.unstubAllGlobals() })
 
@@ -23,11 +23,12 @@ it("draws a long catalog a part at a time, and searches all of it", () => {
     <ResourceList integration={{ id: "ha" } as Integration} resources={catalog} search={search} phone={false} clearSearch={() => {}} />
   </QueryClientProvider>
   const { rerender } = render(list(""))
-  const labels = () => within(screen.getByRole("list", { name: "Resources" })).getAllByText(/^Sensor /).map(row => row.textContent)
-  expect(labels()).toHaveLength(200)
+  const labels = () => within(screen.getByRole("table", { name: "Resources" })).getAllByText(/^Sensor \d/).map(row => row.textContent)
+  // The kind’s heading is a row of its own.
+  expect(labels()).toHaveLength(199)
   act(() => reachEnd())
-  expect(labels()).toHaveLength(400)
-  expect(labels().at(-1)).toBe("Sensor 00399")
+  expect(labels()).toHaveLength(399)
+  expect(labels().at(-1)).toBe("Sensor 00398")
   rerender(list("sensor 09999"))
   expect(labels()).toEqual(["Sensor 09999"])
 })

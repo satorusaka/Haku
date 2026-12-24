@@ -6,7 +6,7 @@ import { MemoryRouter } from "react-router"
 import { afterEach, expect, it, vi } from "vitest"
 import { studioApi, type Integration, type IntegrationProvider } from "@/api/client"
 import { Connect } from "./add-integration"
-import { ApiKeyDialog, ApiKeyProblem } from "./api-key"
+import { ApiKeyDialog } from "./api-key"
 
 Element.prototype.getAnimations ??= () => []
 afterEach(() => { vi.restoreAllMocks() })
@@ -14,7 +14,7 @@ afterEach(() => { vi.restoreAllMocks() })
 const text = { secret: false, required: true, maxLength: 256 }
 const provider: IntegrationProvider = {
   id: "photos", kind: "extension", extensionId: "photos", title: "Immich", description: null, icon: null, iconUrl: null, builtIn: false, credit: null, guide: null, connections: 0,
-  endpoint: "haku-runtime://example.photos", address: null, signsInAtAddress: false, token: null, controls: false, household: false, testableSettings: [],
+  endpoint: "haku-runtime://example.photos", address: null, signsInAtAddress: false, token: null, controls: false, household: false, capabilities: [], photos: false, testableSettings: [],
   apiKey: { setting: "apiKey", create: { setting: "address", path: "/user-settings?isOpen=api-keys", scheme: "http" } },
   settings: [{ ...text, key: "address", label: "Server address", type: "address" }, { ...text, key: "apiKey", label: "API key", type: "text", secret: true }],
 }
@@ -33,7 +33,7 @@ it("links to the page that creates a key once the address is typed, and shows a 
   expect(link()?.getAttribute("href")).toBe("http://192.168.1.20:2283/user-settings?isOpen=api-keys")
   const key = screen.getByLabelText("API key")
   fireEvent.change(key, { target: { value: "made-up" } })
-  fireEvent.click(screen.getByRole("button", { name: "Add integration" }))
+  fireEvent.click(screen.getByRole("button", { name: "Connect" }))
   await screen.findByText("Turn on album.read for this key.")
   expect(create).toHaveBeenCalledOnce()
   expect(key.getAttribute("aria-invalid")).toBe("true")
@@ -69,14 +69,4 @@ it("replaces a key only once it is accepted", async () => {
   await waitFor(() => expect(saved).toHaveBeenCalledOnce())
   expect(openChange).toHaveBeenCalledWith(false)
   expect(update.mock.calls).toEqual([["one", { address: "https://photos.lan", apiKey: "bad" }], ["one", { address: "https://photos.lan", apiKey: "good" }]])
-})
-
-it("says the key stopped working, with the extension’s reason", () => {
-  const { rerender } = render(<ApiKeyProblem integration={{ ...integration, problem: "The key was deleted." }} provider={provider} onReplace={() => {}} />)
-  expect(screen.getByRole("alert").textContent).toContain("The API key no longer works")
-  expect(screen.getByText("The key was deleted.")).toBeTruthy()
-  rerender(<ApiKeyProblem integration={{ ...integration, status: "offline" }} provider={provider} onReplace={() => {}} />)
-  expect(screen.queryByRole("alert")).toBeNull()
-  rerender(<ApiKeyProblem integration={integration} provider={{ ...provider, apiKey: null }} onReplace={() => {}} />)
-  expect(screen.queryByRole("alert")).toBeNull()
 })

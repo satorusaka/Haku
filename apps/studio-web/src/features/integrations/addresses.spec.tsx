@@ -14,7 +14,7 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 const provider: IntegrationProvider = {
   id: "calendar", kind: "extension", extensionId: "calendar", title: "Calendar", description: null, icon: null, iconUrl: null, builtIn: true, credit: null, guide: null, connections: 1,
-  endpoint: "haku-runtime://haku.calendar-links", address: null, signsInAtAddress: false, token: null, controls: false, household: false, testableSettings: [], apiKey: null,
+  endpoint: "haku-runtime://haku.calendar-links", address: null, signsInAtAddress: false, token: null, controls: false, household: false, capabilities: [], photos: false, testableSettings: [], apiKey: null,
   settings: [{
     key: "calendars", label: "Calendars", help: "Haku only reads it.", type: "addresses", maxItems: 3, required: true, secret: false, maxLength: 256,
     addresses: { item: "calendar", guides: [
@@ -121,11 +121,11 @@ it("connects with a first calendar", async () => {
   vi.spyOn(studioApi, "checkIntegrationAddress").mockResolvedValue({ result: "found", label: "Family", detail: "42 events" })
   const create = vi.spyOn(studioApi, "createIntegration").mockResolvedValue(integration)
   show(<Connect provider={provider} phone={false} open onOpenChange={() => {}} finalFocus={() => null} onDismissed={() => {}} />)
-  fireEvent.click(await screen.findByRole("button", { name: "Add integration" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Connect" }))
   await screen.findByText("Enter Calendars.")
   await paste("Secret address", link)
   await screen.findByText("Found Family, 42 events")
-  fireEvent.click(screen.getByRole("button", { name: "Add integration" }))
+  fireEvent.click(screen.getByRole("button", { name: "Connect" }))
   await waitFor(() => expect(create).toHaveBeenCalledOnce())
   expect(JSON.parse(create.mock.calls[0]![0].settings!.calendars!)).toEqual([{ label: "Family", url: link }])
 })

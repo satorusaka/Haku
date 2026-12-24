@@ -1,17 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Delete02Icon, PencilEdit02Icon, Key01Icon, PowerIcon, ReloadIcon } from "@hugeicons/core-free-icons"
-import { useId, useRef, useState, type FormEvent, type RefObject } from "react"
+import { ArrowDataTransferHorizontalIcon, Delete02Icon, PencilEdit02Icon, Key01Icon, PowerIcon, ReloadIcon } from "@hugeicons/core-free-icons"
+import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from "react"
 import { Link, useNavigate } from "react-router"
 import { studioApi, type Integration } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { keys, useFleet } from "@/api/queries"
+import { ActionMenu } from "@/components/haku/action-menu"
 import { StudioIcon } from "@/components/haku/icon"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { integrationKeys, refreshIntegrations, useProvider } from "./data"
+import { MenuItem } from "@/components/ui/menu"
+import { integrationKeys, refreshIntegrations, useProvider, type useReconnectIntegration } from "./data"
 import { EditIntegrationConnection, useIntegrationConnection } from "./integration-connection"
 import { useAddressSignIn } from "./address-sign-in"
 
@@ -24,76 +26,92 @@ const actions = {
 
 type Action = keyof typeof actions
 
-export function IntegrationLifecycle({ integration, phone, fallbackFocus }: {
+/** The buttons and menu at the top of an integration's page, with the dialogs they open. */
+export function IntegrationActions({ integration, phone, fallbackFocus, reconnect, offerReconnect, onNotice, rotateRef }: {
   integration: Integration
   phone: boolean
   fallbackFocus: RefObject<HTMLHeadingElement | null>
+  reconnect: ReturnType<typeof useReconnectIntegration>
+  /** False when the page already offers it. */
+  offerReconnect: boolean
+  onNotice: (message: string) => void
+  /** Opens Rotate token from elsewhere on the page. */
+  rotateRef?: RefObject<(() => void) | null>
 }) {
   const [action, setAction] = useState<Action | null>(null)
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const connection = useIntegrationConnection(integration)
-  const [notice, setNotice] = useState("")
   const trigger = useRef<HTMLButtonElement | null>(null)
+  const menu = useRef<HTMLButtonElement>(null)
   const navigate = useNavigate()
   const client = useQueryClient()
   const provider = useProvider(integration)
-  // A connection that signed in on its provider's page does so again, rather than rotating a token.
-  const signIn = useAddressSignIn()
-  const signedIn = provider?.signsInAtAddress === true && connection.data?.signedIn === true
+  const signIn = useSignInAgain(integration)
 
-  function show(next: Action, button: HTMLButtonElement) {
+  function show(next: Action, button: HTMLButtonElement | null) {
     if (next === "retire") void client.invalidateQueries({ queryKey: keys.spaces })
     trigger.current = button
-    setNotice("")
+    onNotice("")
     setAction(next)
     setOpen(true)
   }
+  useEffect(() => {
+    if (!rotateRef) return
+    rotateRef.current = () => show("rotate", null)
+    return () => { rotateRef.current = null }
+  })
 
-  const toggle = integration.enabled ? "disable" : "enable"
-  return <div className="flex w-full flex-wrap items-center gap-2">
+  return <>
     <Button variant="outline" disabled={!connection.data || !provider} onClick={event => {
       trigger.current = event.currentTarget
-      setNotice("")
+      onNotice("")
       setEditing(true)
       setEditOpen(true)
-    }}>
-      <StudioIcon icon={PencilEdit02Icon} />Edit connection
-    </Button>
-    <Button variant="outline" onClick={event => show(toggle, event.currentTarget)}>
-      <StudioIcon icon={PowerIcon} />{actions[toggle].label}
-    </Button>
-    {signedIn && provider && connection.data && <Button variant="outline" loading={signIn.isPending || signIn.isSuccess} onClick={() => signIn.mutate({
-      provider: provider.id, endpoint: connection.data.endpoint, name: integration.name, integrationId: integration.id, allowDeviceControl: integration.allowDeviceControl,
-    })}>
-      <StudioIcon icon={Key01Icon} />Sign in again
-    </Button>}
-    {/* Without an address, as after a restored backup, Edit connection asks for both. */}
-    {!signedIn && provider?.token && connection.data?.endpoint !== "" && <Button variant="outline" onClick={event => show("rotate", event.currentTarget)}>
-      <StudioIcon icon={Key01Icon} />Rotate token
-    </Button>}
-    <Button variant="destructive-outline" onClick={event => show("retire", event.currentTarget)}>
-      <StudioIcon icon={Delete02Icon} />Retire connection
-    </Button>
-    {signIn.isError && <p role="alert" className="w-full text-sm text-destructive-foreground">{problemMessage(signIn.error)}</p>}
-    <p role="status" className={notice ? "w-full text-sm text-haku-secondary" : "sr-only"}>{notice}</p>
+    }}><StudioIcon icon={PencilEdit02Icon} aria-hidden />Edit connection</Button>
+    {!integration.enabled ? <Button variant="outline" onClick={event => show("enable", event.currentTarget)}><StudioIcon icon={PowerIcon} aria-hidden />Enable connection</Button>
+      : offerReconnect && <Button variant="outline" loading={reconnect.isPending} onClick={() => reconnect.mutate()}><StudioIcon icon={ReloadIcon} aria-hidden />Reconnect</Button>}
+    <ActionMenu label="Integration actions" triggerRef={menu}>
+      {signIn.available && <MenuItem closeOnClick disabled={signIn.pending} onClick={signIn.start}><StudioIcon icon={Key01Icon} aria-hidden />Sign in again</MenuItem>}
+      {/* Without an address, as after a restored backup, Edit connection asks for both. */}
+      {!signIn.available && provider?.token && connection.data && connection.data.endpoint !== "" && <MenuItem closeOnClick onClick={() => show("rotate", menu.current)}>
+        <StudioIcon icon={Key01Icon} aria-hidden />Rotate token</MenuItem>}
+      <MenuItem render={<Link to={`/integrations/${integration.id}/replace`} />}><StudioIcon icon={ArrowDataTransferHorizontalIcon} aria-hidden />Replace with another…</MenuItem>
+      {integration.enabled && <MenuItem closeOnClick onClick={() => show("disable", menu.current)}><StudioIcon icon={PowerIcon} aria-hidden />Disable connection</MenuItem>}
+      <MenuItem closeOnClick variant="destructive" onClick={() => show("retire", menu.current)}><StudioIcon icon={Delete02Icon} aria-hidden />Retire connection</MenuItem>
+    </ActionMenu>
+    {signIn.error && <p role="alert" className="w-full text-sm text-destructive-foreground">{problemMessage(signIn.error)}</p>}
     {action && <ActionDialog key={action} action={action} integration={integration} phone={phone} open={open}
       onOpenChange={setOpen} onDone={message => {
         if (action === "retire") {
           navigate("/integrations", { replace: true })
           return
         }
-        setNotice(message)
+        onNotice(message)
         setOpen(false)
       }}
       onDismissed={() => setAction(null)}
-      finalFocus={() => trigger.current ?? fallbackFocus.current} />}
+      finalFocus={() => trigger.current?.isConnected ? trigger.current : fallbackFocus.current} />}
     {editing && connection.data && provider && <EditIntegrationConnection integration={integration} provider={provider}
       endpoint={connection.data.endpoint} phone={phone} open={editOpen} onOpenChange={setEditOpen}
-      onDone={message => { setNotice(message); setEditOpen(false) }} onDismissed={() => setEditing(false)}
+      onDone={message => { onNotice(message); setEditOpen(false) }} onDismissed={() => setEditing(false)}
       finalFocus={() => trigger.current ?? fallbackFocus.current} />}
-  </div>
+  </>
+}
+
+/** A connection that signed in on its provider's page does so again, rather than rotating a token. */
+export function useSignInAgain(integration: Integration) {
+  const provider = useProvider(integration)
+  const connection = useIntegrationConnection(integration).data
+  const signIn = useAddressSignIn()
+  return {
+    available: provider?.signsInAtAddress === true && connection?.signedIn === true,
+    pending: signIn.isPending || signIn.isSuccess, error: signIn.error,
+    start: () => { if (provider && connection) signIn.mutate({
+      provider: provider.id, endpoint: connection.endpoint, name: integration.name, integrationId: integration.id, allowDeviceControl: integration.allowDeviceControl,
+    }) },
+  }
 }
 
 function ActionDialog({ action, integration, phone, open, onOpenChange, onDone, onDismissed, finalFocus }: {

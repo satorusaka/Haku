@@ -1,6 +1,6 @@
 // What the server describes for Add integration and a connection's pages (GET /integration-providers).
 type Installed = { id: string; manifest: { title: string; id: string; repository?: string; description?: string; icon?: string
-  connection?: { settings?: unknown[]; household?: boolean; apiKey?: { setting: string; create?: object } }; runtime?: { local?: unknown[]; actions?: boolean } } }
+  connection?: { settings?: unknown[]; household?: boolean; apiKey?: { setting: string; create?: object } }; runtime?: { local?: unknown[]; actions?: boolean; photos?: object } } }
 
 const homeAssistant = {
   id: "home-assistant", kind: "home-assistant", extensionId: null, title: "Home Assistant",
@@ -8,6 +8,7 @@ const homeAssistant = {
   endpoint: null, address: { placeholder: "http://192.168.1.20:8123" }, signsInAtAddress: true,
   token: { label: "Long-lived access token", help: "Create one under Security in your Home Assistant profile." },
   apiKey: null, settings: [] as unknown[], testableSettings: [], controls: true, household: false,
+  capabilities: ["light.power.v1", "climate.control.v1", "media.playback.v1", "sensor.number.v1", "calendar.events.v1", "weather.forecast.v1"], photos: false,
 }
 
 export const integrationProviders = (installed: unknown[] = [], homeAssistantConnections = 0, settings: readonly unknown[] = []) => ({ items: [
@@ -19,6 +20,6 @@ export const integrationProviders = (installed: unknown[] = [], homeAssistantCon
     apiKey: manifest.connection?.apiKey ? { setting: manifest.connection.apiKey.setting, create: manifest.connection.apiKey.create && { scheme: "http", ...manifest.connection.apiKey.create } } : null,
     settings: manifest.connection?.settings ?? [],
     testableSettings: (manifest.runtime?.local ?? []).map(device => (device as { setting: string }).setting),
-    controls: manifest.runtime?.actions !== false, household: Boolean(manifest.connection?.household),
+    controls: manifest.runtime?.actions !== false, household: Boolean(manifest.connection?.household), capabilities: [], photos: Boolean(manifest.runtime?.photos),
   })),
 ] })

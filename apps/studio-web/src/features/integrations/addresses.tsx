@@ -8,6 +8,7 @@ import type { V1ShownAddress } from "@haku/contracts"
 import type { CalendarColor } from "@haku/contracts/widgets"
 import { studioApi, type Integration, type IntegrationProvider } from "@/api/client"
 import { problemMessage } from "@/api/errors"
+import { RuledSection, ruledInset } from "@/components/haku/ruled-section"
 import { StudioIcon } from "@/components/haku/icon"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Button } from "@/components/ui/button"
@@ -109,8 +110,7 @@ function SavingDialog({ back, title, description, action, destructive, formId, r
 
 type Change = { kind: "add" } | { kind: "rename" | "replace" | "remove"; item: V1ShownAddress } | { kind: "choose" | "password" | "leave"; account: SavedAddressAccount }
 
-const listCard = "overflow-hidden rounded-xl border border-haku-divider-subtle bg-card [&>li+li]:border-t [&>li+li]:border-haku-divider-subtle"
-const cardTitle = "font-mono text-xs tracking-[0.1em] text-haku-tertiary uppercase"
+const list = "divide-y divide-haku-divider-subtle"
 
 /** The list on the integration's Settings tab, with the accounts its calendars come from. */
 export function AddressListCard({ integration, setting, provider, stored, widgets, color, phone }: {
@@ -138,13 +138,9 @@ export function AddressListCard({ integration, setting, provider, stored, widget
   const replaceItem = (id: string, next: Partial<V1ShownAddress> & { url?: string }) => commit(items.map(item => item.id === id ? { ...item, ...next } : item))
   const on = (account: SavedAddressAccount) => items.filter(item => item.account === account.id)
 
-  return <div className="grid gap-6">
-    <section aria-label={setting.label} className="grid gap-2">
-      <div className="flex items-baseline justify-between gap-3 px-0.5">
-        <h3 className={cardTitle}>{setting.label}</h3>
-        <p className="font-mono text-xs text-haku-tertiary">{items.length} of {max}</p>
-      </div>
-      {items.length > 0 && <ul aria-label={setting.label} className={listCard}>
+  return <>
+    <RuledSection title={setting.label} detail={`${items.length} of ${max}`}>
+      {items.length > 0 && <ul aria-label={setting.label} className={list}>
         {items.map(item => {
           const shown = color(item.id)
           return <Row key={item.id} label={item.label} lead={shown && <CalendarSwatch color={shown} className="size-2.5" />}
@@ -153,19 +149,18 @@ export function AddressListCard({ integration, setting, provider, stored, widget
             onChoose={(kind, from) => start({ kind, item }, from)} />
         })}
       </ul>}
-      <Button ref={addButton} variant="outline" className="justify-self-start" disabled={items.length >= max} onClick={() => start({ kind: "add" }, addButton.current)}>
-        <StudioIcon icon={Add01Icon} aria-hidden />{addAddressTitle(setting)}</Button>
-    </section>
-    {accounts.length > 0 && <section aria-label="Accounts" className="grid gap-2">
-      <h3 className={`${cardTitle} px-0.5`}>Accounts</h3>
-      <ul aria-label="Accounts" className={listCard}>
+      <div className={cn("py-3", ruledInset)}><Button ref={addButton} variant="outline" disabled={items.length >= max} onClick={() => start({ kind: "add" }, addButton.current)}>
+        <StudioIcon icon={Add01Icon} aria-hidden />{addAddressTitle(setting)}</Button></div>
+    </RuledSection>
+    {accounts.length > 0 && <RuledSection title="Accounts">
+      <ul aria-label="Accounts" className={list}>
         {accounts.map(account => <Row key={account.id} label={account.label} bad={account.refused}
           note={account.refused ? "Password no longer works" : `${account.username} · ${on(account).length} ${itemOf(setting)}${on(account).length === 1 ? "" : "s"}`}
           button={account.refused ? ["Replace password", "password"] : undefined}
           actions={[["Choose calendars…", "choose"], ["Replace password…", "password"], ...!setting.required || on(account).length < items.length ? [["Remove…", "leave"] as const] : []]}
           onChoose={(kind, from) => start({ kind, account }, from)} />)}
       </ul>
-    </section>}
+    </RuledSection>}
     {change?.kind === "add" && <AddressDialog {...dialog} setting={setting} extensionId={provider.extensionId ?? ""} accounts={accounts} room={max - items.length}
       save={added => commit(items, added)} />}
     {change?.kind === "replace" && <AddressDialog {...dialog} setting={setting} extensionId={provider.extensionId ?? ""}
@@ -180,7 +175,7 @@ export function AddressListCard({ integration, setting, provider, stored, widget
       save={password => commit(items, [{ kind: "account", id: change.account.id, password }])} />}
     {change?.kind === "leave" && <RemoveDialog {...dialog} label={change.account.label} note={on(change.account).length === 1 ? `Its ${itemOf(setting)} goes too.` : `Its ${on(change.account).length} ${itemOf(setting)}s go too.`}
       save={() => commit(items.filter(({ account }) => account !== change.account.id))} />}
-  </div>
+  </>
 }
 
 function Row<Kind extends string>({ label, note, lead, bad, button, actions, onChoose }: {
@@ -191,7 +186,7 @@ function Row<Kind extends string>({ label, note, lead, bad, button, actions, onC
   onChoose: (kind: Kind, from: HTMLElement | null) => void
 }) {
   const menu = useRef<HTMLButtonElement>(null)
-  return <li className="flex min-h-14 items-center gap-3 py-2 ps-3.5 pe-2">
+  return <li className="flex min-h-14 items-center gap-3 py-2 ps-4 pe-3 sm:ps-6 sm:pe-5 lg:pe-9">
     {lead}
     <span className="min-w-0 flex-1">
       <span className="block truncate">{label}</span>

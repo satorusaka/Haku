@@ -10,7 +10,7 @@ import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import {
-  Key01Icon, Location01Icon, MinusSignCircleIcon, Search01Icon, Settings02Icon, ToggleOnIcon,
+  Cancel01Icon, Key01Icon, Location01Icon, MinusSignCircleIcon, Search01Icon, Settings02Icon, ToggleOnIcon,
 } from "@hugeicons/core-free-icons"
 import { connectionSettingDefault, connectionSettingType, connectionSettingValueIssue, readChoices, readLocation } from "@haku/contracts"
 import type { V1IntegrationSettingOption, V1LocationSettingValue, V1SettingChoice } from "@haku/contracts"
@@ -20,7 +20,8 @@ import { useHousehold } from "@/api/queries"
 import { StudioIcon } from "@/components/haku/icon"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { loadIconCatalog, useIconCatalog } from "@/features/editor/settings/icon-catalog"
-import { SettingsBlock, SettingsRow, SettingsSection, SettingsSelectRow } from "@/components/haku/settings-card"
+import { SettingsBlock, SettingsRow, SettingsSelectRow } from "@/components/haku/settings-card"
+import { RuledSection, ruledInset } from "@/components/haku/ruled-section"
 import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
@@ -99,7 +100,8 @@ export function IntegrationSettings({ integration, declared, title, provider, sa
   useEffect(() => { if (declared.some(setting => setting.icon)) void loadIconCatalog() }, [declared])
   const [draft, setDraft] = useState<Draft>({})
   const [done, setDone] = useState(false)
-  const dirty = Object.keys(draft).length > 0
+  const changes = Object.keys(draft).length
+  const dirty = changes > 0
   const set = (key: string, value: string) => { setDraft(current => ({ ...current, [key]: value })); setDone(false); save.reset() }
   const issue = declared.find(setting => setting.key in draft && visible(setting, declared, draft, saved) && draft[setting.key]!.trim()
     && connectionSettingValueIssue(setting, draft[setting.key]!.trim()))
@@ -110,7 +112,7 @@ export function IntegrationSettings({ integration, declared, title, provider, sa
   // A new API key is tried at once, so it is saved with the addresses the Owner changed and hasn't saved.
   const addresses = declared.filter(setting => connectionSettingType(setting) === "address").map(setting => setting.key)
 
-  return <div className="grid max-w-3xl gap-6 px-4 pt-4 pb-8 sm:px-6 lg:px-10">
+  return <div className="border-t border-haku-divider-subtle">
     {blocks.map(block => {
       if (block.list && !visible(block.list, declared, draft, saved)) return null
       if (block.list && connectionSettingType(block.list) === "addresses") {
@@ -126,7 +128,9 @@ export function IntegrationSettings({ integration, declared, title, provider, sa
         search={plainDraft(declared, draft)} resources={resources} />
       const shown = block.settings.filter(setting => visible(setting, declared, draft, saved))
       if (!shown.length) return null
-      return <SettingsSection key={block.title} title={block.title}>
+      const toggles = shown.length > 3 && shown.every(setting => connectionSettingType(setting) === "toggle" && !setting.help)
+      const on = shown.filter(setting => currentValue(setting, draft, saved) === "true").length
+      return <RuledSection key={block.title} title={block.title} columns={toggles} detail={toggles ? on === shown.length ? "All on" : `${on} of ${shown.length} on` : undefined}>
         {shown.map(setting => setting.key === provider.apiKey?.setting ? <ApiKeyRow key={setting.key} integration={integration} setting={setting}
           provider={provider} phone={phone} values={Object.fromEntries(declared.filter(item => !item.secret).map(item => [item.key, currentValue(item, draft, saved)]))}
           changes={Object.fromEntries(addresses.filter(key => key in draft).map(key => [key, draft[key]!.trim()]))}
@@ -134,16 +138,17 @@ export function IntegrationSettings({ integration, declared, title, provider, sa
           : <SettingRow key={setting.key} setting={setting} value={currentValue(setting, draft, saved)}
           edited={setting.key in draft} stored={saved?.[setting.key]} provider={provider} phone={phone}
           onChange={value => set(setting.key, value)} />)}
-      </SettingsSection>
+      </RuledSection>
     })}
     {children}
-    {save.isError && <Alert variant="error" role="alert"><AlertTitle>{problemMessage(save.error)}</AlertTitle></Alert>}
-    {issue && <Alert variant="error" role="alert"><AlertTitle>{issue.label}: {connectionSettingValueIssue(issue, draft[issue.key]!.trim())}</AlertTitle></Alert>}
-    {(dirty || done) && <div className="flex items-center justify-end gap-2">
+    {save.isError && <Alert variant="error" role="alert" className="mx-4 my-4 w-auto sm:mx-6 lg:mx-10"><AlertTitle>{problemMessage(save.error)}</AlertTitle></Alert>}
+    {issue && <Alert variant="error" role="alert" className="mx-4 my-4 w-auto sm:mx-6 lg:mx-10"><AlertTitle>{issue.label}: {connectionSettingValueIssue(issue, draft[issue.key]!.trim())}</AlertTitle></Alert>}
+    {(dirty || done) && <div className="sticky bottom-0 z-10 flex min-h-14 items-center justify-end gap-2 border-b border-haku-divider-subtle bg-haku-canvas px-4 py-3 sm:px-6 lg:px-10">
       {done && !dirty && <p role="status" className="me-auto text-sm text-haku-secondary">Saved</p>}
       {dirty && <>
+        <span className="me-auto text-sm text-haku-secondary">{changes === 1 ? "1 change" : `${changes} changes`}</span>
         <Button variant="outline" disabled={save.isPending} onClick={() => { setDraft({}); save.reset() }}>Discard</Button>
-        <Button loading={save.isPending} disabled={Boolean(issue)} onClick={saveDraft}>Save</Button>
+        <Button variant="jade" loading={save.isPending} disabled={Boolean(issue)} onClick={saveDraft}>Save</Button>
       </>}
     </div>}
   </div>
@@ -382,12 +387,11 @@ function ListSettingCard({ integration, setting, value, onChange, search, resour
   }
   const noun = setting.label.toLowerCase()
 
-  return <section aria-label={setting.label} className="grid gap-2">
-    <div className="flex items-baseline justify-between gap-3 px-0.5">
-      <h3 className="font-mono text-xs tracking-[0.1em] text-haku-tertiary uppercase">{setting.label}</h3>
-      <p className="font-mono text-xs text-haku-tertiary">{items.length} of {max}</p>
-    </div>
-    <Combobox<V1IntegrationSettingOption | null> items={groups} filter={null} value={null} open={open && !full}
+  // Names alone, such as areas, need no rows of their own, and their order says nothing.
+  const chips = !codes && items.every(item => !item.detail && !usage.has(item.value))
+
+  return <RuledSection title={setting.label} detail={`${items.length} of ${max}`}>
+    <div className={cn("grid gap-3 py-3", ruledInset)}><Combobox<V1IntegrationSettingOption | null> items={groups} filter={null} value={null} open={open && !full}
       onOpenChange={setOpen} inputValue={query} onInputValueChange={(next, details) => { if (details.reason !== "item-press") setQuery(next) }}
       itemToStringLabel={item => item?.label ?? ""} isItemEqualToValue={(item, other) => item?.value === other?.value}
       onValueChange={item => { if (item) add(item) }}>
@@ -408,13 +412,19 @@ function ListSettingCard({ integration, setting, value, onChange, search, resour
         </ComboboxList>
       </ComboboxPopup>
     </Combobox>
-    {items.length > 0 && <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]} onDragEnd={end}
+    {chips && items.length > 0 && <ul aria-label={setting.label} className="flex flex-wrap gap-2">{items.map(item => <li key={item.value}
+      className="flex h-8 max-w-full items-center gap-1 rounded-lg border border-haku-divider-subtle ps-3 pe-1 text-sm">
+      <span className="truncate">{item.label}</span>
+      <Button variant="ghost" size="icon-xs" aria-label={`Remove ${item.label}`} className="text-haku-secondary" onClick={() => askRemove(item)}><StudioIcon icon={Cancel01Icon} aria-hidden /></Button>
+    </li>)}</ul>}
+    </div>
+    {!chips && items.length > 0 && <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]} onDragEnd={end}
       accessibility={{
         screenReaderInstructions: { draggable: "Press the up or down arrow key to move the item, or drag it." },
         announcements: { onDragStart: () => undefined, onDragOver: () => undefined, onDragEnd: () => undefined, onDragCancel: () => undefined },
       }}>
       <SortableContext items={items.map(item => item.value)} strategy={verticalListSortingStrategy}>
-        <ul aria-label={setting.label} className="overflow-hidden rounded-xl border border-haku-divider-subtle bg-card [&>li+li]:border-t [&>li+li]:border-haku-divider-subtle">
+        <ul aria-label={setting.label} className="divide-y divide-haku-divider-subtle">
           {items.map((item, index) => <ChoiceRow key={item.value} item={item} code={codes} position={`${index + 1} of ${items.length}`}
             used={usage.get(item.value) ?? 0}
             onKey={event => {
@@ -437,7 +447,7 @@ function ListSettingCard({ integration, setting, value, onChange, search, resour
         <Button variant="ghost" onClick={() => setRemoveOpen(false)}>Cancel</Button>
         <Button variant="destructive-outline" onClick={() => { remove(removing); setRemoveOpen(false) }}>Remove</Button>
       </>}>{null}</ResponsiveOverlay>}
-  </section>
+  </RuledSection>
 }
 
 function OptionLine({ option, code }: { option: V1IntegrationSettingOption; code: boolean }) {
@@ -458,7 +468,7 @@ function ChoiceRow({ item, code, position, used, onKey, onRemove }: {
   const note = [item.detail, used ? widgetCount(used) : undefined].filter(Boolean).join(" · ")
   return <li ref={setNodeRef} data-choice={item.value} data-dragging={isDragging || undefined}
     style={{ transform: CSS.Translate.toString(transform), transition }}
-    className="relative flex min-h-14 items-center gap-3 bg-card px-2 py-2 data-dragging:z-10 data-dragging:shadow-lg">
+    className="relative flex min-h-14 items-center gap-3 bg-haku-canvas py-2 ps-2 pe-3 sm:ps-4 sm:pe-5 lg:pe-9 data-dragging:z-10 data-dragging:shadow-lg">
     <DragHandle label={`Reorder ${item.label}`} position={position} activatorRef={setActivatorNodeRef} listeners={listeners}
       describedBy={attributes["aria-describedby"]} onKeyDown={onKey} className="size-8 shrink-0 sm:size-8" />
     {code && <span className="w-14 shrink-0 font-mono text-sm text-haku-secondary">{item.value}</span>}

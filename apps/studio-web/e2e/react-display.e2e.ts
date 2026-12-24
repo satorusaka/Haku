@@ -393,7 +393,7 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
     await connect.getByRole("button", { name: "Test Thermometer address" }).click()
     await expect(connect.getByText(/Haku reached/)).toBeVisible()
     await capture(page, info, "extension-connect-tested")
-    await connect.getByRole("button", { name: "Add integration" }).click()
+    await connect.getByRole("button", { name: "Connect", exact: true }).click()
     await page.getByRole("dialog", { name: "Integration added" }).getByRole("link", { name: "Open integration" }).click()
     await expect(page).toHaveURL(/\/integrations\/[0-9a-f-]{36}$/)
     const connection = new URL(page.url()).pathname.split("/").at(-1)!
@@ -411,7 +411,7 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
 
     // The integration reads as its extension and runs its code on the server.
     await page.goto(studio(`integrations/${connection}`))
-    await expect(page.locator("header").getByText("Extension", { exact: true })).toBeVisible()
+    await expect(page.getByRole("region", { name: "About" }).getByText("Extension", { exact: true })).toBeVisible()
     await page.getByRole("button", { name: "Edit connection" }).click()
     const edit = page.getByRole("dialog", { name: "Edit connection" })
     await edit.getByRole("textbox", { name: "Name", exact: true }).fill("Living room sensor")
