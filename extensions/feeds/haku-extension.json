@@ -14,7 +14,7 @@
   "widgets": [
     {
       "path": "release/haku.feeds.headlines.widget.json",
-      "sha256": "4821b9396d459e0ac40b2a3a1b3c0b028502a1c64f783fdde12fca6b8e2f5108"
+      "sha256": "9190e55ad5f8ae4e0231ede6b2d47268df3f9b89f6a116b741404ede8448acff"
     },
     {
       "path": "release/haku.feeds.latest.widget.json",

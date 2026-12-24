@@ -1,5 +1,5 @@
 import {
-  add, artwork, background, capsule, clip, fitList, frame, group, icon, image, input, layoutPriority, level, marquee, modify, mul, padding, preview, rect, repeat, repeatList, scene, sceneSize, setting,
+  add, artwork, capsule, clip, fitList, frame, group, icon, image, input, layoutPriority, level, marquee, modify, mul, padding, preview, rect, repeat, repeatList, scene, sceneSize, setting,
   stack, text, toggleSetting, value, when, widget,
 } from 'haku-sdk/widgets'
 import type { WidgetNode, WidgetPredicate, WidgetRef } from 'haku-sdk/widgets'
@@ -23,7 +23,8 @@ const byline = ({ source, at }: Fields, size = 11, tone: 'secondary' | 'tertiary
 const heading = stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 6 },
   level(icon('rss_feed', undefined, 16), 'secondary'), level(text(feed.field('name'), 'body', { size: 13, weight: 'medium', lines: 1 }), 'secondary'))
 
-const blank = modify(stack({ axis: 'vertical', align: 'center', justify: 'center', fill: true }, level(icon('newspaper', undefined, 20), 'tertiary')), frame('fill'), background('surface'))
+/** Only the icon: Haku centres it in the picture's own shaded box. */
+const blank = level(icon('newspaper', undefined, 20), 'tertiary')
 const thumbnail = ({ image: source }: Fields) => when(modify(image(source!, blank), frame({ width: 64, height: 48 }), clip(7)),
   { field: setting(settings, 'pictures'), equals: true }, { field: source!, present: true })
 /** Every story, looping slowly when they don't all fit. */
