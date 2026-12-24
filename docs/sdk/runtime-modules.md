@@ -150,12 +150,12 @@ Haku saves changes within about a quarter of a second, keeps the newest for each
 
 `ctx` is the module's only way out:
 
-- `ctx.fetch(url, { method, headers, body })` returns `{ status, ok, headers, text(), json() }`. Redirects come back as responses; Haku follows them only for a [private link](#private-links). Cookies are kept per origin inside Haku. Up to 4 requests in flight, 600 a minute with bursts of 300, 2 MiB and 10 s each.
+- `ctx.fetch(url, { method, headers, body })` returns `{ status, ok, headers, text(), json() }`. Redirects come back as responses; Haku follows them only for a [private link](#private-links). Cookies are kept per origin inside Haku. Haku sends up to 4 requests at once, and the rest wait for their turn, so `Promise.all` over a long list is fine as long as it ends within the call's 15 s. Up to 600 a minute with bursts of 300, 2 MiB and 10 s each.
 - `ctx.readCalendar(url, { start, end, zone, maxItems, headers })` reads a calendar file. See [Calendar files](#calendar-files).
 - `ctx.secret(key)` returns a handle. Put it anywhere in a request, and Haku substitutes the value only for that setting's `sendTo` destinations. `ctx.hasSecret(key)` says whether the Owner filled it in, for one they may leave out.
 - `ctx.address(key, id)` stands for a private link the Owner saved. See [Private links](#private-links).
 - `ctx.keyRejected(reason)` is an error to throw when the service refuses the Owner's API key. See [Signing in with an API key](#signing-in-with-an-api-key).
-- `ctx.settings` (a `number` setting as a number, a `toggle` as a boolean, the rest as text), `ctx.household`, `ctx.oauth` (`{ signedIn, renew() }`, or null without a sign-in), `ctx.store` (`get`, `set`, `delete`), `ctx.log(level, message)`, `ctx.now()` and `ctx.time`: `ctx.time.date(at, zone)` is the date somewhere at a time, and `ctx.time.midnight('2026-12-22', zone)` is when a date starts there, as a UTC time. The zone is the household's by default. A module has no `Intl`.
+- `ctx.settings` (a `number` setting as a number, a `toggle` as a boolean, the rest as text), `ctx.household`, `ctx.oauth` (`{ signedIn, renew() }`, or null without a sign-in), `ctx.store` (`get`, `set`, `delete`), `ctx.log(level, message)`, `ctx.now()` and `ctx.time`: `ctx.time.date(at, zone)` is the date somewhere at a time, and `ctx.time.midnight('2026-12-22', zone)` is when a date starts there, as a UTC time. The zone is the household's by default.
 
 `ctx.store` keeps JSON values under keys of 1 to 128 characters. For a saved connection, Haku encrypts each value (AES-256-GCM, with a key derived from the server's primary key) and saves it in the database before the write resolves, so it survives restarts and reconnects. It is deleted when the connection is deleted. A connection test gets an empty store that is thrown away afterwards. Use it for session tokens, cursors and caches, not for history.
 
@@ -529,5 +529,9 @@ So ordinary npm clients and copied snippets run unchanged, the sandbox also has 
 - `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder` (UTF-8), `atob`, `btoa`, `structuredClone`, `queueMicrotask`.
 - `crypto.randomUUID`, `crypto.getRandomValues`, and `crypto.subtle` `digest` (SHA-1 and SHA-2) and HMAC `importKey`, `sign` and `verify`.
 - `setTimeout` and `clearTimeout`. A timer belongs to the call that set it and is dropped when the call ends, so it can't outlive the 15 s wall-clock budget. There is no `setInterval`: Haku decides when the module runs.
+- `Intl`, and the locale methods of `Date`, `Number` and `String`, such as `toLocaleDateString` and `localeCompare` (HAK-626). Haku answers them outside the sandbox's engine, which has none. Without a locale they use American English, and without a time zone the household's. The other methods of `Date`, such as `getHours`, use the server's clock, so take dates apart with `ctx.time` or `Intl`. To sort thousands of items by an id, compare with `<`: a comparison by locale takes several microseconds, and `refresh` has 250 ms.
+- `console.debug`, `log`, `info`, `warn` and `error`, which write to the extension's log as `ctx.log` does.
+
+TypeScript knows these globals from `"types": ["haku-sdk/sandbox"]` in the `tsconfig.json` of the module's folder, with `"lib": ["ES2023"]` and no `DOM` ([getting started](getting-started.md#1-start-the-project)). Anything else, such as `DOMParser`, is then an error.
 
 `WebSocket` and an MQTT client come with host-managed connections (HAK-208).

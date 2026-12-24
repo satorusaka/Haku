@@ -2,7 +2,7 @@
 const locations = new WeakMap<object, string>()
 let enabled = false
 // This folder's own frames are the SDK's, not the author's.
-const here = new URL('.', import.meta.url).href
+const here = new URL('.', (import.meta as ImportMeta & { url: string }).url).href
 export function captureSources() { enabled = true }
 export function record<T extends object>(object: T): T {
   if (enabled) {

@@ -1,0 +1,9 @@
+{
+  "extends": "../../../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": ["haku-sdk/sandbox"]
+  },
+  "include": [".", "../../../../examples/air-quality/src", "../../../../examples/read-later/src", "../../../../extensions/*/src"],
+  "exclude": []
+}

@@ -8,6 +8,7 @@ import type { Destination, DeviceOptions } from './devices.ts'
 import { connectionSettingType, readAddressAccounts, readAddresses, runtimeOAuthHakuAddress } from '@haku/contracts'
 import type { PhotoImage, V1SavedAddressAccount } from '@haku/contracts'
 import type { RunnerLimits } from './protocol.ts'
+import { createTurns } from './turns.ts'
 
 const headerName = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}$/
 const handled = /^(host|cookie|connection|content-length|transfer-encoding|upgrade|proxy-.*|keep-alive|te|trailer)$/i
@@ -107,7 +108,8 @@ export function createBroker(options: BrokerOptions) {
   if (signIn) secrets.set('oauth', { value: undefined, sendTo: new Set(signIn.sendTo) })
   const oauthHandle = new RegExp(`(\\u2063|%E2%81%A3)haku-secret(:|%3A)${nonce}(:|%3A)oauth(\\u2063|%E2%81%A3)`, 'i')
   const jar = new Map<string, Map<string, string>>()
-  let inFlight = 0
+  /** A module's requests over the limit wait for their turn (HAK-622), though not past the end of the call that made them. */
+  const turns = createTurns(limits.inFlight, limits.wallMs)
   /** Stands in for the nonce in a handle Haku keeps: the nonce changes with every run. */
   const savedNonce = 'saved'
   const savedHandle = new RegExp(`(haku-secret(?::|%3A))${savedNonce}(?=:|%3A)`, 'gi')
@@ -194,18 +196,8 @@ export function createBroker(options: BrokerOptions) {
     return { ...response, body: response.body.toString('utf8') }
   }
 
-  /** A turn to fetch a photo: a few at once, apart from the module's own requests, so a grid of thumbnails waits instead of failing. */
-  let fetchingPhotos = 0
-  const photoQueue: (() => void)[] = []
-  async function photoTurn() {
-    if (fetchingPhotos < limits.photosInFlight) fetchingPhotos++
-    else await new Promise<void>(resolve => photoQueue.push(resolve))
-    return () => {
-      const next = photoQueue.shift()
-      if (next) next()
-      else fetchingPhotos--
-    }
-  }
+  /** Photos are fetched a few at once, apart from the module's own requests, so a grid of thumbnails doesn't hold those up. */
+  const photoTurns = createTurns(limits.photosInFlight)
 
   async function requestFor(raw: string, photo = false, maxBytes = limits.responseBytes): Promise<RawResponse> {
     const request = JSON.parse(raw) as { url?: unknown; method?: unknown; headers?: unknown; body?: unknown }
@@ -220,11 +212,9 @@ export function createBroker(options: BrokerOptions) {
     if (!['http:', 'https:'].includes(url.protocol)) throw new Refused(`Protocol ${url.protocol} is not allowed.`)
     const method = String(request.method ?? 'GET').toUpperCase()
     if (!methods.has(method)) throw new Refused(`Method ${method} is not allowed.`)
-    if (!photo && inFlight >= limits.inFlight) throw new Refused('Too many requests in flight.')
     // Haku asks for photos and pictures, not the module, as a grid scrolls or a display plays. Their turns pace them (HAK-558).
     if (!photo) take()
-    if (!photo) inFlight++
-    try {
+    const answer = async () => {
       const to = saved ? undefined : await devices.check(url)
       if (carriesSignIn(raw)) await useSignIn()
       const destination = to?.destination ?? `address:${saved![1]}`
@@ -246,7 +236,8 @@ export function createBroker(options: BrokerOptions) {
         return send(at, to, method, path, { ...headers, ...cookie }, body, maxBytes)
       }
       return to ? await ask(url, to, path) : await followed(url, saved![1]!, ask, method === 'GET' || method === 'HEAD')
-    } finally { if (!photo) inFlight-- }
+    }
+    return photo ? answer() : turns.run(answer)
   }
 
   /** A request to a CalDAV server, for Haku itself: the module only gets what `ctx.readCalendar` makes of it. */
@@ -455,6 +446,8 @@ export function createBroker(options: BrokerOptions) {
   return {
     stats,
     devices,
+    /** Drops the module's requests that haven't started, once it has stopped. */
+    stop: turns.clear,
     /** The sign-in's state for the status page, without tokens. */
     oauth: () => signIn ? { signedIn: oauthState !== null, signedInAt: oauthState?.signedInAt ?? null, problem: oauthProblem } : null,
     carriesSignIn,
@@ -536,18 +529,14 @@ export function createBroker(options: BrokerOptions) {
      */
     async image(reference: string, signal: AbortSignal) {
       const url = URL.parse(reference)
-      const done = await photoTurn()
-      try { return await fetchImage(JSON.stringify({ url: reference }), signal, limits.pictureBytes, runtime.pictures && url && !devices.declared(url) ? () => websitePicture(url) : undefined) }
-      finally { done() }
+      return photoTurns.run(() => fetchImage(JSON.stringify({ url: reference }), signal, limits.pictureBytes, runtime.pictures && url && !devices.declared(url) ? () => websitePicture(url) : undefined))
     },
     /**
      * A photo a photo source named (HAK-542), under the same rules as `image` but up to `photoBytes`. A few at once;
      * the rest wait their turn.
      */
     async photo(image: PhotoImage, signal: AbortSignal) {
-      const done = await photoTurn()
-      try { return await fetchImage(JSON.stringify(typeof image === 'string' ? { url: image } : image).replace(savedHandle, `$1${nonce}`), signal, limits.photoBytes) }
-      finally { done() }
+      return photoTurns.run(() => fetchImage(JSON.stringify(typeof image === 'string' ? { url: image } : image).replace(savedHandle, `$1${nonce}`), signal, limits.photoBytes))
     },
     /** What a module answered, with its secret handles made to outlive this run, so `photo` can use them after a restart. */
     lasting: <T>(value: T) => JSON.parse(JSON.stringify(value).replaceAll(nonce, savedNonce)) as T,

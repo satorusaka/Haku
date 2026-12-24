@@ -67,13 +67,19 @@ for (const file of (await readdir(types, { recursive: true })).filter(name => na
   }))
 }
 
+// Declares globals, so it is no module TypeScript would write a declaration for.
+await cp(join(sdk, 'src/sandbox.d.ts'), join(types, 'sandbox.d.ts'))
+
 const typesOf = name => `./types/${relative(packages, join(sdk, entries[name])).replace(/\.ts$/, '.d.ts')}`
 await writeFile(join(folder, 'package.json'), JSON.stringify({
   name: source.name, version: source.version, description: 'Build and test extensions for Haku smart displays.', license: 'MIT', type: 'module',
   repository: { type: 'git', url: 'git+https://github.com/satorusaka/Haku.git', directory: 'packages/sdk' },
   engines: repository.engines,
   bin: { haku: './lib/cli.js' },
-  exports: Object.fromEntries(['widgets', 'runtime', 'extension', 'testing'].map(name => [`./${name}`, { types: typesOf(name), default: `./lib/${name}.js` }])),
+  exports: {
+    ...Object.fromEntries(['widgets', 'runtime', 'extension', 'testing'].map(name => [`./${name}`, { types: typesOf(name), default: `./lib/${name}.js` }])),
+    './sandbox': { types: './types/sandbox.d.ts' },
+  },
   dependencies,
 }, null, 2) + '\n')
 await cp(join(sdk, 'README.md'), join(folder, 'README.md'))

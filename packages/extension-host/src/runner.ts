@@ -8,6 +8,7 @@ import variant from '@jitl/quickjs-wasmfile-release-sync'
 import { newQuickJSWASMModuleFromVariant, newVariant } from 'quickjs-emscripten-core'
 import type { QuickJSContext, QuickJSDeferredPromise, QuickJSHandle, QuickJSRuntime } from 'quickjs-emscripten-core'
 import { civilTime } from './civil-time.ts'
+import { collatorFor, compareText, localeAnswer } from './locale.ts'
 import type { RunnerLimits, RunnerReply, RunnerRequest } from './protocol.ts'
 
 // Web-standard globals over ctx (HAK-217), run after the prelude and before the module.
@@ -265,6 +266,12 @@ function installHelpers() {
   })
   define('randomUUID', () => vm.newString(randomUUID()))
   define('randomBytes', count => vm.newString(JSON.stringify([...randomBytes(Math.min(65536, Math.max(0, Number(vm.dump(count)) | 0)))])))
+  define('locale', request => vm.newString(localeAnswer(vm.getString(request))))
+  define('collator', request => {
+    const order = collatorFor(vm.getString(request))
+    return typeof order === 'number' ? vm.newNumber(order) : vm.newString(order)
+  })
+  define('compare', (order, text, against) => vm.newNumber(compareText(vm.getNumber(order), vm.getString(text), vm.getString(against))))
   // A timer belongs to the call that set it, and never outlives that call's wall-clock budget.
   define('sleep', ms => {
     const callId = current

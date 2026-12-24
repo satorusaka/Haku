@@ -1,6 +1,6 @@
 // The testing kit runs modules under the rules Haku applies, so what passes here passes there.
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -36,6 +36,59 @@ test('fills in secrets where they may go, and refuses hosts the extension doesn�
   assert.deepEqual(module.requests.map(({ url, headers }) => [url.href, headers['x-key']]), [['https://api.example.com/now', 'made-up-key']])
   assert.equal(module.refused['elsewhere.example'], 1)
   assert.equal(module.logs[0].level, 'warn')
+})
+
+test('sends more requests than Haku runs at once in turn', async t => {
+  let running = 0, most = 0
+  const module = await start(t, `${catalog}export async function refresh(ctx) {
+    const answers = await Promise.all(Array.from({ length: 10 }, (_, index) => ctx.fetch('https://api.example.com/' + index).then(answer => answer.json())))
+    return ${report('{ value: answers.reduce((sum, value) => sum + value) }')}
+  }`, { runtime: { network } }, { respond: async ({ url }) => {
+    most = Math.max(most, ++running)
+    await new Promise(resolve => setTimeout(resolve, 10))
+    running--
+    return Response.json(Number(url.pathname.slice(1)))
+  } })
+  await module.catalog()
+  assert.deepEqual([(await module.refresh())[0].value, most], [{ value: 45 }, 4])
+})
+
+test('has the globals its types promise, and writes console to the log', async t => {
+  const types = await readFile(new URL('../src/sandbox.d.ts', import.meta.url), 'utf8')
+  const names = [...types.matchAll(/^declare (?:var|function) (\w+)/gm)].map(([, name]) => name)
+  assert.ok(names.length > 15)
+  const module = await start(t, `${catalog}export const refresh = () => {
+    const missing = ${JSON.stringify(names)}.filter(name => globalThis[name] === undefined)
+    const loop = { name: 'loop' }; loop.self = loop
+    console.log('missing', missing, { a: 1 }, new Map([['b', 2n]]), undefined)
+    console.error(new TypeError('No'), loop)
+    return []
+  }`)
+  await module.refresh(['a'])
+  assert.deepEqual(module.logs, [{ level: 'info', message: 'missing [] {"a":1} [["b","2n"]] undefined' }, { level: 'error', message: 'TypeError: No {"name":"loop","self":"[circular]"}' }])
+})
+
+test('formats and sorts by locale as a browser does, in the household’s time zone', async t => {
+  const module = await start(t, `${catalog}const at = new Date('2026-12-23T17:00:00Z')
+  const top = new Intl.DateTimeFormat('en-GB', { timeStyle: 'short' })
+  const tries = {
+    day: () => at.toLocaleDateString('en-SG', { weekday: 'long', day: 'numeric', month: 'long' }), plain: () => at.toLocaleDateString(),
+    elsewhere: () => at.toLocaleString('en-GB', { timeZone: 'Europe/London', timeStyle: 'short' }), top: () => top.format(at), zone: () => top.resolvedOptions().timeZone,
+    number: () => (1234.5).toLocaleString(), money: () => (1234.5).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' }), large: () => 12345678901234567890n.toLocaleString('en'),
+    numeric: () => ['10', '9'].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(' '), names: () => ['b', 'é', 'A', 'f', 'B', 'a', 'a b', 'a-b'].sort((a, b) => a.localeCompare(b)).join(' '),
+    collator: () => ['x 10', 'x 9'].sort(new Intl.Collator('en', { numeric: true }).compare).join(' '), base: () => 'a'.localeCompare('A', 'en', { sensitivity: 'base' }), again: () => 'a'.localeCompare('A', 'en'),
+    plural: () => new Intl.PluralRules('en', { type: 'ordinal' }).select(2), ago: () => new Intl.RelativeTimeFormat('en', { numeric: 'auto' }).format(-1, 'day'), list: () => new Intl.ListFormat('en').format(['a', 'b', 'c']),
+    region: () => new Intl.DisplayNames('en', { type: 'region' }).of(new Intl.Locale('en-SG').region), words: () => [...new Intl.Segmenter('en', { granularity: 'word' }).segment('hi you')].length,
+    parts: () => new Intl.NumberFormat('en', { style: 'unit', unit: 'percent' }).formatToParts(5).length, upper: () => 'i'.toLocaleUpperCase('tr'), never: () => new Date(NaN).toLocaleDateString(),
+    wrongZone: () => at.toLocaleDateString('en', { timeZone: 'Mars/Base' }), wrongLocale: () => 'a'.localeCompare('B', 'not a tag'), wrongTime: () => top.format(NaN),
+  }
+  export const refresh = ctx => { for (const [name, run] of Object.entries(tries)) { let answer; try { answer = run() } catch (error) { answer = error.name } ctx.log('info', name + ': ' + answer) } return [] }`, {}, { timeZone: 'Asia/Singapore' })
+  await module.refresh(['a'])
+  assert.deepEqual(module.logs.map(({ message }) => message), [
+    'day: Thursday, 24 December', 'plain: 12/24/2026', 'elsewhere: 17:00', 'top: 01:00', 'zone: Asia/Singapore', 'number: 1,234.5', `money: ${(1234.5).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })}`, 'large: 12,345,678,901,234,567,890',
+    'numeric: 9 10', 'names: a A a b a-b b B é f', 'collator: x 9 x 10', 'base: 0', 'again: -1', 'plural: two', 'ago: yesterday', 'list: a, b, and c', 'region: Singapore', 'words: 3', 'parts: 2', 'upper: İ', 'never: Invalid Date',
+    'wrongZone: RangeError', 'wrongLocale: RangeError', 'wrongTime: RangeError',
+  ])
 })
 
 test('takes the standard capabilities for history and calendar dates', async t => {

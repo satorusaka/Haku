@@ -28,7 +28,20 @@ Node runs TypeScript files as they are, so imports name the `.ts` file. `tsconfi
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["haku.config.ts", "src", "test"]
+  "include": ["haku.config.ts", "test"]
+}
+```
+
+A module runs in Haku's sandbox, which has neither Node's globals nor a browser's. `src/tsconfig.json` has TypeScript check `src` against what is there, so a `DOMParser` or a `setInterval` is an error in your editor instead of on a display:
+
+```json
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": ["haku-sdk/sandbox"]
+  },
+  "include": ["."]
 }
 ```
 
@@ -161,7 +174,7 @@ test('says so when the service is down', async t => {
 `startModule` runs the module in the sandbox Haku uses, with the same request checks and limits. Your test answers its requests and sets the time. Call `stop()` when the test ends.
 
 ```sh
-npx tsc && node --test
+npx tsc && npx tsc -p src && node --test
 ```
 
 | Option | For |

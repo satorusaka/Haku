@@ -386,7 +386,133 @@
     return out;
   }
 
-  const globals = { TextEncoder, TextDecoder, atob, btoa, URL, URLSearchParams, Headers, Request, Response, fetch, AbortController, AbortSignal,
+  // --- console ------------------------------------------------------------------------------------------------------
+  function shown(value) {
+    if (typeof value === 'string') return value;
+    if (value instanceof Error) return value.name + ': ' + value.message;
+    if (value === null || typeof value !== 'object') return typeof value === 'function' ? '[function]' : String(value);
+    const over = [];
+    try {
+      return JSON.stringify(value, function (key, item) {
+        if (typeof item === 'bigint') return item + 'n';
+        if (item instanceof Error) return shown(item);
+        if (item instanceof Map || item instanceof Set) return [...item];
+        if (item === null || typeof item !== 'object') return item;
+        while (over.length && over.at(-1) !== this) over.pop();
+        if (over.includes(item)) return '[circular]';
+        over.push(item);
+        return item;
+      }) ?? '[object]';
+    } catch { return '[object]' }
+  }
+  const console = Object.fromEntries([['debug', 'debug'], ['log', 'info'], ['info', 'info'], ['warn', 'warn'], ['error', 'error']]
+    .map(([name, level]) => [name, (...values) => ctx.log(level, values.map(shown).join(' '))]));
+
+  // --- Intl ---------------------------------------------------------------------------------------------------------
+  // The engine has no Intl, and its locale methods ignore the locale and options. The runner answers both (locale.ts).
+  const zoneNow = () => (callData && callData.timeZone) || 'UTC';
+  const localesOf = locales => locales === undefined ? [] : typeof locales === 'string' || locales instanceof Locale ? [String(locales)] : Array.from(locales, String);
+  const argument = value => value instanceof Date ? ['n', String(value.getTime())] : typeof value === 'number' ? ['n', String(value)]
+    : typeof value === 'bigint' ? ['b', String(value)] : value && typeof value === 'object' && value[Symbol.iterator] ? ['l', Array.from(value, String)] : ['s', String(value)];
+  function askLocale(service, locales, options, method, ...args) {
+    const r = JSON.parse(helpers.locale(JSON.stringify({ service, locales, options, zone: zoneNow(), method, args: args.map(argument) })));
+    if (r.error !== undefined) throw new (r.type ? TypeError : RangeError)(r.error);
+    return r.value;
+  }
+  class Locale {
+    #read;
+    constructor(tag, options) { this.#read = askLocale('Locale', [String(tag)], options, 'read') }
+    get baseName() { return this.#read.baseName }
+    get language() { return this.#read.language }
+    get script() { return this.#read.script }
+    get region() { return this.#read.region }
+    get calendar() { return this.#read.calendar }
+    get collation() { return this.#read.collation }
+    get hourCycle() { return this.#read.hourCycle }
+    get caseFirst() { return this.#read.caseFirst }
+    get numeric() { return this.#read.numeric }
+    get numberingSystem() { return this.#read.numberingSystem }
+    maximize() { return new Locale(askLocale('Locale', [String(this)], undefined, 'maximize')) }
+    minimize() { return new Locale(askLocale('Locale', [String(this)], undefined, 'minimize')) }
+    toString() { return this.#read.tag }
+  }
+  const orders = new WeakMap();
+  function orderOf(tags, options) {
+    const order = helpers.collator(JSON.stringify([tags, options]));
+    if (typeof order === 'string') throw new RangeError(order);
+    return order;
+  }
+  /** `bound` are read as a function that works on its own, as in `names.sort(collator.compare)`. */
+  function intlService(name, bound, methods) {
+    const asks = new WeakMap();
+    const Service = { [name]: function (locales, options) {
+      if (!new.target) return new Service(locales, options);
+      const tags = localesOf(locales), kept = options === undefined ? undefined : { ...options };
+      askLocale(name, tags, kept);
+      if (name === 'Collator') orders.set(this, orderOf(tags, kept));
+      asks.set(this, (method, args) => askLocale(name, tags, kept, method, ...args));
+    } }[name];
+    // A date format without a date gives the time now, on the module's own clock.
+    const given = args => name === 'DateTimeFormat' && args[0] === undefined ? [Date.now()] : args;
+    const add = (key, about) => Object.defineProperty(Service.prototype, key, { configurable: true, ...about });
+    for (const method of bound) add(method, { get() { return (...args) => asks.get(this)(method, given(args)) } });
+    for (const method of methods) add(method, { writable: true, value(...args) { return asks.get(this)(method, given(args)) } });
+    add('resolvedOptions', { writable: true, value() { return asks.get(this)('resolvedOptions', []) } });
+    add(Symbol.toStringTag, { value: 'Intl.' + name });
+    Service.supportedLocalesOf = (locales, options) => askLocale('Intl', localesOf(locales), options, 'supportedLocalesOf');
+    return Service;
+  }
+  const parts = ['formatToParts', 'formatRange', 'formatRangeToParts'];
+  const Segmenter = intlService('Segmenter', [], ['segment']);
+  const { segment } = Segmenter.prototype;
+  Segmenter.prototype.segment = function (text) {
+    const list = segment.call(this, String(text));
+    return { [Symbol.iterator]: () => list[Symbol.iterator](), containing: (at = 0) => list.find(({ index, segment }) => at >= index && at < index + segment.length) };
+  };
+  const Collator = intlService('Collator', [], []);
+  Object.defineProperty(Collator.prototype, 'compare', { configurable: true, get() { const order = orders.get(this); return (a, b) => helpers.compare(order, String(a), String(b)) } });
+  const Intl = {
+    DateTimeFormat: intlService('DateTimeFormat', ['format'], parts), NumberFormat: intlService('NumberFormat', ['format'], parts),
+    Collator, PluralRules: intlService('PluralRules', [], ['select', 'selectRange']),
+    RelativeTimeFormat: intlService('RelativeTimeFormat', [], ['format', 'formatToParts']), ListFormat: intlService('ListFormat', [], ['format', 'formatToParts']),
+    DisplayNames: intlService('DisplayNames', [], ['of']), Segmenter, Locale,
+    getCanonicalLocales: locales => askLocale('Intl', localesOf(locales), undefined, 'getCanonicalLocales'),
+    supportedValuesOf: key => askLocale('Intl', [], undefined, 'supportedValuesOf', String(key)),
+  };
+  const method = (on, name, value) => Object.defineProperty(on.prototype, name, { value, writable: true, configurable: true, enumerable: false });
+  for (const name of ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString']) {
+    method(Date, name, function (locales, options) { return askLocale('Date', localesOf(locales), options, name, this) });
+  }
+  for (const Type of [Number, BigInt]) method(Type, 'toLocaleString', function (locales, options) { return askLocale('NumberFormat', localesOf(locales), options, 'format', this.valueOf()) });
+  for (const name of ['toLocaleUpperCase', 'toLocaleLowerCase']) {
+    const plain = String.prototype[name];
+    method(String, name, function (locales) { return locales === undefined ? plain.call(this) : askLocale('String', localesOf(locales), undefined, name, String(this)) });
+  }
+  // `localeCompare` is given its locale and options again for every comparison of a sort, so the last order is kept.
+  const compared = ['numeric', 'sensitivity', 'caseFirst', 'ignorePunctuation', 'usage', 'collation', 'localeMatcher'];
+  let last;
+  function orderFor(locales, options = {}) {
+    if (!last || locales !== last.locales || compared.some(key => options[key] !== last.options[key])) {
+      last = { locales: typeof locales === 'object' ? NaN : locales, options: { ...options }, order: orderOf(localesOf(locales), options) };
+    }
+    return last.order;
+  }
+  // Asking the runner costs more than comparing here, and a sort compares thousands of times. For two times, or two texts
+  // of plain letters, digits, spaces and hyphens, the engine's own order gives the English one.
+  const looksLikeTime = text => text[10] === 'T' && text[4] === '-' && text[7] === '-' && text[13] === ':';
+  const plainText = /^[A-Za-z0-9 -]*$/;
+  const engineCompare = String.prototype.localeCompare;
+  method(String, 'localeCompare', function (other, locales, options) {
+    const text = String(this), against = String(other);
+    if (text === against) return 0;
+    if (locales === undefined && options === undefined) {
+      if (text.length === against.length && looksLikeTime(text) && looksLikeTime(against)) return engineCompare.call(text, against);
+      if (plainText.test(text + against)) return engineCompare.call(text.toLowerCase(), against.toLowerCase()) || -engineCompare.call(text, against);
+    }
+    return helpers.compare(orderFor(locales, options), text, against);
+  });
+
+  const globals = { console, Intl, TextEncoder, TextDecoder, atob, btoa, URL, URLSearchParams, Headers, Request, Response, fetch, AbortController, AbortSignal,
     DOMException, Blob, FormData, ReadableStream, setTimeout, clearTimeout, queueMicrotask, crypto, structuredClone };
   for (const [name, value] of Object.entries(globals)) define(name, value);
   define('self', globalThis);

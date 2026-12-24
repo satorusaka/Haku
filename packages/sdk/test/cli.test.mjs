@@ -182,7 +182,7 @@ test('init takes an odd name, and writes nothing over what is there or without a
 
 test('the getting started guide prints the sample extension', async () => {
   const files = await guideFiles()
-  assert.deepEqual([...files.keys()].sort(), ['haku.config.ts', 'src/module.ts', 'src/widget.ts', 'test/module.test.ts', 'tsconfig.json'])
+  assert.deepEqual([...files.keys()].sort(), ['haku.config.ts', 'src/module.ts', 'src/tsconfig.json', 'src/widget.ts', 'test/module.test.ts', 'tsconfig.json'])
   for (const [name, text] of files) assert.equal(text, await readFile(join(repository, 'examples/air-quality', name), 'utf8'), name)
 })
 
