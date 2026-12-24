@@ -7,6 +7,8 @@ import { studioApi } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { keys, useAuthState } from "@/api/queries"
 import { Alert } from "@/components/ui/alert"
+import { dotted } from "@/components/haku/dotted"
+import { cn } from "@/lib/utils"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardPanel } from "@/components/ui/card"
@@ -90,7 +92,7 @@ function JoinForm({ initialCode, oidcAvailable }: { initialCode: string; oidcAva
     join.mutate()
   }
 
-  return <main className="grid min-h-dvh place-items-center bg-haku-canvas bg-[radial-gradient(var(--haku-studio-divider)_1px,transparent_1px)] bg-size-[20px_20px] px-4 py-8">
+  return <main className={cn("grid min-h-dvh place-items-center px-4 py-8", dotted)}>
     <Card className="w-full max-w-[400px]">
       <CardHeader className="gap-4 px-6 pt-6 sm:px-8 sm:pt-8">
         <Brand label="Haku" />

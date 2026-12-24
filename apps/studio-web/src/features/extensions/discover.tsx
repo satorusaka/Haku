@@ -7,6 +7,7 @@ import { useMemo, useState, type ReactNode } from "react"
 import { Link } from "react-router"
 import { problemMessage } from "@/api/errors"
 import { ChoiceSegments } from "@/components/haku/choice-segments"
+import { dotted, DottedGap } from "@/components/haku/dotted"
 import { EmptyState } from "@/components/haku/empty-state"
 import { StudioIcon } from "@/components/haku/icon"
 import { PageHeader } from "@/components/haku/page-header"
@@ -22,7 +23,7 @@ import {
   extensionPath, releaseWidgets, useInstalledWidgets, useJustAdded, useRefreshDiscover, useSummaries, type CatalogItem, type CuratedStatus, type InstalledExtension, type useCatalog,
 } from "./data"
 import { ExtensionIcon } from "./extension-icon"
-import { dotted, inset, Status } from "./updates"
+import { inset, Status } from "./updates"
 import { WidgetStrip } from "./widget-strip"
 
 type Origin = "all" | "curated" | "custom"
@@ -136,7 +137,7 @@ export function Discover({ catalog, installed, addButton }: {
         <Band title="Just added" />
         <Rows label="Just added" entries={added} added />
         {rest.length > 0 && <>
-          <div aria-hidden className={cn("h-6 shrink-0", dotted)} />
+          <DottedGap className="border-y-0" />
           <Band title="All extensions" />
           {list}
         </>}

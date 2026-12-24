@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { dotted } from "@/components/haku/dotted"
 import { Button } from "@/components/ui/button"
 import { usePageTitle } from "@/hooks/use-page-title"
 import { cn } from "@/lib/utils"
@@ -39,7 +40,7 @@ export function SetupLayout({ step, title, note, actions, screen, onSkip, childr
       </div>
       <footer className="flex shrink-0 items-center gap-2 border-t border-haku-divider-subtle px-5 py-4 lg:px-10">{actions}</footer>
     </section>
-    <section aria-label="Your screen" className="flex h-[30dvh] min-w-0 shrink-0 flex-col bg-haku-canvas bg-[radial-gradient(var(--haku-studio-divider)_1px,transparent_1px)] bg-size-[20px_20px] lg:h-auto lg:flex-1 lg:shrink lg:p-10">
+    <section aria-label="Your screen" className={cn("flex h-[30dvh] min-w-0 shrink-0 flex-col lg:h-auto lg:flex-1 lg:shrink lg:p-10", dotted)}>
       <div className="flex h-12 items-center gap-3 px-5 pt-4 lg:hidden"><Brand label="Haku" /><span className="me-auto" />{skip}<Progress step={step} /></div>
       <div className="min-h-0 flex-1">{screen}</div>
     </section>
