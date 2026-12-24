@@ -513,4 +513,6 @@ export function registerExtensionRoutes(
     await auditedChange(pool, humanAudit(owner, request.id), 'extension.remove', [packageId], db => removeExtension(db, packageId))
     return reply.code(204).send()
   })
+
+  return { waitingBuilds: computers.waitingBuilds }
 }

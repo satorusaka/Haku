@@ -12,7 +12,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import {
   extensionPath, useCheckForUpdates, useGitHubAccount, useInstalledExtensions, useSetExtensionUpdatePolicy,
-  useSkipVersion, useUpdatePolicy, type InstalledExtension, type UpdatePolicy, type UpdateState,
+  useLiveComputer, useSkipVersion, useUpdatePolicy, type InstalledExtension, type UpdatePolicy, type UpdateState,
 } from "./data"
 import { ExtensionIcon } from "./extension-icon"
 import { UpdateNowButton } from "./lifecycle"
@@ -76,6 +76,8 @@ export function Status({ tone, children }: { tone: keyof typeof statusDots; chil
 }
 
 export function UpdateStatus({ extension }: { extension: InstalledExtension }) {
+  const live = useLiveComputer(extension)
+  if (live) return <Status tone="positive">Live</Status>
   if (extension.testBuild) return <Status tone="info">Test build</Status>
   const status = updateStatus(extension.update)
   return <Status tone={status.tone}>{status.label}</Status>

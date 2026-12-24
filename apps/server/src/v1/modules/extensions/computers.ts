@@ -46,7 +46,13 @@ const current = `(approved_at IS NULL AND code_expires_at > statement_timestamp(
 type Installed = Awaited<ReturnType<typeof listInstalledExtensions>>[number]
 type TestBuild = { staged: ExtensionRelease; installed: Installed | undefined; widening: V1RuntimeWidening[] }
 type Activation = Awaited<ReturnType<typeof installTestBuild>>
-type Waiting = { staged: ExtensionRelease; file: string; receivedAt: string; first: boolean; access: string[] }
+type Waiting = {
+  staged: ExtensionRelease; file: string; receivedAt: string; first: boolean; access: string[]
+  /** When it began to ask for this: later saves that ask for the same aren't news. */
+  since: string
+}
+/** What Studio's tray says about a build that waits. */
+export type WaitingBuild = { computerId: string; computer: string; extension: { id: string; title: string; repository: string }; first: boolean; since: string }
 
 const computerParams = z.strictObject({ computerId: z.uuid().toLowerCase() })
 const notFound = () => new V1Problem(404, 'NOT_FOUND', 'Not Found')
@@ -218,7 +224,11 @@ export function registerExtensionComputers<Described, Switched>(app: FastifyInst
       const first = !installed || !runsTestBuild(installed)
       if (first || widening.length) {
         await options.describe(build)
-        const held = { staged, file, receivedAt: new Date().toISOString(), first, access: widening.map(item => item.text) }
+        const access = widening.map(item => item.text)
+        const receivedAt = new Date().toISOString()
+        const before = waiting.get(computer.id)
+        const same = before?.first === first && before.access.join('\n') === access.join('\n')
+        const held = { staged, file, receivedAt, first, access, since: same ? before.since : receivedAt }
         waiting.set(computer.id, held)
         changed(null)
         reply.code(202)
@@ -341,5 +351,15 @@ export function registerExtensionComputers<Described, Switched>(app: FastifyInst
     return reply.code(201).send(options.switched(result))
   })
 
-  return { stop }
+  /** Builds that wait for the Owner, for the notification tray. */
+  async function waitingBuilds(): Promise<WaitingBuild[]> {
+    if (!waiting.size) return []
+    const { rows } = await pool.query<Computer>(`SELECT ${columns} FROM haku_v1.extension_computers WHERE id = ANY($1::uuid[]) AND ${current}`, [[...waiting.keys()]])
+    return rows.flatMap(computer => {
+      const held = waiting.get(computer.id)
+      return held ? [{ computerId: computer.id, computer: computer.name, extension: owned(computer), first: held.first, since: held.since }] : []
+    })
+  }
+
+  return { stop, waitingBuilds }
 }

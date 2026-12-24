@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { mock, test } from 'node:test'
 import {
   v1ExtensionComputerBuildSchema, v1ExtensionComputerFoundSchema, v1ExtensionComputerListSchema, v1ExtensionComputerRequestedSchema,
-  v1ExtensionComputerStatusSchema, v1ExtensionTestBuildCheckSchema,
+  v1ExtensionComputerStatusSchema, v1ExtensionTestBuildCheckSchema, v1NotificationFeedSchema,
 } from '@haku/contracts'
 import { packExtensionFile } from '@haku/extension-host/extension-file'
 import { sha256 } from '@haku/extension-host/release'
@@ -214,4 +214,25 @@ test('a session ends by itself, and with Developer mode', options, async t => {
   await until(async () => (await lines()).length === 4)
   assert.deepEqual(await lines(), ['start', 'end', 'start', 'end'])
   assert.equal((await computers())[0].live, false)
+})
+
+test('the Owner is told about a build that waits, once for the same ask', options, async t => {
+  const { allow, call, connect, developer } = await setup(t)
+  const tray = async () => v1NotificationFeedSchema.parse(await call('GET', '/notifications')).items.filter(item => item.kind === 'extensionBuildWaiting')
+  await developer()
+  const mac = await connect()
+  assert.deepEqual(await tray(), [])
+  await mac.build(release({ module: moduleWriting('one') }), 202)
+  const [first] = await tray()
+  assert.deepEqual([first.extension, first.computer, first.first, first.unread], [{ id: 'example.buses', label: 'Buses', repository }, 'macbook-pro', true, true])
+  const second = release({ module: moduleWriting('two') })
+  await mac.build(second, 202)
+  assert.equal((await tray())[0].id, first.id, 'Another save asking for the same is not news.')
+  await allow(second)
+  assert.deepEqual(await tray(), [])
+  await mac.build(release({ module: moduleWriting('three'), runtime: { network } }), 202)
+  const [wider] = await tray()
+  assert.deepEqual([wider.first, wider.id === first.id], [false, false])
+  await call('PUT', '/extensions/developer-mode', { enabled: false })
+  assert.deepEqual(await tray(), [])
 })

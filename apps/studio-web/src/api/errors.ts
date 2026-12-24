@@ -142,6 +142,8 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "Some published displays use widgets or photos this release no longer offers. Change and publish those displays, then update."
     case "DEVELOPER_MODE_OFF":
       return "Developer mode is off. Turn it on under Extensions › Sources."
+    case "TOO_MANY_COMPUTERS":
+      return "Haku has reached its limit of connected computers. Remove one first."
     case "INVALID_EXTENSION_FILE":
       return "This isn’t a file that haku pack made, or it’s damaged. Pack the extension again."
     case "EXTENSION_ID_RESERVED":
