@@ -171,7 +171,7 @@ export async function connectRuntimeModule(
     : connection.runtimeModule?.name === name ? connection.runtimeModule : options.runtimeModules?.get(name)
   // Off, or not registered: the connection can't work until the Owner fixes it, so don't retry quickly.
   if (!definition) throw new EndpointError('restrictedEndpoint')
-  const ingress = createProviderIngress(connection.capabilities, connection.onRejected)
+  const ingress = createProviderIngress(connection.capabilities, reject)
   const lifetime = new AbortController()
   const signal = lifetime.signal
   let baseline = false
@@ -198,6 +198,17 @@ export async function connectRuntimeModule(
   function log(level: string, message: string) {
     logs.push({ at: new Date().toISOString(), level, message })
     if (logs.length > logLines) logs.shift()
+  }
+
+  /** Counts reports Haku refused, and logs each reason once: the next refresh would repeat it. */
+  const refusals = new Set<string>()
+  function reject(count: number, problems: string[]) {
+    connection.onRejected?.(count)
+    for (const problem of problems) {
+      if (refusals.has(problem) || refusals.size >= logLines) continue
+      refusals.add(problem)
+      log('error', `Report refused: ${problem}`.slice(0, 500))
+    }
   }
 
   /** The key or the sign-in no longer works, so the connection stops until the Owner replaces it. */
@@ -349,7 +360,7 @@ export async function connectRuntimeModule(
         // A bad answer to one batch is the module's problem, not the connection's: count it and go on.
         if (!result.error) await report(result.value).catch(error => {
           if (!(error instanceof RuntimeModuleError)) throw error
-          connection.onRejected?.(1)
+          reject(1, [error.message])
         })
         // The module may have opened a connection itself.
         if (!events.some(({ type }) => type === 'open') && follow()) again = true
@@ -371,7 +382,7 @@ export async function connectRuntimeModule(
       }
       out.push({ key, capability, reportedAt, availability: report === null ? 'unavailable' : 'ready', value: report as Observation['value'] })
     }
-    if (dropped) connection.onRejected?.(dropped)
+    if (dropped) reject(dropped, ['each one needs a key, a capability and a value that is an object or null.'])
     return out
   }
 

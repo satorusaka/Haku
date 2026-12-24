@@ -23,6 +23,7 @@ type Action =
   | 'integration.disable' | 'integration.runtime-location' | 'integration.certificate-trust' | 'integration.certificate-forget' | 'integration.oauth-sign-in' | 'integration.oauth-sign-out' | 'integration.reconnect' | 'integration.replace' | 'integration.retire'
   | 'extension.source.add' | 'extension.source.remove' | 'extension.github.connect' | 'extension.github.disconnect' | 'extension.install' | 'extension.update' | 'extension.rollback' | 'extension.remove'
   | 'extension.update-policy' | 'extension.skip' | 'extension.developer-mode' | 'extension.test-build'
+  | 'extension.computer.add' | 'extension.computer.remove' | 'extension.live.start' | 'extension.live.end'
   | 'widget.stage' | 'widget.activate' | 'widget.retire'
 
 export type AuditActor = { actorType: ActorType; actorId: string | null; requestId: string }

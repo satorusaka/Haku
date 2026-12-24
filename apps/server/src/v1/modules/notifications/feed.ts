@@ -7,6 +7,7 @@ import { validate } from '../../http.ts'
 import { requireSession } from '../identity/http.ts'
 import { listDisplayRequests } from '../displays/display-requests.ts'
 import { noticeStudio } from '../studio/changes.ts'
+import type { WaitingBuild } from '../extensions/computers.ts'
 import { effectivePolicySql } from '../extensions/updates.ts'
 
 // Studio's notification tray (HAK-408, doc 01 in P-HAK-13). The server sends facts and Studio writes the words.
@@ -27,7 +28,7 @@ const visibleDisplays = `
     SELECT FROM haku_v1.space_memberships AS membership WHERE membership.account_id = $1 AND membership.space_id = space.id))
 `
 
-export async function readNotificationFeed(pool: Pool, account: { id: string; role: 'owner' | 'editor' }) {
+export async function readNotificationFeed(pool: Pool, account: { id: string; role: 'owner' | 'editor' }, waitingBuilds: () => Promise<WaitingBuild[]>) {
   const { rows: [marker] } = await pool.query<{ readThrough: Date }>(
     'SELECT read_through AS "readThrough" FROM haku_v1.account_notification_reads WHERE account_id = $1', [account.id],
   )
@@ -96,7 +97,13 @@ export async function readNotificationFeed(pool: Pool, account: { id: string; ro
     ORDER BY extension.candidate_seen_at DESC LIMIT ${feedLimit}
   `) : { rows: [] }
 
+  const builds = owner ? await waitingBuilds() : []
+
   const events: V1Notification[] = [
+    ...builds.map(build => ({
+      id: `extension-build:${build.computerId}:${Date.parse(build.since)}`, at: build.since, unread: unread(new Date(build.since)), kind: 'extensionBuildWaiting' as const,
+      extension: { id: build.extension.id, label: build.extension.title, repository: build.extension.repository }, computer: build.computer, first: build.first,
+    })),
     ...updateEvents.map(row => ({
       id: `extension-event:${row.id}`, at: row.at.toISOString(), unread: unread(row.at),
       kind: row.kind === 'updated' ? 'extensionUpdated' as const : 'extensionRolledBack' as const,
@@ -127,8 +134,8 @@ export async function readNotificationFeed(pool: Pool, account: { id: string; ro
   return { items, unreadCount: items.filter(item => item.unread).length, readThrough: readThrough?.toISOString() ?? null }
 }
 
-export function registerNotificationRoutes(app: FastifyInstance, pool: Pool) {
-  app.get('/api/v1/notifications', async request => readNotificationFeed(pool, await requireSession(pool, request)))
+export function registerNotificationRoutes(app: FastifyInstance, pool: Pool, waitingBuilds: () => Promise<WaitingBuild[]>) {
+  app.get('/api/v1/notifications', async request => readNotificationFeed(pool, await requireSession(pool, request), waitingBuilds))
 
   // Mark all read: the marker only moves forward, and never past now.
   app.put('/api/v1/notifications/read', { bodyLimit: 1024 }, async (request, reply) => {

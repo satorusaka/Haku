@@ -115,8 +115,8 @@ export const v1ExtensionTestBuildCheckSchema = releaseContents.extend({
 export type V1ExtensionTestBuildCheck = z.infer<typeof v1ExtensionTestBuildCheckSchema>
 export const v1ExtensionDeveloperModeSchema = z.object({ enabled: z.boolean() })
 
-/** An unpublished build installed from a file (HAK-600). */
-const testBuild = z.object({ file: z.string().min(1).max(120), uploadedAt: z.iso.datetime() })
+/** An unpublished build installed from a file (HAK-600), or sent by `haku dev` on the computer named (HAK-619). */
+const testBuild = z.object({ file: z.string().min(1).max(120), uploadedAt: z.iso.datetime(), computer: z.string().min(1).max(120).nullable() })
 const installation = z.object({
   /** Null until a test build's extension is installed from GitHub. */
   githubId: githubId.nullable(),

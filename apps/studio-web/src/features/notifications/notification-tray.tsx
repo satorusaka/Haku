@@ -159,6 +159,11 @@ export function trayItem(notification: V1Notification, review: (code: string) =>
         title: notification.reason === "releaseRemoved" ? `${notification.extension.label} ${notification.version} was withdrawn`
           : `${notification.extension.label} ${notification.version} is available`,
         to: owner ? extensionsPage(notification.extension) : undefined, detail: updateReason(notification.reason) }
+    case "extensionBuildWaiting":
+      // One that isn't installed yet has no page, so its Review is with the computers.
+      return { ...base, icon: PuzzleIcon, tone: "attention", title: `${notification.extension.label} ${notification.first ? "is ready to try" : "needs new access"}`,
+        to: owner ? notification.first ? "/extensions/sources" : extensionsPage(notification.extension) : undefined,
+        detail: notification.first ? `The build from ${notification.computer} waits for you to install it.` : `The newest build from ${notification.computer} waits for you to allow it.` }
     case "displayHeldBack":
       return { ...base, icon: DisplayIcon, tone: "attention", title: `${notification.display.name} kept ${notification.widget.label} ${notification.kept}`,
         to: `/displays/${notification.display.id}/editor`,

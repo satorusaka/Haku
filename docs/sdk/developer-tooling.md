@@ -11,8 +11,11 @@ See the [widget SDK](widgets/README.md) for how widgets are written.
 | `haku build` | Writes `haku-extension.json` and `release/`, digests included |
 | `haku preview` | Draws every widget at every size with Haku's renderer in dark, light and tinted, and follows edits |
 | `haku dev` | Runs the module in the sandbox against its real service |
+| `haku dev --server` | Sends each save to [your own Haku](getting-started.md#7-try-it-on-your-own-haku), so your displays follow it |
 | `haku pack` | Writes one `.haku` file to [try on your own Haku](getting-started.md#7-try-it-on-your-own-haku) before publishing |
 | `haku verify` | Checks the committed files match the source, the release is valid, the module starts and every widget fits |
+
+`haku dev --server <address>` builds in a process of its own after each save and sends the newest build, one at a time. It keeps its access in `computers.json` in `~/.config/haku` (`%APPDATA%\haku` on Windows, or `HAKU_CONFIG_DIR`), readable only by you. It needs HTTPS and trusts the certificates your system trusts, plus any in `NODE_EXTRA_CA_CERTS`.
 
 `haku-sdk/testing` runs a module in the same sandbox inside a test, with made-up answers and a clock the test sets.
 

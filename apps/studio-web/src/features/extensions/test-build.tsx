@@ -13,12 +13,13 @@ import { cn } from "@/lib/utils"
 import { useMediaQuery } from "@/shell/use-media-query"
 import {
   contentsLabel, extensionPath, releaseChanges, releaseWidgets, useCheckForUpdates, useCheckTestBuild, useDeveloperMode, useInstalledExtensions,
-  useInstalledWidgets, useInstallTestBuild, useAvailableUpdate, useSetDeveloperMode, type InstalledExtension, type TestBuildCheck,
+  useInstalledWidgets, useInstallTestBuild, useAvailableUpdate, useSetDeveloperMode, type InstalledExtension, type TestBuildCheck, type TestBuildSource,
 } from "./data"
+import { Computers } from "./computers"
 import { ExtensionIcon } from "./extension-icon"
 import { AccessRow, Fact, NewAccess, RollbackButton, UpdateNowButton, useDisplayNames } from "./lifecycle"
 import { CodeNotice, RuntimePermissions } from "./runtime-permissions"
-import { inset, Status } from "./updates"
+import { inset, UpdateStatus } from "./updates"
 
 const uploaded = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
 export const uploadedAt = (at: string) => uploaded.format(new Date(at))
@@ -42,26 +43,27 @@ function useUpload(onDone: (message: string) => void) {
         take(event.target.files?.[0])
         event.target.value = "" // so the same file can be chosen again after packing it anew
       }} />
-      {file && check.data && <TestBuildDialog key={check.data.manifestDigest} file={file} check={check.data} open={open} onOpenChange={setOpen}
+      {file && check.data && <TestBuildDialog key={check.data.manifestDigest} source={file} check={check.data} open={open} onOpenChange={setOpen}
         trigger={trigger} onDone={message => { setOpen(false); onDone(message) }} />}
-      {file && check.isError && <Refused file={file} error={check.error} open={open} onOpenChange={setOpen} trigger={trigger}
+      {file && check.isError && <Refused name={file.name} error={check.error} open={open} onOpenChange={setOpen} trigger={trigger}
         onChoose={() => input.current?.click()} />}
     </>,
   }
 }
 
-type DialogProps = { file: File; open: boolean; onOpenChange: (open: boolean) => void; trigger: RefObject<HTMLButtonElement | null> }
+type DialogProps = { open: boolean; onOpenChange: (open: boolean) => void; trigger: RefObject<HTMLButtonElement | null> }
 
-function Refused({ file, error, open, onOpenChange, trigger, onChoose }: DialogProps & { error: Error; onChoose: () => void }) {
+/** Why Haku can't install a build: a file, or one that waits on the computer named. */
+export function Refused({ name, error, open, onOpenChange, trigger, onChoose }: DialogProps & { name: string; error: Error; onChoose?: () => void }) {
   const phone = useMediaQuery("(width < 768px)")
   // The first issue names the file to fix, such as a widget on another format.
   const issue = error instanceof RequestError ? error.problem.issues?.[0] : undefined
   const affected = useDisplayNames(error instanceof RequestError ? error.problem.affectedDisplayIds : undefined)
   return <ResponsiveOverlay phone={phone} open={open} onOpenChange={onOpenChange} onOpenChangeComplete={() => {}} finalFocus={() => trigger.current}
-    title="Haku can’t install this file" description={file.name}
+    title={`Haku can’t install this ${onChoose ? "file" : "build"}`} description={name}
     footer={<>
       <Button variant="ghost" onClick={() => onOpenChange(false)}>Close</Button>
-      <Button variant="outline" onClick={onChoose}>Choose another file</Button>
+      {onChoose && <Button variant="outline" onClick={onChoose}>Choose another file</Button>}
     </>}>
     <Alert variant="error" role="alert"><StudioIcon icon={AlertCircleIcon} aria-hidden />
       {/* A file haku pack didn't write has one issue, about the whole of it. */}
@@ -73,7 +75,7 @@ function Refused({ file, error, open, onOpenChange, trigger, onChoose }: DialogP
 }
 
 /** The messages for published releases speak of GitHub and publishers; a file is the Owner's own. */
-function fileProblem(error: Error) {
+export function fileProblem(error: Error) {
   switch (error instanceof RequestError ? error.problem.code : undefined) {
     case "INVALID_EXTENSION_MANIFEST":
     case "INVALID_EXTENSION_ARTIFACT":
@@ -87,6 +89,8 @@ function fileProblem(error: Error) {
       return "It changes a capability that a published version defined. Give the changed one a new name, such as .v2."
     case "EXTENSION_SECRET_REDEFINED":
       return "It would send a secret you entered somewhere new. Ask for a new setting instead."
+    case "EXTENSION_RELEASE_CHANGED":
+      return "A newer build arrived. Check it and try again."
     case "EXTENSION_UPDATE_BLOCKED":
       return "Displays use widgets or photos this build doesn’t have. Change and publish them first."
     default:
@@ -94,9 +98,10 @@ function fileProblem(error: Error) {
   }
 }
 
-function TestBuildDialog({ file, check, open, onOpenChange, trigger, onDone }: DialogProps & { check: TestBuildCheck; onDone: (message: string) => void }) {
+export function TestBuildDialog({ source, check, open, onOpenChange, trigger, onDone }: DialogProps & { source: TestBuildSource; check: TestBuildCheck; onDone: (message: string) => void }) {
   const phone = useMediaQuery("(width < 768px)")
   const install = useInstallTestBuild()
+  const computer = source instanceof File ? null : source.name
   const { manifest, replaces } = check
   const { title, version } = manifest
   const runsCode = Boolean(manifest.runtime)
@@ -124,7 +129,7 @@ function TestBuildDialog({ file, check, open, onOpenChange, trigger, onDone }: D
       <Button variant="jade" onClick={() => setNoticeAccepted(true)}>Continue</Button>
     </> : <>
       <Button variant="ghost" disabled={install.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
-      <Button variant="jade" loading={install.isPending} onClick={() => void install.mutateAsync({ file, check })
+      <Button variant="jade" loading={install.isPending} onClick={() => void install.mutateAsync({ source, check })
         .then(() => onDone(`${title} ${version} is installed.`), () => {})}>
         {replaces ? allow ? "Replace and allow" : "Replace" : allow ? "Install and allow" : "Install"}
       </Button>
@@ -132,7 +137,7 @@ function TestBuildDialog({ file, check, open, onOpenChange, trigger, onDone }: D
     {notice ? <CodeNotice /> : replaces ? <>
       {replaces.testBuild && <NewAccess version={version} items={check.runtimeWidening} />}
       <dl className="divide-y divide-haku-divider-subtle border-y border-haku-divider-subtle">
-        <Fact label="File">{file.name}</Fact>
+        <Fact label={computer ? "From" : "File"}>{source.name}</Fact>
         <Fact label="Version">{version}</Fact>
         <Fact label="Widgets">{changes.length ? changes.join(" · ") : current ? "Same widgets and sizes" : "Checking…"}</Fact>
         <Fact label="Displays">{displays.length ? `${displays.join(", ")} ${displays.length === 1 ? "changes" : "change"} right away` : "No published displays"}</Fact>
@@ -142,8 +147,8 @@ function TestBuildDialog({ file, check, open, onOpenChange, trigger, onDone }: D
     </> : <>
       <dl className="-mx-4">
         <DetailRow label="Adds" meta={check.widgets.map(widget => widget.title).join(", ") || undefined}>{contentsLabel(check.widgets.length, runsCode)}</DetailRow>
-        <DetailRow label="File" meta="Only install files you trust">{file.name}</DetailRow>
-        <DetailRow label="Updates">Only when you upload a new build</DetailRow>
+        <DetailRow label={computer ? "From" : "File"} meta={computer ? undefined : "Only install files you trust"}>{source.name}</DetailRow>
+        <DetailRow label="Updates">{computer ? "Each time you save" : "Only when you upload a new build"}</DetailRow>
       </dl>
       <RuntimePermissions manifest={manifest} />
     </>}
@@ -200,7 +205,7 @@ export function Developer({ installed }: { installed: InstalledExtension[] }) {
     <header className={cn("flex flex-wrap items-center gap-x-4 gap-y-3 py-5", inset)}>
       <div className="min-w-0 flex-1">
         <h2 id="developer-mode" className="text-sm font-medium">Developer mode</h2>
-        <p className="mt-1 text-sm text-haku-secondary">Install extensions from a file before they’re published.</p>
+        <p className="mt-1 text-sm text-haku-secondary">Try extensions before they’re published.</p>
       </div>
       <Switch aria-labelledby="developer-mode" checked={setMode.isPending ? setMode.variables : mode.data} disabled={setMode.isPending}
         onCheckedChange={checked => { setNotice(""); setMode.mutate(checked) }} />
@@ -215,13 +220,15 @@ export function Developer({ installed }: { installed: InstalledExtension[] }) {
         </Button>
       </div>}
       {notice && <p role="status" className="pt-2 text-sm text-haku-secondary">{notice}</p>}
+      {mode.data && <Computers onDone={setNotice} />}
+      {builds.length > 0 && <h3 className="mt-6 text-sm font-medium">Test builds</h3>}
       {builds.length > 0 && <ul aria-label="Test builds" className="divide-y divide-haku-divider-subtle">{builds.map(item => <li key={item.id} className="flex min-h-16 items-center gap-3 py-2.5">
         <ExtensionIcon size={32} manifest={item.manifest} />
         <span className="min-w-0 flex-1">
           <Link to={extensionPath(item.repository)} className="block truncate text-sm hover:underline">{item.manifest.title}</Link>
           <span className="block truncate text-xs text-haku-secondary">{uploadedAt(item.testBuild!.uploadedAt)}</span>
         </span>
-        <Status tone="info">Test build</Status>
+        <UpdateStatus extension={item} />
         <span className="min-w-14 text-end font-mono text-xs text-haku-secondary tabular-nums max-sm:hidden">{item.activeVersion}</span>
       </li>)}</ul>}
     </div>}
