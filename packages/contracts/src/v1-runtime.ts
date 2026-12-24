@@ -107,6 +107,8 @@ export const v1CommandRequestSchema = z.strictObject({
   action: v2ActionNameSchema,
   /** For a list input (HAK-482): the bound resource of the entry whose control sent it. */
   resourceId: id.toLowerCase().optional(),
+  /** For a button on a list's row (HAK-616): the row's key, so commands for different rows never replace each other. */
+  row: z.string().min(1).max(256).optional(),
   // Checked against the bound capability's argument schema by the server.
   args: z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/), z.union([z.string().max(4096), z.number(), z.boolean(), z.null()]))
     .refine(args => Object.keys(args).length <= 8, 'An action takes at most 8 arguments.'),

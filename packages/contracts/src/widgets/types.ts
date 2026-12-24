@@ -212,7 +212,7 @@ export type WidgetNode = WidgetCommon & (
     /** 2 puts a figure space before a one-digit number, so columns line up on the last digit (v2's pad). */ pad?: 2 }
   /** A categorical bar: a slot 0–7, or a calendar colour such as `item.color` (HAK-371). `tinted: 'keep'` as `tone`'s (HAK-439). */
   | { type: 'strip'; index: WidgetExpr; tinted?: 'keep' }
-  | ({ type: 'button'; args?: Record<string,WidgetScalar>; value?: WidgetRef; arg?: string; sendValue?: boolean; plain?: boolean; emphasis?:'accent'|'muted'|'subdued'
+  | ({ type: 'button'; /** The command's arguments. In a list's row one may read the row, such as `$item.id` (HAK-616). */ args?: Record<string,WidgetScalar | WidgetRef>; value?: WidgetRef; arg?: string; sendValue?: boolean; plain?: boolean; emphasis?:'accent'|'muted'|'subdued'
     /**
      * A host-drawn filled button (HAK-310, HAK-602): `round` a 44-unit circle, `pill` a 30-unit capsule around its icon and
      * label, `wide` a 30-unit capsule that shares the row's free width. The fields below style a shaped button only.
@@ -310,12 +310,19 @@ export type WidgetNode = WidgetCommon & (
       columns?: number }
   /** A bar from `from` to `to` on a track running `min` to `max`, as v2's forecast bars (HAK-313). */
   | { type: 'span'; from: WidgetRef; to: WidgetRef; min: WidgetRef; max: WidgetRef }
-  | { type: 'fitList'; source: WidgetRef; limit: number; row: WidgetNode; groupBy?: WidgetRef; heading?: WidgetNode; empty?: WidgetNode; where?: WidgetRef; end?: WidgetRef; sortBy?:WidgetRef; leading?:WidgetNode; emptyDay?:WidgetNode; remainderBy?:WidgetRef; /** `keep`: the "N more" marks keep their paints when tinted, as `tone`'s (HAK-439). */ remainderTinted?:'keep'; remainderNoun?:{one:string; other:string}; /** Rows matching these conditions come first, in their order (HAK-346). */ pin?:WidgetPredicate[]; /** Only rows matching these conditions (HAK-346). */ filter?:WidgetPredicate[]; /** `false` leaves out the "N more" line, for a face too small to spare it, such as a 2×1 board. */ remainder?:false;
+  /**
+   * Where the layout's paged list draws its arrows and count, such as in a header, in place of the line under its rows
+   * (HAK-616). It takes no room while every row fits on one page.
+   */
+  | { type: 'pager'; /** Leave out the "1–4 of 6" beside the arrows. */ count?: false }
+  | { type: 'fitList'; source: WidgetRef; limit: number; row: WidgetNode;
+    /** The field that tells rows apart, such as `$item.id`: a row with buttons needs one, so their state follows the row (HAK-616). */
+    key?: WidgetRef; groupBy?: WidgetRef; heading?: WidgetNode; empty?: WidgetNode; where?: WidgetRef; end?: WidgetRef; sortBy?:WidgetRef; leading?:WidgetNode; emptyDay?:WidgetNode; remainderBy?:WidgetRef; /** `keep`: the "N more" marks keep their paints when tinted, as `tone`'s (HAK-439). */ remainderTinted?:'keep'; remainderNoun?:{one:string; other:string}; /** Rows matching these conditions come first, in their order (HAK-346). */ pin?:WidgetPredicate[]; /** Only rows matching these conditions (HAK-346). */ filter?:WidgetPredicate[]; /** `false` leaves out the "N more" line, for a face too small to spare it, such as a 2×1 board. */ remainder?:false;
     /**
      * Only rows whose day (of `sortBy`, else `groupBy`; one under way counts as today) is within this many days from
      * today, 1–31, such as v2's Calendar agenda of the next 1, 3 or 7 days (HAK-354). A ref that reads 0 keeps every day.
      */
-    days?: number | WidgetRef; /** `scroll` loops rows that don't fit like the marquee instead of fitting them (HAK-347): pinned rows stay, the rest pause at the top, scroll up past the end and round to the top again; no "N more" line and no marquee inside. Reduced motion and Low power fit rows as usual. */ overflow?:'scroll' }
+    days?: number | WidgetRef; /** `scroll` loops rows that don't fit like the marquee instead of fitting them (HAK-347): pinned rows stay, the rest pause at the top, scroll up past the end and round to the top again; no "N more" line and no marquee inside. Reduced motion and Low power fit rows as usual. `page` shows whole rows a page at a time, with arrows when they don't all fit (HAK-616). */ overflow?:'scroll' | 'page' }
 )
 /** What a history input asks for. The server negotiates it against the source and the kind's cap (doc 16). */
 /**

@@ -14630,6 +14630,12 @@
               ],
               "maxLength": 4096
             }
+          },
+          "row": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "The key of the list row whose button sent the command. Commands for different rows don't replace or hold up each other."
           }
         },
         "required": [

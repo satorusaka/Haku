@@ -373,8 +373,15 @@ export function choice(value: WidgetRef, action: WidgetAction, options: Omit<Nod
 
 type Fields = Readonly<Record<string, WidgetRef>>
 type Select = (item: Fields) => WidgetRef
+/**
+ * The arrows and "1–4 of 6" of the layout's paged list, placed where you want them, such as in a header, in place of the
+ * line under its rows (HAK-616). It takes no room while every row fits on one page.
+ */
+export const pager = (options: { count?: false } = {}): WidgetNode => record({ type: 'pager', ...options })
 export function fitList(source: WidgetRef, options: {
   limit: number
+  /** The field that tells rows apart, such as an id. A row with buttons needs one, so their state follows the row (HAK-616). */
+  key?: Select
   row: (item: Fields) => WidgetNode
   where?: Select
   /** Rows matching these conditions come first, each part in its order, such as favourite services (HAK-346). */
@@ -390,8 +397,11 @@ export function fitList(source: WidgetRef, options: {
   remainderNoun?: NodeOf<'fitList'>['remainderNoun']
   /** `false` leaves out the "N more" line, for a face too small to spare it. */
   remainder?: false
-  /** `scroll` loops rows that don't fit, as the marquee does, in place of the "N more" line (HAK-347). */
-  overflow?: 'scroll'
+  /**
+   * `scroll` loops rows that don't fit, as the marquee does, in place of the "N more" line (HAK-347). `page` shows whole
+   * rows a page at a time, with arrows when they don't all fit (HAK-616).
+   */
+  overflow?: 'scroll' | 'page'
   /**
    * Only rows whose day (of `sortBy`, else `groupBy`) falls in the next `days` days, today first; a row under way counts
    * as today's. 1–31, or a setting such as a Days choice, where 0 keeps every day (HAK-354).
@@ -405,6 +415,7 @@ export function fitList(source: WidgetRef, options: {
   const item = new Proxy<Fields>({}, { get: (_, name) => reference(`$item.${String(name)}`) })
   return record({
     type: 'fitList', source, limit: options.limit, row: options.row(item),
+    ...(options.key ? { key: options.key(item) } : {}),
     ...(options.end ? { end: options.end(item) } : {}),
     ...(options.where ? { where: options.where(item) } : {}),
     ...(options.pin ? { pin: options.pin(item) } : {}),
@@ -412,7 +423,7 @@ export function fitList(source: WidgetRef, options: {
     ...(options.sortBy ? { sortBy: options.sortBy(item) } : {}),
     ...(options.remainderNoun ? { remainderNoun:options.remainderNoun } : {}),
     ...(options.remainder === false ? { remainder:false as const } : {}),
-    ...(options.overflow === 'scroll' ? { overflow:'scroll' as const } : {}),
+    ...(options.overflow ? { overflow:options.overflow } : {}),
     ...(options.days !== undefined ? { days:options.days } : {}),
     ...(options.remainderBy ? { remainderBy: options.remainderBy(item) } : {}),
     ...(options.remainderTinted === 'keep' ? { remainderTinted: 'keep' as const } : {}),
