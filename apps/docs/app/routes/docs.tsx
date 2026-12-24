@@ -1,9 +1,9 @@
 import { use } from 'react'
 import { useFumadocsLoader } from 'fumadocs-core/source/client'
-import { DocsLayout } from 'fumadocs-ui/layouts/docs'
-import { DocsBody, DocsDescription, DocsPage, DocsTitle, MarkdownCopyButton, ViewOptionsPopover } from 'fumadocs-ui/layouts/docs/page'
+import { DocsLayout } from 'fumadocs-ui/layouts/notebook'
+import { DocsBody, DocsDescription, DocsPage, DocsTitle, MarkdownCopyButton, ViewOptionsPopover } from 'fumadocs-ui/layouts/notebook/page'
 import components from 'fumadocs-ui/mdx'
-import { baseOptions } from '../layout.tsx'
+import { baseOptions, Guides } from '../layout.tsx'
 import { markdownUrl, repository, siteName } from '../site.ts'
 import { docsClient, source } from '../source.ts'
 import type { Route } from './+types/docs'
@@ -20,6 +20,8 @@ export async function loader({ params }: Route.LoaderArgs) {
   }
 }
 
+const action = 'rounded-[0.5625rem] bg-transparent'
+
 type PageProps = { path: string; url: string; title: string; description?: string }
 
 function Content({ path, url, title, description }: PageProps) {
@@ -28,15 +30,22 @@ function Content({ path, url, title, description }: PageProps) {
   const { toc } = use(page.load())
   const Body = page.body
   return (
-    <DocsPage toc={toc}>
+    <DocsPage toc={toc} breadcrumb={{ enabled: false }}
+      className="gap-0 p-0 *:max-w-none md:p-0 xl:p-0"
+      tableOfContent={{ container: { className: 'border-s px-6 pt-7 [&>h3]:eyebrow [&>h3>svg]:hidden' } }}
+      footer={{ className: 'mt-auto gap-0 border-y *:rounded-none *:border-0 *:p-4 md:*:px-10 md:*:py-5 [&>a+a]:border-s @max-lg:[&>a+a]:border-s-0 @max-lg:[&>a+a]:border-t' }}>
       <title>{`${title} · ${siteName}`}</title>
       <meta name="description" content={description} />
-      <DocsTitle>{title}</DocsTitle>
-      <DocsDescription>{description}</DocsDescription>
-      <div className="-mt-4 flex items-center gap-2 border-b pb-6">
-        <MarkdownCopyButton markdownUrl={markdownUrl(url)} />
-        <ViewOptionsPopover markdownUrl={markdownUrl(url)} githubUrl={`${repository}/blob/main/apps/docs/content/${path}`} />
-      </div>
+      <header className="flex flex-wrap items-end justify-between gap-5 border-b px-4 pt-7 pb-6 md:px-10">
+        <div>
+          <DocsTitle className="text-2xl leading-7 font-normal">{title}</DocsTitle>
+          <DocsDescription className="mt-1.5 mb-0 text-[0.9375rem]">{description}</DocsDescription>
+        </div>
+        <div className="flex items-center gap-2">
+          <MarkdownCopyButton markdownUrl={markdownUrl(url)} className={action} />
+          <ViewOptionsPopover markdownUrl={markdownUrl(url)} githubUrl={`${repository}/blob/main/apps/docs/content/${path}`} className={action} />
+        </div>
+      </header>
       <DocsBody><Body components={components} /></DocsBody>
     </DocsPage>
   )
@@ -44,5 +53,12 @@ function Content({ path, url, title, description }: PageProps) {
 
 export default function Docs({ loaderData }: Route.ComponentProps) {
   const { pageTree, ...page } = useFumadocsLoader(loaderData)
-  return <DocsLayout {...baseOptions()} tree={pageTree}><Content {...page} /></DocsLayout>
+  const options = baseOptions()
+  return (
+    <DocsLayout {...options} tree={pageTree} tabs={false} nav={{ ...options.nav, mode: 'top', children: <Guides className="max-lg:hidden" /> }}
+      containerProps={{ className: '[--fd-layout-width:100vw]' }}
+      sidebar={{ collapsible: false, className: 'border-e bg-shell', components: { Separator: ({ item }) => <p className="eyebrow mt-6 mb-1.5 px-2">{item.name}</p> } }}>
+      <Content {...page} />
+    </DocsLayout>
+  )
 }

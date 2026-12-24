@@ -1,17 +1,166 @@
-@import '@fontsource-variable/inter';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
 @import 'tailwindcss';
-@import 'fumadocs-ui/css/neutral.css';
+@import 'fumadocs-ui/css/lib/default-colors.css';
 @import 'fumadocs-ui/css/preset.css';
 
 @theme {
-  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+}
+
+@theme inline {
+  --color-shell: var(--shell);
+  --color-tertiary: var(--tertiary);
+  --color-cta: var(--cta);
+  --color-cta-hover: var(--cta-hover);
+  --color-cta-foreground: var(--cta-foreground);
+}
+
+/* Studio's colours, from apps/studio-web/src/styles.css, in Fumadocs' roles. */
+:root {
+  --canvas: #f9fafb;
+  --shell: #f6f7f8;
+  --raised: #f2f3f5;
+  --primary: #101214;
+  --secondary: #101214a3;
+  --tertiary: #10121499;
+  --divider: #10121414;
+  --selected: #1012140a;
+  --cta: #008668;
+  --cta-hover: #00755a;
+  --cta-foreground: #fff;
+}
+
+.dark {
+  --canvas: #0b0c0e;
+  --shell: #0b0c0e;
+  --raised: #18191c;
+  --primary: #fffffff5;
+  --secondary: #ffffffa3;
+  --tertiary: #ffffff7a;
+  --divider: #ffffff12;
+  --selected: #ffffff0d;
+  --cta: #4cd2ab;
+  --cta-hover: #6fe4bf;
+  --cta-foreground: #0b0c0e;
+}
+
+:root, .dark {
+  --color-fd-background: var(--canvas);
+  --color-fd-foreground: var(--primary);
+  --color-fd-muted: var(--raised);
+  --color-fd-muted-foreground: var(--secondary);
+  --color-fd-popover: var(--raised);
+  --color-fd-popover-foreground: var(--primary);
+  --color-fd-card: var(--raised);
+  --color-fd-card-foreground: var(--primary);
+  --color-fd-border: var(--divider);
+  --color-fd-primary: var(--primary);
+  --color-fd-primary-foreground: var(--canvas);
+  --color-fd-secondary: var(--raised);
+  --color-fd-secondary-foreground: var(--primary);
+  --color-fd-accent: var(--selected);
+  --color-fd-accent-foreground: var(--primary);
+  --color-fd-ring: var(--tertiary);
+}
+
+@utility eyebrow {
+  @apply font-mono text-xs font-normal tracking-[0.08em] uppercase text-tertiary;
 }
 
 html {
   scrollbar-gutter: stable;
+  background: var(--color-fd-background);
 }
 
 html > body[data-scroll-locked] {
   margin-right: 0 !important;
   --removed-body-scroll-bar-size: 0 !important;
+}
+
+body {
+  @apply antialiased;
+  font-feature-settings: 'ss01';
+}
+
+/* The top bar and the sidebar are Studio's shell. Fumadocs has no option for these. */
+#nd-subnav, #nd-nav > nav {
+  background: var(--shell);
+  backdrop-filter: none;
+}
+
+#nd-subnav [data-search-full], #nd-nav [data-search-full] {
+  @apply rounded-[0.625rem] bg-transparent;
+}
+
+#nd-subnav [data-header-body] {
+  @apply px-4;
+}
+
+#nd-sidebar a {
+  @apply rounded-[0.625rem] py-[0.4375rem] data-[active=true]:bg-fd-accent;
+}
+
+/* A guide's text: each section starts at a line that runs from edge to edge. */
+#nd-page .prose {
+  --inset: --spacing(4);
+  max-width: none;
+  padding: --spacing(7) var(--inset) --spacing(12);
+  font-size: 0.9375rem;
+  line-height: 1.65;
+
+  @variant md {
+    --inset: --spacing(10);
+  }
+
+  & > :not(h2) {
+    max-width: 46rem;
+  }
+
+  & > h2 {
+    margin: --spacing(10) calc(var(--inset) * -1) --spacing(3.5);
+    padding: --spacing(7) var(--inset) 0;
+    border-top: 1px solid var(--divider);
+    font-size: 1.125rem;
+
+    & + * {
+      margin-top: 0;
+    }
+  }
+
+  & > :first-child {
+    margin-top: 0;
+  }
+
+  & > h2:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  & :is(h2, h3, strong) {
+    font-weight: 500;
+  }
+
+  & :is(p, li) {
+    color: color-mix(in srgb, var(--primary) 84%, transparent);
+  }
+
+  & ol > li::marker {
+    @apply font-mono text-[0.8125rem] text-tertiary;
+  }
+
+  & :is(p, li, td) a {
+    font-weight: 400;
+    text-decoration-color: var(--tertiary);
+    text-underline-offset: 3px;
+  }
+
+  & :is(table, thead, th) {
+    background: transparent;
+  }
+
+  & :not(pre) > code {
+    @apply rounded-md border bg-fd-muted px-[0.3125rem] py-px text-[0.8125rem];
+  }
 }

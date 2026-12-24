@@ -20,7 +20,10 @@ export function Layout({ children }: { children: ReactNode }) {
       <body className="flex min-h-screen flex-col">
         <RootProvider search={{ SearchDialog: Search }}>
           {/* Until HAK-651 adds a version menu, the site has the docs of main only. */}
-          <Banner>These pages follow Haku’s development, so they can be ahead of the version you run.</Banner>
+          <Banner height="2.25rem" className="gap-2.5 border-b bg-shell text-xs font-normal whitespace-nowrap text-fd-muted-foreground sm:text-[0.8125rem]">
+            <span className="eyebrow rounded-[0.3125rem] border px-1.5 text-[0.6875rem] max-[22rem]:hidden">Next</span>
+            These pages can be ahead of the version you run.
+          </Banner>
           {children}
         </RootProvider>
         <ScrollRestoration />
