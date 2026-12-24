@@ -133,6 +133,21 @@ export function createDevices(options: DeviceOptions) {
     return { address: addresses[0], family: isIP(addresses[0]) as 4 | 6, port: portOf(url)!, hostname: bare(url.hostname), destination: `address:${setting}`, trustable: own }
   }
 
+  /** Checks a URL on any public website: https on its usual port, to a public address (HAK-614). */
+  async function checkPublic(url: URL): Promise<Destination> {
+    if (url.username || url.password) throw new Refused('Credentials in URLs are not allowed.')
+    const hostname = bare(url.hostname)
+    if (url.protocol !== 'https:') throw new Refused(`${url.host} is on the internet, so its address needs https.`)
+    if (url.port) throw new Refused(`Port ${url.port} is not allowed for ${hostname}.`)
+    if (isIP(hostname)) throw new Refused(`IP addresses are not allowed: ${url.hostname}`)
+    const addresses = await ownersAddresses(url, 'a website')
+    if (addresses.some(isNonPublic)) throw new Refused(`${hostname} resolves to a private or reserved address.`)
+    return { address: addresses[0], family: isIP(addresses[0]) as 4 | 6, port: 443, hostname, destination: hostname }
+  }
+
+  /** Whether the module may use this host with no more than its declaration: a public host it names, or the Owner's device. */
+  const declared = (url: URL) => publicHosts.has(bare(url.hostname)) || deviceFor(url) !== undefined
+
   /** Checks a URL and resolves the one address it may use. Throws `Refused` with a reason the module can read. */
   async function check(url: URL, publicProtocols: readonly string[] = ['https:']): Promise<Destination> {
     if (url.username || url.password) throw new Refused('Credentials in URLs are not allowed.')
@@ -216,7 +231,7 @@ export function createDevices(options: DeviceOptions) {
     })
   }
 
-  return { devices, deviceFor, check, checkAddress, open, addressOf, untrusted }
+  return { devices, deviceFor, check, checkAddress, checkPublic, declared, open, addressOf, untrusted }
 }
 export type Devices = ReturnType<typeof createDevices>
 

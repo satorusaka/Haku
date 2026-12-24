@@ -56,6 +56,7 @@ export function mergeGrant(grant: V1ExtensionRuntime | undefined, runtime: V1Ext
     local, location, sendTo, oauth,
     storageBytes: Math.max(grant.storageBytes, runtime.storageBytes),
     actions: grant.actions || runtime.actions,
+    pictures: runtime.pictures ?? grant.pictures,
     events: [...grant.events, ...runtime.events.filter(item => !grant.events.some(old => old.kind === item.kind))],
   }
 }

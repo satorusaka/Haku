@@ -30,10 +30,11 @@ Haku checks the block when it reads the release, and reports problems as issues 
 - A `local` device's `setting` is a non-secret setting, where the Owner types the address.
 - `sendTo` keys are secret settings, and each destination is a declared `network` host or `local:<setting>`.
 - `addresses` names each `addresses` setting whose links the module reads, and why. See [Private links](#private-links).
+- `pictures`, `{ "purpose" }`, lets pictures in a report be on any public website. See [Pictures](#pictures).
 - `location` is required when `connection.household` is set, and not allowed otherwise. It says `coarse` (rounded to about 1 km) or `precise`, and why.
 - The module is at most 1 MiB of UTF-8 JavaScript, and its digest must match. JSON connectors were retired (HAK-235), so a manifest with `connector` is invalid.
 
-Installing a release with a module needs `allowRuntime: true` in the request, which Studio sends from **Install and allow**; without it Haku answers `RUNTIME_CONSENT_REQUIRED` (422). An update asks again only when it widens what the module may do: a new host, device, protocol, port or MQTT topic, links the Owner enters, more precise location, a secret sent somewhere new, device control, or more storage. The release preview lists those under `runtimeWidening`, and Studio shows them as **New in** that version with **Update and allow**; until then the installed release keeps running. An update that keeps or narrows its permissions, or only changes the code, applies without asking. The first time, Studio shows a one-time notice that extensions can run code. Haku keeps the module with the release, so a connection always runs the module of the release the Owner installed. To use it, open **Add integration** in Studio: each installed extension with a module has its own card beside the built-in integrations, and its form asks only for a name and the extension's settings. Its address is `haku-runtime://<extension id>`, such as `haku-runtime://example.nas`, and it has no token, so the API takes no `credential` for it. Studio shows the connection as an Extension and lets the Owner rename it or change its settings, not its address. `HAKU_EXTENSION_RUNTIME=off` turns every module off.
+Installing a release with a module needs `allowRuntime: true` in the request, which Studio sends from **Install and allow**; without it Haku answers `RUNTIME_CONSENT_REQUIRED` (422). An update asks again only when it widens what the module may do: a new host, device, protocol, port or MQTT topic, links the Owner enters, pictures from any website, more precise location, a secret sent somewhere new, device control, or more storage. The release preview lists those under `runtimeWidening`, and Studio shows them as **New in** that version with **Update and allow**; until then the installed release keeps running. An update that keeps or narrows its permissions, or only changes the code, applies without asking. The first time, Studio shows a one-time notice that extensions can run code. Haku keeps the module with the release, so a connection always runs the module of the release the Owner installed. To use it, open **Add integration** in Studio: each installed extension with a module has its own card beside the built-in integrations, and its form asks only for a name and the extension's settings. Its address is `haku-runtime://<extension id>`, such as `haku-runtime://example.nas`, and it has no token, so the API takes no `credential` for it. Studio shows the connection as an Extension and lets the Owner rename it or change its settings, not its address. `HAKU_EXTENSION_RUNTIME=off` turns every module off.
 
 ## Run a module on your machine
 
@@ -98,6 +99,7 @@ The registry's `runtime` block is the server's own shape: `household` holds the 
 | `storageVersion` | Optional whole number naming the format of what the module keeps in `ctx.store`. Before an update Haku copies each connection's store; rolling back restores that copy unless both releases declare the same `storageVersion` (HAK-513). Raise it when the new code stores things the older code can't read. |
 | `actions` | Whether Haku calls `invoke` for display commands. |
 | `photos` | Photos the module offers for backgrounds and Photos widgets: `{ "picks", "search" }`. See [Photos](#photos). |
+| `pictures` | Pictures in a report may be on any public website: `{ "purpose" }`. See [Pictures](#pictures). |
 | `history` | Bounded history the module can fetch from its provider: one offer per kind, `{ "kind", "windows", "resolutions", "maxItems" }`. See [History from the provider](#history-from-the-provider). |
 | `live` | `true` when values arrive over the module's connections. Haku then doesn't call `refresh` on a timer. `"used"` does the same for only the resources in use. See [Live values](#live-values). |
 | `events` | Host event kinds the module may raise: `{ "kind", "suggests", "ends", "timeoutMs" }`. See [Events](#events). |
@@ -148,7 +150,7 @@ Haku saves changes within about a quarter of a second, keeps the newest for each
 
 `ctx` is the module's only way out:
 
-- `ctx.fetch(url, { method, headers, body })` returns `{ status, ok, headers, text(), json() }`. Redirects come back as responses; Haku doesn't follow them. Cookies are kept per origin inside Haku. Up to 4 requests in flight, 600 a minute with bursts of 300, 2 MiB and 10 s each.
+- `ctx.fetch(url, { method, headers, body })` returns `{ status, ok, headers, text(), json() }`. Redirects come back as responses; Haku follows them only for a [private link](#private-links). Cookies are kept per origin inside Haku. Up to 4 requests in flight, 600 a minute with bursts of 300, 2 MiB and 10 s each.
 - `ctx.readCalendar(url, { start, end, zone, maxItems, headers })` reads a calendar file. See [Calendar files](#calendar-files).
 - `ctx.secret(key)` returns a handle. Put it anywhere in a request, and Haku substitutes the value only for that setting's `sendTo` destinations. `ctx.hasSecret(key)` says whether the Owner filled it in, for one they may leave out.
 - `ctx.address(key, id)` stands for a private link the Owner saved. See [Private links](#private-links).
@@ -212,6 +214,7 @@ Some services give each person a secret link instead of a key, such as a calenda
 
 - `ctx.settings.calendars` is a list of `{ id, label, host }`. An `id` stays the same when the Owner renames the link or pastes a new one in its place, so use it as the resource's key.
 - `ctx.fetch(ctx.address('calendars', id))` asks for the link, and `ctx.readCalendar` takes it too. It must be the whole URL, with nothing added. The module never sees the link, and Haku removes it from errors and logs.
+- When a link has moved, Haku follows it, up to 5 times (HAK-614). On the internet it may lead to any public website over `https://`. A link on the home network stays at its host, and nothing on the internet can lead into it.
 - Haku stores links encrypted and never sends them back, to Studio either. A change to a link starts the module again; a new name doesn't.
 - A link may go anywhere the Owner points it: the internet, over https only, or their own network, over http or https, where the Owner can trust a self-signed certificate on the connection’s page. `webcal://` means https. Haku's own addresses are refused. Studio lists the permission as "Connects to the addresses you enter in Calendars".
 
@@ -334,8 +337,9 @@ A picture field may sit anywhere in a report, lists and maps included. `media.pl
 
 - **Displays never load the URL.** They get a path on the Haku server, or null when the picture can't be served, and Haku fetches it when a display asks. An image without a picture draws its fallback.
 - **The module's network rules apply.** The host must be a declared `network` host or a `local` device, and a secret handle in the URL, such as `?api_key=${ctx.secret('apiKey')}`, is filled in only where that setting may go. Headers can't be sent with a picture.
+- **Pictures on any website.** Some services, such as news feeds, keep pictures on hosts you can't list. Declare `"pictures": { "purpose": "Shows the pictures in your feeds" }` in `runtime`, and a picture may be on any public website over `https://` (HAK-614). The Owner approves it. Haku sends no headers, cookies or secrets there, follows up to 5 redirects, and never uses it to reach a private address. `ctx.fetch` still reaches only what you declared. A picture's address can hold anything the module knows, so declare this only when the hosts really can't be listed.
 - **Pictures don't use the module's rate limit.** Haku fetches four at a time for each connection, and the rest wait their turn.
-- **Size.** Haku accepts an answer of up to 2 MB with status 200 and an `image/` type, or one that doesn't say what it is. It re-encodes the picture as WebP of at most 512 pixels a side and keeps it for an hour after its last use. Ask the provider for a small version when it has one.
+- **Size.** Haku accepts an answer of up to 10 MB with status 200 and an `image/` type, or one that doesn't say what it is. It re-encodes the picture as WebP of at most 512 pixels a side and keeps it for an hour after its last use. Ask the provider for a small version when it has one.
 - **Report a new URL when the picture changes.** Only pictures in the current report load.
 
 The bytes never pass through the sandbox. In previews, `demo.picture.1` to `demo.picture.8` and `demo.cover` name sample pictures; a preview Haku makes from the schema uses them.
