@@ -565,11 +565,12 @@ test("an extension that runs on the server is added from Add integration, with n
   state.installed = [busExtension]
   await page.goto("integrations/new")
   const kinds = page.getByRole("list", { name: "Integrations to add" })
-  // Every provider is the same card: what it is, what it does and how many are connected (HAK-517).
+  // Every provider is the same card: what it is, what it does and how its connections are (HAK-517).
   const card = (title: string) => kinds.getByRole("listitem").filter({ has: page.getByRole("heading", { name: title }) })
   await expect(card("Bus arrivals").getByText("Next buses at the stops you choose, from LTA DataMall.")).toBeVisible()
   await expect(card("Bus arrivals").getByText("Extension", { exact: true })).toBeVisible()
-  await expect(card("Home Assistant").getByText("2 connected")).toBeVisible()
+  // One of the two Home Assistants is offline, and a problem shows before the count.
+  await expect(card("Home Assistant").getByText("Offline")).toBeVisible()
   await expect(page.getByRole("link", { name: "All extensions" })).toBeVisible()
   await capture(page, info, "K10a-add-integration-list")
   await kinds.getByRole("button", { name: "Connect Bus arrivals" }).click()

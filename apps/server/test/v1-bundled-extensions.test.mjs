@@ -103,6 +103,10 @@ test('a bundled extension is offered as built in, and isn’t one the Owner inst
   assert.deepEqual(items.map(item => [item.title, item.builtIn]), [['Home Assistant', true], ['Weather', true]])
   assert.deepEqual(items.map(item => item.credit), [null, { label: 'Open-Meteo', url: 'https://open-meteo.com/' }])
   assert.deepEqual(items.map(item => item.guide), [null, null])
+  // What each brings is known before it is connected.
+  assert.ok(items[0].capabilities.includes('climate.control.v1'))
+  assert.deepEqual(items.map(item => item.photos), [false, false])
+  assert.deepEqual(items[1].capabilities, ['weather.forecast.v1'])
   assert.deepEqual((await body('GET', '/extensions/installed')).items, [])
   // Haku updates it with itself, so nothing that manages an installed extension reaches it.
   await call('GET', `/extensions/installed/${id}`, undefined, 404)

@@ -237,7 +237,9 @@ test("live sidebar counts and collapsed tooltips follow collection totals", asyn
   const spaces = nav.getByRole("link", { name: "Spaces", exact: true })
   await expect(spaces).toHaveAccessibleDescription("1")
   await expect(nav.getByRole("link", { name: "Displays", exact: true })).toHaveAccessibleDescription("1")
-  await expect(nav.getByRole("link", { name: "Integrations", exact: true })).toHaveAccessibleDescription("0")
+  // Integrations opens to its own pages; an empty Connected shows no count.
+  await nav.getByRole("button", { name: "Integrations", exact: true }).click()
+  await expect(nav.getByRole("link", { name: "Connected", exact: true })).toBeVisible()
   await expect(nav.getByRole("link", { name: "People", exact: true })).toHaveAccessibleDescription("2")
   await expect(nav.getByRole("link", { name: "Activity", exact: true })).not.toHaveAttribute("aria-describedby")
   if (!desktop) return

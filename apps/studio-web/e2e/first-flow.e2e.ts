@@ -618,7 +618,8 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
   const api = `${origin}/api/v1`
   // Other scenarios may have added their own fixture connections first.
   const existing = (await (await page.request.get(`${api}/integrations`)).json()).items.length as number
-  await page.getByRole("link", { name: "Integrations" }).click()
+  await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Integrations" }).click()
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Connected" }).click()
   await expect(page.getByRole("heading", { name: "Connected", level: 1 })).toBeVisible()
   if (!existing) await expect(page.getByRole("heading", { name: "No integrations yet" })).toBeVisible()
   await page.getByRole("main").getByRole("link", { name: "Add integration" }).first().click()
@@ -956,7 +957,7 @@ test("Owner manages Spaces, resources are server-wide and Editors see only their
 test("Editor navigation and Server v1 keep integrations Owner-only", async ({ page }) => {
   test.skip(!editor.username, "Set the Editor credentials.")
   await signIn(page, editor)
-  await expect(page.getByRole("link", { name: "Integrations" })).toHaveCount(0)
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Integrations" })).toHaveCount(0)
   const requests: string[] = []
   page.on("request", request => {
     if (request.url().includes("/api/v1/integrations")) requests.push(request.url())
