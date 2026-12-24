@@ -1,5 +1,5 @@
 ---
-title: Charts
+title: Chart reference
 description: Charts, their marks and their scales.
 ---
 

@@ -1,6 +1,6 @@
 ---
 title: Build extensions
-description: What an extension can do, and where to read more.
+description: What an extension can do, and where to start.
 ---
 
 An extension adds widgets to Haku, and can connect a new service. You write it in TypeScript with [`haku-sdk`](https://www.npmjs.com/package/haku-sdk), in your own GitHub repository, and people install it from Studio.
@@ -8,16 +8,31 @@ An extension adds widgets to Haku, and can connect a new service. You write it i
 - **A widget** describes its layout, and Haku draws it in the display's theme and size.
 - **A module** is optional code that reads a service. Haku runs it in a sandbox, and it reaches only the hosts it names.
 
-[Make an extension](make-an-extension.md) goes from an empty folder to a published one.
+```sh
+npx haku-sdk init haku-air-quality
+```
 
-## Read more on GitHub
+[Make an extension](make-an-extension.md) goes from there to a published one.
 
-These pages are for people who work on Haku too, so parts of them go further than you need.
+## Find your way
 
-| Page | For |
+| To | Read |
 | --- | --- |
-| [Widgets](../../../../docs/sdk/widgets/README.md) | Everything a layout can hold |
-| [Widget examples](../../../../examples/widgets/README.md) | Widgets to borrow from |
-| [Runtime modules](../../../../docs/sdk/runtime-modules.md) | Secrets, devices on the home network, sockets, storage, actions and history |
-| [Extension releases](../../../../docs/sdk/extensions.md) | What Haku reads from your repository, versions and updates |
-| [Developer tools](../../../../docs/sdk/developer-tooling.md) | The `haku` commands |
+| Lay out a widget | [Widgets](widgets/index.md), then [Layout](widgets/layout.md) |
+| Show a list, a chart or a drawing | [Lists](widgets/lists.md), [Charts](widgets/charts.md), [Drawing](widgets/drawing.md) |
+| Add buttons, sliders and switches | [Controls](widgets/controls.md) |
+| Fill the whole screen | [Full pages and covers](widgets/full-page.md) |
+| Read a service | [Modules](modules/index.md), then [Requests](modules/requests.md) |
+| Ask for an API key or a sign-in | [Sign-in](modules/sign-in.md) |
+| Test it | [Test your module](modules/testing.md) |
+| Publish it | [Publish and update](releases.md) |
+| Look something up | [Widget reference](reference/widgets.md), [Module API](reference/modules.md), [Capabilities](reference/capabilities.md), [Commands](reference/commands.md) |
+
+## Extensions to learn from
+
+| | |
+| --- | --- |
+| [Air quality](../../../../examples/air-quality) | The one the guide builds |
+| [Sample metrics](https://github.com/satorusaka/haku-sample-metrics) | Charts and controls on made-up data |
+| [Singapore buses](https://github.com/satorusaka/haku-sg-bus-arrivals) | An API key, a list to search, and widgets at many sizes |
+| [Haku's own widgets](../../../../examples/widgets/README.md) | Every built-in widget's source |

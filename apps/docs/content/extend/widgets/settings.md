@@ -1,5 +1,5 @@
 ---
-title: Settings
+title: Widget settings
 description: What people can change about a widget in Studio.
 ---
 

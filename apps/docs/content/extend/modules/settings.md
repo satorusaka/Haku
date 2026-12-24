@@ -1,5 +1,5 @@
 ---
-title: Settings
+title: Connection settings
 description: What the Owner enters when they connect your extension.
 ---
 

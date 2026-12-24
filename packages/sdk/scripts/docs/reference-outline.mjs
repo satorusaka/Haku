@@ -3,7 +3,7 @@ const section = (title, names, text) => ({ title, names: names.split(' '), text 
 
 export const widgetPages = {
   'reference/widgets.md': {
-    title: 'Widgets and settings', description: 'The widget itself, its inputs, settings and tile.',
+    title: 'Widget reference', description: 'The widget itself, its inputs, settings and tile.',
     sections: [
       section('The widget', 'widget preview presets'),
       section('Inputs', 'input historyInput calendarInput'),
@@ -34,7 +34,7 @@ export const widgetPages = {
     ],
   },
   'reference/parts.md': {
-    title: 'Parts of a layout', description: 'Stacks, text, lists, controls and the drawer.',
+    title: 'Layout reference', description: 'Stacks, text, lists, controls and the drawer.',
     sections: [
       section('Layout', 'stack row column baseline grid cell fixed intrinsic flex rule'),
       section('Modifiers', 'modify padding frame background clip bleed overlay tone scaleToFill opensCover'),
@@ -49,11 +49,11 @@ export const widgetPages = {
     ],
   },
   'reference/charts.md': {
-    title: 'Charts', description: 'Charts, their marks and their scales.',
+    title: 'Chart reference', description: 'Charts, their marks and their scales.',
     sections: [section('Charts', 'chart sparkline lineChart'), section('Marks', 'plot'), section('Time and columns', 'windowTime itemsTime band hourOfDay weekday categories'), section('Values and colours', 'fit zeroBased fixedDomain steps verticalFade')],
   },
   'reference/drawing.md': {
-    title: 'Drawing', description: 'Scenes, their marks, and arithmetic on data.',
+    title: 'Drawing reference', description: 'Scenes, their marks, and arithmetic on data.',
     sections: [
       section('Scenes', 'scene sceneSize'), section('Marks', 'line rect circle arc path sceneText hand'),
       section('Groups', 'group rotate repeat index glide transform rotation scale'),

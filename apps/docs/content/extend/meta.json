@@ -1,1 +1,13 @@
-{ "title": "Build extensions", "root": true, "pages": ["index", "make-an-extension"] }
+{
+  "title": "Build extensions",
+  "root": true,
+  "pages": [
+    "index", "make-an-extension", "releases",
+    "---Widgets---",
+    "widgets/index", "widgets/layout", "widgets/text-and-icons", "widgets/lists", "widgets/controls", "widgets/charts", "widgets/drawing", "widgets/time-and-weather", "widgets/settings", "widgets/full-page", "widgets/preview-data",
+    "---Modules---",
+    "modules/index", "modules/requests", "modules/settings", "modules/sign-in", "modules/live", "modules/history-and-calendars", "modules/pictures", "modules/capabilities", "modules/testing",
+    "---Reference---",
+    "reference/widgets", "reference/parts", "reference/charts", "reference/drawing", "reference/modules", "reference/config", "reference/capabilities", "reference/testing", "reference/commands"
+  ]
+}

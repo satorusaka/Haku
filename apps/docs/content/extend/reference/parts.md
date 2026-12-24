@@ -1,5 +1,5 @@
 ---
-title: Parts of a layout
+title: Layout reference
 description: Stacks, text, lists, controls and the drawer.
 ---
 

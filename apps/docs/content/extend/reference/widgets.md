@@ -1,5 +1,5 @@
 ---
-title: Widgets and settings
+title: Widget reference
 description: The widget itself, its inputs, settings and tile.
 ---
 

@@ -163,4 +163,36 @@ body {
   & :not(pre) > code {
     @apply rounded-md border bg-fd-muted px-[0.3125rem] py-px text-[0.8125rem];
   }
+
+  & .example {
+    display: flex;
+    justify-content: center;
+    margin-bottom: --spacing(2.5);
+    padding: --spacing(7) --spacing(4);
+    border-radius: 0.75rem;
+    background: #e8e8eb;
+
+    & img {
+      width: auto;
+      max-width: 100%;
+      height: auto;
+      margin: 0;
+    }
+
+    & .example-dark {
+      display: none;
+    }
+
+    &:where(.dark, .dark *) {
+      background: #101113;
+
+      & .example-light {
+        display: none;
+      }
+
+      & .example-dark {
+        display: block;
+      }
+    }
+  }
 }

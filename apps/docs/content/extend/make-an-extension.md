@@ -68,7 +68,7 @@ const base = widget('demo.air-quality.level', '1.0.0', 'Air quality', [level], {
 export default preview(base, { reports: { level: { value: 12, unit: 'µg/m³', digits: 0 } } })
 ```
 
-`input` asks for a resource with a capability, here any number. `preview` holds made-up data, which the catalog and the loading skeleton draw. The [contract](../../../../docs/sdk/widgets/README.md) lists everything a layout can hold, and [examples/widgets](../../../../examples/widgets/README.md) has widgets to borrow from.
+`input` asks for a resource with a capability, here any number. `preview` holds made-up data, which the catalog and the loading skeleton draw. [Widgets](widgets/index.md) has the rest: more sizes, lists, charts and controls.
 
 ## 3. Write the module
 
@@ -102,7 +102,7 @@ export const { catalog, refresh } = defineRuntimeModule({
 })
 ```
 
-`catalog` lists what the Owner can pick for a widget. `refresh` reads the values of the ones in use. Haku blocks requests to hosts the extension doesn't declare. [Runtime modules](../../../../docs/sdk/runtime-modules.md) covers secrets, devices on the home network, sockets, storage, actions and history.
+`catalog` lists what the Owner can pick for a widget. `refresh` reads the values of the ones in use. Haku blocks requests to hosts the extension doesn't declare. [Modules](modules/index.md) covers secrets, devices on the home network, live values, controls and history.
 
 An extension with widgets only leaves this file and `runtime` out.
 
@@ -133,7 +133,7 @@ export default defineExtension({
 })
 ```
 
-`id` starts with a name of your own, and every widget key and capability name starts with it. `haku` is the oldest Haku the extension works on: see [Which Haku an extension works on](../../../../docs/sdk/extensions.md#which-haku-an-extension-works-on). Values the Owner has to enter go in `settings`. For an API key, add `apiKey` too: see [Signing in with an API key](../../../../docs/sdk/runtime-modules.md#signing-in-with-an-api-key). `defineCapability` adds a report shape Haku doesn't have; list it in `capabilities`.
+`id` starts with a name of your own, and every widget key and capability name starts with it. `haku` is [the oldest Haku](releases.md#the-oldest-haku) the extension works on. What the Owner has to enter, such as an API key, goes in [`settings`](modules/settings.md).
 
 ## 5. Look at it, and try it
 
@@ -142,7 +142,7 @@ npx haku preview                                             # every widget in a
 npx haku dev --household 1.29,103.85,Asia/Singapore          # the module against the real service
 ```
 
-`haku dev` prints what the module lists and reports, marks what Haku would refuse, and shows the requests it blocked. Put settings in a JSON file and pass `--settings settings.json`. Keep that file out of git.
+`haku dev` prints what the module lists and reports, marks what Haku would refuse, and shows the requests it blocked. [Commands](reference/commands.md#haku-dev) has its options.
 
 ## 6. Test the module
 
@@ -180,17 +180,7 @@ test('says so when the service is down', async t => {
 npx tsc && npx tsc -p src && node --test
 ```
 
-| Option | For |
-| --- | --- |
-| `settings` | What the Owner entered, secrets included. Use made-up ones. |
-| `household` | The home's location. |
-| `respond` | Answers each request with a `Response`. Throw to act out a service that can't be reached. |
-| `now`, `module.advance(ms)` | The time. It stands still until you move it. |
-| `store` | Pass an earlier module's `store` to test a restart. |
-| `signedIn` | The access token of a signed-in Owner. |
-| `route` | Where sockets go: a server your test runs. |
-
-`module` has `catalog`, `refresh`, `deliver` (what arrived on its connections), `invoke`, `search` and `history`. They throw a `ModuleError` when Haku would refuse the answer. Its `keyRejected` is the reason a module gave with `ctx.keyRejected`. `requests`, `refused`, `logs`, `events` and `calls` show what happened.
+[Test your module](modules/testing.md) has the rest: settings, time, restarts and sign-in.
 
 ## 7. Try it on your own Haku
 
@@ -221,4 +211,4 @@ npx haku verify
 
 `build` writes `haku-extension.json` and `release/`. Commit both. `verify` checks that they match your source, that Haku accepts them, that the module starts in the sandbox, and that every widget fits at every size a display can give it. Run it in CI too.
 
-Then push, and publish a GitHub release tagged `v1.0.0`, the `version` in `haku.config.ts`. People read the release's text in Studio before they update, so say what changed. In Studio, add the repository under **Extensions**. For the next release, raise `version`, and also the version of each widget you changed.
+Then push, and publish a GitHub release tagged `v1.0.0`, the `version` in `haku.config.ts`. In Studio, add the repository under **Extensions › Sources**. [Publish and update](releases.md) covers the next release.
