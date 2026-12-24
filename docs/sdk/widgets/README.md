@@ -261,7 +261,7 @@ rounded, serif and mono designs. Widgets cannot bring their own fonts. Studio's 
 - [Climate and Media controls](controls-proof.md)
 - [Package kinds and complications](complications.md)
 
-- [SDK overview](../overview.md), [current getting started](../getting-started.md), [presentation](../presentation.md), [extension packaging](../extension-packaging.md), [actions](../actions-and-permissions.md) and [developer tooling](../developer-tooling.md)
+- [SDK overview](../overview.md), [current getting started](../../../apps/docs/content/extend/make-an-extension.md), [presentation](../presentation.md), [extension packaging](../extension-packaging.md), [actions](../actions-and-permissions.md) and [developer tooling](../developer-tooling.md)
 - [Component framework](../../architecture/component-framework.md) and [MCP authoring](../../architecture/mcp-authoring.md)
 - Linear planning evidence · [Package](https://linear.app/haku-displays/document/12-sdk-widget-architecture-package-and-cutover-0262159aca60), [controls](https://linear.app/haku-displays/document/13-trusted-controls-and-binding-validation-d320fcc00281), [layout](https://linear.app/haku-displays/document/14-layout-adaptive-fitting-and-calendar-proofs-ab37ed83dff7) and [execution plan](https://linear.app/haku-displays/document/19-milestone-1-ui-foundations-implementation-plan-8430cf7e5fb7)
 - [Milestone 1 visual parity inventory](parity.md)

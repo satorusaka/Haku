@@ -10,4 +10,4 @@ Build and test extensions for [Haku](https://github.com/satorusaka/Haku) smart d
 | `haku-sdk/testing` | `startModule`, which runs that module in the same sandbox in your tests |
 
 `npx haku-sdk init my-extension` starts a new extension, and `npx haku help` lists the commands. Start with the
-[getting started guide](https://github.com/satorusaka/Haku/blob/main/docs/sdk/getting-started.md).
+[getting started guide](https://github.com/satorusaka/Haku/blob/main/apps/docs/content/extend/make-an-extension.md).

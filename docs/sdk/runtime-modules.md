@@ -6,7 +6,7 @@ A runtime module is a small JavaScript file that connects an outside service to 
 
 ## Ship a module in an extension
 
-Declare the module and what it may reach under `runtime` in `haku.config.ts`, and what the Owner enters under `settings` ([getting started](getting-started.md)). `haku build` writes both into `haku-extension.json`, where the settings are `connection.settings` and `module` has the built file's digest:
+Declare the module and what it may reach under `runtime` in `haku.config.ts`, and what the Owner enters under `settings` ([getting started](../../apps/docs/content/extend/make-an-extension.md)). `haku build` writes both into `haku-extension.json`, where the settings are `connection.settings` and `module` has the built file's digest:
 
 ```json
 "connection": {
@@ -38,7 +38,7 @@ Installing a release with a module needs `allowRuntime: true` in the request, wh
 
 ## Run a module on your machine
 
-`haku dev`, from [haku-sdk](getting-started.md), runs the module in the same sandbox, with the same request checker and limits, as Haku does (HAK-214). It builds the module from `haku.config.ts`, or takes a folder with a built release. Nothing is installed and no server is needed.
+`haku dev`, from [haku-sdk](../../apps/docs/content/extend/make-an-extension.md), runs the module in the same sandbox, with the same request checker and limits, as Haku does (HAK-214). It builds the module from `haku.config.ts`, or takes a folder with a built release. Nothing is installed and no server is needed.
 
 ```sh
 npx haku dev --settings settings.json --household 1.2857,103.8269,Asia/Singapore --refreshes 2

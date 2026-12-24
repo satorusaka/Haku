@@ -1,0 +1,1 @@
+{ "title": "Use Haku", "root": true, "pages": ["index", "---Set up---", "install", "reverse-proxy", "settings", "single-sign-on", "---Look after it---", "update", "back-up", "---Connect---", "weather-and-calendars"] }

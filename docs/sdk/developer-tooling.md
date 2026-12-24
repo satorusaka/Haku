@@ -2,17 +2,17 @@
 
 See the [widget SDK](widgets/README.md) for how widgets are written.
 
-[`haku-sdk`](getting-started.md) is one package with everything an extension's author needs, and nothing from a Haku checkout.
+[`haku-sdk`](../../apps/docs/content/extend/make-an-extension.md) is one package with everything an extension's author needs, and nothing from a Haku checkout.
 
 | Command | What it does |
 | --- | --- |
-| `haku init` | [Starts a new extension](getting-started.md#1-start-the-project) from a small one that works, with your name and repository in it |
+| `haku init` | [Starts a new extension](../../apps/docs/content/extend/make-an-extension.md#1-start-the-project) from a small one that works, with your name and repository in it |
 | `haku check` | Builds in memory and runs the server's own release check, with the line of your source each widget problem comes from |
 | `haku build` | Writes `haku-extension.json` and `release/`, digests included |
 | `haku preview` | Draws every widget at every size with Haku's renderer in dark, light and tinted, with every Material Symbols icon, and follows edits |
 | `haku dev` | Runs the module in the sandbox against its real service |
-| `haku dev --server` | Sends each save to [your own Haku](getting-started.md#7-try-it-on-your-own-haku), so your displays follow it |
-| `haku pack` | Writes one `.haku` file to [try on your own Haku](getting-started.md#7-try-it-on-your-own-haku) before publishing |
+| `haku dev --server` | Sends each save to [your own Haku](../../apps/docs/content/extend/make-an-extension.md#7-try-it-on-your-own-haku), so your displays follow it |
+| `haku pack` | Writes one `.haku` file to [try on your own Haku](../../apps/docs/content/extend/make-an-extension.md#7-try-it-on-your-own-haku) before publishing |
 | `haku verify` | Checks the committed files match the source, the release is valid, the module starts and every widget fits, with the line of your source each problem comes from |
 
 `haku dev --server <address>` builds in a process of its own after each save and sends the newest build, one at a time. It keeps its access in `computers.json` in `~/.config/haku` (`%APPDATA%\haku` on Windows, or `HAKU_CONFIG_DIR`), readable only by you. It needs HTTPS and trusts the certificates your system trusts, plus any in `NODE_EXTRA_CA_CERTS`.

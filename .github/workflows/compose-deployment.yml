@@ -9,6 +9,7 @@ on:
       - 'Dockerfile'
       - 'compose.yaml'
       - 'apps/**'
+      - '!apps/docs/**'
       - 'deploy/**'
       - 'extensions/**'
       - 'packages/**'
