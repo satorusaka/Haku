@@ -175,7 +175,9 @@
 "optional" | "preferred" | "required"
 "overlay"
 "padding"
+"page" | "scroll"
 "page" | "theme"
+"pager"
 "pair"
 "parts"
 "path"
@@ -197,7 +199,6 @@
 "scale"
 "scaleToFill"
 "scene"
-"scroll"
 "select"
 "shader"
 "slot"
@@ -248,7 +249,8 @@ true
 { accent, chip, header, marks, modifiers, month, outside, priority, redact, rows, slots, source, type, when }
 { accent, command, label, modifiers, priority, redact, style, type, when }
 { accent, content, lit, modifiers, priority, redact, ring, type, when }
-{ accent, days, empty, emptyDay, end, filter, groupBy, heading, leading, limit, modifiers, overflow, pin, priority, redact, remainder, remainderBy, remainderNoun, remainderTinted, row, sortBy, source, type, when, where }
+{ accent, count, modifiers, priority, redact, type, when }
+{ accent, days, empty, emptyDay, end, filter, groupBy, heading, key, leading, limit, modifiers, overflow, pin, priority, redact, remainder, remainderBy, remainderNoun, remainderTinted, row, sortBy, source, type, when, where }
 { accent, filled, label, level, modifiers, name, paint, priority, redact, size, spin, transition, type, when }
 { accent, from, max, min, modifiers, priority, redact, to, type, when }
 { accent, index, modifiers, priority, redact, tinted, type, when }

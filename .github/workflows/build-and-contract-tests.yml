@@ -21,7 +21,13 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: node packages/sdk/scripts/try-package.mjs "$(node packages/sdk/scripts/pack.mjs "$RUNNER_TEMP/haku-sdk")"
+      - run: node packages/sdk/scripts/pack.mjs "$RUNNER_TEMP/haku-sdk"
+      - run: node packages/sdk/scripts/try-package.mjs "$RUNNER_TEMP"/haku-sdk/*.tgz
+      # The oldest Node an author may have, as `engines` in package.json says.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22.18.0'
+      - run: node packages/sdk/scripts/try-package.mjs "$RUNNER_TEMP"/haku-sdk/*.tgz
   build-and-test:
     name: Build and test with PostgreSQL
     runs-on: ubuntu-latest

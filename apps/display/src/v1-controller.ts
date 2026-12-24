@@ -11,7 +11,7 @@ import type { V1DisplayView } from './v1View.ts'
 
 /** A widget's command: which placed widget, and the input, action and arguments its control asked for. */
 /** `resourceId`: the entry of a list input the command acts on (HAK-482). */
-export type DisplayCommand = { instanceId: string; inputKey: string; action: string; args: Record<string, number | boolean | string>; resourceId?: string }
+export type DisplayCommand = { instanceId: string; inputKey: string; action: string; args: Record<string, number | boolean | string>; resourceId?: string; /** The list row whose button sent it (HAK-616). */ row?: string }
 /**
  * A command the device did not carry out as asked. The widget drops what it showed and its state line shows the message
  * in the tone (doc 27), as v2's command outcome tags: FAILED is a danger, NO REPLY and MISMATCH warn, CANCELED is neutral.

@@ -1,13 +1,16 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { calendarColors, type WidgetNode } from '@haku/contracts/widgets'
 import { entries, fitPrefix, localDay, read, type Scope, type WidgetEnvironment } from './model.ts'
 import { itemTone } from './tones.ts'
 import { usePrefersReducedMotion } from './media.tsx'
 import { useMotionHost } from './motion.tsx'
 import { ScrollingList } from './scrolling-list.tsx'
+import { PagedList } from './paged-list.tsx'
 import { layoutRect, observeResize, screenScale } from './measure.ts'
 
 type ListNode = Extract<WidgetNode,{type:'fitList'}>
+/** What a row's buttons read as `$row` (HAK-616): the row's key and the id of its element. */
+export type ListRow = { key:string; id:string }
 type Props = {
   node:ListNode
   scope:Scope
@@ -17,9 +20,14 @@ type Props = {
   /** Civil date after the last day the list answers for: later items are outside its range. */
   until?:string
   render:(node:WidgetNode, scope:Scope, path:string)=>ReactNode
+  /** The tile takes input, so a paged list's arrows work. */
+  live?:boolean
 }
 
-export function FittedList({node,scope,env,path,complete,until,render}:Props) {
+/** The id of a keyed row's element, which describes its buttons. */
+export const rowId = (row:Scope) => (row.$row as ListRow | undefined)?.id
+
+export function FittedList({node,scope,env,path,complete,until,render,live}:Props) {
   const root = useRef<HTMLDivElement>(null)
   const heading = useRef<HTMLDivElement>(null)
   // HAK-347: a list that scrolls loops its rows at full motion; otherwise it fits them as usual.
@@ -35,6 +43,17 @@ export function FittedList({node,scope,env,path,complete,until,render}:Props) {
     const start = (row.$item as {start?:unknown} | undefined)?.start
     const day = typeof start === 'string' ? localDay(start,env) : undefined
     return !day || day < until
+  })
+  // A keyed row keeps its element, and its buttons their state, wherever it moves in the list.
+  const listId = useId()
+  const seen = new Map<string,number>()
+  const keyed = rows.slice(0,node.limit).map((entry,index) => {
+    const own = node.key && read(node.key,entry.row)
+    if (typeof own !== 'string' && typeof own !== 'number') return {...entry,id:String(index)}
+    const key = String(own), count = seen.get(key) ?? 0
+    seen.set(key,count+1)
+    const id = count ? key+' '+count : key
+    return {...entry,id,row:{...entry.row,$row:{key,id:listId+encodeURIComponent(id)} satisfies ListRow}}
   })
   const limit = Math.min(rows.length,node.limit)
   const empty = complete && rows.length === 0
@@ -102,6 +121,9 @@ export function FittedList({node,scope,env,path,complete,until,render}:Props) {
       {heading && node.heading && (!node.leading || key !== today) && <div className="hw-heading">{render(node.heading,row,path+'/heading')}</div>}
       {render(node.row,row,path+'/row')}
     </>}/>
+  if (node.overflow === 'page') return <PagedList path={path} rows={keyed} more={rows.length > limit || !complete} live={!!live} locale={env.locale}
+    empty={empty ? node.empty ? render(node.empty,listScope,path+'/empty') : null : undefined}
+    entry={row => render(node.row,row,path+'/row')}/>
   return <div className="hw-list" ref={root} data-path={path} data-visible={empty ? 0 : count} data-total={rows.length}
     data-coverage={complete ? 'complete' : 'partial'} data-overflow={empty ? false : overflow} data-compact={compact}
     data-list-leading={!!node.leading}>
@@ -112,7 +134,7 @@ export function FittedList({node,scope,env,path,complete,until,render}:Props) {
     </div>}
     {empty ? <div className="hw-list-empty">{node.empty && render(node.empty,listScope,path+'/empty')}</div> :
       <>
-        {rows.slice(0,limit).map(({row,key,heading},i)=><div className="hw-entry" key={i} hidden={i>=count}>
+        {keyed.map(({row,key,heading,id},i)=><div className="hw-entry" key={id} id={rowId(row)} hidden={i>=count}>
           {heading && node.heading && (!node.leading || key !== today) && <div className="hw-heading">
             {render(node.heading,row,path+'/heading')}
           </div>}

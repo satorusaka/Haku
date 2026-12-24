@@ -43,3 +43,15 @@
 /* A hairline under the pinned rows while the rest move, so the still rows read as held. */
 .hw-list > .hw-entry[data-pinned-end] { padding-block-end:calc(3 * var(--u)); margin-block-end:calc(3 * var(--u));
   border-block-end:1px solid color-mix(in srgb, currentColor 14%, transparent); }
+/* A paged list (HAK-616): whole rows, and a line under them with the count and arrows, unless the layout places those. */
+.hw .hw-list[data-paged] { flex:1 1 auto; overflow:hidden; }
+.hw-pager { display:flex; flex:none; align-items:center; gap:calc(10 * var(--u)); color:var(--hw-secondary); font-size:calc(12 * var(--u)); white-space:nowrap; }
+.hw .hw-pager[hidden], .hw .hw-list[data-paged] > .hw-entry[hidden] { display:none; }
+.hw-list > .hw-pager { justify-content:space-between; margin-block-start:auto; padding-block-start:calc(4 * var(--u)); }
+/* Small round buttons, 44 px between their centres so their targets don't overlap. */
+.hw-pager-arrows { display:flex; gap:max(calc(14 * var(--u)), calc(44px - 30 * var(--u))); }
+.hw-pager-count { font-variant-numeric:tabular-nums; }
+.hw[data-skeleton] .hw-pager { visibility:hidden; }
+/* Rows fade in when a page turns, not when the tile first draws. */
+.hw .hw-list[data-turned] > .hw-entry { animation:hw-fade-in var(--hw-dur-quick) var(--hw-ease-out) both; }
+.hw .hw-pager .hw-control[aria-disabled="true"] { opacity:.45; }

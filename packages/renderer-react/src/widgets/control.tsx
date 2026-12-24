@@ -8,6 +8,7 @@ import { warmthGradient } from './warmth.ts'
 import { useNumberGlide } from './control-glide.ts'
 import { readout } from './glide-math.ts'
 import { AppearContext, CountingContext } from './motion.tsx'
+import type { ListRow } from './fitted-list.tsx'
 import { useHold } from './held.ts'
 import { moveDuration, travelDuration } from './motion-tokens.ts'
 
@@ -26,6 +27,13 @@ type Props = {
   color?: string
 }
 
+/** A button's arguments, with those that read its row filled in; undefined while one of them has no value (HAK-616). */
+function buttonArgs(node: Extract<ControlNode,{type:'button'}>, scope: Scope): WidgetIntent['args'] | undefined {
+  if (node.sendValue !== undefined) return {[node.arg!]:node.sendValue}
+  const args = Object.entries(node.args ?? {}).map(([name,value]) => [name, read(value,scope)] as const)
+  return args.every(([,value]) => ['string','number','boolean'].includes(typeof value)) ? Object.fromEntries(args) as WidgetIntent['args'] : undefined
+}
+
 export function Control(props: Props) {
   const { node, resource, scope, onIntent } = props
   const policy = resolvePolicy(node.policy, resource?.policies?.[node.action.name])
@@ -36,7 +44,7 @@ export function Control(props: Props) {
   const actual = read(action?.value, scope)
   const ready = !!(resource?.availability === 'ready' && onIntent && action &&
     (node.type==='stepper' ? policy && (stepDomain(node,resource.report)?.index(actual) ?? -1)>=0 :
-      node.type === 'button' ? !node.disabled?.length || !conditionMatches(node.disabled,scope) : range ? limits && policy && (typeof actual === 'number' || actual == null) : typeof actual === 'boolean') && resource.actions.includes(action.action.name))
+      node.type === 'button' ? (!node.disabled?.length || !conditionMatches(node.disabled,scope)) && !!buttonArgs(node,scope) : range ? limits && policy && (typeof actual === 'number' || actual == null) : typeof actual === 'boolean') && resource.actions.includes(action.action.name))
   // A new binding starts over with fresh local state. Anything a state frame can change (actions, readiness, limits, the
   // policy) is read on each render instead: remounting on it dropped a drag in progress.
   return <Surface {...props} key={JSON.stringify([resource?.id,node.action,node.type,range])}
@@ -53,6 +61,8 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
   const [target,setTarget] = useState<number|boolean|string>()
   const [commandPending,setCommandPending] = useState(false)
   const sending = useRef(false)
+  // The list row this button is on: its key goes with the command, and its words describe the button.
+  const row = scope.$row as ListRow | undefined
   const press = useConfirm(node.type === 'button' ? node : undefined)
   const [draft,setDraft] = useState<number>()
   const [error,setError] = useState<string>()
@@ -135,7 +145,7 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
     return <Stepper node={node} domain={stepDomain(node,resource?.report ?? null)}
       state={state} send={send} delivery={policy?.send} visuals={children}>{content}</Stepper>
   }
-  if (node.type==='button') return <button ref={press.ref} type="button" className="hw-control" aria-label={node.label} data-appear={appeared || undefined}
+  if (node.type==='button') return <button ref={press.ref} type="button" className="hw-control" aria-label={node.label} aria-describedby={row?.id} data-appear={appeared || undefined}
     data-look={node.shape && (node.look ?? 'regular')} data-size={node.size} data-confirming={press.armed || undefined}
     data-color={node.color} style={color ? {'--hw-lit-key':color} as CSSProperties : undefined}
     onKeyDown={event => { if (node.confirm && event.repeat) event.preventDefault() }}
@@ -143,11 +153,12 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
     data-plain={node.plain} data-emphasis={node.emphasis} data-shape={node.shape} data-outset={node.outset} aria-disabled={!ready || undefined} aria-busy={busy} data-pending={busy}
     onClick={() => {
       if (!ready || busy || !onIntent || !stream.current || sending.current || !press.confirmed()) return
-      const args = node.sendValue !== undefined ? {[node.arg!]:node.sendValue} : node.args ?? {}
+      const args = buttonArgs(node,scope)
+      if (!args) return
       sending.current = true
       setCommandPending(true)
       setError(undefined)
-      stream.current.queue({input:node.action.input,action:node.action.name,args})
+      stream.current.queue({input:node.action.input,action:node.action.name,args,...(row ? {row:row.key} : {})})
     }}>{content}</button>
   if (node.type === 'toggle' || !range) {
     const action = switchAction

@@ -101,6 +101,7 @@ const node: z.ZodType<WidgetNode> = z.lazy(() => z.discriminatedUnion('type', [
       justify:z.enum(['start','center','end','between']).optional(),gap:length.optional(),fill:z.boolean().optional()}).optional() }),
   z.strictObject({ ...common, type:z.literal('alternatives'), children:z.array(node).min(2).max(developmentEnvelope.depth) }),
   z.strictObject({ ...common, type:z.literal('more'), outset:z.boolean().optional() }),
+  z.strictObject({ ...common, type:z.literal('pager'), count:z.literal(false).optional() }),
   z.strictObject({ ...common, type:z.literal('disc'), content:node, lit:expr.optional(), ring:ref.optional() }),
   z.strictObject({ ...common, type:z.literal('rule'), axis:z.enum(['horizontal','vertical']) }),
   z.strictObject({ ...common, type:z.literal('progress'), value:ref, total:ref, at:ref.optional(), running:equals.optional(), times:z.boolean().optional(),
@@ -118,7 +119,7 @@ const node: z.ZodType<WidgetNode> = z.lazy(() => z.discriminatedUnion('type', [
     pad: z.literal(2).optional(),
   }),
   z.strictObject({ ...control, type: z.literal('button'), value:ref.optional(), arg:name.optional(), sendValue:z.boolean().optional(),
-    args:z.record(name,scalar).optional(), ...buttonFace,
+    args:z.record(name,z.union([ref,scalar])).optional(), ...buttonFace,
     shape:z.enum(['round','pill','wide']).optional(), look:z.enum(['accent','regular','quiet','danger']).optional(), size:z.literal('small').optional(),
     color:name.optional(), confirm:z.union([z.literal(true), z.string().min(1).max(64)]).optional(), busy:conditions.optional(), disabled:conditions.optional(),
   }).refine(n => n.sendValue === undefined ? n.arg === undefined : n.args === undefined && !!n.arg && !!n.value),
@@ -157,9 +158,9 @@ const node: z.ZodType<WidgetNode> = z.lazy(() => z.discriminatedUnion('type', [
   }),
   z.strictObject({ ...common, type: z.literal('span'), from: ref, to: ref, min: ref, max: ref }),
   z.strictObject({
-    ...common, type: z.literal('fitList'), source: ref, limit: z.int().min(1).max(developmentEnvelope.items),
+    ...common, type: z.literal('fitList'), source: ref, key: ref.optional(), limit: z.int().min(1).max(developmentEnvelope.items),
     row: node, groupBy: ref.optional(), where: ref.optional(), end: ref.optional(), heading: node.optional(), empty: node.optional(),
-    sortBy:ref.optional(), leading:node.optional(), emptyDay:node.optional(), remainderBy:ref.optional(), remainderTinted:z.literal('keep').optional(), remainderNoun:z.strictObject({one:title,other:title}).optional(), remainder:z.literal(false).optional(), pin:conditions.optional(), filter:conditions.optional(), overflow:z.literal('scroll').optional(),
+    sortBy:ref.optional(), leading:node.optional(), emptyDay:node.optional(), remainderBy:ref.optional(), remainderTinted:z.literal('keep').optional(), remainderNoun:z.strictObject({one:title,other:title}).optional(), remainder:z.literal(false).optional(), pin:conditions.optional(), filter:conditions.optional(), overflow:z.enum(['scroll','page']).optional(),
     days:z.union([z.int().min(1).max(31),ref]).optional(),
   }),
 ]))
