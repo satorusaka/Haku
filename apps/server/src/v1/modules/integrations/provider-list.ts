@@ -1,6 +1,7 @@
 import { apiKeyScheme } from '@haku/contracts'
 import type { V1ExtensionManifest, V1IntegrationProvider } from '@haku/contracts'
 import type { Pool } from 'pg'
+import { extensionIconUrl } from '../extensions/icons.ts'
 import { addressSettings } from './connection-context.ts'
 import { homeAssistantExtension, providerKinds, providerOf } from './providers.ts'
 
@@ -36,7 +37,7 @@ export async function listProviders(pool: Pool): Promise<V1IntegrationProvider[]
   const replaced = extensions.some(({ manifest }) => manifest.id === homeAssistantExtension)
   const builtIn = providerKinds.map(kind => ({ kind, provider: providerOf(kind) }))
     .filter(({ provider }) => provider.execution === 'native' && !replaced).map(({ kind, provider }) => ({
-    id: provider.kind, kind, extensionId: null, title: provider.title, description: provider.description, icon: provider.icon,
+    id: provider.kind, kind, extensionId: null, title: provider.title, description: provider.description, icon: provider.icon, iconUrl: null,
     builtIn: true, connections: connections(provider.kind), credit: null, guide: null, endpoint: null,
     address: provider.address && { placeholder: provider.address.placeholder },
     signsInAtAddress: provider.signIn.includes('oauth-at-address'), token: provider.token, apiKey: null,
@@ -48,6 +49,7 @@ export async function listProviders(pool: Pool): Promise<V1IntegrationProvider[]
     const [address, token] = [at?.address, at?.token].map(key => settings.find(setting => setting.key === key))
     return {
       id, kind: 'extension' as const, extensionId: id, title: manifest.title, description: manifest.description ?? null, icon: manifest.icon ?? null,
+      iconUrl: extensionIconUrl(manifest),
       builtIn: bundled, connections: connections('extension', id), credit: manifest.credit ?? null,
       // A test build's repository may not be there yet.
       guide: bundled || test ? null : setupGuide(manifest.repository), endpoint: at ? null : runtimeEndpoint(manifest.id),

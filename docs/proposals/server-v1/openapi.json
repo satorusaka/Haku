@@ -5877,8 +5877,8 @@
             "humanSession": []
           }
         ],
-        "x-authorization": "Owner",
-        "description": "The square icon a release ships, redrawn by the server as a WebP of 192 px; the publisher's file is never served. An installed release's icon comes from the database, another's from its files on GitHub without an API call. Private and immutable, because the digest names the file. A release whose icon has another digest is not found.",
+        "x-authorization": "Human",
+        "description": "The square icon a release ships, redrawn by the server as a WebP of 192 px; the publisher's file is never served. An installed release's icon comes from the database, for anyone signed in; another's comes from its files on GitHub without an API call, for the Owner only. Private and immutable, because the digest names the file. A release whose icon has another digest is not found.",
         "parameters": [
           {
             "name": "repository",
@@ -21272,6 +21272,7 @@
           "title",
           "description",
           "icon",
+          "iconUrl",
           "builtIn",
           "connections",
           "endpoint",
@@ -21330,6 +21331,13 @@
                 "type": "null"
               }
             ]
+          },
+          "iconUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where this server serves the logo the extension ships, or null when it has none."
           },
           "builtIn": {
             "type": "boolean"
@@ -21933,6 +21941,13 @@
               "null"
             ]
           },
+          "iconUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where this server serves the logo the extension ships, or null when it has none."
+          },
           "capabilities": {
             "type": "array",
             "items": {
@@ -21948,6 +21963,7 @@
           "id",
           "title",
           "icon",
+          "iconUrl",
           "capabilities",
           "photos"
         ],

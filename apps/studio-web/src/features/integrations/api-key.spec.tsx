@@ -13,7 +13,7 @@ afterEach(() => { vi.restoreAllMocks() })
 
 const text = { secret: false, required: true, maxLength: 256 }
 const provider: IntegrationProvider = {
-  id: "photos", kind: "extension", extensionId: "photos", title: "Immich", description: null, icon: null, builtIn: false, credit: null, guide: null, connections: 0,
+  id: "photos", kind: "extension", extensionId: "photos", title: "Immich", description: null, icon: null, iconUrl: null, builtIn: false, credit: null, guide: null, connections: 0,
   endpoint: "haku-runtime://example.photos", address: null, signsInAtAddress: false, token: null, controls: false, household: false, testableSettings: [],
   apiKey: { setting: "apiKey", create: { setting: "address", path: "/user-settings?isOpen=api-keys", scheme: "http" } },
   settings: [{ ...text, key: "address", label: "Server address", type: "address" }, { ...text, key: "apiKey", label: "API key", type: "text", secret: true }],

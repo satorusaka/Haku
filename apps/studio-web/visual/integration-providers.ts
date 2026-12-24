@@ -4,7 +4,7 @@ type Installed = { id: string; manifest: { title: string; id: string; repository
 
 const homeAssistant = {
   id: "home-assistant", kind: "home-assistant", extensionId: null, title: "Home Assistant",
-  description: "Lights, climate, media, sensors and calendars from your Home Assistant server.", icon: "home", builtIn: true, credit: null, guide: null,
+  description: "Lights, climate, media, sensors and calendars from your Home Assistant server.", icon: "home", iconUrl: "/api/v1/extensions/icon?home-assistant", builtIn: true, credit: null, guide: null,
   endpoint: null, address: { placeholder: "http://192.168.1.20:8123" }, signsInAtAddress: true,
   token: { label: "Long-lived access token", help: "Create one under Security in your Home Assistant profile." },
   apiKey: null, settings: [] as unknown[], testableSettings: [], controls: true, household: false,
@@ -13,7 +13,7 @@ const homeAssistant = {
 export const integrationProviders = (installed: unknown[] = [], homeAssistantConnections = 0, settings: readonly unknown[] = []) => ({ items: [
   { ...homeAssistant, settings, connections: homeAssistantConnections },
   ...(installed as Installed[]).filter(item => item.manifest.runtime).map(({ id, manifest }) => ({
-    id, kind: "extension", extensionId: id, title: manifest.title, description: manifest.description ?? null, icon: manifest.icon ?? null, builtIn: false, credit: null,
+    id, kind: "extension", extensionId: id, title: manifest.title, description: manifest.description ?? null, icon: manifest.icon ?? null, iconUrl: null, builtIn: false, credit: null,
     guide: manifest.repository ? `https://github.com/${manifest.repository}#set-it-up` : null,
     connections: 0, endpoint: `haku-runtime://${manifest.id}`, address: null, signsInAtAddress: false, token: null,
     apiKey: manifest.connection?.apiKey ? { setting: manifest.connection.apiKey.setting, create: manifest.connection.apiKey.create && { scheme: "http", ...manifest.connection.apiKey.create } } : null,

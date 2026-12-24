@@ -72,13 +72,15 @@ export const v1InstalledWidgetPageSchema = page(z.object({
   // Older servers omit it; Studio treats a missing extension as built-in.
   extension: z.object({ id, title: name, version: z.string().min(1).max(64) }).nullable().default(null),
 }))
+/** Where this server serves the logo an extension ships (HAK-592). Its `icon` symbol stands in when it has none. */
+const iconUrl = z.string().startsWith('/api/v1/').max(500).nullable()
 /**
  * An integration the household has connected, as the Add widgets picker groups by it: its extension's id (or the
  * built-in provider's kind), what its resources offer, and whether it offers photos. Several connections of one
  * provider are one item.
  */
 export const v1WidgetIntegrationSchema = z.object({
-  id: z.string().min(1).max(64), title: name, icon: iconNameSchema.nullable().catch(null),
+  id: z.string().min(1).max(64), title: name, icon: iconNameSchema.nullable().catch(null), iconUrl,
   capabilities: z.array(z.string().max(128)), photos: z.boolean(),
 })
 export type V1WidgetIntegration = z.infer<typeof v1WidgetIntegrationSchema>
@@ -110,7 +112,7 @@ export const v1IntegrationPageSchema = page(v1IntegrationSchema)
 export const v1IntegrationProviderSchema = z.object({
   /** The provider kind of a built-in one, or the installed extension's id. */
   id: z.string().min(1).max(64), kind: z.enum(['home-assistant', 'extension']), extensionId: id.nullable(),
-  title: name, description: z.string().max(200).nullable(), icon: iconNameSchema.nullable().catch(null),
+  title: name, description: z.string().max(200).nullable(), icon: iconNameSchema.nullable().catch(null), iconUrl,
   builtIn: z.boolean(), connections: z.int().nonnegative(),
   /** The service its data must be credited to, with a link. */
   credit: extensionCreditSchema.nullable(),
