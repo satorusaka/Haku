@@ -4,7 +4,7 @@ An extension release contains widgets, capability definitions, extension code th
 
 ## GitHub layout and verification
 
-[Make an extension with haku-sdk](getting-started.md) covers writing and building one; this page describes the release Haku reads.
+[Make an extension with haku-sdk](../../apps/docs/content/extend/make-an-extension.md) covers writing and building one; this page describes the release Haku reads.
 
 Use a public GitHub repository and publish a GitHub Release whose tag is `v<version>` for each release. Haku lists versions from published, non-draft Releases, so a bare tag isn't enough. Studio shows the Release's text before an update, for every version it brings: headings, paragraphs and list items as plain text, without links, images or HTML, up to 30 lines. Put `haku-extension.json` at the repository root. It declares manifest format 1, a stable namespaced package ID, the canonical lowercase `owner/repo`, a release version, Server major 1 compatibility, and relative JSON paths with SHA-256 digests. Widget keys must start with the package ID and a dot. Use the existing declarative widget schema. Use a new widget release ID whenever its content changes.
 

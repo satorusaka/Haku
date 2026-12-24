@@ -1,6 +1,6 @@
 # Build a widget with SDK
 
-To write widgets for an extension of your own, start with [Make an extension](../../docs/sdk/getting-started.md) instead. These examples run from a Haku checkout. This folder is an independent TypeScript consumer. It imports only `haku-sdk/widgets`. No kiosk, paired browser or real provider is required. Run commands from the repository root.
+To write widgets for an extension of your own, start with [Make an extension](../../apps/docs/content/extend/make-an-extension.md) instead. These examples run from a Haku checkout. This folder is an independent TypeScript consumer. It imports only `haku-sdk/widgets`. No kiosk, paired browser or real provider is required. Run commands from the repository root.
 
 ## From Readout source to Display
 

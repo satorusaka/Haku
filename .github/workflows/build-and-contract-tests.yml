@@ -28,6 +28,24 @@ jobs:
         with:
           node-version: '22.18.0'
       - run: node packages/sdk/scripts/try-package.mjs "$RUNNER_TEMP"/haku-sdk/*.tgz
+  docs:
+    name: Build the documentation site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/docs
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/docs/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      # Also fails on a broken link.
+      - run: npm run build
   build-and-test:
     name: Build and test with PostgreSQL
     runs-on: ubuntu-latest

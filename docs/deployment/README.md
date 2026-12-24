@@ -1,6 +1,6 @@
 # Haku v1 self-hosted deployment
 
-Each [release](https://github.com/satorusaka/Haku/releases) is one image with the server and its matching Studio and Display Runtime, and a `compose.yaml` that runs it. [Install and settings](compose.md) covers a fresh install behind your HTTPS reverse proxy.
+Each [release](https://github.com/satorusaka/Haku/releases) is one image with the server and its matching Studio and Display Runtime, and a `compose.yaml` that runs it. The pages for people who run Haku are on the documentation site: [install](../../apps/docs/content/use/install.md), [settings](../../apps/docs/content/use/settings.md), [update](../../apps/docs/content/use/update.md) and [back up](../../apps/docs/content/use/back-up.md). This page is for people who work on Haku.
 
 [ADR-010](../decisions/ADR-010-mvp-platform.md) defines one Haku application service, a separate PostgreSQL service, and a stable HTTPS address through the owner's reverse proxy. The Compose reference publishes Haku's HTTP upstream on the Docker host. The default binding is loopback, and an off-host proxy can use a private host address.
 
@@ -25,10 +25,47 @@ flowchart LR
 
 The reverse proxy remains outside the Haku Compose project. It owns TLS and the public-facing address. Home Assistant and any OIDC provider remain external dependencies. The stack assumes a single Haku replica on one Docker host. A Haku container restart may disconnect live sockets. Displays recover from their cached pages and resynchronize when it returns.
 
-## Deployment documents
+## How it behaves
 
-- [Install and settings](compose.md) covers the image, settings, secrets, proxy and OpenID Connect.
-- [Weather and calendars](weather-and-calendars.md) covers what to use for each calendar service, how links and passwords are kept, and the hosts Haku contacts.
+- Compose waits for PostgreSQL, runs `migrate` to completion, and then starts Haku. A migration runs as one transaction, so a failed one changes nothing. An image refuses to serve a migration history it doesn't know.
+- `/health/live` says whether Haku answers. `/health/ready` also checks that it can reach PostgreSQL and that the migrations match the image.
+- If Haku loses its PostgreSQL ownership connection, it stops serving and exits, and Compose restarts it. On shutdown it closes the display WebSockets, so browsers reconnect.
+- `migrate` creates the `haku_migrator` and `haku_app` logins on a new database. The migrator owns the database and schema. The app login can only do what serving needs.
+- A restore loads the backup beside the current database and swaps the two at the end. `invalidate-restored-access-v1` revokes sessions, waiting display requests and invitations, clears provider credentials, and disables integrations. It keeps display IDs, published revisions and resource identities.
+- `recover-owner-v1` takes the same database lock as the app, so the app has to be stopped.
+- The history task keeps the newest 20 display revisions, and up to 200 from the last 30 days per display. It keeps the newest 10 widget versions, and up to 128 from the last 90 days per widget, plus the active and previous ones. History that commands, navigation or bindings refer to stays.
+- The services log through Docker's local driver, with five 20 MB files per container.
+- Plan PostgreSQL major upgrades separately.
+
+## Build from source
+
+From a checkout, build the image and use the repository’s `compose.yaml`, which runs `haku:local`.
+
+```sh
+docker build -t haku:local \
+  --build-arg HAKU_BUILD_COMMIT="$(git rev-parse HEAD)" \
+  --build-arg HAKU_BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" .
+cp -n example.env .env
+```
+
+The two build arguments are optional. Studio’s About page shows them.
+
+To try main without building it, set `HAKU_IMAGE=ghcr.io/satorusaka/haku:edge` and run `docker compose pull` before each start. Its database can be ahead of every release, so use a separate installation or keep a backup.
+
+## Deployment acceptance
+
+Use Docker Compose, Node.js 24 and OpenSSL. The Compose check builds the reference image and tests fresh setup, the published HTTPS port, database restrictions, failed and successful migration, a stand-in Home Assistant reconnecting, Owner password recovery, and backup and restore. The client check uses an installed Chromium browser to verify Studio and the kiosk against disposable services.
+
+```sh
+npm ci
+bash deploy/check-compose.sh
+bash deploy/check-v1-clients.sh
+```
+
+Record live Home Assistant and optional identity provider checks separately when authorized.
+
+## More
+
 - [Releasing](releasing.md) covers versions, image tags, release notes and the release workflow.
-- [Operations and recovery](operations.md) covers launch, health, upgrades, backup and restore, and acceptance checks.
+- [Workload](workload.md) covers the load Haku is tested with.
 - [Server v1 delivery and operations](../proposals/server-v1/delivery.md) describes the API, recovery guarantees, and release gates.

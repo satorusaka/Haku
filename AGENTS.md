@@ -10,4 +10,5 @@
 - Follow the preferred direction of a shared public SDK and declarative presentations for ordinary components. Surface any need for a new public rendering capability in the SDK design.
 - When changing authoring operations, review the [MCP design](docs/architecture/mcp-authoring.md) and keep the Studio and MCP paths aligned with the shared presentation contract.
 - Raise conflicts between code and specification in the change description. For a significant design change, propose an ADR and update the affected specifications when the decision is accepted. Link to the canonical design instead of copying it here.
+- Pages for people who run Haku or build extensions are in [apps/docs](apps/docs/README.md), the documentation site. Change the page in the same pull request as the behavior it describes. `docs/` is for people who work on Haku.
 - Keep code and documentation changes together when they affect a contract. Verify the affected behavior using the repository's available checks and report any checks that could not run.
