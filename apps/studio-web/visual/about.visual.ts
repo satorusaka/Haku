@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 
-const release = (version: string, notes: string[]) => ({
-  version, publishedAt: "2026-12-18T04:00:00Z", url: `https://github.com/satorusaka/Haku/releases/tag/v${version}`, notes,
+const release = (version: string, notes: string[], moreNotes = 0) => ({
+  version, publishedAt: "2026-12-18T04:00:00Z", url: `https://github.com/satorusaka/Haku/releases/tag/v${version}`, notes, moreNotes,
 })
 const running = release("0.2.0", ["Guided first-time setup", "Displays page as a grid", "Overview in ruled sections", "Chart widgets"])
 const server = {
@@ -52,6 +52,17 @@ test("About shows the version, its notes, the server and links", async ({ page, 
 
   if (info.project.name !== "desktop-1440") await page.getByRole("button", { name: "Open navigation" }).click()
   await expect(page.getByRole("link", { name: "About", exact: true })).toHaveAttribute("aria-current", "page")
+})
+
+test("a release with more notes than fit links to the rest", async ({ page }, info) => {
+  const notes = ["Release notes before you update", "Discover", "Extension pages", "For extension developers", "New widgets", "Haku status"]
+  const long = release("0.2.0", notes, 3)
+  await mockAbout(page, { releases: { status: "current", running: long, latest: long } })
+  await page.goto("about")
+  const news = page.getByRole("region", { name: "What’s new" })
+  await expect(news.getByRole("listitem")).toHaveCount(7)
+  await expect(news.getByRole("link", { name: "3 more in the release notes" })).toHaveAttribute("href", /releases\/tag\/v0\.2\.0$/)
+  await page.screenshot({ path: info.outputPath("more-notes.png"), fullPage: true })
 })
 
 test("a newer release is marked in the sidebar and linked", async ({ page }, info) => {

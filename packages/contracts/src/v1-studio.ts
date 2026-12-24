@@ -290,7 +290,7 @@ export const v1AboutSchema = z.object({
 })
 export type V1About = z.infer<typeof v1AboutSchema>
 const aboutRelease = z.object({
-  version: z.string().min(1).max(64), publishedAt: date.nullable(), url: z.url(), notes: z.array(z.string().min(1).max(200)).max(6),
+  version: z.string().min(1).max(64), publishedAt: date.nullable(), url: z.url(), notes: z.array(z.string().min(1).max(200)).max(6), moreNotes: z.number().int().nonnegative(),
 })
 /**
  * Haku's own releases. `source` is a build with no release to compare, `unknown` means GitHub couldn't be read.
