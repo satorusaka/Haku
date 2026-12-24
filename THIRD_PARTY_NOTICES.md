@@ -272,7 +272,7 @@ SOFTWARE.
 
 ## Documentation home page picture
 
-`apps/docs/public/displays-dark.webp` and `displays-light.webp` show Haku widgets with these pictures inside, scaled down and cropped. The docs home page carries the same credits.
+`apps/docs/public/displays-dark.webp` and `displays-light.webp` show Haku widgets with these pictures inside, scaled down and cropped. The docs home page carries the same credits. The pictures of example widgets in `apps/docs/public/examples` use the Hokusai print.
 
 - *Sintel* poster © Blender Foundation, durian.blender.org, and *Big Buck Bunny* poster © Blender Foundation, www.bigbuckbunny.org: [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 - *Cosmos Laundromat* poster by Andy Goralczyk and the Blender Foundation: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

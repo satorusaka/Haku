@@ -4,7 +4,7 @@ An extension release contains widgets, capability definitions, extension code th
 
 ## GitHub layout and verification
 
-[Make an extension with haku-sdk](../../apps/docs/content/extend/make-an-extension.md) covers writing and building one; this page describes the release Haku reads.
+[Make an extension with haku-sdk](../../apps/docs/content/extend/make-an-extension.md) covers writing and building one; this page describes the release Haku reads. [Publish an extension](../../apps/docs/content/extend/releases.md) is the author's guide.
 
 Use a public GitHub repository and publish a GitHub Release whose tag is `v<version>` for each release. Haku lists versions from published, non-draft Releases, so a bare tag isn't enough. Studio shows the Release's text before an update, for every version it brings: headings, paragraphs and list items as plain text, without links, images or HTML, up to 30 lines. Put `haku-extension.json` at the repository root. It declares manifest format 1, a stable namespaced package ID, the canonical lowercase `owner/repo`, a release version, Server major 1 compatibility, and relative JSON paths with SHA-256 digests. Widget keys must start with the package ID and a dot. Use the existing declarative widget schema. Use a new widget release ID whenever its content changes.
 
@@ -16,7 +16,7 @@ Optionally set `HAKU_EXTENSION_CATALOG` to a public GitHub repository URL. Haku 
 
 Haku reads file contents (the catalog, manifests and release files) from `raw.githubusercontent.com` and uses GitHub's API only for a repository's id, its release list and a tag's commit, each cached. Without an account GitHub allows 60 API calls an hour for the whole network; when they run out, Studio says when to try again. With `HAKU_GITHUB_CLIENT_ID` set to a GitHub OAuth app that has device flow enabled, the Owner can connect a GitHub account under Extensions › Sources. Its token, sealed with the server's key, goes only with API calls, and Haku drops it if GitHub refuses it.
 
-For the Studio acceptance flow, set `HAKU_EXTENSION_CATALOG=https://github.com/satorusaka/haku-extension-catalog` on a test instance. The catalog recommends `v2.0.0` of the sample storage metrics bundle. Install an older tagged release to exercise an update and rollback. [Public catalog](https://github.com/satorusaka/haku-extension-catalog) · [Metrics sample and provider](https://github.com/satorusaka/haku-sample-metrics)
+For the Studio acceptance flow, set `HAKU_EXTENSION_CATALOG=https://github.com/satorusaka/haku-extension-catalog` on a test instance. The catalog lists the sample storage metrics bundle. Install an older tagged release to exercise an update and rollback. [Public catalog](https://github.com/satorusaka/haku-extension-catalog) · [Metrics sample and provider](https://github.com/satorusaka/haku-sample-metrics)
 
 ## Capabilities
 
@@ -61,7 +61,7 @@ An extension can ask Studio for what its module needs, so each household enters 
 }
 ```
 
-- `settings` lists up to 8 fields. Each has a `key` (a lowercase letter, then letters and digits, up to 32), a `label` (up to 64 characters), and optional `secret` (default false), `required` (default true) and `maxLength` (1 to 512, default 256). When the Owner adds the extension as an integration, Studio shows each one, a secret one as a password field. Haku stores the values encrypted and returns only whether a secret one is set. An edit may leave a setting out to keep its stored value. Values that don't fit the declaration are refused with `INVALID_CONNECTION_SETTINGS` (422), whose `issues` name each setting.
+- `settings` lists up to 24 fields. Each has a `key` (a lowercase letter, then letters and digits, up to 32), a `label` (up to 64 characters), and optional `secret` (default false), `required` (default true) and `maxLength` (1 to 512, default 256). When the Owner adds the extension as an integration, Studio shows each one, a secret one as a password field. Haku stores the values encrypted and returns only whether a secret one is set. An edit may leave a setting out to keep its stored value. Values that don't fit the declaration are refused with `INVALID_CONNECTION_SETTINGS` (422), whose `issues` name each setting.
 - A setting's `type` (HAK-233) decides how Studio asks for it and how the server checks it. Every type can have a `help` line shown under the field.
 
   | `type` | Studio shows | Extra fields | Value sent |
