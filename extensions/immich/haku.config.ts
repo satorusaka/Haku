@@ -7,6 +7,7 @@ export default defineExtension({
   title: 'Immich',
   description: 'Photo backgrounds and library stats from your own Immich server.',
   icon: 'photo_library',
+  iconFile: 'icon.png',
   repository: 'satorusaka/haku',
   version: '1.1.0',
   haku: '0.2.0',

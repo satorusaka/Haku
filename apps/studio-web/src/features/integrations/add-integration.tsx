@@ -16,12 +16,12 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
+import { IconTile } from "@/features/extensions/extension-icon"
 import { LiveShell } from "@/features/live-shell"
 import { useHousehold } from "@/api/queries"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { StatusBadge } from "@/shell/status-badge"
 import { integrationKeys, refreshIntegrations, useProviders } from "./data"
-import { ProviderIcon } from "./provider-icon"
 import { apiKeyRefusal } from "./api-key"
 import { ConnectionSettingsFields, connectionSettingsInput, invalidConnectionSetting, TestableAddress } from "./connection-settings"
 import {
@@ -70,7 +70,7 @@ export default function AddIntegration() {
         {providers.data.map(item => <li key={item.id}><Card className="h-full">
           <CardHeader>
             <div className="mb-2 flex items-start justify-between gap-2">
-              <ProviderIcon provider={item} />
+              <IconTile size={40} src={item.iconUrl} icon={item.icon} />
               <StatusBadge tone={item.builtIn ? "positive" : "info"}>{item.builtIn ? "Built-in" : "Extension"}</StatusBadge>
             </div>
             <CardTitle render={<h2 />}>{item.title}</CardTitle>
@@ -86,7 +86,7 @@ export default function AddIntegration() {
         </Card></li>)}
         <li><Card className="h-full border-dashed bg-transparent">
           <CardHeader>
-            <div className="mb-2"><StudioIcon icon={PuzzleIcon} aria-hidden className="size-5 text-haku-secondary" /></div>
+            <div className="mb-2"><IconTile size={40} src={null} /></div>
             <CardTitle render={<h2 />}>Something else?</CardTitle>
             <CardDescription>Install an extension to connect more services.</CardDescription>
           </CardHeader>

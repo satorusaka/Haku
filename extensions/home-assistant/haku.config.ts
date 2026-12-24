@@ -8,6 +8,7 @@ export default defineExtension({
   title: 'Home Assistant',
   description: 'Lights, climate, media, sensors and calendars from your Home Assistant server.',
   icon: 'home',
+  iconFile: 'icon.png',
   repository: 'satorusaka/haku',
   version: '1.0.0',
   haku: '0.2.0',

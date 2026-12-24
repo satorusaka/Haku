@@ -384,6 +384,10 @@ test("Add integration lists an installed extension beside the built-ins", async 
   const kinds = page.getByRole("list", { name: "Integrations to add" })
   await expect(kinds.getByRole("button", { name: "Add Sample temperature readout" })).toBeVisible()
   await expect(kinds).toContainText("Extension")
+  // A named product shows its logo, and the others a symbol on a tile of the same size (HAK-644).
+  const logo = kinds.getByRole("listitem").filter({ hasText: "Home Assistant" }).locator("img")
+  await expect(logo).toHaveJSProperty("naturalWidth", 192)
+  await expect(logo).toHaveCSS("width", "40px")
   await shot(page, info, "I2-add-integration.png")
 })
 

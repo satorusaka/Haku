@@ -48,7 +48,7 @@ A `haku` line needs Haku 0.2.0. A release without one, built with haku-sdk 0.2.1
 "icon": "directions_bus"
 ```
 
-To use your own icon instead, set `iconFile` in `haku.config.ts` to a 512×512 PNG of at most 256 KB, such as `iconFile: 'icon.png'`. `haku build` copies it into the release and lists it in the manifest with its SHA-256. Fill the whole square: Studio rounds the corners. The server redraws the picture and serves its own copy, never your file. SVG isn't accepted. A Haku server from before this field refuses a release that uses it.
+To use your own icon instead, set `iconFile` in `haku.config.ts` to a 512×512 PNG of at most 256 KB, such as `iconFile: 'icon.png'`. `haku build` copies it into the release and lists it in the manifest with its SHA-256. Fill the whole square, because Studio rounds the corners. For a product's logo, use a transparent background instead, keep the logo about 36 px from the edges, and check that it reads on both light and dark. The server redraws the picture and serves its own copy, never your file. SVG isn't accepted. A Haku server from before this field refuses a release that uses it.
 
 ### Settings and the household location
 

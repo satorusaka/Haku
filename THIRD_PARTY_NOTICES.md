@@ -238,6 +238,10 @@ Apache License
    limitations under the License.
 ```
 
+## Dashboard Icons
+
+The Home Assistant and Immich logos (`extensions/home-assistant/icon.png`, `extensions/immich/icon.png`) are drawn from [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) under the Apache License, Version 2.0, whose text is above. Changed: resized onto a transparent 512×512 square. Product names and logos are trademarks of their owners. Haku uses them only to show which product an integration connects to, and they do not imply endorsement.
+
 ## coss ui
 
 Studio and the display’s Settings page use components from coss ui.
