@@ -61,10 +61,90 @@ export const widgetPages = {
     ],
   },
 }
-export const capabilityGroups = [], configPages = [], modulePages = [], testingSections = []
+
+export const configPage = {
+  title: 'haku.config.ts', description: 'Every key an extension can set.',
+  note: 'Keys marked * are needed. [Settings and secrets](../modules/settings.md) and [Requests](../modules/requests.md) show them in use.',
+  tables: [
+    { path: '', title: 'The extension' }, { path: 'settings', title: 'Settings' }, { path: 'settings.visibleWhen', title: 'visibleWhen' }, { path: 'settings.addresses', title: 'Links' }, { path: 'settings.addresses.guides', title: 'Guides' },
+    { path: 'runtime', title: 'Runtime' }, { path: 'runtime.network', title: 'Network' }, { path: 'runtime.local', title: 'Local devices' }, { path: 'runtime.oauth', title: 'OAuth' }, { path: 'runtime.history', title: 'History' }, { path: 'runtime.events', title: 'Events' }, { path: 'runtime.photos', title: 'Photos' },
+  ],
+}
+export const modulePage = {
+  title: 'Module API', description: 'What a module exports, and what ctx gives it.',
+  note: 'A module exports these handlers with `defineRuntimeModule` from `haku-sdk/runtime`. Only `catalog` and `refresh` are needed.',
+  ctx: 'Every handler gets `ctx` first.',
+}
+export const testingPage = {
+  title: 'Testing API', description: 'Everything in haku-sdk/testing.',
+  note: '[Test your module](../modules/testing.md) shows it in use.',
+  start: 'Builds the module and starts it in the sandbox Haku uses, with the same checks and limits.',
+}
+export const capabilityPage = {
+  title: 'Capabilities', description: 'The shapes of data and actions Haku knows.',
+  note: 'A field marked * is always in the report. Leave the others out when the service has no value for them. When none of these fits, [define your own](../modules/capabilities.md).',
+  groups: [
+    { title: 'Sensors', names: ['sensor.number.v1', 'sensor.state.v1'] },
+    { title: 'Controls', names: ['control.power.v1', 'control.level.v1', 'control.number.v1', 'control.mode.v1', 'control.press.v1'] },
+    { title: 'Lights, fans and blinds', names: ['light.control.v1', 'light.power.v1', 'light.warmth.v1', 'fan.control.v1', 'cover.position.v1'] },
+    { title: 'Climate and media', names: ['climate.control.v1', 'media.playback.v1'] },
+    { title: 'Weather and calendars', names: ['weather.forecast.v1', 'calendar.events.v1', 'calendar.range.v1'] },
+    { title: 'History', names: ['history.sample.v1', 'history.envelope.v1', 'history.delta.v1', 'history.state.v1'] },
+    { title: 'Haku itself', names: ['haku.status.v1', 'haku.integrations.v1', 'haku.displays.v1', 'haku.updates.v1'] },
+  ],
+  docs: {
+    'sensor.number.v1': 'A number with a unit, such as a temperature.',
+    'sensor.state.v1': 'A state in words, such as Open. `label` is what a widget shows, and `active` whether it is worth noticing.',
+    'control.power.v1': 'Something to switch on and off. `members` is for a group.',
+    'control.level.v1': 'A level from 0 to 100, such as a volume.',
+    'control.number.v1': 'A number to set, between limits the device reports.',
+    'control.mode.v1': 'One of a list of options. `icons` and `labels` are keyed by option.',
+    'control.press.v1': 'Something to run, such as a scene. It has nothing to report.',
+    'light.control.v1': 'A light with all it can do: brightness, warmth and effects.',
+    'light.power.v1': 'A light, switched or dimmed.',
+    'light.warmth.v1': 'The colour temperature of a light, in kelvin.',
+    'fan.control.v1': 'A fan with its speed, presets, swing and direction.',
+    'cover.position.v1': 'Blinds, a garage door or a gate. `supports` says what it can do.',
+    'climate.control.v1': 'An air conditioner or a thermostat.',
+    'media.playback.v1': 'What is playing, and its controls.',
+    'weather.forecast.v1': 'The weather now, with the coming hours and days.',
+    'calendar.events.v1': 'What is next in a calendar.',
+    'calendar.range.v1': 'Events between two dates. A widget reads it with [`calendarInput`](../widgets/time-and-weather.md#calendars), and a module answers it from [`calendar`](../modules/history-and-calendars.md).',
+    'history.sample.v1': 'Readings at a moment. A widget reads history with [`historyInput`](../widgets/charts.md), and a module answers it from [`history`](../modules/history-and-calendars.md).',
+    'history.envelope.v1': 'The lowest and highest in each period.',
+    'history.delta.v1': 'How much was added in each period, such as energy used.',
+    'history.state.v1': 'When something was open or on.',
+    'haku.status.v1': 'Whether Haku itself is well.', 'haku.integrations.v1': 'The integrations and how they are.', 'haku.displays.v1': 'The displays and whether they are online.', 'haku.updates.v1': 'Whether an update is out.',
+  },
+}
 
 /** What an option is, for all functions or for one (`function.option`), where its type has no comment for authors. */
 export const optionDocs = {
+  // haku.config.ts
+  'config.id': 'Its name, such as `demo.air`. It never changes', 'config.title': 'Its name in Studio', 'config.description': 'One line on what it brings, up to 160 characters', 'config.version': 'This release, such as `1.2.0`', 'config.repository': 'Where it lives on GitHub, such as `example/haku-air`, in lower case',
+  'config.haku': 'The oldest Haku it works on. `haku build` says when it needs a newer one', 'config.icon': 'A Material Symbol', 'config.iconFile': 'Its own icon: a 512×512 PNG, up to 256 KB, in place of `icon`', 'config.credit': 'A service that asks for a credit, linked in Studio',
+  'config.widgets': 'Up to 8, from `widget`', 'config.capabilities': 'Up to 8, from `defineCapability`', 'config.settings': 'What the Owner enters, up to 24', 'config.apiKey': 'The secret setting that holds an API key, and the page that creates one: a `url`, or a `path` on the address in another setting', 'config.runtime': 'The module, and what it may reach. The Owner approves it',
+
+  'config.settings.key': 'The name the module reads it by', 'config.settings.label': 'Its name in the form', 'config.settings.type': 'What it holds. `text` unless you say', 'config.settings.icon': 'A Material Symbol', 'config.settings.help': 'One line under the field', 'config.settings.section': 'Fields with the same section share a card', 'config.settings.visibleWhen': 'Shows the field only for a value of another',
+  'config.settings.secret': 'Text only. Stored encrypted, and never shown again', 'config.settings.required': 'True unless you say', 'config.settings.default': 'What it starts with, for a choice, number, toggle or location', 'config.settings.maxLength': 'For text: up to 512. 256 unless you say',
+  'config.settings.options': 'For a choice: 2 to 32', 'config.settings.min': 'For a number', 'config.settings.max': 'For a number', 'config.settings.step': 'For a number', 'config.settings.unit': 'For a number, such as `min`', 'config.settings.placeholder': 'For an address or `choices`: an example, or what to search for',
+  'config.settings.maxItems': 'Needed for `choices`, up to 50, and `addresses`, up to 20', 'config.settings.allowNone': 'For a location: whether None is a choice. True unless you say', 'config.settings.addresses': 'For `addresses`: what a link is and where to find it',
+  'config.settings.visibleWhen.key': 'The other setting', 'config.settings.visibleWhen.equals': 'The value it must have',
+  'config.settings.addresses.item': 'What one is, such as `calendar` for "Add a calendar"', 'config.settings.addresses.guides': 'How to find one, with a tab for each service, up to 6',
+  'config.settings.addresses.guides.title': 'The service', 'config.settings.addresses.guides.steps': 'Up to 6. They take `**bold**` and links', 'config.settings.addresses.guides.field': 'The label of the box. `Address` unless you say', 'config.settings.addresses.guides.note': 'One line under the box', 'config.settings.addresses.guides.account': 'For CalDAV calendars: Haku signs in to the server, and the Owner picks from its calendars', 'config.settings.addresses.guides.link': 'With `account.server`: how to paste a link instead',
+
+  'config.runtime.module': 'Its entry file, such as `src/module.ts`', 'config.runtime.refreshSeconds': 'How often Haku calls `refresh`, 15 to 86,400. 30 unless you say', 'config.runtime.network': 'The hosts it calls, up to 32', 'config.runtime.local': 'Devices on the Owner\'s network, up to 8', 'config.runtime.addresses': 'The `addresses` settings whose links it reads, up to 4', 'config.runtime.sendTo': 'Where each secret may go: hosts, and devices as `local:<setting>`',
+  'config.runtime.actions': 'Its widgets have controls, so Haku calls `invoke`', 'config.runtime.live': 'Values arrive over its connections. With `used`, only for what widgets show', 'config.runtime.location': 'The household\'s location: `coarse` is approximate', 'config.runtime.storageBytes': 'How much `ctx.store` holds, up to 16 MB. 1 MB unless you say', 'config.runtime.storageVersion': 'Raise it when you change what you store. Going back to an older release then restores what that one had',
+  'config.runtime.oauth': 'Signs the Owner in to a service', 'config.runtime.history': 'The history it can answer', 'config.runtime.calendar': 'It answers `calendar`', 'config.runtime.events': 'The events it raises', 'config.runtime.photos': 'It offers photos', 'config.runtime.pictures': 'Its pictures can come from any website, and why',
+  'config.runtime.network.host': 'A host name, such as `api.example.com`', 'config.runtime.network.purpose': 'Why, for the Owner',
+  'config.runtime.local.setting': 'The setting with its address', 'config.runtime.local.protocols': 'What it speaks', 'config.runtime.local.ports': 'Ports to use besides the one the Owner typed', 'config.runtime.local.topics': 'For MQTT: the topics it may use, such as `home/+/state`', 'config.runtime.local.purpose': 'Why, for the Owner',
+  'config.runtime.oauth.provider': 'Its name, such as `Spotify`', 'config.runtime.oauth.flow': '`code` sends the Owner to the service and back. `device` shows a code to enter there. `code` unless you say', 'config.runtime.oauth.address': 'For a service the Owner runs: the setting with its address. The URLs are then paths on it', 'config.runtime.oauth.authorizeUrl': 'Where the Owner signs in, for `code`', 'config.runtime.oauth.deviceUrl': 'Where Haku gets the code, for `device`', 'config.runtime.oauth.tokenUrl': 'Where Haku gets tokens. Its host must be in `network`', 'config.runtime.oauth.revokeUrl': 'Where Haku ends a sign-in',
+  'config.runtime.oauth.scopes': 'What to ask for', 'config.runtime.oauth.clientId': "The setting with the client ID, or `haku:address` for a service that knows apps by their address", 'config.runtime.oauth.clientSecret': 'The secret setting with the client secret', 'config.runtime.oauth.clientAuth': 'How the token URL takes them. `basic` unless you say', 'config.runtime.oauth.authorizeParams': 'More to send when signing in', 'config.runtime.oauth.sendTo': 'Where the access token may go', 'config.runtime.oauth.purpose': 'Why, for the Owner',
+  'config.runtime.history.kind': 'What the history is made of', 'config.runtime.history.windows': 'How far back it goes', 'config.runtime.history.resolutions': 'How fine it is', 'config.runtime.history.maxItems': 'The most it returns: up to 400 samples, 64 envelopes, 168 deltas or 200 states',
+  'config.runtime.events.kind': '`media.playing`, `calendar.starting` or `safety.smoke`', 'config.runtime.events.suggests': 'What a display does until someone changes it: shows the cover, turns to the page, or nothing', 'config.runtime.events.ends': 'What ends it: `ctx.events.resolve`, a time, or a person', 'config.runtime.events.timeoutMs': 'With `timeout`: 5,000 to 600,000',
+  'config.runtime.photos.picks': 'What the Owner can pick, such as `album`', 'config.runtime.photos.search': 'It answers `search`',
+  'TestModule.photos': 'What the module offers with `runtime.photos`: `browse`, `search`, `resolve` and `fetch`',
+  'TestModule.logs': 'What the module logged', 'TestModule.stop': 'Ends the sandbox',
   // Inputs and settings
   'input.optional': 'The widget also works without it',
   multiple: 'The Owner may pick several, at most `max`',

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { standardRegistry } from '@haku/contracts/widgets'
 import { guide } from './pages.mjs'
-import { capabilityGroups, configPages, modulePages, optionDocs, testingSections, widgetPages } from './reference-outline.mjs'
+import { capabilityPage, configPage, modulePage, optionDocs, testingPage, widgetPages } from './reference-outline.mjs'
 import { authorText } from './author-text.mjs'
 
 const packages = fileURLToPath(new URL('../../..', import.meta.url))
@@ -32,7 +32,7 @@ const code = text => `\`${text}\``
 
 const plainText = (type, flags = 0) => checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseSingleQuotesForStringLiteralType | flags)
 /** The names a page keeps, because its Types section explains them. Any other alias is written out when it is short. */
-const kept = /^(WidgetRef|WidgetExpr|WidgetNode|WidgetAction|WidgetPredicate|WidgetSceneNumber|WidgetTypography|WidgetSceneMark|WidgetScenePaint|WidgetScenePoint|WidgetHistoryRequest|WidgetChoiceOptions|WidgetPolicy|IconName|string|number|boolean|RuntimePhotoImage|RuntimePhotoPick)$/
+const kept = /^(WidgetRef|WidgetExpr|WidgetNode|WidgetAction|WidgetPredicate|WidgetSceneNumber|WidgetTypography|WidgetSceneMark|WidgetScenePaint|WidgetScenePoint|WidgetHistoryRequest|WidgetChoiceOptions|WidgetPolicy|IconName|string|number|boolean|Runtime\w+)$/
 
 /** A type as the source writes it, or as TypeScript does when the source is too indirect to read. */
 function typeText(whole, node) {
@@ -45,7 +45,7 @@ function typeText(whole, node) {
     .replace(/(?:(?:"[^"]*"|'[^']*')(?: \| )?){50,}/g, 'IconName')
     .replace(/WidgetChartNumber(<S>)?/g, 'number | WidgetRef').replace(/WidgetChartSetting|\bS\b/g, 'WidgetRef').replace(/WidgetChartField/g, 'string')
     .replace(/\bSelect\b/g, '(item) => WidgetRef').replace(/\((item|state): (Fields|ControlScope|Readonly<Record<[^(]*>>)/g, '($1').replace(/\(today: ?WidgetRef\)/, '(today)').replace(/\(key: WidgetRef\)/, '(key)')
-    .replace(/<(WidgetRef|Settings)>/g, '').replace(/ *\| *undefined\b|\bundefined *\| */g, '').replace(/IconNameundefined/g, 'IconName').replace(/`(\$\{ ?\w+ ?\}\S?)+`/g, 'string').replace(/ *;? *\}/g, ' }').replace(/ +;/g, ';').replace(/ ;/g, ';').replace(/\{(?=\S)/g, '{ ')
+    .replace(/<(WidgetRef|Settings)>/g, '').replace(/ *\| *undefined\b|\bundefined *\| */g, '').replace(/IconNameundefined/g, 'IconName').replace(/V2CapabilityDefinition/g, 'CapabilityDefinition').replace(/`(\$\{ ?\w+ ?\}\S?)+`/g, 'string').replace(/ *;? *\}/g, ' }').replace(/ +;/g, ';').replace(/ ;/g, ';').replace(/\{(?=\S)/g, '{ ')
     .replace(/(['\w])\|(?=['\w])/g, '$1 | ').trim()
 }
 
@@ -61,7 +61,7 @@ const valueDocs = new Map(program.getSourceFiles().flatMap(file => file.fileName
 /** What the outline says about an option, for one function or for all, or else its doc comment. */
 const missing = []
 function optionText(name, symbol, heading) {
-  const text = optionDocs[`${name}.${symbol.name}`] ?? (heading === 'Option' ? optionDocs[symbol.name] : undefined) ?? doc(valueDocs.get(name)?.getProperty(symbol.name) ?? symbol)
+  const text = optionDocs[`${name}.${symbol.name}`] ?? (heading === 'Option' && (!name.includes('.') || name.startsWith('plot.')) && !/^(Runtime|StartModule|TestModule)/.test(name) ? optionDocs[symbol.name] : undefined) ?? doc(valueDocs.get(name)?.getProperty(symbol.name) ?? symbol)
   if (!text) missing.push(`${name}.${symbol.name}`)
   return text.replace(/\.$/, '')
 }
@@ -72,7 +72,7 @@ function table(owner, symbols, heading = 'Option') {
     const type = ofProperty(symbol)
     const signature = type.getCallSignatures()[0]
     if (signature && !declaredType(symbol)?.getText().includes('=>')) return [code(call(symbol.name, signature)), '', optionText(owner, symbol, heading)]
-    return [code(symbol.name) + (heading === 'Option' && required(symbol) ? ' *' : ''), code(cell(typeText(type, declaredType(symbol)))), cell(optionText(owner, symbol, heading))]
+    return [code(symbol.name) + (heading === 'Option' && required(symbol) ? ' *' : ''), code(cell(typeText(type, declaredType(symbol)))).replace(/^.{250,}$/, ''), cell(optionText(owner, symbol, heading))]
   })
   // Haku's own values are all references, which their entry says.
   const typed = heading === 'Option' || rows.some(([, type]) => type && !/^`(WidgetRef|\{ ref: .*)`$/.test(type))
@@ -140,6 +140,76 @@ const typeOf = symbol => checker.getDeclaredTypeOfSymbol(symbol)
 const typeTable = (symbol, heading) => table(symbol.name, checker.getPropertiesOfType(typeOf(symbol)), heading)
 const page = ({ title, description, note }, ...sections) => `---\ntitle: ${title}\ndescription: ${description}\n---\n\n${[note, ...sections].filter(Boolean).join('\n\n')}\n`
 
+const isArray = type => checker.isArrayType(type) || checker.isTupleType(type)
+/** The type a config table is about: `ExtensionConfig` itself, or what sits at a path such as `runtime.network`. */
+function configType(config, path) {
+  let type = typeOf(config)
+  for (const name of path.split('.').filter(Boolean)) {
+    type = checker.getNonNullableType(ofProperty(type.getProperty(name)))
+    if (isArray(type)) type = checker.getTypeArguments(type)[0]
+  }
+  return type
+}
+/** A table of haku.config.ts. A key with a table of its own links to it. */
+function configTable(config, { path, title }, tables) {
+  // In the order the outline describes them.
+  const place = symbol => Object.keys(optionDocs).indexOf(`config.${path ? `${path}.` : ''}${symbol.name}`)
+  const rows = checker.getPropertiesOfType(configType(config, path)).sort((a, b) => place(a) - place(b)).map(symbol => {
+    const key = path ? `${path}.${symbol.name}` : symbol.name
+    const text = optionDocs[`config.${key}`]
+    if (!text) missing.push(`config.${key}`)
+    const own = tables.find(entry => entry.path === key)
+    const type = ofProperty(symbol)
+    const plain = checker.getNonNullableType(type)
+    const written = own ? `[${isArray(plain) ? 'list' : 'object'}](#${own.title.toLowerCase().replaceAll(' ', '-')})` : code(cell(isArray(plain) && typeText(type).length > 100 ? 'list' : typeText(type)))
+    return `| ${code(symbol.name)}${symbol.flags & ts.SymbolFlags.Optional ? '' : ' *'} | ${written} | ${text} |`
+  })
+  return [`## ${title}`, `| Key | Type | |\n| --- | --- | --- |\n${rows.join('\n')}`].join('\n\n')
+}
+
+/** A declaration with its comments, as the SDK's source has it. */
+const asWritten = node => {
+  const indent = ' '.repeat(ts.getLineAndCharacterOfPosition(node.getSourceFile(), node.getStart()).character)
+  return authorText(node.getText()).split('\n').map(line => line.startsWith(indent) ? line.slice(indent.length) : line).join('\n').replace(/^export type /, 'type ')
+}
+/** The unexported types a declaration is made of, which its page has to show too. */
+const parts = node => node.getSourceFile().statements.filter(other => ts.isTypeAliasDeclaration(other) &&
+  !other.modifiers?.length && new RegExp(`\\b${other.name.text}\\b`).test(node.getText().replace(/'[^']*'|\/\*[\s\S]*?\*\//g, '')))
+const answer = signature => typeText(signature.getReturnType(), signature.declaration?.type).replace(/ \| Promise<.*>$/, '').replace(/^never$/, 'void')
+/** A handler, or something a module calls: how it is written, and what it does. */
+function member(owner, symbol, heading = '###', prefix = '') {
+  const type = checker.getNonNullableType(ofProperty(symbol))
+  const signature = type.getCallSignatures()[0]
+  const title = `${heading} ${prefix}${symbol.name}`
+  const text = optionDocs[`${owner}.${symbol.name}`] ?? doc(symbol)
+  if (!text) missing.push(`${owner}.${symbol.name}`)
+  if (signature) return [title, '', '```ts', `${prefix}${call(symbol.name, signature)}: ${answer(signature)}`, '```', '', text].join('\n')
+  const members = checker.getPropertiesOfType(type)
+  if (!members.some(item => ofProperty(item).getCallSignatures().length)) return [title, '', '```ts', `${prefix}${symbol.name}: ${typeText(ofProperty(symbol), declaredType(symbol))}`, '```', '', text].join('\n')
+  return [title, '', text, '', '```ts', asWritten(symbol.valueDeclaration).replace(/^readonly /, ''), '```'].join('\n')
+}
+
+/** What a report or an argument holds, in one line. */
+function schemaText(schema, nested = false) {
+  const nullable = schema.nullable ? ' or null' : ''
+  const range = schema.minimum !== undefined && schema.maximum !== undefined && schema.maximum < 100_000 ? `, ${schema.minimum.toLocaleString('en')} to ${schema.maximum.toLocaleString('en')}` : ''
+  if (schema.type === 'boolean') return schema.nullable ? 'true, false or null' : 'true or false'
+  if (schema.enum) return schema.enum.map(value => code(value)).join(', ') + nullable
+  if (schema.type === 'object') return nested ? `\`{ ${Object.keys(schema.properties).join(', ')} }\`${nullable}` : 'object'
+  if (schema.type === 'array') return `up to ${schema.maxItems} of ${schemaText(schema.items, true)}${nullable}`
+  if (schema.type === 'map') return `${schemaText(schema.values, true)} for each key${nullable}`
+  return { string: 'text', integer: 'whole number', number: 'number' }[schema.type] + range + nullable
+}
+function capability(name) {
+  const { report, actions } = standardRegistry[name]
+  const text = capabilityPage.docs[name]
+  if (!text) throw Error(`Say what ${name} is in reference-outline.mjs.`)
+  const fields = Object.entries(report.properties).map(([field, schema]) => `| ${code(field)}${report.required?.includes(field) ? ' *' : ''} | ${cell(schemaText(schema, true))} |`)
+  const actionRows = Object.entries(actions).map(([action, { args }]) => `| ${code(action)} | ${cell(Object.entries(args.properties).map(([arg, schema]) => `${code(arg)}: ${schemaText(schema, true)}`).join('<br/>') || 'Nothing')} |`)
+  return [`### ${name}`, text, ...(fields.length ? [`| Field | Holds |\n| --- | --- |\n${fields.join('\n')}`] : []),
+    ...(actionRows.length ? [`| Action | Takes |\n| --- | --- |\n${actionRows.join('\n')}`] : [])].join('\n\n')
+}
+
 /** Every page, by its path in the guide. */
 export function referencePages() {
   const pages = new Map()
@@ -152,6 +222,32 @@ export function referencePages() {
     })].join('\n\n'))))
   }
   if (left.size) throw Error(`Add ${[...left].join(', ')} to reference-outline.mjs.`)
+  const config = exportsOf('extension.ts').get('ExtensionConfig')
+  pages.set('reference/config.md', page(configPage, ...configPage.tables.map(entry => configTable(config, entry, configPage.tables))))
+
+  const runtime = exportsOf('runtime-module.ts')
+  const module = typeOf(runtime.get('RuntimeModule')), context = typeOf(runtime.get('RuntimeContext'))
+  const types = new Set([...runtime].filter(([name, symbol]) => name.startsWith('Runtime') && symbol.flags & ts.SymbolFlags.TypeAlias && !['RuntimeModule', 'RuntimeContext'].includes(name)).map(([name]) => name))
+  pages.set('reference/modules.md', page(modulePage,
+    '## Handlers', ...checker.getPropertiesOfType(module).map(symbol => member('RuntimeModule', symbol)),
+    '## ctx', modulePage.ctx, ...checker.getPropertiesOfType(context).map(symbol => member('RuntimeContext', symbol, '###', 'ctx.')),
+    '## Types', ...[...types].map(name => {
+      const symbol = runtime.get(name)
+      return [`### ${name}`, doc(symbol), `\`\`\`ts\n${[symbol.declarations[0], ...parts(symbol.declarations[0])].map(asWritten).join('\n')}\n\`\`\``].filter(Boolean).join('\n\n')
+    })))
+
+  const testing = exportsOf('testing.ts')
+  const started = checker.getAwaitedType(checker.getTypeOfSymbolAtLocation(testing.get('startModule'), testing.get('startModule').valueDeclaration).getCallSignatures()[0].getReturnType())
+  pages.set('reference/testing.md', page(testingPage, '## startModule', testingPage.start, typeTable(testing.get('StartModuleOptions')),
+    '## What it returns', table('TestModule', checker.getPropertiesOfType(started).filter(symbol => !symbol.name.startsWith('__@')), 'Name'),
+    '## reportProblem', doc(testing.get('reportProblem')), '## ModuleError', doc(testing.get('ModuleError'))))
+
+  const known = new Set(Object.keys(standardRegistry))
+  pages.set('reference/capabilities.md', page(capabilityPage, ...capabilityPage.groups.flatMap(({ title, names }) => [`## ${title}`, ...names.map(name => {
+    if (!known.delete(name)) throw Error(`reference-outline.mjs lists ${name} twice, or Haku doesn't have it.`)
+    return capability(name)
+  })])))
+  if (known.size) throw Error(`Add ${[...known].join(', ')} to reference-outline.mjs.`)
   if (missing.length) throw Error(`Say what these do, in a doc comment or in optionDocs: ${missing.join(', ')}`)
   return pages
 }
