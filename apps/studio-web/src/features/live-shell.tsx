@@ -18,12 +18,12 @@ const sectionLabels = {
   activity: "Activity", extensions: "Extensions", overview: "Overview", settings: "Settings", about: "About",
 }
 
-export const groups = navGroups.map(group => ({
+const groups = navGroups.map(group => ({
   ...group,
   items: group.items.map(item => Object.hasOwn(sectionLabels, item.id) ? { ...item, available: true } : item),
 }))
 
-export function LiveShell({ title, detail, section = "displays", page, parent, tabTitle, navGroups: override, extraCounts, children }: {
+export function LiveShell({ title, detail, section = "displays", page, parent, tabTitle, children }: {
   title: string
   detail?: boolean
   section?: keyof typeof sectionLabels
@@ -33,7 +33,6 @@ export function LiveShell({ title, detail, section = "displays", page, parent, t
   parent?: { label: string; to: string }
   /** Names the browser tab, when the page and its section don’t say enough. */
   tabTitle?: string
-  /** MOCK */ navGroups?: typeof groups; extraCounts?: Record<string, number>
   children: ReactNode
 }) {
   usePageTitle(...tabTitle ? [tabTitle] : [title, detail ? sectionLabels[section] : undefined])
@@ -47,7 +46,7 @@ export function LiveShell({ title, detail, section = "displays", page, parent, t
   const extensions = useInstalledExtensions(owner)
   const waiting = extensions.data?.filter(item => item.update.candidate).length
   return (
-    <AppShell title={title} groups={override ?? groups} active={page ? `${section}/${page}` : section} role={session.account.role}
+    <AppShell title={title} groups={groups} active={page ? `${section}/${page}` : section} role={session.account.role}
       parentCrumb={detail ? parent ?? { label: sectionLabels[section], to: `/${section}` } : undefined}
       counts={{
         displays: !fleet.pending && !fleet.error ? fleet.displays.length : undefined,
@@ -55,7 +54,7 @@ export function LiveShell({ title, detail, section = "displays", page, parent, t
         integrations: owner && integrations.isSuccess ? integrations.data : undefined,
         people: owner && accounts.isSuccess ? accounts.data.length : undefined,
         "extensions/installed": extensions.data?.length,
-        "extensions/updates": waiting, ...extraCounts,
+        "extensions/updates": waiting,
       }}
       about={{ update: releases.data?.status === "available" }}
       tray={<LiveNotificationTray />}
