@@ -21,9 +21,11 @@ import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
 import { Brand } from "@/shell/app-shell"
+import { usePageTitle } from "@/hooks/use-page-title"
 import { AuthMessage } from "./auth-gate"
 
 export function SignInPage() {
+  usePageTitle("Sign in")
   const auth = useAuthState()
   const queryClient = useQueryClient()
   const location = useLocation()
