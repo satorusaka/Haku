@@ -277,7 +277,7 @@ SOFTWARE.
 - *Sintel* poster © Blender Foundation, durian.blender.org, and *Big Buck Bunny* poster © Blender Foundation, www.bigbuckbunny.org: [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 - *Cosmos Laundromat* poster by Andy Goralczyk and the Blender Foundation: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - [Ferry](https://unsplash.com/photos/KpYBmd4Z3YQ) by Vidar Nordli-Mathisen and [mountain lake](https://unsplash.com/photos/gjI-YoxuFys) by Intricate Explorer: [Unsplash License](https://unsplash.com/license).
-- Album cover of the [Open Goldberg Variations](https://opengoldbergvariations.org/), played by Kimiko Ishizaka: CC0.
+- *Under the Wave off Kanagawa* by Katsushika Hokusai, about 1831, as the album cover: public domain, from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Tsunami_by_hokusai_19th_century.jpg).
 
 ## Fonts
 

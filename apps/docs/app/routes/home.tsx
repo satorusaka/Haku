@@ -34,7 +34,6 @@ export default function Home() {
       <p className="mx-auto max-w-3xl px-4 py-6 text-center text-xs text-balance text-fd-muted-foreground [&_a]:underline [&_a]:underline-offset-2">
         Film posters © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a> and <a href="https://creativecommons.org/licenses/by/4.0/">4.0</a>.
         Photos by <a href="https://unsplash.com/@vidarnm">Vidar Nordli-Mathisen</a> and <a href="https://unsplash.com/@intricateexplorer">Intricate Explorer</a>.
-        Music from the <a href="https://opengoldbergvariations.org/">Open Goldberg Variations</a>.
       </p>
     </HomeLayout>
   )
