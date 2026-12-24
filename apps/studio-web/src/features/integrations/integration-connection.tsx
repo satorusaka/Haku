@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useId, useRef, useState, type FormEvent } from "react"
 import { studioApi, type Integration, type IntegrationProvider } from "@/api/client"
 import { problemMessage } from "@/api/errors"
-import { DetailRow } from "@/components/haku/detail-section"
 import { StudioIcon } from "@/components/haku/icon"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Alert, AlertTitle } from "@/components/ui/alert"
@@ -20,20 +19,6 @@ export const useIntegrationConnection = (integration: Integration) => useQuery({
   queryKey: integrationKeys.connection(integration.id),
   queryFn: ({ signal }) => studioApi.integrationConnection(integration.id, signal),
 })
-
-export function IntegrationAddressRow({ integration, provider }: { integration: Integration; provider: IntegrationProvider | undefined }) {
-  const connection = useIntegrationConnection(integration)
-  // A provider that runs on the Haku server has no address of its own.
-  if (!provider?.address) return null
-  return <>
-    <DetailRow label="Address" mono>
-      {connection.data ? connection.data.endpoint || "Not set" : (connection.isError ? "Unavailable" : "Loading…")}
-    </DetailRow>
-    {connection.data?.signedIn !== undefined && <DetailRow label="Sign-in">
-      {connection.data.signedIn ? `Signed in with ${provider.title}` : provider.token?.label ?? "Token"}
-    </DetailRow>}
-  </>
-}
 
 /**
  * Edit a connection: its name and, for a provider at an address, that address and, optionally, its token. A name-only change

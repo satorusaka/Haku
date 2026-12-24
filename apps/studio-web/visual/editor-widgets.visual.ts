@@ -45,7 +45,7 @@ test("the Add widgets picker keeps its footer in view on a short window and list
 
 test("the Add widgets sidebar groups widgets by connected integration, then built-in ones by kind", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop-1440", "Editing starts at 1024 CSS pixels.")
-  const integration = (id: string, title: string, icon: string, capabilities: string[], photos = false) => ({ id, title, icon, capabilities, photos })
+  const integration = (id: string, title: string, icon: string, capabilities: string[], photos = false) => ({ id, title, icon, iconUrl: null, capabilities, photos })
   await page.route("**/api/v1/widget-integrations", route => route.fulfill({ json: { items: [
     integration("home", "Home Assistant", "home", ["calendar.range.v1", "climate.control.v1", "control.level.v1", "control.mode.v1", "control.number.v1",
       "control.power.v1", "control.press.v1", "cover.position.v1", "fan.control.v1", "history.delta.v1", "history.envelope.v1", "history.sample.v1",

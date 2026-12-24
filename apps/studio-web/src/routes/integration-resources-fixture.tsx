@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import type { Integration, IntegrationResource } from "@/api/client"
-import { ResourceList } from "@/features/integrations/integration-detail"
+import { ResourceList } from "@/features/integrations/integration-resources"
 import { integrationKeys } from "@/features/integrations/data"
 import { AppShell } from "@/shell/app-shell"
 import { navGroups } from "@/shell/nav"

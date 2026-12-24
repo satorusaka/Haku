@@ -1,12 +1,12 @@
-import type { V1WidgetIntegration } from '@haku/contracts'
+import type { V1ExtensionManifest, V1WidgetIntegration } from '@haku/contracts'
 import type { Pool } from 'pg'
+import { extensionIconUrl } from '../extensions/icons.ts'
 import { managedIntegrationSql, offersPhotosSql, providerOf } from '../integrations/providers.ts'
 
 /** The connected integrations and what each can feed a widget, so Studio's Add widgets picker can group by them. */
 export async function listWidgetIntegrations(pool: Pool): Promise<V1WidgetIntegration[]> {
-  const { rows } = await pool.query<Omit<V1WidgetIntegration, 'title'> & { kind: string; title: string | null }>(`
-    SELECT COALESCE(extension.id::text, integration.kind) AS id, integration.kind, release.manifest ->> 'title' AS title,
-      release.manifest ->> 'icon' AS icon,
+  const { rows } = await pool.query<Pick<V1WidgetIntegration, 'id' | 'capabilities' | 'photos'> & { kind: string; manifest: V1ExtensionManifest | null }>(`
+    SELECT COALESCE(extension.id::text, integration.kind) AS id, integration.kind, release.manifest,
       ${offersPhotosSql} AND release.manifest #> '{runtime,photos}' IS NOT NULL AS photos,
       COALESCE(array_agg(DISTINCT capability.name ORDER BY capability.name) FILTER (WHERE capability.name IS NOT NULL), '{}') AS capabilities
     FROM haku_v1.integrations AS integration
@@ -18,6 +18,9 @@ export async function listWidgetIntegrations(pool: Pool): Promise<V1WidgetIntegr
     WHERE integration.enabled AND integration.retired_at IS NULL AND ${managedIntegrationSql('integration')}
     GROUP BY extension.id, integration.kind, release.manifest
   `)
-  return rows.map(({ kind, title, icon, ...row }) => ({ ...row, title: title ?? providerOf(kind).title, icon: icon ?? providerOf(kind).icon }))
+  return rows.map(({ kind, manifest, ...row }) => ({
+    ...row, title: manifest?.title ?? providerOf(kind).title, icon: manifest?.icon ?? providerOf(kind).icon,
+    iconUrl: manifest && extensionIconUrl(manifest),
+  }))
     .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id))
 }

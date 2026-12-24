@@ -43,7 +43,10 @@ export const navGroups: NavGroup[] = [
     id: "connect",
     label: "Connect",
     items: [
-      { id: "integrations", label: "Integrations", to: "/integrations", icon: PlugIcon, ownerOnly: true, available: false },
+      { id: "integrations", label: "Integrations", to: "/integrations", icon: PlugIcon, ownerOnly: true, available: false, children: [
+        { id: "integrations/connected", label: "Connected", to: "/integrations" },
+        { id: "integrations/new", label: "Add integration", to: "/integrations/new" },
+      ] },
       { id: "extensions", label: "Extensions", to: "/extensions", icon: PackageIcon, ownerOnly: true, available: false, children: [
         { id: "extensions/discover", label: "Discover", to: "/extensions" },
         { id: "extensions/installed", label: "Installed", to: "/extensions/installed" },

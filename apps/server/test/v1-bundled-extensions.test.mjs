@@ -103,12 +103,25 @@ test('a bundled extension is offered as built in, and isn’t one the Owner inst
   assert.deepEqual(items.map(item => [item.title, item.builtIn]), [['Home Assistant', true], ['Weather', true]])
   assert.deepEqual(items.map(item => item.credit), [null, { label: 'Open-Meteo', url: 'https://open-meteo.com/' }])
   assert.deepEqual(items.map(item => item.guide), [null, null])
+  // What each brings is known before it is connected.
+  assert.ok(items[0].capabilities.includes('climate.control.v1'))
+  assert.deepEqual(items.map(item => item.photos), [false, false])
+  assert.deepEqual(items[1].capabilities, ['weather.forecast.v1'])
   assert.deepEqual((await body('GET', '/extensions/installed')).items, [])
   // Haku updates it with itself, so nothing that manages an installed extension reaches it.
   await call('GET', `/extensions/installed/${id}`, undefined, 404)
   await call('PUT', `/extensions/installed/${id}/update-policy`, { policy: 'notify' }, 404)
   await call('POST', `/extensions/installed/${id}/check`, undefined, 404)
   await call('DELETE', `/extensions/installed/${id}`, undefined, 404)
+})
+
+test('a named product shows its logo, and a generic integration its symbol (HAK-644)', { skip: !database }, async t => {
+  const { pool, body, call } = await setup(t)
+  for (const release of await readBundledExtensions()) await syncBundledExtension(pool, release)
+  const { items } = await body('GET', '/integration-providers')
+  assert.deepEqual(items.filter(item => item.iconUrl).map(item => item.title), ['Home Assistant', 'Immich'])
+  assert.ok(items.every(item => item.icon))
+  for (const { iconUrl } of items) if (iconUrl) assert.equal((await call('GET', iconUrl.replace('/api/v1', ''))).headers['content-type'], 'image/webp')
 })
 
 test('the widgets of a bundled extension are offered under its name, and only a bundled one may use a haku. key', { skip: !database }, async t => {

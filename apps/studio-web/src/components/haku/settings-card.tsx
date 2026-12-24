@@ -36,7 +36,7 @@ export function SettingsRow({ icon, label, note, children, className }: {
   children?: ReactNode
   className?: string
 }) {
-  return <div className={cn("flex min-h-11 items-center gap-3 px-3.5 py-2", className)}>
+  return <div data-slot="settings-row" className={cn("flex min-h-11 items-center gap-3 px-3.5 py-2", className)}>
     <RowIcon icon={icon} />
     <div className="me-auto min-w-0">
       <p>{label}</p>
@@ -86,7 +86,7 @@ export function SettingsSelectRow<T extends string | number>({ icon, label, note
   // The wrapper keeps Select's hidden form input out of the card's row dividers.
   return <div data-settings-sub={icon ? undefined : ""} className={icon ? undefined : insetDivider}><Select items={items as { value: T; label: string }[]} value={value} disabled={disabled}
     onValueChange={next => { if (next !== null && next !== value) onChange(next as T) }}>
-    <SelectPrimitive.Trigger aria-labelledby={labelId} className={cn(pressableRow, className)}>
+    <SelectPrimitive.Trigger data-slot="settings-row" aria-labelledby={labelId} className={cn(pressableRow, className)}>
       <RowLead icon={icon} label={label} labelId={labelId} note={note} />
       <span ref={valueRef} className="ms-auto flex min-w-0 items-center gap-1 text-haku-secondary">
         <SelectPrimitive.Value className="truncate" placeholder={placeholder} />
@@ -107,7 +107,7 @@ export function SettingsLinkRow({ icon, label, note, value, onClick, className }
   onClick: () => void
   className?: string
 }) {
-  return <button type="button" onClick={onClick} data-settings-sub={icon ? undefined : ""} className={cn(pressableRow, !icon && insetDivider, className)}>
+  return <button type="button" data-slot="settings-row" onClick={onClick} data-settings-sub={icon ? undefined : ""} className={cn(pressableRow, !icon && insetDivider, className)}>
     <RowLead icon={icon} label={label} note={note} alone={value === undefined} />
     <span className="ms-auto flex min-w-0 items-center gap-1 text-haku-secondary">
       {value !== undefined && <span className="truncate">{value}</span>}
@@ -145,5 +145,5 @@ export function SettingsSubRow({ label, children, className }: { label?: ReactNo
 
 /** Free-form content inside a card, such as a grid of pictures. */
 export function SettingsBlock({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("px-3.5 py-3", className)}>{children}</div>
+  return <div data-slot="settings-row" className={cn("px-3.5 py-3", className)}>{children}</div>
 }

@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { inV1Transaction } from '../../database.ts'
 import { validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
-import { requireOwner } from '../identity/http.ts'
+import { requireOwner, requireSession } from '../identity/http.ts'
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
 import { auditedChange, humanAudit, recordAudit } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
@@ -230,11 +230,13 @@ export function registerExtensionRoutes(
   })
 
   // Named by its file's digest, so a browser can keep it for good.
+  // Editors see the icons of what is installed, in Add widgets; only the Owner looks at releases that aren't.
   app.get(base + '/icon', async (request, reply) => {
-    await requireOwner(pool, request)
+    await requireSession(pool, request)
     const { repository, version, digest } = validate(iconQuery, request.query)
     let icon = await storedExtensionIcon(pool, repository, digest)
     if (!icon) {
+      await requireOwner(pool, request)
       if (!(await listInstalledExtensions(pool)).some(item => item.repository === repository)) await sourceFor(repository)
       icon = await github.icon(repository, version, digest)
     }

@@ -15,8 +15,8 @@ beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }) })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks() })
 
 const provider: IntegrationProvider = {
-  id: "calendar", kind: "extension", extensionId: "calendar", title: "Calendar", description: null, icon: null, builtIn: true, credit: null, guide: null, connections: 1,
-  endpoint: "haku-runtime://haku.calendar-links", address: null, signsInAtAddress: false, token: null, controls: false, household: false, testableSettings: [], apiKey: null,
+  id: "calendar", kind: "extension", extensionId: "calendar", title: "Calendar", description: null, icon: null, iconUrl: null, builtIn: true, credit: null, guide: null, connections: 1,
+  endpoint: "haku-runtime://haku.calendar-links", address: null, signsInAtAddress: false, token: null, controls: false, household: false, capabilities: [], photos: false, testableSettings: [], apiKey: null,
   settings: [{
     key: "calendars", label: "Calendars", help: "Haku only reads it.", type: "addresses", maxItems: 4, required: true, secret: false, maxLength: 256,
     addresses: { item: "calendar", guides: [
@@ -218,7 +218,7 @@ it("connects with an account’s calendars", async () => {
   await type("App-specific password", "abcd-efgh")
   await press("Sign in")
   fireEvent.click(await screen.findByRole("checkbox", { name: "Family" }))
-  await press("Add integration")
+  await press("Connect")
   await waitFor(() => expect(create).toHaveBeenCalledOnce())
   expect(JSON.parse(create.mock.calls[0]![0].settings!.calendars!)).toMatchObject([{ kind: "account", label: "iCloud", password: "abcd-efgh" }, { label: "Family" }])
 })

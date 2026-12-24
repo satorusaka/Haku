@@ -36,9 +36,10 @@ export default function ReplaceIntegration() {
   return <Load key={integrationId} id={integrationId} />
 }
 
-const Unavailable = () => <LiveShell section="integrations" title="Replace" detail>
+const connectedParent = { label: "Connected", to: "/integrations" }
+const Unavailable = () => <LiveShell section="integrations" page="connected" parent={connectedParent} title="Replace" detail>
   <EmptyState icon={<StudioIcon icon={Plug01Icon} />} title="Integration unavailable" description="This connection may have been retired."
-    action={<Button variant="outline" render={<Link to="/integrations" />}>Back to Integrations</Button>} />
+    action={<Button variant="outline" render={<Link to="/integrations" />}>Back to Connected</Button>} />
 </LiveShell>
 
 function Load({ id }: { id: string }) {
@@ -47,7 +48,7 @@ function Load({ id }: { id: string }) {
   const error = integration.error ?? others.error
   if (isNotFound(integration.error)) return <Unavailable />
   if (integration.data && others.data) return <Replace integration={integration.data} others={others.data.filter(item => item.id !== id)} />
-  return <LiveShell section="integrations" title="Replace" detail>
+  return <LiveShell section="integrations" page="connected" parent={connectedParent} title="Replace" detail>
     {error ? <EmptyState icon={<StudioIcon icon={Plug01Icon} />} title="Couldn’t load this integration" description={problemMessage(error)}
       action={<Button variant="outline" onClick={() => { void integration.refetch(); void others.refetch() }}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
       : <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading integration…</p>}
@@ -75,7 +76,7 @@ function Replace({ integration, others }: { integration: Integration; others: In
   const unused = plan.data && !plan.data.resources.length
   const summary = plan.data && usedBy(plan.data)
 
-  return <LiveShell section="integrations" title={`Replace ${integration.name}`} detail>
+  return <LiveShell section="integrations" page="connected" parent={connectedParent} title={`Replace ${integration.name}`} detail>
     <header className="px-4 pt-4 pb-6 sm:px-6 lg:px-10 lg:pt-7">
       {!desktop && <ParentCrumb to={back} label={integration.name} />}
       <div className="flex flex-wrap items-start justify-between gap-4">
