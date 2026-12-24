@@ -125,7 +125,7 @@ const ctx = {
   }),
   connections: Object.freeze({
     open: (name, url, options = {}) => connection({ op: 'open', name: String(name), url: String(url), headers: options.headers || {},
-      protocols: options.protocols || [], subscribe: options.subscribe || [], answerBytes: options.answerBytes,
+      protocols: options.protocols || [], subscribe: options.subscribe || [], answerBytes: options.answerBytes, skipLarge: options.skipLarge === true,
       username: options.username == null ? undefined : String(options.username), password: options.password == null ? undefined : String(options.password) }),
     request: async (name, message, options = {}) => {
       const { id, answer, total, skipped, pages } = await connection({ op: 'request', name: String(name), text: JSON.stringify(message),

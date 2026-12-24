@@ -19,6 +19,8 @@ export const connectionLimits = {
   /** The largest message Haku accepts from a device, and the largest the module may send. */
   messageBytes: 256 * 1024,
   sendBytes: 64 * 1024,
+  /** The largest message Haku reads past on a connection opened with `skipLarge`. */
+  skipBytes: 16 * 1024 * 1024,
   /** The most message data handed to the module in one call. */
   callBytes: 128 * 1024,
   /** Requests one connection may have waiting for an answer. */
@@ -36,7 +38,7 @@ export const connectionLimits = {
 
 export type ConnectionEvent = {
   connection: string
-  type: 'open' | 'message' | 'closed' | 'dropped'
+  type: 'open' | 'message' | 'closed' | 'dropped' | 'skipped'
   topic?: string
   /** For `dropped`: how many messages Haku dropped because the module fell behind. */
   dropped?: number
@@ -80,6 +82,8 @@ type Held = {
   closing?: string
   /** The largest answer the module expects here. Any other message keeps `messageBytes`. */
   answerBytes: number
+  /** Leaves out a message over `messageBytes` that answers no request, instead of closing. */
+  skipLarge: boolean
   nextId: number
   waiting: Map<number, Waiting>
   kept: Map<number, Kept>
@@ -160,6 +164,7 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
   function received(connection: Held, ws: WebSocket, data: Buffer, binary: boolean) {
     if (data.length > connectionLimits.messageBytes) {
       const tooLarge = () => {
+        if (connection.skipLarge) return onEvent({ connection: connection.name, type: 'skipped', reason: 'The device sent a message over 256 KiB, and Haku left it out.' })
         connection.closing = 'The device sent a message over 256 KiB that answers no request.'
         ws.terminate()
       }
@@ -191,7 +196,7 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
     }
     if (connection.url.protocol === 'ws:' || connection.url.protocol === 'wss:') {
       const ws = new WebSocket(connection.url, connection.protocols, {
-        createConnection: () => socket, headers, maxPayload: Math.max(connection.answerBytes, connectionLimits.messageBytes),
+        createConnection: () => socket, headers, maxPayload: Math.max(connection.answerBytes, connection.skipLarge ? connectionLimits.skipBytes : connectionLimits.messageBytes),
         perMessageDeflate: false, followRedirects: false, handshakeTimeout: limits.requestMs,
       })
       // Listening before it opens: a server's greeting can arrive in the same packet as the handshake.
@@ -280,7 +285,7 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
     const answerBytes = request.answerBytes === undefined ? connectionLimits.messageBytes : Number(request.answerBytes)
     if (!Number.isInteger(answerBytes) || answerBytes < 1 || answerBytes > answerLimits.answerBytes) throw new Refused('answerBytes is at most 32 MiB.')
     const connection: Held = {
-      name, url, to, filters: new Set(), wanted: true, failures: 0, established: false, answerBytes, nextId: 1, waiting: new Map(), kept: new Map(),
+      name, url, to, filters: new Set(), wanted: true, failures: 0, established: false, answerBytes, skipLarge: request.skipLarge === true, nextId: 1, waiting: new Map(), kept: new Map(),
       protocols, credentials,
     }
     for (const filter of Array.isArray(request.subscribe) ? request.subscribe.map(String) : []) {
