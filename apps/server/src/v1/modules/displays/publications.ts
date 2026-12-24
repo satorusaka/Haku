@@ -113,13 +113,17 @@ export async function withoutRetiredWidgets(pool: Pool | PoolClient, configurati
   return retired.size ? withoutRemovedWidgets(configuration, item => retired.has(item.definitionId)) : configuration
 }
 
-export async function appendRevision(db: PoolClient, displayId: string, configuration: V1Configuration, bindings: Awaited<ReturnType<typeof prepareRevisionBindings>>) {
+export async function appendRevision(
+  db: PoolClient, displayId: string, configuration: V1Configuration, bindings: Awaited<ReturnType<typeof prepareRevisionBindings>>,
+  /** Made by a test build, so the next one takes its place in the display's history (HAK-618). */
+  testBuild = false,
+) {
   const id = randomUUID()
   const { rows: [revision] } = await db.query<Revision>(`
-    INSERT INTO haku_v1.display_revisions (display_id, id, format_version, document)
-    VALUES ($1, $2, $3, $4)
+    INSERT INTO haku_v1.display_revisions (display_id, id, format_version, document, test_build)
+    VALUES ($1, $2, $3, $4, $5)
     RETURNING ${revisionColumns}, document AS configuration
-  `, [displayId, id, configuration.formatVersion, configuration])
+  `, [displayId, id, configuration.formatVersion, configuration, testBuild])
   await writeRevisionBindings(db, displayId, id, bindings)
   await db.query('UPDATE haku_v1.displays SET active_revision_id = $2 WHERE id = $1', [displayId, id])
   await recordDisplayPhotos(db, displayId)

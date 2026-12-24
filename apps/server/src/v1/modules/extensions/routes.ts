@@ -24,6 +24,7 @@ import {
 } from './store.ts'
 import { createExtensionUpdates } from './updates.ts'
 import type { ExtensionUpdateOptions, ExtensionUpdates, UpdatePolicy } from './updates.ts'
+import { registerExtensionComputers } from './computers.ts'
 import { listUpdateStates, readUpdateState } from './update-state.ts'
 import { immutable } from '../backgrounds/routes.ts'
 import { noticeStudio } from '../studio/changes.ts'
@@ -243,8 +244,8 @@ export function registerExtensionRoutes(
   app.get(base + '/installed', async request => {
     await requireOwner(pool, request)
     const [items, states] = await Promise.all([listInstalledExtensions(pool), listUpdateStates(pool)])
-    return { items: items.map(({ manifest, manifestDigest, commit, testFile, uploadedAt, ...extension }) => ({
-      ...presentExtension(extension, { testFile, uploadedAt }), manifest, manifestDigest, commit, update: states.get(extension.id)!,
+    return { items: items.map(({ manifest, manifestDigest, commit, testFile, uploadedAt, testComputer, ...extension }) => ({
+      ...presentExtension(extension, { testFile, uploadedAt, testComputer }), manifest, manifestDigest, commit, update: states.get(extension.id)!,
     })) }
   })
 
@@ -426,6 +427,7 @@ export function registerExtensionRoutes(
       await db.query('UPDATE haku_v1.household_settings SET extension_developer_mode = $1 WHERE singleton', [enabled])
       noticeStudio(db, { topic: 'extensions', ids: [], audience: 'owner' })
     })
+    if (!enabled) await computers.stop()
     return { enabled }
   })
 
@@ -442,29 +444,50 @@ export function registerExtensionRoutes(
     return { staged, installed, widening: await updates.testBuildWidening(staged, installed) }
   }
 
+  type TestBuild = Awaited<ReturnType<typeof readTestBuild>>
+
+  /** What the Owner sees before installing a test build. Refuses one that can't be installed. */
+  async function describeTestBuild({ staged, installed, widening }: TestBuild) {
+    const { manifest, manifestDigest, widgets, capabilities, icon } = staged
+    // Installing it and taking that back finds what would refuse it, such as a display that can't show it.
+    const undo = Symbol('undo')
+    let changed: string[] = []
+    await inV1Transaction(pool, async db => {
+      changed = (await installTestBuild(db, staged, 'check')).affectedDisplayIds
+      throw undo
+    }).catch(error => { if (error !== undo) throw error })
+    const using = installed ? (await inV1Transaction(pool, db => extensionImpact(db, installed))).displayIds : []
+    return {
+      repository: manifest.repository, version: manifest.version, manifest, manifestDigest, widgets: presentWidgets(widgets), capabilities,
+      codeNoticeSeen: await codeNoticeSeen(), runtimeWidening: widening,
+      icon: icon ? 'data:image/webp;base64,' + icon.toString('base64') : null,
+      replaces: installed ? { id: installed.id, version: authorVersion(installed.activeVersion!), testBuild: runsTestBuild(installed) } : null,
+      displayIds: [...new Set([...using, ...changed])].sort().slice(0, 500),
+    }
+  }
+
+  /** Installs a test build in the caller's transaction. A live session's builds have one line in Activity, not one each. */
+  async function activateTestBuild(db: PoolClient, staged: ExtensionRelease, file: string, by: { owner?: Parameters<typeof recordAudit>[1]; computer?: string }) {
+    if (by.owner) await recordCodeNotice(db, staged)
+    const installed = await installTestBuild(db, staged, file, by.computer)
+    await updates.afterOwnerChange(db, installed.extension.id, null)
+    if (by.owner) await recordAudit(db, by.owner, 'extension.test-build', [installed.extension.id])
+    noticeStudio(db, { topic: 'extensions', ids: [installed.extension.id], audience: 'owner' }, { topic: 'notifications', ids: [], audience: 'owner' })
+    return installed
+  }
+
+  const computers = registerExtensionComputers(app, base + '/computers', {
+    pool, integrations, developerMode: async () => (await developerMode()).enabled, read: readTestBuild, widening: updates.testBuildWidening,
+    describe: describeTestBuild, activate: activateTestBuild, switched,
+  })
+
   // Its own scope, so only these two routes take a file.
   app.register(async uploads => {
     uploads.addContentTypeParser(testBuildType, { parseAs: 'buffer', bodyLimit: extensionFileMaxBytes }, (_request, body, done) => done(null, body))
 
     uploads.post(base + '/test-builds/check', { bodyLimit: extensionFileMaxBytes }, async request => {
       await requireOwner(pool, request)
-      const { staged, installed, widening } = await readTestBuild(request.body)
-      const { manifest, manifestDigest, widgets, capabilities, icon } = staged
-      // Installing it and taking that back finds what would refuse it, such as a display that can't show it.
-      const undo = Symbol('undo')
-      let changed: string[] = []
-      await inV1Transaction(pool, async db => {
-        changed = (await installTestBuild(db, staged, 'check')).affectedDisplayIds
-        throw undo
-      }).catch(error => { if (error !== undo) throw error })
-      const using = installed ? (await inV1Transaction(pool, db => extensionImpact(db, installed))).displayIds : []
-      return {
-        repository: manifest.repository, version: manifest.version, manifest, manifestDigest, widgets: presentWidgets(widgets), capabilities,
-        codeNoticeSeen: await codeNoticeSeen(), runtimeWidening: widening,
-        icon: icon ? 'data:image/webp;base64,' + icon.toString('base64') : null,
-        replaces: installed ? { id: installed.id, version: authorVersion(installed.activeVersion!), testBuild: runsTestBuild(installed) } : null,
-        displayIds: [...new Set([...using, ...changed])].sort().slice(0, 500),
-      }
+      return describeTestBuild(await readTestBuild(request.body))
     })
 
     uploads.post(base + '/test-builds', { bodyLimit: extensionFileMaxBytes }, async (request, reply) => {
@@ -473,14 +496,7 @@ export function registerExtensionRoutes(
       const { staged, widening } = await readTestBuild(request.body)
       if (staged.manifestDigest !== manifestDigest) throw new V1Problem(409, 'EXTENSION_RELEASE_CHANGED', 'Conflict')
       if (widening.length && !allowRuntime) throw new V1Problem(422, 'RUNTIME_CONSENT_REQUIRED', 'Unprocessable Content')
-      const result = await inV1Transaction(pool, async db => {
-        await recordCodeNotice(db, staged)
-        const installed = await installTestBuild(db, staged, file)
-        await updates.afterOwnerChange(db, installed.extension.id, null)
-        await recordAudit(db, humanAudit(owner, request.id), 'extension.test-build', [installed.extension.id])
-        noticeStudio(db, { topic: 'extensions', ids: [installed.extension.id], audience: 'owner' }, { topic: 'notifications', ids: [], audience: 'owner' })
-        return installed
-      })
+      const result = await inV1Transaction(pool, db => activateTestBuild(db, staged, file, { owner: humanAudit(owner, request.id) }))
       return reply.code(201).send(switched(result))
     })
   })
@@ -509,4 +525,6 @@ export function registerExtensionRoutes(
     for (const id of removed.displayIds) changes.emit('display', id)
     return reply.code(204).send()
   })
+
+  return { waitingBuilds: computers.waitingBuilds }
 }

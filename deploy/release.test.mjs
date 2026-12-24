@@ -28,15 +28,14 @@ test('image tags only move forward, and a candidate moves none', () => {
 test('a release takes its own section of the changelog', () => {
   const changelog = '# Changelog\n\n## 0.2.0\n\n### Fixes\n\n- Two\n\n## 0.1.0\n\n### What’s new\n\n- One\n'
   assert.equal(releaseNotes(changelog, parseVersion('0.2.0-rc.1')), '### Fixes\n\n- Two')
-  assert.deepEqual(releaseHighlights(releaseNotes(changelog, parseVersion('0.1.0'))), ['One'])
+  assert.deepEqual(releaseHighlights(releaseNotes(changelog, parseVersion('0.1.0'))), { notes: ['One'], moreNotes: 0 })
   assert.equal(releaseNotes(changelog, parseVersion('0.1.1')), undefined)
 })
 
-test('notes keep their headings in order and What’s new short', () => {
+test('notes keep their headings in order', () => {
   assert.deepEqual(noteProblems('### Breaking changes\n\n- A\n\n### What’s new\n\n- B'), [])
   assert.match(noteProblems('### Fixes\n\n- A\n\n### Breaking changes\n\n- B').join(), /in this order/)
   assert.match(noteProblems('### Features\n\n- A').join(), /not one of the headings/)
-  assert.match(noteProblems('### What’s new\n' + '\n- A'.repeat(7)).join(), /to 6 points/)
   assert.match(noteProblems('- A').join(), /no headings/)
 })
 

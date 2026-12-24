@@ -15,7 +15,7 @@ test('a release server hears about newer stable Haku releases only', async () =>
   assert.equal(older.status, 'available')
   assert.equal(older.latest.version, '0.3.0')
   assert.deepEqual(older.running, {
-    version: '0.2.0', publishedAt: '2026-12-18T00:00:00Z', url: 'https://github.com/satorusaka/Haku/releases/tag/v0.2.0', notes: ['Charts'],
+    version: '0.2.0', publishedAt: '2026-12-18T00:00:00Z', url: 'https://github.com/satorusaka/Haku/releases/tag/v0.2.0', notes: ['Charts'], moreNotes: 0,
   })
   assert.equal((await check('0.3.0')).status, 'current')
   assert.equal((await check('0.4.0-rc.0')).latest.version, '0.4.0-rc.1', 'A prerelease server hears about prereleases.')
@@ -57,8 +57,12 @@ test('GitHub is read once for everyone, not again for hours, and its failures ar
 
 test('highlights are the list under What’s new, as plain text', () => {
   assert.deepEqual(releaseHighlights('Intro\n- not this\n## What’s New\r\n\r\n* **Guided** setup\r\n- [Charts](https://x.test/a) and `gauges`\n  - nested\n## Image\n- sha256:abc'),
-    ['Guided setup', 'Charts and gauges'])
-  assert.deepEqual(releaseHighlights("## What's Changed\n* Draw covers by @someone in https://github.com/satorusaka/Haku/pull/1"), ['Draw covers'])
-  assert.deepEqual(releaseHighlights('## Image and setup\n- Image `ghcr.io/x`'), [])
-  assert.equal(releaseHighlights('## What’s new\n' + '- Thing\n'.repeat(20)).length, 6)
+    { notes: ['Guided setup', 'Charts and gauges'], moreNotes: 0 })
+  assert.deepEqual(releaseHighlights("## What's Changed\n* Draw covers by @someone in https://github.com/satorusaka/Haku/pull/1"), { notes: ['Draw covers'], moreNotes: 0 })
+  assert.deepEqual(releaseHighlights('## Image and setup\n- Image `ghcr.io/x`'), { notes: [], moreNotes: 0 })
+  assert.deepEqual(releaseHighlights('## What’s new\n' + '- Thing\n'.repeat(20) + '## Fixes\n- Other'), { notes: Array(6).fill('Thing'), moreNotes: 14 })
+  const [long] = releaseHighlights('## What’s new\n- ' + 'word, '.repeat(60)).notes
+  assert.match(long, /word…$/)
+  assert.ok(long.length <= 200)
+  assert.equal(releaseHighlights('## What’s new\n- ' + 'x'.repeat(300)).notes[0].length, 200)
 })

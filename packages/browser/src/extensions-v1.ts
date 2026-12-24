@@ -1,6 +1,7 @@
 import {
   v1ExtensionActivationSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1ExtensionRemovalSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema, v1ExtensionSummarySchema, v1ExtensionUpdateCheckSchema,
   v1ExtensionUpdateStateSchema, v1ExtensionHouseholdPolicySchema, v1ExtensionDeveloperModeSchema, v1ExtensionTestBuildCheckSchema,
+  v1ExtensionComputerFoundSchema, v1ExtensionComputerListSchema,
   v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1GitHubAccountSchema, v1GitHubDeviceFlowSchema, v1GitHubDeviceStatusSchema,
 } from '@haku/contracts'
 import type { V1ExtensionPreview, V1ExtensionTestBuildCheck } from '@haku/contracts'
@@ -80,6 +81,22 @@ export const extensionsV1 = {
     if (check.runtimeWidening.length) query.set('allowRuntime', 'true')
     return apiV1(base + '/test-builds?' + query, v1ExtensionActivationSchema, { method: 'POST', file: bytes(file), signal })
   },
+  /** Computers that send builds with `haku dev --server` (HAK-619). */
+  computers: (signal?: AbortSignal) => apiV1(base + '/computers', v1ExtensionComputerListSchema, { signal }),
+  /** The computer whose terminal shows this code. */
+  findComputer: (code: string, signal?: AbortSignal) =>
+    apiV1(base + '/computers/lookup', v1ExtensionComputerFoundSchema, { method: 'POST', body: { code }, signal }),
+  approveComputer: (code: string, signal?: AbortSignal) => api<void>(base + '/computers/approve', { method: 'POST', body: { code }, signal }),
+  removeComputer: (computerId: string, signal?: AbortSignal) =>
+    api<void>(base + '/computers/' + encodeURIComponent(computerId), { method: 'DELETE', signal }),
+  /** What installing the build that waits would change. */
+  computerBuild: (computerId: string, signal?: AbortSignal) =>
+    apiV1(base + '/computers/' + encodeURIComponent(computerId) + '/build', v1ExtensionTestBuildCheckSchema, { signal }),
+  /** Installs it with the access it asks for; the digest holds it to what the Owner saw. */
+  installComputerBuild: (computerId: string, check: V1ExtensionTestBuildCheck, signal?: AbortSignal) =>
+    apiV1(base + '/computers/' + encodeURIComponent(computerId) + '/build', v1ExtensionActivationSchema, {
+      method: 'POST', body: { manifestDigest: check.manifestDigest }, signal,
+    }),
   /** The household's rule for extension updates: apply safe ones on their own, or only tell the Owner. */
   updatePolicy: (signal?: AbortSignal) => apiV1(base + '/update-policy', v1ExtensionHouseholdPolicySchema, { signal }),
   setUpdatePolicy: (policy: UpdatePolicy, signal?: AbortSignal) =>

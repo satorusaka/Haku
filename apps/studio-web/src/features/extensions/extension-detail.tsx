@@ -28,9 +28,10 @@ import { useMediaQuery } from "@/shell/use-media-query"
 import { StatusBadge } from "@/shell/status-badge"
 import {
   contentsLabel, extensionPath, releaseWidgets, shortDigest, useExtensionDetail, useExtensionImpact, useInstall, useInstalledExtensions, useInstalledWidgets,
-  useReleasePreview, useReleases, type ExtensionPreview, type InstalledExtension, type ReleaseSummary,
+  useLiveComputer, useReleasePreview, useReleases, type ExtensionPreview, type InstalledExtension, type ReleaseSummary,
 } from "./data"
 import { AccessList } from "./access-list"
+import { WaitingBuildAlert } from "./computers"
 import { ExtensionConnections } from "./connections"
 import { ExtensionIcon } from "./extension-icon"
 import { ExtensionActions, RollbackButton, UpdateNowButton, useDisplayNames } from "./lifecycle"
@@ -112,6 +113,7 @@ export default function ExtensionDetail() {
   const installedList = useInstalledExtensions()
   const installed = installedList.data?.find(item => item.repository === repository)
   const testBuild = installed?.testBuild
+  const live = useLiveComputer(installed)
   const detail = useExtensionDetail(installed?.id)
   const installedWidgets = useInstalledWidgets(installed?.packageKey)
   const wantsPreview = installedList.isSuccess && (!installed || (version !== undefined && (version !== installed.activeVersion || Boolean(installed.testBuild))))
@@ -175,6 +177,7 @@ export default function ExtensionDetail() {
           </AlertDescription>
         </Alert>}
       </div>}
+      {installed && <WaitingBuildAlert extension={installed} onDone={setNotice} />}
       <section aria-label="About" className={cn("grid border-b border-haku-divider-subtle", view?.widgetCount && "lg:grid-cols-[26rem_minmax(0,1fr)]")}>
         <div className={cn("flex min-w-0 flex-col py-6 lg:py-8", inset, view?.widgetCount && "border-haku-divider-subtle lg:border-e")}>
           <div className="flex items-center gap-4">
@@ -190,7 +193,7 @@ export default function ExtensionDetail() {
           {view?.manifest.description && <p className="mt-5 text-sm leading-5 text-haku-secondary">{view.manifest.description}</p>}
           <p className="mt-8 flex flex-wrap items-baseline gap-x-3 gap-y-1 font-mono tabular-nums lg:mt-auto lg:pt-8">
             <span className="text-3xl leading-none">{view?.version ?? version ?? installed?.activeVersion ?? "—"}</span>
-            {testBuild && !inspecting && <StatusBadge tone="info">Test build</StatusBadge>}
+            {testBuild && !inspecting && <StatusBadge tone={live ? "positive" : "info"}>{live ? "Live" : "Test build"}</StatusBadge>}
             {installed && inspecting ? <span className="text-sm text-haku-secondary">{testBuild ? "Test build" : installed.activeVersion} installed</span>
               : candidate && candidate.waiting !== "releaseRemoved" ? <span className="text-sm text-haku-secondary">→ {candidate.version} available</span> : null}
           </p>
@@ -198,7 +201,7 @@ export default function ExtensionDetail() {
             {installed ? <>
               {inspecting ? <Button variant="outline" render={<Link to={extensionPath(repository)} />}>Back to {testBuild ? "test build" : installed.activeVersion}</Button>
                 : candidate && candidate.waiting !== "releaseRemoved" && <UpdateNowButton extension={installed} onDone={setNotice} />}
-              {testBuild && !inspecting && <UploadButton onDone={setNotice} />}
+              {testBuild && !inspecting && !live && <UploadButton onDone={setNotice} />}
               {installed.manifest.runtime && <Button variant={testBuild || candidate || inspecting ? "outline" : "jade"} className={cn((candidate || inspecting) && "max-sm:hidden")} render={<Link to={`/integrations/new?extension=${installed.id}`} />}>
                 <StudioIcon icon={Add01Icon} />Set up connection
               </Button>}
@@ -318,7 +321,8 @@ function Overview({ view, repository, releases, installed, rollback, onReleases,
           <Fact label="Contains">{contentsLabel(view.widgetCount, Boolean(view.manifest.runtime))}</Fact>
           {view.manifest.runtime && <Fact label="Refreshes">{view.manifest.runtime.live ? "As things change" : `Every ${view.manifest.runtime.refreshSeconds} seconds`}</Fact>}
           {view.older.length > 0 && <Fact label="Not shown">{view.older.join(", ")} (older format)</Fact>}
-          {testBuild ? <><Fact label="File">{testBuild.file}</Fact><Fact label="Uploaded">{uploadedAt(testBuild.uploadedAt)}</Fact></>
+          {testBuild?.computer ? <><Fact label="From">{testBuild.computer}</Fact><Fact label="Last build">{uploadedAt(testBuild.uploadedAt)}</Fact></>
+            : testBuild ? <><Fact label="File">{testBuild.file}</Fact><Fact label="Uploaded">{uploadedAt(testBuild.uploadedAt)}</Fact></>
             : <Fact label="Source">{view.curated ? "Haku catalog" : "Your repository"}</Fact>}
           <Fact label="Repository">{repository}</Fact>
           {!testBuild && rollback && <Fact label="Rollback">{rollback} kept</Fact>}

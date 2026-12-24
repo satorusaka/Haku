@@ -67,9 +67,12 @@ const busInstalled = {
   activeVersion: "1.0.0", previousVersion: null, testBuild: null, manifest: busManifest("1.0.0"), commit: pin.commit, manifestDigest: pin.manifestDigest,
   update: updateState({ candidate: { version: "1.1.0", seenAt: date, waiting: "permissions", appliesAfter: null } }),
 }
+const macbook = { id: uuid("91"), name: "macbook-pro", os: "macOS", address: "192.168.1.24", createdAt: date, lastUsedAt: date,
+  extension: { id: "example.bus", title: "Bus arrivals", repository: busRepository } }
 type Widening = { kind: string; text: string }[]
 
-type TestBuilds = { enabled: boolean; check?: object; refused?: { code: string; issues?: object[] }; replacedBy?: object; published?: string }
+type TestBuilds = { enabled: boolean; check?: object; refused?: { code: string; issues?: object[] }; replacedBy?: object; published?: string; computers?: Computer[]; code?: string }
+type Computer = { id: string; name: string; live: boolean; waiting: object | null; [key: string]: unknown }
 
 async function mockExtensions(page: Page, { installed: isInstalled = false, curatedStatus = "ready", codeNoticeSeen = false,
   busWidening = undefined as Widening | undefined, extensions = undefined as unknown[] | undefined, householdPolicy = "notify",
@@ -130,6 +133,29 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
     if (testBuilds?.refused && path === "/extensions/test-builds/check") {
       return route.fulfill({ status: 422, contentType: "application/problem+json",
         body: JSON.stringify({ type: "about:blank", status: 422, title: "Unprocessable Content", requestId: uuid("99"), ...testBuilds.refused }) })
+    }
+    if (testBuilds && path === "/extensions/computers") return route.fulfill({ json: { items: testBuilds.computers ?? [] } })
+    if (testBuilds && path === "/extensions/computers/lookup") {
+      const { code } = route.request().postDataJSON() as { code: string }
+      return code === testBuilds.code ? route.fulfill({ json: macbook }) : route.fulfill({ status: 404, contentType: "application/problem+json",
+        body: JSON.stringify({ type: "about:blank", status: 404, title: "Not Found", code: "NOT_FOUND", requestId: uuid("99") }) })
+    }
+    if (testBuilds && path === "/extensions/computers/approve") {
+      testBuilds.computers = [{ ...macbook, live: true, waiting: null }]
+      return route.fulfill({ status: 204 })
+    }
+    const computer = testBuilds?.computers?.find(item => path.startsWith(`/extensions/computers/${item.id}`))
+    if (testBuilds && computer && route.request().method() === "DELETE") {
+      testBuilds.computers = testBuilds.computers!.filter(item => item !== computer)
+      return route.fulfill({ status: 204 })
+    }
+    if (testBuilds && computer && route.request().method() === "GET") return route.fulfill({ json: testBuilds.check })
+    if (testBuilds && computer) {
+      const next = testBuilds.replacedBy as typeof installed
+      extensions = [next]
+      testBuilds.computers = testBuilds.computers!.map(item => ({ ...item, waiting: null }))
+      const { githubId: _, ...release } = { ...pin, commit: null, version: next.activeVersion, manifest: next.manifest }
+      return route.fulfill({ status: 201, json: { extension: next, release, affectedDisplayIds: [], heldDisplayIds: [], integrationIds: [] } })
     }
     if (testBuilds && path === "/extensions/test-builds/check") return route.fulfill({ json: testBuilds.check })
     if (testBuilds?.replacedBy && path === "/extensions/test-builds") {
@@ -572,7 +598,7 @@ test("the tray says what Haku did with updates, and why one waits (HAK-400)", as
 })
 
 const busTestBuild = { ...busInstalled, activeVersion: "1.2.0", previousVersion: "1.0.0", manifest: busManifest("1.2.0"), commit: null,
-  testBuild: { file: "bus-1.2.0.haku", uploadedAt: date }, update: updateState({ candidate: null }) }
+  testBuild: { file: "bus-1.2.0.haku", uploadedAt: date, computer: null }, update: updateState({ candidate: null }) }
 const busCheck = (replaces: object | null, runtimeWidening: Widening = []) => {
   const { widgets, manifest } = busPreview("1.2.0", true)
   return { repository: busRepository, version: "1.2.0", manifest, manifestDigest: pin.manifestDigest, widgets, capabilities: [], codeNoticeSeen: true,
@@ -668,4 +694,83 @@ test("a test build's page takes the next build, and offers the published version
   const next = page.getByRole("dialog", { name: "Replace the Bus arrivals test build?" })
   await expect(next.getByRole("region", { name: "New access in 1.2.0" })).toContainText("api.example-transit.net")
   await expect(next.getByRole("button", { name: "Replace and allow" })).toBeVisible()
+})
+
+const waitingBuild = (first: boolean) => ({ version: "1.2.0", receivedAt: date, first, access: ["Contact api.example-transit.net"] })
+const liveBuild = { ...busTestBuild, testBuild: { file: "example.bus-1.2.0.haku", uploadedAt: date, computer: "macbook-pro" } }
+
+test("a computer connects with the code in its terminal, and its first build is installed from the list (HAK-621)", async ({ page }, info) => {
+  const testBuilds: TestBuilds = { enabled: true, code: "K7M4QX", check: busCheck(null, allAccess), replacedBy: { ...liveBuild, previousVersion: null } }
+  await mockExtensions(page, { extensions: [], testBuilds })
+  await page.goto("extensions/sources")
+  const section = page.getByRole("region", { name: "Developer mode" })
+  await section.getByRole("button", { name: "Connect computer" }).click()
+  const dialog = page.getByRole("dialog", { name: "Connect a computer" })
+  await expect(dialog).toContainText(/npx haku dev --server http/)
+  await expect(dialog.getByRole("button", { name: "Connect" })).toBeDisabled()
+  await dialog.getByRole("textbox").first().click()
+  await page.keyboard.type("ABCDEF")
+  await expect(dialog.getByRole("alert")).toHaveText("No terminal shows this code.")
+  for (let index = 0; index < 6; index++) await page.keyboard.press("Backspace")
+  await page.keyboard.type("k7m4qx")
+  await expect(dialog).toContainText("macbook-pro")
+  await expect(dialog).toContainText(busRepository)
+  await capture(page, info, "HAK-621-connect")
+  await dialog.getByRole("button", { name: "Connect" }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(section.getByRole("status")).toHaveText("macbook-pro is connected.")
+  const computers = section.getByRole("list", { name: "Computers" })
+  await expect(computers).toContainText("Live")
+
+  testBuilds.computers = [{ ...macbook, live: true, waiting: waitingBuild(true) }]
+  await page.reload()
+  await capture(page, info, "HAK-621-first")
+  await computers.getByRole("button", { name: "Review the build from macbook-pro" }).click()
+  const install = page.getByRole("dialog", { name: "Install Bus arrivals 1.2.0 as a test build?" })
+  await expect(install).toContainText("macbook-pro")
+  await capture(page, info, "HAK-621-install")
+  const sent = page.waitForRequest(request => request.method() === "POST" && request.url().endsWith(`/computers/${macbook.id}/build`))
+  await install.getByRole("button", { name: "Install and allow" }).click()
+  expect((await sent).postDataJSON()).toEqual({ manifestDigest: pin.manifestDigest })
+  await expect(install).toHaveCount(0)
+  await expect(section.getByRole("status")).toHaveText("Bus arrivals 1.2.0 is installed.")
+  await expect(section.getByRole("list", { name: "Test builds" })).toContainText("Live")
+  await capture(page, info, "HAK-621-sources")
+  await computers.getByRole("button", { name: "Remove macbook-pro, Bus arrivals" }).click()
+  await expect(computers).toHaveCount(0)
+  await expect(section.getByRole("status")).toHaveText("macbook-pro was removed.")
+  await expect(section.getByRole("list", { name: "Test builds" })).toContainText("Test build")
+})
+
+test("a live extension says so, and a build that needs new access waits on its page (HAK-621)", async ({ page }, info) => {
+  const testBuilds: TestBuilds = { enabled: true, computers: [{ ...macbook, live: true, waiting: null }], replacedBy: liveBuild,
+    check: busCheck({ id: busInstalled.id, version: "1.2.0", testBuild: true }, [{ kind: "host", text: "Contact api.example-transit.net" }]) }
+  const extension = { id: macbook.extension.id, label: "Bus arrivals", repository: busRepository }
+  await mockExtensions(page, { extensions: [liveBuild], testBuilds, notifications: [
+    { id: "n1", at: new Date().toISOString(), unread: true, kind: "extensionBuildWaiting", extension, computer: "macbook-pro", first: false },
+    { id: "n2", at: new Date().toISOString(), unread: true, kind: "extensionBuildWaiting", extension: { ...extension, label: "Trains" }, computer: "macbook-pro", first: true },
+  ] })
+  await page.goto(`extensions/${busRepository}`)
+  const about = page.getByRole("region", { name: "About" })
+  await expect(about).toContainText("Live")
+  await expect(about.getByRole("button", { name: "Upload build" })).toHaveCount(0)
+  await expect(page.getByRole("region", { name: "Test build" })).toContainText("macbook-pro")
+  await capture(page, info, "HAK-621-page")
+
+  testBuilds.computers = [{ ...macbook, live: true, waiting: waitingBuild(false) }]
+  await page.goto("extensions/installed")
+  await expect(page.getByRole("table").getByText("Live")).toBeVisible()
+  await page.getByRole("button", { name: /^Notifications/ }).click()
+  await expect(page.getByRole("link", { name: /Trains is ready to try/ })).toHaveAttribute("href", /extensions\/sources$/)
+  await capture(page, info, "HAK-621-bell")
+  await page.getByRole("link", { name: /Bus arrivals needs new access/ }).click()
+  await expect(page.getByRole("status").filter({ hasText: "The newest build needs new access." })).toBeVisible()
+  await capture(page, info, "HAK-621-waiting")
+  await page.getByRole("button", { name: "Review the build from macbook-pro" }).click()
+  const dialog = page.getByRole("dialog", { name: "Allow new access?" })
+  await expect(dialog.getByRole("region", { name: "New access in 1.2.0" })).toContainText("api.example-transit.net")
+  await capture(page, info, "HAK-621-access")
+  await dialog.getByRole("button", { name: "Allow and install" }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText("The newest build needs new access.")).toHaveCount(0)
 })

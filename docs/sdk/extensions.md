@@ -112,6 +112,10 @@ Use the same-origin authenticated API. The OpenAPI document specifies request an
 | `GET /developer-mode`, `PUT /developer-mode` | Read or set whether unpublished extensions can be installed from files. Off by default. |
 | `POST /test-builds/check` | Check a `.haku` file with everything installing it would check, without storing anything. |
 | `POST /test-builds` | Install the checked file, sent again with its manifest digest. |
+| `GET /computers`, `DELETE /computers/{computerId}` | List the computers that may send builds, or remove one. |
+| `POST /computers/lookup`, `POST /computers/approve` | Find the computer that shows a code, and let it in. |
+| `GET /computers/{computerId}/build`, `POST /computers/{computerId}/build` | Check the build that waits for the Owner, and install it. |
+| `POST /computers`, `GET /computers/current`, `POST /computers/current/builds`, `POST /computers/current/stop` | The computer's side: ask for a code, read how the extension runs, send a build, end the session. |
 | `GET /installed/{packageId}/impact` | See attached connections and affected published displays. |
 | `GET /installed/{packageId}/removal`, `DELETE /installed/{packageId}` | See what removing the extension takes with it, or remove it with all of that. |
 
@@ -125,11 +129,25 @@ A test build is an unpublished extension installed from a file (HAK-600). `haku 
 
 - **It can change without a new version.** Haku stores a test build under its version and digest. Its widget versions reserve nothing, and a capability only test builds have had may change its schema. Both become final with the published release that brings them. A capability a published release already defined can't change, in a test build either.
 - **It replaces the installed version at once**, on every display. A build that a published display can't take is refused with `EXTENSION_UPDATE_BLOCKED`, as earlier test builds aren't kept for a display to stay on.
+- **Only a change to the code restarts a connection.** Replacing a test build with one whose module, `runtime`, `connection` and capabilities are the same leaves its connections running.
+- **What the Owner chose comes back.** When a build no longer has a widget's setting or input, its value is set aside. It returns, on displays and in their drafts, with a later build or the published version that has it again. Installing a published version, or going back to one, ends this.
+- **It takes one place in a display's history**, however many builds follow each other.
 - **The first one asks for all its permissions**, even when a published version had them, and later ones only for what they add. What was allowed ends with the test builds: the published version runs with what the Owner allowed before them.
 - **Going back** (`POST /installed/{packageId}/rollback`) returns to the published version it replaced, however many test builds followed, with the data its module had stored before the first.
 - **Haku never updates one.** `GET /installed/{packageId}/update` answers with the published version to take instead, older or newer, or `null` when the repository has none.
 
 Turning Developer mode off refuses new files and leaves installed test builds running.
+
+### Builds from a computer
+
+A developer's computer can send each build itself (HAK-619). It asks with its name and the extension's id, title and repository, and gets a token and a short code. The code lasts 10 minutes. Once the Owner approves the code, the token goes in `Authorization: Bearer`.
+
+- **It reaches one extension.** The token sends that extension's builds and reads its connections' status, log and refused requests. It can't allow access, read settings or keys, or change displays. Haku stores only its digest.
+- **The first build waits for the Owner**, and so does one that needs access they haven't allowed. The build before it keeps running. Haku keeps only the newest waiting build, in memory, so a restart drops it and the next save sends it again. Later builds install at once.
+- **A session is live** while the computer reads its status, and ends 15 seconds after it stops. Activity has one line for the start and one for the end, and none for the builds between. The last build stays installed.
+- **Access ends** when the Owner removes the computer, or after 30 days without use. While Developer mode is off, nothing is accepted.
+
+A report Haku refuses is logged with its reason, such as `Report refused: example.buses.arrivals.v1 for stop at count: …`, once for each reason until the module starts again. The Owner sees the same log on the connection's page.
 
 | Code | Meaning |
 | --- | --- |
@@ -137,6 +155,9 @@ Turning Developer mode off refuses new files and leaves installed test builds ru
 | `INVALID_EXTENSION_FILE` (422) | It isn't a file `haku pack` wrote, or it holds more or less than its manifest lists. |
 | `EXTENSION_ID_RESERVED` (422) | The id starts with `haku.`, which only extensions that come with Haku use. |
 | `EXTENSION_SOURCE_CONFLICT` (409) | The extension is installed from another repository than the file names. |
+| `COMPUTER_NOT_CONNECTED` (401) | The computer's token isn't approved, was removed, or went unused for 30 days. |
+| `COMPUTER_EXTENSION_CHANGED` (409) | The build's id or repository isn't the one the Owner approved. |
+| `TOO_MANY_COMPUTERS` (409) | 32 computers are connected already. |
 
 ## Automatic updates
 

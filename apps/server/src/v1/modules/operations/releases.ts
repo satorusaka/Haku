@@ -9,13 +9,14 @@ const releasesUrl = new URL('https://api.github.com/repos/satorusaka/Haku/releas
 const refreshAfter = 6 * 60 * 60 * 1000
 const retryAfter = 15 * 60 * 1000
 const maxNotes = 6
+const maxNoteLength = 200
 
 const releaseResponse = z.array(z.object({
   tag_name: z.string().max(256), draft: z.boolean(), prerelease: z.boolean(),
   published_at: z.iso.datetime().nullable(), body: z.string().nullish(),
 })).max(100)
 
-type Release = { version: string; prerelease: boolean; publishedAt: string | null; url: string; notes: string[] }
+type Release = { version: string; prerelease: boolean; publishedAt: string | null; url: string; notes: string[]; moreNotes: number }
 
 /** The version a build or tag names, without its leading `v`; undefined for a source build such as `dev`. */
 function releasedVersion(name: string) {
@@ -25,22 +26,26 @@ function releasedVersion(name: string) {
 
 /**
  * The list under a release's "What's new" heading (or GitHub's generated "What's Changed"), as plain text. Notes
- * without one, such as a list of image digests, give nothing.
+ * without one, such as a list of image digests, give nothing. About shows the first few and counts the rest.
  */
 export function releaseHighlights(body: string) {
   const lines = body.split(/\r?\n/)
   const start = lines.findIndex(line => /^#{1,6}\s+what[’']?s (?:new|changed)\s*$/i.test(line))
-  if (start < 0) return []
   const notes: string[] = []
+  if (start < 0) return { notes, moreNotes: 0 }
   for (const line of lines.slice(start + 1)) {
     if (/^#{1,6}\s/.test(line)) break
     const item = /^[-*]\s+(.+)$/.exec(line)?.[1]
     if (!item) continue
     const text = plainText(item)
-    if (text) notes.push(text.slice(0, 200))
-    if (notes.length === maxNotes) break
+    if (text) notes.push(shorten(text))
   }
-  return notes
+  return { notes: notes.slice(0, maxNotes), moreNotes: Math.max(0, notes.length - maxNotes) }
+}
+
+/** A long note ends at a whole word, with an ellipsis. */
+function shorten(text: string) {
+  return text.length <= maxNoteLength ? text : text.slice(0, maxNoteLength).replace(/[\s,.;:]*\s\S*$/, '').slice(0, maxNoteLength - 1) + '…'
 }
 
 /**
@@ -64,7 +69,7 @@ export function createReleaseCheck(build: string, read = (signal: AbortSignal): 
         const version = item.tag_name.startsWith('v') ? releasedVersion(item.tag_name) : undefined
         return version && !item.draft ? [{
           version, prerelease: item.prerelease, publishedAt: item.published_at,
-          url: `${repositoryUrl}/releases/tag/${encodeURIComponent(item.tag_name)}`, notes: releaseHighlights(item.body ?? ''),
+          url: `${repositoryUrl}/releases/tag/${encodeURIComponent(item.tag_name)}`, ...releaseHighlights(item.body ?? ''),
         }] : []
       }).sort((left, right) => compareVersions(left.version, right.version))
       readAt = new Date()
@@ -77,7 +82,7 @@ export function createReleaseCheck(build: string, read = (signal: AbortSignal): 
   return Object.assign(async (): Promise<V1AboutReleases> => {
     if (Date.now() >= nextRead) await (reading ??= refresh().finally(() => { reading = undefined }))
     const present = (release: Release | undefined) => release
-      ? { version: release.version, publishedAt: release.publishedAt, url: release.url, notes: release.notes } : null
+      ? { version: release.version, publishedAt: release.publishedAt, url: release.url, notes: release.notes, moreNotes: release.moreNotes } : null
     if (!known) return { status: 'unknown', running: null, latest: null }
     // Prereleases are offered only to a server that already runs one, or while there is nothing else.
     const stable = known.filter(release => !release.prerelease)
