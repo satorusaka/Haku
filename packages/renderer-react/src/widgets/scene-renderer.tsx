@@ -4,6 +4,7 @@ import { arcPath, dashArray, pathData, point, repeatCount, sceneNumber, sceneVie
 export { sceneViewport } from './scene-geometry.ts'
 export { deriveSceneClock, deriveSweepAngles, sweepPeriods, type SweepAngles } from './scene-time.ts'
 import { sweepPeriods, type SweepAngles } from './scene-time.ts'
+import { AngularGradient } from './angular-gradient.tsx'
 import { useGlide } from './scene-glide.ts'
 import { fontStyle, fontVariations } from './typography.ts'
 
@@ -240,10 +241,20 @@ export function stopOpacity(opacity:WidgetSceneStopOpacity|undefined,dark:boolea
   return typeof opacity==='object' ? opacity[dark?'dark':'light'] : opacity
 }
 
-function paintDefinition(paint:WidgetScenePaint,id:string,paints:Record<string,string>,dark:boolean) {
+/** A gradient's definition, or none while a number it follows is missing: marks that use it then draw nothing. */
+function paintDefinition(paint:WidgetScenePaint,id:string,paints:Record<string,string>,dark:boolean,resolve:SceneResolver,width:number,height:number) {
+  if (paint.type==='angular') {
+    const center=point(paint.center,resolve),start=sceneNumber(paint.start ?? 0,resolve),sweep=sceneNumber(paint.sweep ?? 360,resolve)
+    return !center||start===undefined||sweep===undefined ? null
+      : <AngularGradient key={id} id={id} center={center} start={start} sweep={sweep} stops={paint.stops} color={name=>resolvedPaint(name,paints)} dark={dark} width={width} height={height}/>
+  }
   const stops=paint.stops.map(([offset,color,opacity],index)=><stop key={index} offset={offset} stopColor={resolvedPaint(color,paints)} stopOpacity={stopOpacity(opacity,dark)}/>)
-  if (paint.type==='linear') return <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={paint.from[0]} y1={paint.from[1]} x2={paint.to[0]} y2={paint.to[1]}>{stops}</linearGradient>
-  return <radialGradient id={id} gradientUnits="userSpaceOnUse" cx={paint.center[0]} cy={paint.center[1]} r={paint.radius}>{stops}</radialGradient>
+  if (paint.type==='linear') {
+    const from=point(paint.from,resolve),to=point(paint.to,resolve)
+    return from&&to ? <linearGradient key={id} id={id} gradientUnits="userSpaceOnUse" x1={from[0]} y1={from[1]} x2={to[0]} y2={to[1]}>{stops}</linearGradient> : null
+  }
+  const center=point(paint.center,resolve),radius=sceneNumber(paint.radius,resolve)
+  return center&&radius!==undefined&&radius>0 ? <radialGradient key={id} id={id} gradientUnits="userSpaceOnUse" cx={center[0]} cy={center[1]} r={radius}>{stops}</radialGradient> : null
 }
 
 /** Layout size of an element, unaffected by CSS transforms such as Studio's canvas scale. */
@@ -314,7 +325,7 @@ export function SceneRenderer({scene,width,height,scope={},paints:providedPaints
     : sceneNumber(scene.equivalent,resolver)
   const label=labelValue===undefined||labelValue===null ? scene.fallback ?? 'Unavailable' : String(labelValue)+(scene.unit??'')
   const defs=<defs>
-    {Object.entries(scene.paints??{}).map(([name,paint])=>paintDefinition(paint,paintIds[name]!,providedPaints,dark))}
+    {Object.entries(scene.paints??{}).map(([name,paint])=>paintDefinition(paint,paintIds[name]!,providedPaints,dark,resolver,logicalWidth,logicalHeight))}
     {Object.entries(scene.clips??{}).map(([name,clip])=><clipPath key={name} id={clipIds[name]}>{clipMarkup(clip,resolver)}</clipPath>)}
     <clipPath id={viewportId}><rect width={logicalWidth} height={logicalHeight}/></clipPath>
     {/* Until the host fits it, the tile clip is the whole scene. */}

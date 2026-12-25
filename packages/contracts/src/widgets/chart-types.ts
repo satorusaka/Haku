@@ -1,6 +1,6 @@
 // Chart grammar (HAK-228, Widget Framework doc 17). A chart is a serialised leaf: sources bind bounded lists, scales are
 // shared by every mark, and marks name item fields. The host owns layout, scale arithmetic and drawing.
-import type { WidgetScenePaint } from './scene-types.ts'
+import type { WidgetChartPaint } from './scene-types.ts'
 import type { WidgetRef } from './types.ts'
 
 /** An item field of the selected source: a name, or one level deep such as max.value in an envelope bucket. */
@@ -127,7 +127,7 @@ export type WidgetChart<S = WidgetChartSetting> = {
   /** Which generic formatter states the chart in words: the accessible description and the fallback when it cannot draw. */
   summary: 'latest' | 'extrema' | 'compare' | 'sum' | 'transitions'
   /** Gradients in plot fractions: [0,0] is the plot's top-left and [1,1] its bottom-right. */
-  paints?: Record<string, WidgetScenePaint>
+  paints?: Record<string, WidgetChartPaint>
   /** A filled pill behind the x label of the current period or item (HAK-485): the bucket holding now, or the last category. */
   currentLabel?: 'pill'
   /** Draw lines in once when the page or cover first appears; never on data updates. */

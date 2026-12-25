@@ -50,6 +50,13 @@ export const builtinSources = {
   'haku.this-week': 'examples/widgets/this-week.ts',
   'haku.serif-date': 'examples/widgets/serif-date.ts',
   'haku.year': 'examples/widgets/year.ts',
+  // Analog clocks (HAK-677).
+  'haku.dress-clock': 'examples/widgets/dress-clock.ts',
+  'haku.rail-clock': 'examples/widgets/rail-clock.ts',
+  'haku.drift-clock': 'examples/widgets/drift-clock.ts',
+  'haku.duet-clock': 'examples/widgets/duet-clock.ts',
+  'haku.ceramic-clock': 'examples/widgets/ceramic-clock.ts',
+  'haku.sweep-clock': 'examples/widgets/sweep-clock.ts',
   // Photos from a connection (HAK-548), and the Photo frame as its Full Page size.
   'haku.photos': 'examples/widgets/photos.ts',
   // Chart Widgets (P-HAK-18): number history, several histories, a day of a level against a limit, a change against

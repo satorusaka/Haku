@@ -53,6 +53,7 @@
 "all" | "bottom" | "horizontal" | "leading" | "top" | "trailing" | "vertical"
 "alternatives"
 "amber" | "blue" | "green" | "grey" | "key" | "pink" | "purple" | "red" | "teal"
+"angular"
 "arc"
 "area"
 "asOf"
@@ -297,6 +298,7 @@ true
 { center, gap, paint, shape, source, thickness, type, value }
 { center, radius, stops, type }
 { center, radius, type }
+{ center, start, stops, sweep, type }
 { child, column, columnSpan, row, rowSpan }
 { choices }
 { color, map }

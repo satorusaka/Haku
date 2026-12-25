@@ -536,5 +536,6 @@ The tables name these types from the SDK:
 | `WidgetTextLevel` | `'primary'`, `'secondary'` or `'tertiary'` |
 | `WidgetInset` | A named padding, such as `'tight'` |
 | `WidgetPageBackground` | `'page'`, `'theme'` or a `shader` |
-| `WidgetScenePaint` | A [gradient](../widgets/drawing.md#marks) |
+| `WidgetScenePaint` | A [gradient](../widgets/drawing.md#gradients): `linear`, `radial` or `angular` |
+| `WidgetChartPaint` | The same with plain numbers, as shares of the [chart's](charts.md) plot: `[0, 0]` is its top left and `[1, 1]` its bottom right |
 | `IconName` | The name of a [Material Symbol](https://fonts.google.com/icons), such as `air` |

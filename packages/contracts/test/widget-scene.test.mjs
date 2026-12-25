@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  canonicalJson, evaluateSceneNumber, parseManifest, sceneDevelopmentEnvelope, validateManifest,
+  angularSlices, canonicalJson, evaluateSceneNumber, measureSceneCost, parseManifest, sceneDevelopmentEnvelope, validateManifest,
 } from '@haku/contracts/widgets'
 
 const ref = ref => ({ref})
@@ -313,4 +313,30 @@ test('gradient stop opacity is a literal or a light and dark pair', () => {
   assert.equal(code([[0,'accent',{light:0.2}],[1,'accent']]), 'INVALID_SHAPE')
   assert.equal(code([[0,'accent',{light:0.2,dark:1.5}],[1,'accent']]), 'INVALID_SHAPE')
   assert.equal(code([[0,'accent',ref('$env.dark')],[1,'accent']]), 'INVALID_SHAPE')
+})
+
+test('an angular gradient turns around its centre and is charged for its slices', () => {
+  const stops = [[0,'accent',0],[1,'accent']]
+  const paints = paint => ({...watch,paints:{trail:paint},marks:[{type:'circle',center:[50,50],radius:40,fill:'trail'}]})
+  const issues = paint => validateManifest(manifest(paints(paint)))
+  assert.deepEqual(issues({type:'angular',center:[50,50],stops}),[])
+  assert.deepEqual(issues({type:'angular',center:[50,50],start:-90,sweep:-270,stops}),[])
+  assert.equal(issues({type:'angular',center:[50,50],sweep:400,stops})[0]?.code,'DOMAIN_MISMATCH')
+  assert.equal(issues({type:'angular',center:[50,50],sweep:0,stops})[0]?.code,'INVALID_PAINT')
+  assert.equal(issues({type:'angular',stops})[0]?.code,'INVALID_SHAPE')
+  const cost = paint => measureSceneCost(paints(paint)).expandedSegments
+  assert.equal(cost({type:'angular',center:[50,50],stops}) - cost({type:'radial',center:[50,50],radius:40,stops}),angularSlices)
+})
+
+test('gradient geometry follows the scene, a value or the clock', () => {
+  const stops = [[0,'accent'],[1,'accent',0]]
+  const issues = paint => validateManifest(manifest({...watch,paints:{wash:paint},marks:[{type:'circle',center:[50,50],radius:40,fill:'wash'}]}))
+  assert.deepEqual(issues({type:'linear',from:[0,0],to:[0,ref('$scene.height')],stops}),[])
+  assert.deepEqual(issues({type:'radial',center:[op('div',ref('$scene.width'),2),50],radius:40,stops}),[])
+  assert.deepEqual(issues({type:'angular',center:[50,50],start:op('sub',ref('$clock.minuteAngle'),90),stops}),[])
+  // Seconds are never redrawn, a gradient isn't repeated, and a radius is more than nothing.
+  assert.equal(issues({type:'angular',center:[50,50],start:ref('$clock.secondAngle'),stops})[0]?.code,'SCOPE_INVALID')
+  assert.equal(issues({type:'radial',center:[ref('$index'),50],radius:40,stops})[0]?.code,'SCOPE_INVALID')
+  assert.equal(issues({type:'radial',center:[50,50],radius:0,stops})[0]?.code,'DOMAIN_MISMATCH')
+  assert.equal(issues({type:'linear',from:[0,0],to:[0,ref('$clock.shortTime')],stops})[0]?.code,'FIELD_TYPE')
 })

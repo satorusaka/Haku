@@ -29,7 +29,7 @@ export { clockField, isoWeek, widgetClockFields, widgetClockWeekDay, type Widget
 export * from './calendar.ts'
 export * from './calendar-range.ts'
 export * from './list-input.ts'
-export { evaluateSceneNumber, sceneBlurLimit, sceneCoordinateLimit, sceneDevelopmentEnvelope, sceneSystemPaints } from './scene-expression.ts'
+export { angularSlices, evaluateSceneNumber, sceneBlurLimit, sceneCoordinateLimit, sceneDevelopmentEnvelope, sceneSystemPaints } from './scene-expression.ts'
 // Extend the isolated registry only. Old providers can omit location entirely.
 export const standardRegistry = structuredClone(v2StandardCapabilities)
 const events = standardRegistry['calendar.events.v1']!.report.properties.events

@@ -59,9 +59,17 @@ const stopOpacity = z.union([ratio,z.strictObject({light:ratio,dark:ratio})])
 const stop = z.union([z.tuple([ratio,name]),z.tuple([ratio,name,stopOpacity])])
 const stops = z.array(stop).min(2).max(sceneDevelopmentEnvelope.gradientStops)
 const literalPoint = z.tuple([literal,literal])
-export const scenePaintSchema = z.discriminatedUnion('type', [
+const scenePaintSchema = z.discriminatedUnion('type', [
+  z.strictObject({type:z.literal('linear'),from:point,to:point,stops}),
+  z.strictObject({type:z.literal('radial'),center:point,radius:numberValue,stops}),
+  z.strictObject({type:z.literal('angular'),center:point,start:numberValue.optional(),sweep:numberValue.optional(),stops}),
+])
+/** Chart gradients are in plot fractions, which nothing but the plot changes, so their geometry stays literal. */
+export const chartPaintSchema = z.discriminatedUnion('type', [
   z.strictObject({type:z.literal('linear'),from:literalPoint,to:literalPoint,stops}),
   z.strictObject({type:z.literal('radial'),center:literalPoint,radius:boundedSize,stops}),
+  z.strictObject({type:z.literal('angular'),center:literalPoint,start:literal.optional(),
+    sweep:z.number().min(-360).max(360).refine(value => value !== 0).optional(),stops}),
 ])
 const label = z.string().max(256).refine(value => value.trim().length > 0)
 const equivalent: z.ZodType<WidgetSceneEquivalent> = z.union([label,numberValue])

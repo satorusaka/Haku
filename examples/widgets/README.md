@@ -50,6 +50,7 @@ These follow the Calendar Round 3 board and read `calendar.range.v1`. See [Calen
 ## Graphics examples
 
 - [Watch](watch.ts) uses sixty declarative ticks, host-derived hour and minute hands, and a localized digital caption in the approved 4×4 layout. See [Graphics authoring](../../docs/sdk/widgets/graphics.md) for the builder API and emitted JSON.
+- [Dress](dress-clock.ts), [Rail](rail-clock.ts), [Drift](drift-clock.ts), [Duet](duet-clock.ts), [Ceramic](ceramic-clock.ts) and [Sweep](sweep-clock.ts) are analog clocks that share [rims, shadows and hands](analog.ts). Dress and Sweep use an angular gradient, for a sunray dial and for the trail behind the minute hand.
 - [Blind](blind.ts) matches v2 at 2×2 and 2×4 from one declaration: the range is the whole tile, slats hang from the top at v2's pitch with a lit edge at the closed amount, the title and reading sit over the drawing, and the target is dashed after release and solid under the finger. Stop is the range's corner chip while the cover travels, and stopping clears the target.
 - [Daily goals](activity.ts) draws three concentric goal rings from arcs at 2×2, with readings beside them at 4×2. Each ring closes at a goal set in the widget's settings. Its fixtures are **Steps today**, **Active minutes** and **Water**.
 

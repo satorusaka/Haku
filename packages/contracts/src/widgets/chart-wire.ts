@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { scenePaintSchema } from './scene-wire.ts'
+import { chartPaintSchema } from './scene-wire.ts'
 import type { WidgetChartMark } from './chart-types.ts'
 
 /** Parser guardrails for charts in the isolated development path, not kiosk measurements (HAK-106). */
@@ -74,5 +74,5 @@ export const chartSchema = z.strictObject({
   reveal: z.boolean().optional(),
   currentLabel: z.literal('pill').optional(),
   summary: z.enum(['latest', 'extrema', 'compare', 'sum', 'transitions']),
-  paints: z.record(name, scenePaintSchema).optional(),
+  paints: z.record(name, chartPaintSchema).optional(),
 })
