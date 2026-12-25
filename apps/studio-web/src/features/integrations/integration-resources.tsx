@@ -119,8 +119,8 @@ export function ResourceList({ integration, resources, search, kind = "", clearS
     ? <ResourceStatus availability={resource.availability} /> : <StatusBadge tone="neutral">Off in Haku</StatusBadge>
 
   return <>
-    {recolor.isError && <Alert variant="error" className="mx-4 mb-3 sm:mx-6 lg:mx-10">{problemMessage(recolor.error)}</Alert>}
-    {toggle.isError && !confirmOpen && <Alert variant="error" className="mx-4 mb-3 sm:mx-6 lg:mx-10">{problemMessage(toggle.error)}</Alert>}
+    {recolor.isError && <Alert variant="error" className="mx-4 mb-3 w-auto sm:mx-6 lg:mx-10">{problemMessage(recolor.error)}</Alert>}
+    {toggle.isError && !confirmOpen && <Alert variant="error" className="mx-4 mb-3 w-auto sm:mx-6 lg:mx-10">{problemMessage(toggle.error)}</Alert>}
     <Table aria-label="Resources" className={tableClasses}>
       <TableHeader className={tableHeadClasses}>
         <TableRow>

@@ -18,3 +18,14 @@ Dialogs and drawers need an accessible name, a predictable focus order, a visibl
 On dedicated displays, aim for 44×44 CSS px targets or a profile-tested equivalent for frequent actions, especially the light control. This is a design target, distinct from [WCAG 2.2's AA minimum](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html). Keep controls reachable with keyboard and reduced motion. A gesture or a color cue should have another way to read or invoke the same meaning.
 
 Open decisions include the exact gesture negotiation between page swipes and widget controls and the device settings inventory. The narrow Studio layout is designed (Flows page 11). See the [display system](../architecture/display-system.md) and [MVP action contract](../sdk/actions-and-permissions.md).
+
+## Studio's shell and loading pages
+
+- **One shell.** The top bar and sidebar are one route around every page (`studio-shell.tsx`), so moving between pages never redraws them. A page gives its name to the shell with `PageName`; it doesn't draw a shell of its own.
+- **Motion.** Sidebar sections open and close in 200 ms on `--haku-sidebar-ease`, and the page area changes without a transition. With reduced motion, everything changes at once.
+- **Every page has a skeleton** (`features/skeletons`, named in `pages.ts`). It covers the page's code and its data. The real title, search and buttons show at once, and only data is a placeholder.
+- **Nothing moves.** Placeholders have the rows, columns and lines of what replaces them: use `TextSkeleton` in the text's own size. `visual/loading.visual.ts` fails when something moves more than 1 px.
+- **Quick pages show no skeleton.** Placeholders fade in after 150 ms.
+- **Refreshing keeps what's there.** Only a first load shows placeholders. A detail page takes its name from the list it was opened from.
+- **Small waits stay small.** A dialog or a button shows its own spinner.
+- **First load.** A browser that was signed in opens into the same frame, first from `index.html`, then with the page's skeleton. Anyone else sees an empty page until sign-in.

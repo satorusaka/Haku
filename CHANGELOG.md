@@ -18,7 +18,7 @@ Extensions have a new look, and show what an update brings before you install it
 - **New widgets:** Feeds shows headlines from news sites and blogs by RSS, with pictures. Immich counts your photo library and shows the last year by month: turn on `asset.statistics`, `server.storage` and `user.read` for its key.
 - **Integrations:** a new list puts connections with a problem first, with a button that fixes them. Adding one shows its widgets and what it asks for first, and each integration has its own page for its devices and settings.
 - **Haku status:** four new widgets show whether your integrations and displays are working, and what has an update. About shows the database version, and replaces the Diagnostics page together with Overview and Integrations.
-- **Browser tabs:** each Studio page names its tab, so you can tell several open tabs apart.
+- **Studio:** the top bar and sidebar stay put from page to page, sidebar sections slide open, and every page shows its own outline while it loads. Each page also names its browser tab.
 
 ## 0.1.0
 

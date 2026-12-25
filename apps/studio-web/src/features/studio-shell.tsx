@@ -1,8 +1,10 @@
+import { Notification02Icon as BellIcon } from "@hugeicons/core-free-icons"
 import { createContext, Suspense, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from "react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { Link, Navigate, useHref, useLocation } from "react-router"
 import type { Space } from "@/api/client"
 import { keys, listedDisplay, useAuthState, useFleet } from "@/api/queries"
+import { StudioIcon } from "@/components/haku/icon"
 import { PageErrorBoundary } from "@/components/haku/page-error"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -118,9 +120,34 @@ function PageFocus({ pathname, title }: { pathname: string; title: string }) {
   return <p aria-live="polite" className="sr-only">{moved ? title : ""}</p>
 }
 
+/**
+ * The same frame before the server has said who's signed in, around the page's placeholders. It asks for nothing, but
+ * the page's code starts downloading.
+ */
+export function StudioOpening() {
+  const { pathname } = useLocation()
+  const { account } = useSession()
+  const owner = account.role === "owner"
+  const page = pageAt(pathname)
+  usePageTitle(...page ? tabTitle(page) : [])
+  useEffect(() => preloadPage(pathname, owner), [pathname, owner])
+  if (!page || (page.ownerOnly && !owner)) return null
+  return <AppShell {...framePlace(page)} groups={groups} role={account.role} about={{ update: false }} account={account} accountSettings
+    tray={<Button variant="ghost" size="icon" className="text-haku-secondary" aria-label="Notifications"><StudioIcon icon={BellIcon} strokeWidth={1.5} /></Button>}>
+    <page.skeleton />
+  </AppShell>
+}
+
+const tabTitle = ({ title, detail, section }: PagePlace) => [title, detail ? sectionLabels[section] : undefined]
+/** What the shell marks as open, and the way back from a detail page. */
+const framePlace = ({ title, detail, section, page, parent }: PagePlace) => ({
+  title, active: page ? `${section}/${page}` : section,
+  parentCrumb: detail ? parent ?? { label: sectionLabels[section], to: `/${section}` } : undefined,
+})
+
 /** Studio's top bar and sidebar with live counts, around a page or the editor on a narrow screen. */
-export function StudioFrame({ title, detail, section, page, parent, tabTitle, children }: PagePlace & PageNaming & { children: ReactNode }) {
-  usePageTitle(...tabTitle ? [tabTitle] : [title, detail ? sectionLabels[section] : undefined])
+export function StudioFrame({ tabTitle: ownTabTitle, children, ...place }: PagePlace & PageNaming & { children: ReactNode }) {
+  usePageTitle(...ownTabTitle ? [ownTabTitle] : tabTitle(place))
   const session = useSession()
   const owner = session.account.role === "owner"
   const setupOpen = useAuthState().data?.setupOpen
@@ -131,8 +158,7 @@ export function StudioFrame({ title, detail, section, page, parent, tabTitle, ch
   const extensions = useInstalledExtensions(owner)
   const waiting = extensions.data?.filter(item => item.update.candidate).length
   return (
-    <AppShell title={title} groups={groups} active={page ? `${section}/${page}` : section} role={session.account.role}
-      parentCrumb={detail ? parent ?? { label: sectionLabels[section], to: `/${section}` } : undefined}
+    <AppShell {...framePlace(place)} groups={groups} role={session.account.role}
       counts={{
         displays: !fleet.pending && !fleet.error ? fleet.displays.length : undefined,
         spaces: fleet.spaceCount,

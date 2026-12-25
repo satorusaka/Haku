@@ -16,13 +16,13 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input"
 import { Brand } from "@/shell/app-shell"
 import { usePageTitle } from "@/hooks/use-page-title"
-import { AuthMessage } from "./auth-gate"
+import { AuthMessage, AuthWait } from "./auth-gate"
 
 export default function JoinStudio() {
   const auth = useAuthState()
   const { hash } = useLocation()
   const invitationCode = new URLSearchParams(hash.slice(1)).get("invite")
-  if (auth.isPending) return <AuthMessage title="Loading Studio" />
+  if (auth.isPending) return <AuthWait />
   if (auth.isError) return <AuthMessage title="Couldn’t reach Haku">
     <p>{problemMessage(auth.error)}</p><Button variant="outline" onClick={() => void auth.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>
   </AuthMessage>

@@ -21,10 +21,9 @@ import { Card, CardHeader, CardPanel } from "@/components/ui/card"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
-import { Spinner } from "@/components/ui/spinner"
 import { Brand } from "@/shell/app-shell"
 import { usePageTitle } from "@/hooks/use-page-title"
-import { AuthMessage } from "./auth-gate"
+import { AuthMessage, AuthWait } from "./auth-gate"
 
 export function SignInPage() {
   usePageTitle("Sign in")
@@ -65,7 +64,7 @@ export function SignInPage() {
   })
 
   if (auth.data?.account) return <Navigate to={destination} replace />
-  if (auth.isPending) return <AuthMessage title="Loading Studio"><Spinner /></AuthMessage>
+  if (auth.isPending) return <AuthWait />
   if (auth.isError) return <AuthMessage title="Couldn’t reach Haku">
     <p>{problemMessage(auth.error)}</p>
     <Button variant="outline" onClick={() => void auth.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>
