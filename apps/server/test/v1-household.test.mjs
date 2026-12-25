@@ -115,7 +115,7 @@ test('v1 creates one household atomically and scopes Spaces to active accounts',
     await t.test('a device part names the device it belongs to (ADR-036)', async () => {
       const cipher = integrationCredentialCipher(randomBytes(32))
       const integration = await inV1Transaction(app, db => registerIntegration(db, cipher,
-        { name: 'Parts', kind: 'home-assistant', endpoint: 'http://parts.test:8123', credential: 'disposable integration credential' }))
+        { name: 'Parts', kind: 'extension', endpoint: 'haku-runtime://haku.home-assistant', credential: 'disposable integration credential' }))
       const { generation } = await inV1Transaction(app, db => beginCatalogConnection(db, cipher, integration.id))
       const device = { key: 'aircon', label: 'Bedroom AC', capabilities: ['climate.control.v1'] }
       const part = { key: 'aircon#fan_mode', label: 'Bedroom AC · Fan mode', capabilities: ['control.mode.v1'], partOf: 'aircon' }
@@ -149,8 +149,8 @@ test('v1 creates one household atomically and scopes Spaces to active accounts',
         WHERE integration_id = $1 AND retired_at IS NULL ORDER BY external_key
       `, [id])).rows
       const sensor = { key: 'value', label: 'Temperature', capabilities: ['sensor.number.v1'] }
-      const home = await add('Home Assistant', 'home-assistant', 'http://home.test:8123')
-      const cabin = await add('Cabin', 'home-assistant', 'https://cabin.test')
+      const home = await add('Home Assistant', 'extension', 'haku-runtime://haku.home-assistant')
+      const cabin = await add('Cabin', 'extension', 'haku-runtime://haku.home-assistant')
       assert.deepEqual(Object.keys(home).sort(), ['enabled', 'id', 'kind', 'name'])
       const { rows: [record] } = await setup.query('SELECT secret_envelope FROM haku_v1.integrations WHERE id = $1', [home.id])
       assert.match(record.secret_envelope, /^v1\./)
@@ -158,7 +158,7 @@ test('v1 creates one household atomically and scopes Spaces to active accounts',
       const initial = await begin(home.id)
       const other = await begin(cabin.id)
       assert.equal(initial.credential, credential)
-      assert.equal(initial.endpoint, 'http://home.test:8123')
+      assert.equal(initial.endpoint, 'haku-runtime://haku.home-assistant')
       assert.equal(await patch(home.id, initial.generation, 1, [sensor], []), false)
       assert.equal(await replace(home.id, initial.generation, 2, [sensor]), true)
       assert.equal(await replace(cabin.id, other.generation, 3, [sensor]), true)

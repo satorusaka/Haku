@@ -120,7 +120,8 @@ export async function migrateV1Schema(client: Client, migrations: Migration[], s
     const applied = schema.exists ? await readApplied(client) : []
     verifyHistory(applied, migrations)
     for (const { name, sql, checksum } of migrations.slice(applied.length)) {
-      await client.query(sql)
+      // A migration that raises its own error says what the person upgrading has to do first.
+      await client.query(sql).catch(error => { throw error.code === 'P0001' ? new V1StartupError(error.message) : error })
       await client.query('INSERT INTO haku_v1.migrations (name, checksum) VALUES ($1, $2)', [name, checksum])
     }
     await checkV1Schema(client, migrations)

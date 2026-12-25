@@ -34,12 +34,6 @@ test('the server reads every bundled extension it ships', async () => {
   assert.ok(releases.every(({ runtimeModule }) => runtimeModule))
 })
 
-test('the Home Assistant extension is left out of a server that keeps the built-in connection (HAK-573)', async () => {
-  const ids = async options => (await readBundledExtensions(options)).map(({ manifest }) => manifest.id)
-  assert.equal((await ids({ homeAssistant: false })).includes('haku.home-assistant'), false)
-  assert.equal((await ids()).includes('haku.home-assistant'), true)
-})
-
 const readWeather = async () => (await readBundledExtensions()).find(({ manifest }) => manifest.id === 'haku.open-meteo')
 
 async function setup(t) {
@@ -100,13 +94,12 @@ test('a bundled extension is offered as built in, and isn’t one the Owner inst
   const [{ id }] = await active()
 
   const { items } = await body('GET', '/integration-providers')
-  assert.deepEqual(items.map(item => [item.title, item.builtIn]), [['Home Assistant', true], ['Weather', true]])
-  assert.deepEqual(items.map(item => item.credit), [null, { label: 'Open-Meteo', url: 'https://open-meteo.com/' }])
-  assert.deepEqual(items.map(item => item.guide), [null, null])
+  assert.deepEqual(items.map(item => [item.title, item.builtIn]), [['Weather', true]])
+  assert.deepEqual(items.map(item => item.credit), [{ label: 'Open-Meteo', url: 'https://open-meteo.com/' }])
+  assert.deepEqual(items.map(item => item.guide), [null])
   // What each brings is known before it is connected.
-  assert.ok(items[0].capabilities.includes('climate.control.v1'))
-  assert.deepEqual(items.map(item => item.photos), [false, false])
-  assert.deepEqual(items[1].capabilities, ['weather.forecast.v1'])
+  assert.deepEqual(items.map(item => item.photos), [false])
+  assert.deepEqual(items[0].capabilities, ['weather.forecast.v1'])
   assert.deepEqual((await body('GET', '/extensions/installed')).items, [])
   // Haku updates it with itself, so nothing that manages an installed extension reaches it.
   await call('GET', `/extensions/installed/${id}`, undefined, 404)
@@ -194,7 +187,7 @@ test('Automatic weather stays with the connection that came first', { skip: !dat
   const cipher = integrationCredentialCipher(randomBytes(32))
   const add = async (name, label, order) => {
     const source = await inV1Transaction(pool, db => registerIntegration(db, cipher,
-      { name, kind: 'home-assistant', endpoint: 'http://127.0.0.1:9', credential: 'token' }, randomUUID()))
+      { name, kind: 'extension', endpoint: 'haku-runtime://haku.home-assistant', credential: 'token' }, randomUUID()))
     const { generation } = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, source.id))
     await inV1Transaction(pool, db => replaceResourceCatalog(db, source.id, generation, 1, [{ key: 'weather.a', label, capabilities: ['weather.forecast.v1'], order }]))
     return (await inV1Transaction(pool, db => activeCatalogIdentities(db, source.id)))[0].id

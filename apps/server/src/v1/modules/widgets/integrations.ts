@@ -19,7 +19,7 @@ export async function listWidgetIntegrations(pool: Pool): Promise<V1WidgetIntegr
     GROUP BY extension.id, integration.kind, release.manifest
   `)
   return rows.map(({ kind, manifest, ...row }) => ({
-    ...row, title: manifest?.title ?? providerOf(kind).title, icon: manifest?.icon ?? providerOf(kind).icon,
+    ...row, title: manifest?.title ?? providerOf(kind).title, icon: manifest?.icon ?? null,
     iconUrl: manifest && extensionIconUrl(manifest),
   }))
     .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id))

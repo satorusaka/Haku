@@ -7,13 +7,13 @@ import { Button } from "@/components/ui/button"
 import { useProviders } from "./data"
 import { LabelBadge, StatusBadge } from "@/shell/status-badge"
 
-type Kinded = Pick<Integration, "kind" | "extensionId">
+type Kinded = Pick<Integration, "extensionId">
 
 /** "Built-in" for what comes with Haku, "Extension" for what the Owner installed. */
 export function useKindLabel() {
   const providers = useProviders().data
-  return ({ kind, extensionId }: Kinded) =>
-    kind !== "extension" || providers?.some(provider => provider.extensionId === extensionId && provider.builtIn) ? "Built-in" : "Extension"
+  return ({ extensionId }: Kinded) =>
+    providers?.some(provider => provider.extensionId === extensionId && provider.builtIn) ? "Built-in" : "Extension"
 }
 
 export const SourceBadge = ({ builtIn }: { builtIn: boolean }) => <LabelBadge>{builtIn ? "Built-in" : "Extension"}</LabelBadge>

@@ -45,7 +45,7 @@ export function connectionSettingsInput(declared: readonly ConnectionSetting[], 
 
 /** The extension to test this setting's address with, when its own code reaches it as a device. */
 export const testableBy = (provider: Pick<IntegrationProvider, "extensionId" | "testableSettings"> | undefined, setting: ConnectionSetting) =>
-  connectionSettingType(setting) === "address" && provider?.testableSettings.includes(setting.key) ? provider.extensionId ?? undefined : undefined
+  connectionSettingType(setting) === "address" && provider?.testableSettings.includes(setting.key) ? provider.extensionId : undefined
 
 /** The fields an extension declares for its connection (HAK-233), such as a service's API key. */
 export function ConnectionSettingsFields({ declared, values, onChange, submitted, disabled, provider, keyRefused }: {
@@ -60,7 +60,7 @@ export function ConnectionSettingsFields({ declared, values, onChange, submitted
   keyRefused?: string
 }) {
   const invalid = submitted ? invalidConnectionSetting(declared, values) : undefined
-  return declared.map(setting => connectionSettingType(setting) === "addresses" && provider.extensionId
+  return declared.map(setting => connectionSettingType(setting) === "addresses"
     ? <AddressEntry key={setting.key} setting={setting} extensionId={provider.extensionId} disabled={disabled}
       problem={invalid?.key === setting.key ? settingIssue(setting, values) : undefined}
       onChange={found => onChange(setting.key, found.length ? JSON.stringify(found) : "")} />

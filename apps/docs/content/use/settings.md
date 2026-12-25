@@ -17,7 +17,6 @@ Settings go in `.env`, beside `compose.yaml`. Run `docker compose up -d --wait` 
 | `HAKU_EXTENSION_AUTO_UPDATES` | `off` stops extensions from updating on their own, whatever Studio's update rule says. |
 | `HAKU_EXTENSION_CATALOG` | A public GitHub repository with your own extension catalog. |
 | `HAKU_GITHUB_CLIENT_ID` | The client ID of a GitHub OAuth app with device flow turned on. It adds **Connect GitHub** to Studio, which raises GitHub's limit of 60 requests an hour. |
-| `HAKU_HOME_ASSISTANT_EXTENSION` | `off` uses the older Home Assistant connection built into the server, not the extension. |
 
 ## Secrets
 

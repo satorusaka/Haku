@@ -3,8 +3,8 @@ import type { V1IntegrationDeviceSignIn } from '@haku/contracts'
 import { V1Problem } from '../../problem.ts'
 
 /**
- * The one sign-in coordinator (HAK-510). Every provider signs the Owner in through it: Sign in with Home Assistant at
- * the Owner's address, OAuth with a provider's page, and device sign-in with a short code. It keeps the sign-ins that
+ * The one sign-in coordinator (HAK-510). Every extension signs the Owner in through it: with OAuth on a
+ * provider's page or on one at the Owner's own address, or with a short code on the provider's site. It keeps the sign-ins that
  * are waiting for the Owner, so there is one callback, one expiry and one limit, and the strategies only say how to
  * start and how to keep what comes back. API keys and tokens need none of this: they are secret settings, and
  * modules only ever hold handles to them.
@@ -16,7 +16,6 @@ export const signInRedirectUri = (origin: string) => new URL(signInCallbackPath,
 
 /** What a redirect sign-in does when the Owner comes back. */
 export type PendingSignIn =
-  | { strategy: 'home-assistant'; endpoint: string; name?: string; integrationId?: string; allowDeviceControl: boolean }
   | { strategy: 'oauth'; integrationId: string; redirectUri: string }
   /** An extension that signs in at the address typed: a new connection there, or one that signs in again or moves. */
   | { strategy: 'address'; extensionId: string; endpoint: string; name?: string; integrationId?: string; allowDeviceControl: boolean; redirectUri: string }

@@ -9,7 +9,7 @@ const kitchen = { id: spaceId, name: "Kitchen", archived: false, isDefault: fals
 const owner = { id: uuid("01"), username: "Kai", role: "owner", active: true, oidcLinked: true, spaceIds: [], lastSeenAt: date }
 const editor = { ...owner, id: uuid("02"), username: "Mika", role: "editor", spaceIds: [spaceId] }
 const availableEditor = { ...editor, id: uuid("03"), username: "Ines", spaceIds: [] }
-const provider = { id: uuid("31"), name: "Home Assistant · Home", kind: "home-assistant", status: "ready",
+const provider = { id: uuid("31"), name: "Home Assistant · Home", kind: "extension", status: "ready",
   enabled: true, allowDeviceControl: true, lastGoodAt: date }
 const display = { id: uuid("21"), spaceId, name: "Kitchen panel", archived: false, lastSeenAt: date,
   activeRevisionId: uuid("22"), publishedAt: date, publishedControlCount: 2,

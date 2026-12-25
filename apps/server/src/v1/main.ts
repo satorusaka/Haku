@@ -13,7 +13,6 @@ import { hashPassword, requireArgon2 } from './modules/identity/password.ts'
 import { recoverOwnerPassword, recoveryPasswordFromStdin } from './modules/identity/recovery.ts'
 import { newSetupCode, setupLink } from './modules/identity/bootstrap.ts'
 import { bootstrapRequired, opaqueToken } from './modules/identity/sessions.ts'
-import { homeAssistantExtensionOn, switchHomeAssistant } from './modules/integrations/home-assistant-switch.ts'
 import { createIntegrationLifecycle } from './modules/integrations/lifecycle.ts'
 import { loadRuntimeModuleRegistry } from '@haku/extension-host/registry'
 import { createRuntimeCommands } from './modules/runtime/commands.ts'
@@ -164,10 +163,7 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
     pool = new pg.Pool({ ...config, max: 8, connectionTimeoutMillis: 5000, statement_timeout: 4000 })
     pool.on('error', () => app?.log.warn('An idle Haku v1 database connection closed'))
     await seedBuiltins(pool)
-    await syncBundledExtensions(pool, (id, error) => console.warn(`Haku v1 could not update ${id}, so its earlier version keeps running.`, error),
-      { homeAssistant: homeAssistantExtensionOn(env) })
-    await switchHomeAssistant(pool, secret, homeAssistantExtensionOn(env) ? 'extension' : 'built-in',
-      (id, error) => console.warn(`Haku v1 could not move the Home Assistant connection ${id}, so it stays as it was.`, error))
+    await syncBundledExtensions(pool, (id, error) => console.warn(`Haku v1 could not update ${id}, so its earlier version keeps running.`, error))
     // Modules' ctx.events go to the display events engine, which starts once the integrations' reports exist.
     const runtimeEvents = (integrationId: string) => ({
       raise: (event: RaisedEvent) => displayEvents ? displayEvents.sink(integrationId).raise(event) : 'Displays aren’t ready for events yet.',

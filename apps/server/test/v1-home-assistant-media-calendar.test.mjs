@@ -4,10 +4,9 @@ import { networkInterfaces } from 'node:os'
 import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
-import { checkCalendarRange } from '@haku/contracts/widgets'
-import { calendarRangeReport, calendarReport, mediaReport } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
-import { extension, firstChange, connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
-import { mediaOptionService } from '../../../extensions/home-assistant/src/media.ts'
+import { firstChange, connectHomeAssistant, zoneOf } from '../test-support/connect-home-assistant.mjs'
+import { calendarReport } from '../../../extensions/home-assistant/src/calendar.ts'
+import { mediaOptionService, mediaReport } from '../../../extensions/home-assistant/src/media.ts'
 import { reportText } from '../../../extensions/home-assistant/src/state.ts'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
@@ -36,12 +35,12 @@ const speaker = (state, attributes = {}, last_updated = '2026-11-30T09:00:00.000
   },
 })
 
-test('a Home Assistant media player maps to media.playback.v1 without its access token', () => {
-  const playing = mediaReport(speaker('playing'))
+test('a Home Assistant media player maps to media.playback.v1', () => {
+  const playing = mediaReport(speaker('playing'), ({ attributes }) => attributes.entity_picture)
   assert.deepEqual(playing, {
     state: 'playing', isOn: true, title: 'Blue in Green', artist: 'Miles Davis', album: 'Kind of Blue', source: 'Spotify',
     sources: [], app: null, shuffle: null, repeat: null, repeatModes: [],
-    artwork: '/api/media_player_proxy/media_player.kitchen?cache=4f2a', duration: 337, position: 12.5,
+    artwork: picture, duration: 337, position: 12.5,
     positionAt: '2026-11-30T09:00:00.000Z', volume: 35,
     supports: { pause: true, seek: true, setVolume: true, previous: true, next: true, play: true, setPower: false, shuffle: false, repeat: false, source: false },
   })
@@ -49,7 +48,7 @@ test('a Home Assistant media player maps to media.playback.v1 without its access
   assert.equal(mediaReport(speaker('buffering')).state, 'playing')
   assert.equal(mediaReport(speaker('paused')).state, 'paused')
   for (const state of ['idle', 'on', 'off', 'standby']) {
-    const idle = mediaReport(speaker(state))
+    const idle = mediaReport(speaker(state), () => picture)
     assert.deepEqual([idle.state, idle.title, idle.artwork, idle.position], ['idle', null, null, null], state)
     assert.equal(idle.isOn, state !== 'off' && state !== 'standby', state)
     assert.ok(validMedia.safeParse(idle).success)
@@ -59,13 +58,11 @@ test('a Home Assistant media player maps to media.playback.v1 without its access
   assert.equal(mediaReport(speaker('off', { supported_features: 128 })).supports.setPower, false)
   const odd = mediaReport(speaker('playing', {
     supported_features: 'all', volume_level: 3, media_title: 'x'.repeat(300) + '\u0007', media_duration: -1,
-    media_position_updated_at: 'yesterday', entity_picture: 'https://cdn.example/cover.jpg?token=abc',
+    media_position_updated_at: 'yesterday',
   }))
   assert.equal(odd.title.length, 256)
   assert.deepEqual([odd.volume, odd.duration, odd.position, odd.positionAt], [null, null, null, null])
   assert.deepEqual(odd.supports, { pause: false, seek: false, setVolume: false, previous: false, next: false, play: false, setPower: false, shuffle: false, repeat: false, source: false })
-  assert.match(odd.artwork, /^\/api\/media_player_proxy\/media_player\.kitchen\?cache=[0-9a-f]{32}$/, 'remote pictures go through the proxy too')
-  assert.ok(!odd.artwork.includes('abc'))
   assert.ok(validMedia.safeParse(odd).success)
   assert.equal(reportText('😀'.repeat(3), 5), '😀😀', 'text is cut at whole characters')
 })
@@ -104,8 +101,7 @@ test('a Home Assistant media player reports its inputs, app, shuffle and repeat,
 
 test('Home Assistant calendar events map to calendar.events.v1 in the household time zone', () => {
   const now = Date.parse('2026-11-30T09:00:00Z')
-  const response = events => ({ context: {}, response: { 'calendar.family': { events } } })
-  const report = calendarReport(response([
+  const report = calendarReport([
     { summary: 'Later', start: '2026-11-30T15:00:00+00:00', end: '2026-11-30T16:00:00+00:00' },
     { summary: 'Over', start: '2026-11-30T07:00:00+00:00', end: '2026-11-30T08:00:00+00:00' },
     { summary: 'Now', start: '2026-11-30T08:30:00+00:00', end: '2026-11-30T09:30:00+00:00' },
@@ -113,7 +109,7 @@ test('Home Assistant calendar events map to calendar.events.v1 in the household 
     { start: '2026-11-30T10:00:00-05:00', end: '2026-11-30T11:00:00-05:00' },
     { summary: 'Next week', start: '2026-12-07T09:00:00+00:00', end: '2026-12-07T10:00:00+00:00' },
     { summary: 'Broken', start: 'soon', end: 'later' },
-  ]), 'calendar.family', 'Family', 'America/New_York', now)
+  ], 'Family', zoneOf('America/New_York'), now, 7)
   assert.deepEqual(report.events.map(event => [event.title, event.start, event.allDay]), [
     ['Now', '2026-11-30T08:30:00.000Z', false],
     ['Later', '2026-11-30T15:00:00.000Z', false],
@@ -123,54 +119,11 @@ test('Home Assistant calendar events map to calendar.events.v1 in the household 
   assert.equal(report.events[3].end, '2026-12-02T05:00:00.000Z')
   assert.equal(report.events[0].calendar, 'Family')
   assert.ok(validCalendar.safeParse(report).success)
-  const many = calendarReport(response(Array.from({ length: 50 }, (_, index) => ({
+  const many = calendarReport(Array.from({ length: 50 }, (_, index) => ({
     summary: 'Event ' + index, start: new Date(now + index * 60_000).toISOString(), end: new Date(now + index * 60_000 + 600_000).toISOString(),
-  }))), 'calendar.family', 'Family', 'UTC', now)
+  })), 'Family', zoneOf('UTC'), now, 7)
   assert.equal(many.events.length, 40)
-  assert.deepEqual(calendarReport({ response: {} }, 'calendar.family', 'Family', 'UTC', now), { events: [] })
-  assert.throws(() => calendarReport({}, 'calendar.family', 'Family', 'UTC', now))
-})
-
-test('Home Assistant answers calendar.range.v1 for exact civil dates (HAK-327)', () => {
-  const now = Date.parse('2026-12-17T01:00:00Z')
-  const zone = 'Asia/Singapore'
-  const range = { start: '2026-11-30', end: '2027-01-11' }
-  const response = events => ({ context: {}, response: { 'calendar.family': { events } } })
-  const listed = [
-    { summary: 'Dinner', start: '2026-12-18T19:00:00+08:00', end: '2026-12-18T21:00:00+08:00', uid: 'abc', location: 'Home' },
-    { summary: 'Holiday', start: '2026-12-24', end: '2026-12-27' },
-    // A weekly series: each occurrence keeps its own ID.
-    { summary: 'Swim', start: '2026-12-02T08:00:00+08:00', end: '2026-12-02T09:00:00+08:00', uid: 'swim', recurrence_id: '20261202' },
-    { summary: 'Swim', start: '2026-12-09T08:00:00+08:00', end: '2026-12-09T09:00:00+08:00', uid: 'swim', recurrence_id: '20261209' },
-    // Ends at midnight local on the first day: it doesn't touch the range.
-    { summary: 'Before', start: '2026-11-29T22:00:00+08:00', end: '2026-11-30T00:00:00+08:00' },
-    { summary: 'Broken', start: 'soon', end: 'later' },
-  ]
-  const report = calendarRangeReport(response(listed), 'calendar.family', 'Family', range, 80, zone, now)
-  assert.deepEqual(report.events.map(event => [event.title, event.start, event.allDay]), [
-    ['Swim', '2026-12-02T08:00:00+08:00', false],
-    ['Swim', '2026-12-09T08:00:00+08:00', false],
-    ['Dinner', '2026-12-18T19:00:00+08:00', false],
-    ['Holiday', '2026-12-24', true],
-  ])
-  assert.notEqual(report.events[0].id, report.events[1].id)
-  assert.equal(report.events[2].location, 'Home')
-  assert.deepEqual(report.coverage, [range])
-  assert.equal(report.truncated, false)
-  assert.deepEqual(report.calendars, [{ name: 'Family' }])
-  // The same events give the same IDs on the next refresh.
-  assert.deepEqual(calendarRangeReport(response(listed), 'calendar.family', 'Family', range, 80, zone, now).events.map(event => event.id),
-    report.events.map(event => event.id))
-  // The renderer's own check accepts it as is.
-  const checked = checkCalendarRange(report)
-  assert.deepEqual(checked.issues, [])
-  // Past the cap the report says it was cut short, so a month grid never claims an exact count.
-  const busy = calendarRangeReport(response(Array.from({ length: 12 }, (_, index) => ({
-    summary: 'Event ' + index, start: `2026-12-${String(index + 1).padStart(2, '0')}T09:00:00+08:00`, end: `2026-12-${String(index + 1).padStart(2, '0')}T10:00:00+08:00`,
-  }))), 'calendar.family', 'Family', range, 10, zone, now)
-  assert.equal(busy.events.length, 10)
-  assert.equal(busy.truncated, true)
-  assert.deepEqual(checkCalendarRange(busy).issues, [])
+  assert.deepEqual(calendarReport([], 'Family', zoneOf('UTC'), now, 7), { events: [] })
 })
 
 test('Home Assistant serves media players and calendars, reports playback changes and calls only supported actions', { skip: !address, timeout: 12000 }, async t => {
@@ -216,7 +169,6 @@ test('Home Assistant serves media players and calendars, reports playback change
   assert.equal(get.return_response, true)
   assert.equal(Date.parse(get.service_data.end_date_time) - Date.parse(get.service_data.start_date_time), 7 * 24 * 3600_000)
 
-  // From the built-in connection, playback starting is an event too, and a new track while playing is only an observation.
   fixture.stateChange('media_player.kitchen', speaker('playing', {}, '2026-11-30T09:00:01.000000+00:00'), speaker('paused'))
   const started = await waitFor(() => firstChange(updates, playerId, 'media.playback.v1'))
   assert.equal(started.capability, 'media.playback.v1')
@@ -224,9 +176,8 @@ test('Home Assistant serves media players and calendars, reports playback change
   fixture.stateChange('media_player.kitchen', speaker('playing', { media_title: 'So What' }, '2026-11-30T09:00:02.000000+00:00'),
     speaker('playing', {}, '2026-11-30T09:00:01.000000+00:00'))
   await waitFor(() => updates.some(update => update.type === 'observations' && update.observations.some(item => item.value?.title === 'So What')))
-  assert.equal(updates.filter(update => update.type === 'event').length, extension ? 0 : 1)
 
-  // A calendar's state changing (an event starting) lists its events again, and a changed list is an event too.
+  // A calendar's state changing (an event starting) lists its events again.
   listed = [{ summary: 'Dinner moved', start: new Date(start + 60_000).toISOString(), end: new Date(start + 3600_000).toISOString() }]
   fixture.stateChange('calendar.family', { ...family, state: 'on', last_updated: new Date().toISOString() }, family)
   const changed = await waitFor(() => firstChange(updates, calendarId, 'calendar.events.v1'))
@@ -257,31 +208,24 @@ test('Home Assistant serves media players and calendars, reports playback change
   assert.equal(await session.declines(invocation('play', {}, playerId, 'light.power.v1')), true)
   assert.equal(await session.declines(invocation('refresh', {}, calendarId, 'calendar.events.v1')), true)
 
-  // Artwork comes through Home Assistant's image proxy with the connection's credential, and only for the reference
-  // the player last reported.
   const reference = updates.filter(update => update.type === 'observations').flatMap(update => update.observations)
     .filter(item => item.key === playerId).at(-1).value.artwork
-  // The extension's is a whole address with the player's own token, which stays with Haku (HAK-210).
-  assert.equal(reference, extension ? fixture.origin + picture : '/api/media_player_proxy/media_player.kitchen?cache=4f2a')
-  const path = extension ? picture : reference
+  // Artwork is a whole address with the player's own token, which stays with Haku (HAK-210).
+  assert.equal(reference, fixture.origin + picture)
   fixture.playerToken = 'secret-token'
-  fixture.images.set(path, { type: 'image/png', body: Buffer.from('picture') })
+  fixture.images.set(picture, { type: 'image/png', body: Buffer.from('picture') })
   const signal = AbortSignal.timeout(2000)
   assert.deepEqual(await session.fetchPicture(playerId, reference, signal), Buffer.from('picture'))
-  assert.equal(fixture.httpRequests.at(-1).authorization, extension ? undefined : 'Bearer ' + fixture.credential)
-  // The artwork route only asks an extension for the reference it reported last.
-  if (!extension) assert.equal(await session.fetchPicture(playerId, '/api/media_player_proxy/media_player.kitchen?cache=other', signal), undefined)
+  assert.equal(fixture.httpRequests.at(-1).authorization, undefined)
   assert.equal(await session.fetchPicture(playerId, '/api/config', signal), undefined)
-  if (!extension) assert.equal(await session.fetchPicture(calendarId, reference, signal), undefined)
   assert.equal(fixture.httpRequests.length, 1, 'nothing else was requested')
   // Home Assistant can send a cover without saying it is an image (HAK-537). Decoding it decides, not its type.
   for (const type of ['', 'application/octet-stream']) {
-    fixture.images.set(path, { type, body: Buffer.from('picture') })
+    fixture.images.set(picture, { type, body: Buffer.from('picture') })
     assert.deepEqual(await session.fetchPicture(playerId, reference, signal), Buffer.from('picture'))
   }
-  fixture.images.delete(path)
-  if (extension) assert.equal(await session.fetchPicture(playerId, reference, signal), undefined)
-  else await assert.rejects(session.fetchPicture(playerId, reference, signal), { code: 'httpStatus' })
+  fixture.images.delete(picture)
+  assert.equal(await session.fetchPicture(playerId, reference, signal), undefined)
 
   // An action the player doesn't support is refused before Home Assistant is called.
   fixture.stateChange('media_player.kitchen', speaker('playing', { supported_features: 1 }, '2026-11-30T09:00:03.000000+00:00'))

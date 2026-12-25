@@ -6,7 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { v2ReportValidator, v2StandardCapabilities, v2ValueValidator } from '@haku/contracts'
 import { confirmationFor } from '../src/v1/modules/displays/control-contract.ts'
 import { controlCapabilities, controlIcon, controlService, groupMembers } from '../../../extensions/home-assistant/src/controls.ts'
-import { extension, connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
+import { connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const entity = (entity_id, state, attributes = {}) => ({ entity_id, state, attributes })
@@ -93,8 +93,6 @@ test('a Home Assistant group reports its members, follows them, and switches one
   fixture.stateChange('light.spot', light('light.spot', 'on', 'Spot', 1), light('light.spot', 'off', 'Spot'))
   const regrouped = await waitFor(() => observed(ids.group, 'control.power.v1', mark))
   assert.deepEqual(regrouped.value.members, { total: 4, on: 2, items: [lamp, { ...spot, isOn: true }] })
-  // The extension's reports carry the time they were made.
-  if (!extension) assert.equal(regrouped.reportedAt.slice(0, 19), '2026-12-07T08:01:00', 'at the member\'s time, so it replaces the group\'s last report')
   assert.equal(observed(ids.old, 'control.power.v1', mark), undefined, 'a group the member isn\'t in stays quiet')
 
   // setMemberPower calls the member's own service, and only for a member of this group.

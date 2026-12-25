@@ -29,7 +29,7 @@ export function CalendarRow({ provider, connection, phone }: { provider: Integra
   const connect = useMutation({
     mutationFn: async (first: AddressItem[]) => {
       await studioApi.createIntegration({
-        kind: provider.kind, extensionId: provider.extensionId!, endpoint: provider.endpoint!, allowDeviceControl: false, settings: { [setting!.key]: JSON.stringify(first) },
+        kind: provider.kind, extensionId: provider.extensionId, endpoint: provider.endpoint!, allowDeviceControl: false, settings: { [setting!.key]: JSON.stringify(first) },
       })
       await refreshIntegrations(client)
     },
@@ -47,7 +47,7 @@ export function CalendarRow({ provider, connection, phone }: { provider: Integra
         aria-label={connection ? "Add another calendar" : addAddressTitle(setting)} onClick={() => { setMounted(true); setOpen(true) }}>{connection ? "Add another" : "Add"}</Button>}
       {connection && !unreachable.includes(connection.status) && <StudioIcon icon={CheckmarkCircle02Icon} size={18} className="shrink-0 text-haku-positive" />}
     </SetupRow>
-    {mounted && <AddressDialog setting={setting} extensionId={provider.extensionId ?? ""} phone={phone} open={open} onOpenChange={setOpen} finalFocus={() => button.current}
+    {mounted && <AddressDialog setting={setting} extensionId={provider.extensionId} phone={phone} open={open} onOpenChange={setOpen} finalFocus={() => button.current}
       onClosed={() => setMounted(false)}
       accounts={accounts} room={(setting.maxItems ?? 20) - calendars.length}
       save={added => connection ? change.mutateAsync({ [setting.key]: addressList(calendars, accounts, added) }) : connect.mutateAsync(added)} />}

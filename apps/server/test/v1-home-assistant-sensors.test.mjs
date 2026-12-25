@@ -4,7 +4,7 @@ import { networkInterfaces } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import test from 'node:test'
 import { providerMaxResources, iconNames, v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
-import { extension, connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
+import { connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
 import { sensorCapabilities, sensorIcon, sensorNumber, sensorReport, sensorState } from '../../../extensions/home-assistant/src/sensors.ts'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
@@ -109,7 +109,7 @@ async function open(t, fixture, receive = async () => {}) {
   }
 }
 
-test('Home Assistant publishes sensor changes and coalesces numeric readings with a trailing report', { skip: !address, timeout: 12000 }, async t => {
+test('Home Assistant publishes sensor changes as they come', { skip: !address, timeout: 12000 }, async t => {
   const fixture = await fakeHomeAssistant(t, address)
   const power = entity('sensor.power', '12.3456', { friendly_name: 'Power', device_class: 'power', unit_of_measurement: 'W' })
   const battery = entity('sensor.battery', '18', { device_class: 'battery', unit_of_measurement: '%' })
@@ -130,8 +130,8 @@ test('Home Assistant publishes sensor changes and coalesces numeric readings wit
   fixture.states.push(power, battery, door, status, ...noisy.map(([state]) => state))
   fixture.registry.push(powerEntry, batteryEntry, doorEntry, statusEntry, ...noisy.map(([state, options]) => entry(state, options)))
   fixture.displayRegistry = { entities: [{ ei: power.entity_id, dp: 3 }] }
-  // Home Assistant lists the precision of every sensor that has one. The extension reads no single entries.
-  if (extension) fixture.displayRegistry.entities.push({ ei: battery.entity_id, dp: 0 })
+  // Home Assistant lists the precision of every sensor that has one. It reads no single entries.
+  fixture.displayRegistry.entities.push({ ei: battery.entity_id, dp: 0 })
   const { updates, catalog, reports } = await open(t, fixture, async update => {
     if (update.type === 'observations' && !update.baseline && update.observations.some(report => report.key === fixture.registryId)) await sleep(100)
   })
@@ -149,7 +149,6 @@ test('Home Assistant publishes sensor changes and coalesces numeric readings wit
     fixture.stateChange(item.entity_id, { ...item, state, attributes, last_updated: '2026-01-01T01:02:' + second + 'Z' }, item)
   send(power, '14.78', '04')
   send(power, '15.93', '05')
-  if (!extension) send(power, '14.30', '04') // Out-of-order event must never replace the trailing value.
   send(fixture.states[0], 'on', '04') // Keep the observation sink busy through the door pulse.
   send(door, 'on', '04')
   fixture.stateChange(door.entity_id, { ...door, last_updated: '2026-01-01T01:02:05Z' }, { ...door, state: 'on' })
@@ -157,13 +156,11 @@ test('Home Assistant publishes sensor changes and coalesces numeric readings wit
   await waitFor(() => reports(doorEntry.id).length === 2 && reports(statusEntry.id).length === 1)
   assert.deepEqual(reports(doorEntry.id).map(report => report.value.label), ['Open', 'Closed'])
   assert.equal(reports(statusEntry.id)[0].value.label, 'Ready to start')
-  // The extension reports each reading as it comes: only sensors in use send any.
-  if (!extension) assert.equal(reports(powerEntry.id).length, 0)
+  // Each reading is reported as it comes: only sensors in use send any.
   await waitFor(() => reports(powerEntry.id).at(-1)?.value.value === 15.93)
-  if (!extension) assert.equal(reports(powerEntry.id).length, 1)
 
   powerEntry.options.sensor.display_precision = 0
-  if (extension) fixture.displayRegistry = { entities: [{ ei: power.entity_id, dp: 0 }] }
+  fixture.displayRegistry = { entities: [{ ei: power.entity_id, dp: 0 }] }
   fixture.registryChange(power.entity_id, { options: { sensor: { display_precision: 3 } } })
   await waitFor(() => reports(powerEntry.id).at(-1).value.digits === 0)
   send(power, 'unknown', '06', {})
@@ -172,22 +169,7 @@ test('Home Assistant publishes sensor changes and coalesces numeric readings wit
   assert.equal(reports(powerEntry.id).at(-1).value, null)
 })
 
-test('Home Assistant falls back to a single registry entry on older servers', { skip: !address || (extension && 'the extension needs a Home Assistant with list_for_display'), timeout: 8000 }, async t => {
-  const fixture = await fakeHomeAssistant(t, address)
-  const temperature = entity('sensor.temperature', '23.451', { unit_of_measurement: '°C' })
-  const registered = entry(temperature, { options: { sensor: { suggested_display_precision: 2 } } })
-  fixture.states.push(temperature)
-  fixture.registry.push(registered)
-  fixture.displayRegistry = null
-  fixture.bulkRegistry = false
-  const { reports } = await open(t, fixture)
-  assert.equal(reports(registered.id, true)[0].value.digits, 2)
-  assert.deepEqual(fixture.registryRequests.map(request => request.type), [
-    'config/entity_registry/list', 'config/entity_registry/list_for_display', 'config/entity_registry/get_entries', 'config/entity_registry/get',
-  ])
-})
-
-test('a full Home Assistant catalog drops sensors first and keeps accepting controls and device parts', { skip: !address, timeout: 8000 }, async t => {
+test('a full Home Assistant catalog drops sensors first and keeps accepting controls and device parts', { skip: !address, timeout: 20000 }, async t => {
   const fixture = await fakeHomeAssistant(t, address)
   const fan = entity('fan.indoor', 'on')
   const fanEntry = entry(fan)
@@ -198,7 +180,6 @@ test('a full Home Assistant catalog drops sensors first and keeps accepting cont
   fixture.registry.push(fanEntry, ...registry)
   const { catalog, updates, session, reports } = await open(t, fixture)
   assert.equal(catalog.resources.length, providerMaxResources)
-  if (!extension) assert.equal(catalog.resourcesOmitted, 4)
   assert.ok(catalog.resources.some(resource => resource.key === fixture.registryId))
   assert.ok(catalog.resources.some(resource => resource.key === fanEntry.id))
   assert.equal(catalog.resources.some(resource => resource.key === registry.at(-1).id), false)
@@ -211,10 +192,6 @@ test('a full Home Assistant catalog drops sensors first and keeps accepting cont
   assert.equal(reports(registry.at(-1).id).length, 0)
   const deltas = updates.filter(update => update.type === 'resources.changed')
   assert.deepEqual(deltas[0].retiredKeys, [registry[providerMaxResources - 3].id])
-  if (!extension) {
-    assert.equal(deltas[0].resourcesOmitted, 5)
-    assert.equal(deltas[1].upserts[0].key, partKey)
-  }
   session.close()
   assert.equal(await session.closed, 'stopped')
 })

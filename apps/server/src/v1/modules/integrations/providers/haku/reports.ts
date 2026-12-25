@@ -4,7 +4,7 @@ import type { IconName, V1AboutReleases } from '@haku/contracts'
 import type { Pool } from 'pg'
 import { effectivePolicySql } from '../../../extensions/updates.ts'
 import type { UpdatePolicy, UpdateWaiting } from '../../../extensions/updates.ts'
-import { isProviderKind, managedIntegrationSql, providerOf } from '../../providers.ts'
+import { managedIntegrationSql } from '../../providers.ts'
 import type { Status } from '../../lifecycle-store.ts'
 
 /** Haku's version, and its check for a newer one. `checkedAt` is when GitHub last answered. */
@@ -37,8 +37,8 @@ export function integrationTrouble(status: Status, since: Date | null, now: numb
 }
 
 async function readIntegrations(pool: Pool, now: number): Promise<Item[]> {
-  const { rows } = await pool.query<{ name: string; kind: string; status: Status; since: Date | null; icon: IconName | null; resources: number; calendars: number }>(`
-    SELECT integration.name, integration.kind, integration.status, integration.not_ready_since AS since, release.manifest ->> 'icon' AS icon,
+  const { rows } = await pool.query<{ name: string; status: Status; since: Date | null; icon: IconName | null; resources: number; calendars: number }>(`
+    SELECT integration.name, integration.status, integration.not_ready_since AS since, release.manifest ->> 'icon' AS icon,
       count(resource.id)::int AS resources,
       count(resource.id) FILTER (WHERE 'calendar.events.v1' = ANY(resource.capabilities))::int AS calendars
     FROM haku_v1.integrations AS integration
@@ -51,7 +51,7 @@ async function readIntegrations(pool: Pool, now: number): Promise<Item[]> {
   return byTrouble(rows.map(row => {
     const { detail, ...trouble } = integrationTrouble(row.status, row.since, now)
     return {
-      icon: row.icon ?? (isProviderKind(row.kind) ? providerOf(row.kind).icon : null) ?? 'hub', name: plain(row.name),
+      icon: row.icon ?? 'hub', name: plain(row.name),
       detail: detail ?? counted(row.resources, row.resources && row.calendars === row.resources ? 'calendar' : 'resource'), ...trouble,
     }
   }))

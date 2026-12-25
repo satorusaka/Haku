@@ -99,7 +99,7 @@ export function EditIntegrationConnection({ integration, provider, endpoint, pho
     pending.current = true
     try {
       if (needsSignIn) {
-        await signIn.mutateAsync({ provider: provider.id, endpoint: address, name, integrationId: integration.id, allowDeviceControl: integration.allowDeviceControl })
+        await signIn.mutateAsync({ extensionId: provider.extensionId, endpoint: address, name, integrationId: integration.id, allowDeviceControl: integration.allowDeviceControl })
       } else await save.mutateAsync()
     } catch {
       // The dialog renders the server error so the Owner can retry.

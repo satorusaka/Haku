@@ -109,7 +109,7 @@ export function useSignInAgain(integration: Integration) {
     available: provider?.signsInAtAddress === true && connection?.signedIn === true,
     pending: signIn.isPending || signIn.isSuccess, error: signIn.error,
     start: () => { if (provider && connection) signIn.mutate({
-      provider: provider.id, endpoint: connection.endpoint, name: integration.name, integrationId: integration.id, allowDeviceControl: integration.allowDeviceControl,
+      extensionId: provider.extensionId, endpoint: connection.endpoint, name: integration.name, integrationId: integration.id, allowDeviceControl: integration.allowDeviceControl,
     }) },
   }
 }

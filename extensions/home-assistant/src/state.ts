@@ -1,6 +1,4 @@
-// What the mapping reads from Home Assistant, and the text and number rules every report shares. Nothing here, or in the
-// files that use it, needs a library, Node or a network: the same code runs in the extension sandbox and, until the
-// built-in connection goes (HAK-524), in the server.
+// What the mapping reads from Home Assistant, and the text and number rules every report shares.
 
 export type HomeAssistantState = {
   entity_id: string

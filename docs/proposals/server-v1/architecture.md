@@ -26,7 +26,7 @@ apps/server/src/
     displays/                  Display, profile, pairing and device credentials
     publications/              Drafts, activation, immutable revisions
     integrations/
-      providers/home-assistant/ Provider translation
+      providers/haku/          Haku's report on itself
       runtime/                 Sandboxed extension modules and their broker
     widgets/                   Catalog, artifact validation and revision history
     runtime/                   Authorized projections, sockets and commands

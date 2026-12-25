@@ -9,6 +9,7 @@ import { v1RuntimeSnapshotSchema } from '@haku/contracts'
 import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database } from '../src/v1/database.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
+import { readBundledExtensions, syncBundledExtension } from '../src/v1/modules/extensions/bundled.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
 import { createRuntimeCommands } from '../src/v1/modules/runtime/commands.ts'
 import { createDisplayEvents } from '../src/v1/modules/display-events/engine.ts'
@@ -54,12 +55,12 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   const fixture = await fakeHomeAssistant(t, address)
   const playerId = randomUUID().replaceAll('-', '')
   const calendarId = randomUUID().replaceAll('-', '')
-  const picture = '/api/media_player_proxy/media_player.kitchen?cache=4f2a'
+  const picture = '/api/media_player_proxy/media_player.kitchen?cache=4f2a&token=secret-token'
   fixture.states = [...fixture.states, {
     entity_id: 'media_player.kitchen', state: 'playing', last_updated: new Date().toISOString(),
     attributes: {
       friendly_name: 'Kitchen speaker', supported_features: 1 | 4 | 16 | 32 | 16384, volume_level: 0.35, media_title: 'Blue in Green', media_artist: 'Miles Davis',
-      entity_picture: picture + '&token=secret-token',
+      entity_picture: picture,
     },
   }, { entity_id: 'calendar.family', state: 'off', last_updated: new Date().toISOString(), attributes: { friendly_name: 'Family' } }]
   fixture.registry = [...fixture.registry,
@@ -72,10 +73,12 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
       { summary: 'Dinner', start: new Date(soon).toISOString(), end: new Date(soon + 3600_000).toISOString() },
     ] } } } }
     : { success: true, result: {} }
+  fixture.playerToken = 'secret-token'
   fixture.images.set(picture, {
     type: 'image/png', body: await sharp({ create: { width: 900, height: 900, channels: 3, background: { r: 20, g: 40, b: 200 } } }).png().toBuffer(),
   })
 
+  await syncBundledExtension(pool, (await readBundledExtensions()).find(({ manifest }) => manifest.id === 'haku.home-assistant'))
   lifecycle = createIntegrationLifecycle(pool, randomBytes(32), {})
   commands = createRuntimeCommands(pool, lifecycle, () => assert.fail('Command worker failed.'), (displayId, revisionId) => smartRotate.covers(displayId, revisionId))
   // Smart rotate runs on a test clock and is evaluated by hand.
@@ -104,7 +107,8 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
     assert.fail('The expected state was not reached.')
   }
 
-  const integration = await owner('POST', '/integrations', { name: 'Home', kind: 'home-assistant', endpoint: fixture.origin, credential: fixture.credential }, 201)
+  const extensionId = (await owner('GET', '/integration-providers')).items.find(item => item.title === 'Home Assistant').id
+  const integration = await owner('POST', '/integrations', { name: 'Home', kind: 'extension', extensionId, endpoint: fixture.origin, credential: fixture.credential }, 201)
   const resources = await waitFor(async () => {
     const { items } = await owner('GET', `/integrations/${integration.id}/resources`)
     // The speaker's volume is a part of its own (ADR-036).
@@ -137,7 +141,11 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
 
   const paired = await pairDisplay(app, { origin, ownerCookie, displayId: display.id })
   const device = paired.headers['set-cookie'].split(';')[0]
-  const snapshot = v1RuntimeSnapshotSchema.parse((await inject('GET', '/runtime/snapshot?revisionId=' + revisionId, undefined, device)).json())
+  // The player is asked for its state once a published widget uses it.
+  const snapshot = await waitFor(async () => {
+    const read = v1RuntimeSnapshotSchema.parse((await inject('GET', '/runtime/snapshot?revisionId=' + revisionId, undefined, device)).json())
+    return read.widgets.find(widget => widget.instanceId === mediaId).inputs.player.value && read
+  })
   const byInstance = id => snapshot.widgets.find(widget => widget.instanceId === id)
   const playing = byInstance(mediaId).inputs.player.value
   assert.equal(playing.title, 'Blue in Green')

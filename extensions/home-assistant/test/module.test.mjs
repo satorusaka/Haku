@@ -1,7 +1,6 @@
-// What the extension does beyond the built-in connection's tests, which it passes too (v1-home-assistant-extension.test.mjs).
+// What the extension does beyond the server's tests of it (v1-home-assistant-*.test.mjs).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { homeAssistantKinds, homeAssistantSettings } from '@haku/contracts'
 import { startModule } from 'haku-sdk/testing'
 import { fakeHomeAssistant } from '../../../apps/server/test-support/fake-ha-v1.mjs'
 import config from '../haku.config.ts'
@@ -167,7 +166,6 @@ test('answers history from the recorder, and the change of a meter from its stat
   assert.equal(await module.history(id(1), { kind: 'sample', window: '6h', resolution: 'raw', maxItems: 100 }), null, 'a light has no samples')
 })
 
-test('the Owner has the choices the built-in connection has', () => {
-  assert.deepEqual(kinds, Object.fromEntries(homeAssistantKinds.map(({ key, domains }) => [key, [...domains]])))
-  assert.deepEqual(config.settings.slice(2), homeAssistantSettings)
+test('the Owner can switch each kind off', () => {
+  assert.deepEqual(config.settings.filter(({ key }) => key.startsWith('kind')).map(({ key }) => key), Object.keys(kinds))
 })

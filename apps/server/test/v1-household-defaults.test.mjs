@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import pg from 'pg'
 import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
-import { activeCatalogIdentities, applyResourceChanges, beginCatalogConnection, registerIntegration, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
+import { activeCatalogIdentities, applyResourceChanges, beginCatalogConnection, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
 import { integrationCredentialCipher } from '../src/v1/modules/integrations/credentials.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { setResourceEnabled } from '../src/v1/modules/spaces/resources.ts'
@@ -53,10 +53,15 @@ async function setup(t) {
   serving.password = rolePassword
   const pool = state.pool = new pg.Pool({ connectionString: serving.href })
 
-  // A connection with two calendars, a weather source, a player and a light, before defaults exist.
+  // An extension's connection, as this older schema names its kind, with two calendars, a weather source, a player and a light, before defaults exist.
   const cipher = integrationCredentialCipher(randomBytes(32))
-  const source = await inV1Transaction(pool, db => registerIntegration(db, cipher,
-    { name: 'Household HA', kind: 'home-assistant', endpoint: 'http://127.0.0.1:9', credential: 'token' }, randomUUID()))
+  const source = { id: randomUUID() }
+  const owner = new pg.Client({ connectionString: url.href })
+  await owner.connect()
+  try {
+    await owner.query(`INSERT INTO haku_v1.integrations (id, name, kind, endpoint, secret_envelope, provider_instance_id)
+      VALUES ($1, 'Household HA', 'external', 'haku-runtime://haku.home-assistant', $2, $3)`, [source.id, cipher.seal(source.id, 'token'), randomUUID()])
+  } finally { await owner.end() }
   const connection = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, source.id))
   await inV1Transaction(pool, db => replaceResourceCatalog(db, source.id, connection.generation, 1, [
     { key: 'calendar.work', label: 'Work', capabilities: ['calendar.range.v1'] },

@@ -251,7 +251,9 @@ const request = (path, method = 'GET', input) => fetch('http://127.0.0.1:8080/ap
 })
 let id = process.env.HAKU_SMOKE_PROVIDER_ID
 if (!id) {
-  const input = { name: 'Compose provider', kind: 'home-assistant', endpoint, credential }
+  const { items: providers } = await (await request('/integration-providers')).json()
+  const { extensionId } = providers.find(item => item.title === 'Home Assistant')
+  const input = { name: 'Compose provider', kind: 'extension', extensionId, endpoint, credential }
   const probe = await request('/integrations/test', 'POST', input)
   assert.equal(probe.status, 200)
   assert.equal((await probe.json()).result, 'ready')

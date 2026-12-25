@@ -114,7 +114,7 @@ async function server(t) {
   // A stand-in for any connection that serves calendars: its catalog is written as a session would.
   const cipher = integrationCredentialCipher(randomBytes(32))
   const source = await inV1Transaction(pool, db => registerIntegration(db, cipher,
-    { name: 'Household HA', kind: 'home-assistant', endpoint: 'http://127.0.0.1:9', credential: 'token' }, randomUUID()))
+    { name: 'Household HA', kind: 'extension', endpoint: 'haku-runtime://haku.home-assistant', credential: 'token' }, randomUUID()))
   const connection = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, source.id))
   const identities = await inV1Transaction(pool, async db => {
     await replaceResourceCatalog(db, source.id, connection.generation, 1, [

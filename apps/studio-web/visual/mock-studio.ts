@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import type { Page } from "@playwright/test"
 import { defaultDisplaySettings, type V1Configuration } from "@haku/contracts"
-import { integrationProviders } from "./integration-providers"
+import { homeAssistantId, integrationProviders } from "./integration-providers"
 
 // A household with something on every page, so each page can be watched going from its placeholders to its content.
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
@@ -21,7 +21,7 @@ const displays = ["Kitchen panel", "Hallway", "Desk", "Bedside", "Studio wall", 
   id: id(20 + index), spaceId: spaces[0]!.id, name, activeRevisionId: id(40 + index), lastSeenAt: ago(0), publishedAt: ago(9_000), profile, archived: false, publishedControlCount: index,
 }))
 const integrations = ["Home Assistant · Home", "Bus arrivals", "Home Assistant · Cabin"].map((name, index) => ({
-  id: id(60 + index), name, kind: index === 1 ? "extension" : "home-assistant", enabled: true, status: "ready", allowDeviceControl: true, lastGoodAt: ago(3), ...index === 1 && { extensionId: id(80) },
+  id: id(60 + index), name, kind: "extension", enabled: true, status: "ready", allowDeviceControl: true, lastGoodAt: ago(3), extensionId: index === 1 ? id(80) : homeAssistantId,
 }))
 const resources = ["Front light", "Porch light", "Bedroom AC", "Outdoor temperature", "Family calendar"].map((label, index) => ({
   id: id(70 + index), integrationId: integrations[0]!.id, label, capabilities: [["light.power.v1"], ["light.power.v1"], ["climate.control.v1"], ["sensor.number.v1"], ["media.playback.v1"]][index],

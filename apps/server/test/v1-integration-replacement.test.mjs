@@ -12,6 +12,7 @@ import { activeCatalogIdentities, beginCatalogConnection, registerIntegration, r
 import { integrationCredentialCipher } from '../src/v1/modules/integrations/credentials.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
 import { seedBuiltins } from '../src/v1/modules/widgets/builtins.ts'
+import { readBundledExtensions, syncBundledExtension } from '../src/v1/modules/extensions/bundled.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
 
@@ -107,7 +108,7 @@ async function setup(t) {
   const key = randomBytes(32)
   const cipher = integrationCredentialCipher(key)
   async function connect(label, resources) {
-    const added = await inV1Transaction(pool, db => registerIntegration(db, cipher, { name: label, kind: 'home-assistant', endpoint: 'http://127.0.0.1:9', credential: 'token' }, randomUUID()))
+    const added = await inV1Transaction(pool, db => registerIntegration(db, cipher, { name: label, kind: 'extension', endpoint: 'haku-runtime://haku.home-assistant', credential: 'token' }, randomUUID()))
     const connection = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, added.id))
     await inV1Transaction(pool, db => replaceResourceCatalog(db, added.id, connection.generation, 1, resources))
     const ids = new Map((await inV1Transaction(pool, db => activeCatalogIdentities(db, added.id))).map(item => [item.key, item.id]))
@@ -180,12 +181,12 @@ async function setup(t) {
 }
 
 test('Add integration lists every provider the same way', { skip: !database }, async t => {
-  const { body, call, editor } = await setup(t)
+  const { pool, body, call, editor } = await setup(t)
+  await syncBundledExtension(pool, (await readBundledExtensions()).find(({ manifest }) => manifest.id === 'haku.home-assistant'))
   const { items } = v1IntegrationProviderListSchema.parse(await body('GET', '/integration-providers'))
-  assert.equal(items.length, 1)
   const [homeAssistant] = items
-  assert.deepEqual([homeAssistant.id, homeAssistant.title, homeAssistant.builtIn, homeAssistant.connections, homeAssistant.endpoint, homeAssistant.signsInAtAddress],
-    ['home-assistant', 'Home Assistant', true, 2, null, true])
+  assert.deepEqual([items.length, homeAssistant.title, homeAssistant.builtIn, homeAssistant.connections, homeAssistant.endpoint, homeAssistant.signsInAtAddress],
+    [1, 'Home Assistant', true, 0, null, true])
   assert.ok(homeAssistant.address && homeAssistant.token && homeAssistant.settings.length && homeAssistant.controls)
   await call('GET', '/integration-providers', undefined, 403, editor)
 })

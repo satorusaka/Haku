@@ -1,6 +1,11 @@
-import { homeAssistantSettings } from "@haku/contracts"
+import { readFileSync } from "node:fs"
 import { expect, test, type Page, type TestInfo } from "@playwright/test"
-import { integrationProviders } from "./integration-providers"
+import { homeAssistantId, integrationProviders } from "./integration-providers"
+
+/** What the Owner can choose. Its address and token are asked for when connecting. */
+const homeAssistantSettings = (JSON.parse(readFileSync(new URL("../../../extensions/home-assistant/haku-extension.json", import.meta.url), "utf8")) as {
+  connection: { settings: { key: string }[] }
+}).connection.settings.filter(({ key }) => key !== "url" && key !== "token")
 
 const owner = { id: "00000000-0000-4000-8000-00000000000a", username: "kai", role: "owner", active: true, oidcLinked: false }
 const home = { id: "5b0c6a8e-1f2d-4c3b-9a7e-000000000001", name: "Home", archived: false }
@@ -15,16 +20,16 @@ const nasFingerprint = Array.from({ length: 32 }, (_, index) => (index * 7 % 256
 const resourceId = "b4ffb968-75ff-40f1-ad0f-621984ef9001"
 
 async function mockIntegrations(page: Page) {
-  const active = { id: incumbent, name: "Home Assistant · Home", kind: "home-assistant", enabled: true, status: "ready", allowDeviceControl: false, lastGoodAt }
+  const active = { id: incumbent, name: "Home Assistant · Home", kind: "extension", extensionId: homeAssistantId as string | null, enabled: true, status: "ready", allowDeviceControl: false, lastGoodAt }
   const list = [
     active,
     { ...active, id: cabin, name: "Home Assistant · Cabin", status: "offline" },
-    { ...active, id: weather, name: "Weather station", kind: "extension" },
-    { ...active, id: garage, name: "Garage sensors", kind: "extension", status: "incompatible" },
-    { ...active, id: storage, name: "Storage metrics", kind: "extension", enabled: false, status: "disabled" },
+    { ...active, id: weather, name: "Weather station", extensionId: null },
+    { ...active, id: garage, name: "Garage sensors", extensionId: null, status: "incompatible" },
+    { ...active, id: storage, name: "Storage metrics", extensionId: null, enabled: false, status: "disabled" },
   ]
   // Reachable by its address only, so the list baselines stay as they are.
-  const hidden = [{ ...active, id: buses, name: "Bus arrivals", kind: "extension" }]
+  const hidden = [{ ...active, id: buses, name: "Bus arrivals", extensionId: null }]
   const power = { id: resourceId, integrationId: incumbent, label: "Front light", capabilities: ["light.power.v1"], availability: "ready", allowDeviceControl: false,
     enabled: true, disabledAt: null, publishedWidgetCount: 1 }
   const porch = { ...power, id: "b4ffb968-75ff-40f1-ad0f-621984ef9003", label: "Porch light", enabled: false,
@@ -75,7 +80,7 @@ async function mockIntegrations(page: Page) {
     if (path === "/spaces") return ok(paged([home]))
     if (path === "/extensions/installed") return ok(paged(state.installed))
     if (path === "/integration-providers") {
-      return ok(integrationProviders(state.installed, list.filter(item => item.kind === "home-assistant").length, homeAssistantSettings))
+      return ok(integrationProviders(state.installed, list.filter(item => item.extensionId === homeAssistantId).length, homeAssistantSettings))
     }
     if (path === "/integrations/test") {
       state.tests.push(route.request().postDataJSON())
@@ -87,7 +92,7 @@ async function mockIntegrations(page: Page) {
       const body = route.request().postDataJSON()
       state.addressTests.push(body)
       return ok(String(body.endpoint).includes("offline") ? { result: "unreachable", message: "Nothing answered at this address." }
-        : body.kind === "home-assistant" ? { result: "reachable", address: new URL(body.endpoint).host, detail: "Home Assistant 2026.12.1" }
+        : body.extensionId === homeAssistantId ? { result: "reachable", address: new URL(body.endpoint).host, detail: "Home Assistant 2026.12.1" }
           : { result: "reachable", address: new URL(body.endpoint).host })
     }
     const homeAssistantLogin = (endpoint: string) => {
@@ -96,8 +101,8 @@ async function mockIntegrations(page: Page) {
       return ok({ authorizeUrl: login.href })
     }
     if (path === "/integrations/sign-in") {
-      const { provider, ...body } = route.request().postDataJSON()
-      expect(provider).toBe("home-assistant")
+      const { extensionId, ...body } = route.request().postDataJSON()
+      expect(extensionId).toBe(homeAssistantId)
       state.signIns.push(body)
       return homeAssistantLogin(body.endpoint)
     }
@@ -109,7 +114,7 @@ async function mockIntegrations(page: Page) {
         return route.fulfill({ status: 422, contentType: "application/problem+json", body: JSON.stringify({ type: "about:blank", title: "Unprocessable Content",
           status: 422, code: "INTEGRATION_TEST_FAILED", testResult: "unreachable", requestId: "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e99" }) })
       }
-      const added = { ...active, id: "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e15", name: body.name ?? "Home Assistant · Lake", kind: body.kind }
+      const added = { ...active, id: "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e15", name: body.name ?? "Home Assistant · Lake", extensionId: body.extensionId ?? null }
       list.push(added)
       return ok(added, 201)
     }
@@ -118,7 +123,7 @@ async function mockIntegrations(page: Page) {
     if (!item) return failure(404, "NOT_FOUND")
     if (path.endsWith("/connection")) {
       return ok({ id: item.id, name: item.name, kind: item.kind, endpoint: endpoints[item.id],
-        ...item.kind === "home-assistant" ? { signedIn: signedIn[item.id] ?? false } : {} })
+        ...item.extensionId === homeAssistantId ? { signedIn: signedIn[item.id] ?? false } : {} })
     }
     if (path === `/integrations/${item.id}` && method === "PUT") {
       const body = route.request().postDataJSON()
@@ -143,8 +148,8 @@ async function mockIntegrations(page: Page) {
       return ok({ items: trusted })
     }
     if (path.endsWith("/sign-in")) {
-      if (item.kind === "home-assistant") {
-        if (method === "GET") return ok({ signIn: { strategy: "home-assistant", provider: "Home Assistant", host: "cabin.example", scopes: [], redirectUri: null, signedIn: signedIn[item.id] ?? false, problem: null, revocable: false, device: null } })
+      if (item.extensionId === homeAssistantId) {
+        if (method === "GET") return ok({ signIn: { strategy: "oauth", provider: "Home Assistant", host: "cabin.example", scopes: [], redirectUri: null, signedIn: signedIn[item.id] ?? false, problem: null, revocable: false, device: null } })
         const body = route.request().postDataJSON()
         state.signIns.push({ ...body, integrationId: item.id, allowDeviceControl: item.allowDeviceControl })
         return homeAssistantLogin(body.endpoint)
@@ -286,7 +291,7 @@ test("a Home Assistant address can be tested before the token, and the name can 
   await dialog.getByRole("textbox", { name: "Address" }).fill("https://homeassistant.local:8123")
   await dialog.getByRole("button", { name: "Test Address" }).click()
   await expect(dialog.getByText("Haku reached Home Assistant 2026.12.1 at homeassistant.local:8123.")).toBeVisible()
-  expect(state.addressTests.at(-1)).toEqual({ kind: "home-assistant", endpoint: "https://homeassistant.local:8123" })
+  expect(state.addressTests.at(-1)).toEqual({ extensionId: homeAssistantId, endpoint: "https://homeassistant.local:8123" })
   await capture(page, info, "K13a-home-assistant-address-test")
 })
 
@@ -306,7 +311,7 @@ test("Home Assistant connections can be renamed and moved to a new address", asy
   await expect(dialog).toHaveCount(0)
   await expect(page.getByRole("status").filter({ hasText: "Connection renamed." })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Home Assistant · Flat" })).toBeVisible()
-  expect(state.updates.at(-1)).toEqual({ kind: "home-assistant", name: "Home Assistant · Flat", endpoint: "http://192.168.1.20:8123" })
+  expect(state.updates.at(-1)).toEqual({ kind: "extension", name: "Home Assistant · Flat", endpoint: "http://192.168.1.20:8123" })
   await expect(edit).toBeFocused()
 
   // A new address needs the token again, and must reach the same Home Assistant.
@@ -324,7 +329,7 @@ test("Home Assistant connections can be renamed and moved to a new address", asy
   await save.click()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByRole("status").filter({ hasText: "Connection updated. Haku is reconnecting." })).toBeVisible()
-  expect(state.updates.at(-1)).toEqual({ kind: "home-assistant", name: "Home Assistant · Flat", endpoint: "https://ha.flat.example", credential: "fixture-token" })
+  expect(state.updates.at(-1)).toEqual({ kind: "extension", name: "Home Assistant · Flat", endpoint: "https://ha.flat.example", credential: "fixture-token" })
   await expect(page.getByText("https://ha.flat.example")).toBeVisible()
   await page.getByRole("button", { name: "Integration actions" }).click()
   await expect(page.getByRole("menuitem", { name: "Rotate token" })).toBeVisible()
@@ -446,11 +451,6 @@ test("a connection that runs extension code shows its status and recent log (HAK
   await page.reload()
   await expect(section.getByText("Not running", { exact: true })).toBeVisible()
   await expect(section.getByRole("list", { name: "Recent log, newest first" })).toHaveCount(0)
-
-  // Connections that don't run code here have no such section.
-  await page.goto(`integrations/${incumbent}`)
-  await expect(page.getByRole("heading", { name: "Home Assistant · Home" })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "On this server" })).toHaveCount(0)
 })
 
 // An installed extension that runs its code on the server (ADR-041) is listed beside the built-ins.
@@ -878,13 +878,13 @@ test("Home Assistant's Settings tab chooses what comes in, names and read ahead,
   await page.route(`**/api/v1/integrations/${incumbent}/**`, async route => {
     const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "")
     const method = route.request().method()
-    if (path.endsWith("/connection")) return route.fulfill({ json: { id: incumbent, name: "Home Assistant · Home", kind: "home-assistant",
+    if (path.endsWith("/connection")) return route.fulfill({ json: { id: incumbent, name: "Home Assistant · Home", kind: "extension",
       endpoint: "http://192.168.1.20:8123", signedIn: true, settings: Object.fromEntries(Object.entries(saved).map(([key, value]) => [key, { value }])) } })
     if (path.endsWith("/settings") && method === "PUT") {
       const body = route.request().postDataJSON().settings as Record<string, string>
       saves.push(body)
       Object.assign(saved, body)
-      return route.fulfill({ json: { id: incumbent, name: "Home Assistant · Home", kind: "home-assistant", enabled: true, status: "connecting", allowDeviceControl: false, lastGoodAt } })
+      return route.fulfill({ json: { id: incumbent, name: "Home Assistant · Home", kind: "extension", extensionId: homeAssistantId, enabled: true, status: "connecting", allowDeviceControl: false, lastGoodAt } })
     }
     const options = path.match(/\/settings\/(\w+)\/options$/)
     if (options) {

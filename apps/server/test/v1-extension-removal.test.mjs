@@ -119,7 +119,7 @@ test('one removal clears displays, drafts and connections together, and leaves t
   const connection = await call('POST', '/integrations', { name: 'Our stop', kind: 'extension', endpoint: 'haku-runtime://example.buses', extensionId: extension.id, settings: { key: 'made-up' } }, 201)
   const own = Object.fromEntries((await until(async () => { const { items } = await call('GET', `/integrations/${connection.id}/resources`); return items.length === 3 && items }, 'its resources')).map(item => [item.key, item.id]))
   // Another connection, added later, so the household's Automatic weather is the extension's.
-  const other = await inV1Transaction(pool, db => registerIntegration(db, integrationCredentialCipher(key), { name: 'Home', kind: 'home-assistant', endpoint: 'http://127.0.0.1:9', credential: 'token' }, randomUUID()))
+  const other = await inV1Transaction(pool, db => registerIntegration(db, integrationCredentialCipher(key), { name: 'Home', kind: 'extension', endpoint: 'haku-runtime://haku.home-assistant', credential: 'token' }, randomUUID()))
   const { generation } = await inV1Transaction(pool, db => beginCatalogConnection(db, integrationCredentialCipher(key), other.id))
   await inV1Transaction(pool, db => replaceResourceCatalog(db, other.id, generation, 1, [
     { key: 'hall', label: 'Hall', capabilities: ['sensor.number.v1'] }, { key: 'sky', label: 'Home weather', capabilities: ['weather.forecast.v1'] }]))

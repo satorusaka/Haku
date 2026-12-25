@@ -8,13 +8,12 @@ import { studioApi } from "@/api/client"
  */
 const draftKey = "haku.address-sign-in"
 
-/** `provider` is its id in the list of what can be connected. */
-export type AddressSignInDraft = { provider: string; endpoint: string; name: string; allowDeviceControl: boolean; integrationId?: string }
+export type AddressSignInDraft = { extensionId: string; endpoint: string; name: string; allowDeviceControl: boolean; integrationId?: string }
 
 export function readSignInDraft(): AddressSignInDraft | null {
   try {
     const draft = JSON.parse(sessionStorage.getItem(draftKey) ?? "null") as AddressSignInDraft | null
-    return draft && typeof draft.endpoint === "string" && typeof draft.provider === "string" ? draft : null
+    return draft && typeof draft.endpoint === "string" && typeof draft.extensionId === "string" ? draft : null
   } catch {
     return null
   }
@@ -33,7 +32,7 @@ export function useAddressSignIn() {
       const name = draft.name.trim() ? { name: draft.name.trim() } : {}
       return draft.integrationId
         ? studioApi.startIntegrationSignIn(draft.integrationId, { endpoint: draft.endpoint, ...name })
-        : studioApi.startNewIntegrationSignIn({ provider: draft.provider, endpoint: draft.endpoint, allowDeviceControl: draft.allowDeviceControl, ...name })
+        : studioApi.startNewIntegrationSignIn({ extensionId: draft.extensionId, endpoint: draft.endpoint, allowDeviceControl: draft.allowDeviceControl, ...name })
     },
     onSuccess: (started, draft) => {
       if (!("authorizeUrl" in started)) return
@@ -68,7 +67,6 @@ export function signInOutcome({ code, providerError, testResult }: SignInReturn,
       ? `You signed in, but Haku couldn’t reach ${provider} to finish. Check that this server can reach the address.`
       : `${provider} refused the sign-in${detail}. Try again.` }
     case "INTEGRATION_TEST_FAILED": return { ok: false, text: testFailure(testResult, provider) }
-    case "PROVIDER_CHANGED": return { ok: false, text: `You signed in as a different ${provider} user. Sign in as the user this connection uses, or add a new connection.` }
     case "TOO_MANY_SIGN_INS": return { ok: false, text: "Too many sign-ins are waiting. Finish or wait 10 minutes, then try again." }
     default: return { ok: false, text: "That sign-in expired or was started elsewhere. Sign in again." }
   }

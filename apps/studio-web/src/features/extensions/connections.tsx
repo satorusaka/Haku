@@ -12,7 +12,7 @@ const summary = (usage: { rss: number; cpuPercent: number }) => `${bytes(usage.r
 /** The memory an extension's running connections use together, or a dash when none runs. */
 export function ExtensionMemory({ extensionId }: { extensionId: string }) {
   const integrations = useIntegrations()
-  const connections = (integrations.data ?? []).filter(item => item.kind === "extension" && item.extensionId === extensionId)
+  const connections = (integrations.data ?? []).filter(item => item.extensionId === extensionId)
   const used = useQueries({ queries: connections.map(({ id }) => runtimeQuery(id)) }).flatMap(({ data }) => data?.running && data.usage ? [data.usage.rss] : [])
   return <>{used.length ? bytes(used.reduce((sum, rss) => sum + rss, 0)) : "—"}</>
 }
@@ -20,7 +20,7 @@ export function ExtensionMemory({ extensionId }: { extensionId: string }) {
 /** An installed extension's connections, with the memory and CPU each one's code uses on the server now (HAK-516). */
 export function ExtensionConnections({ extensionId }: { extensionId: string }) {
   const integrations = useIntegrations()
-  const connections = (integrations.data ?? []).filter(item => item.kind === "extension" && item.extensionId === extensionId)
+  const connections = (integrations.data ?? []).filter(item => item.extensionId === extensionId)
   const statuses = useQueries({ queries: connections.map(({ id }) => runtimeQuery(id)) })
   const running = statuses.flatMap(({ data }) => data?.running && data.usage ? [data.usage] : [])
   return <section aria-labelledby="extension-connections">

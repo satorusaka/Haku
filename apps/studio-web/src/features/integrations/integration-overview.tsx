@@ -34,7 +34,8 @@ export function IntegrationOverview({ integration, provider, controllable, phone
     <div className="min-w-0 divide-y divide-haku-divider-subtle border-haku-divider-subtle lg:border-e">
       <Resources integration={integration} photos={Boolean(provider?.photos)} empty={empty} onOpen={onOpenResources} />
       <UsedOn id={integration.id} />
-      {integration.kind === "extension" && <><AccessSection integration={integration} /><LogSection integration={integration} /></>}
+      <AccessSection integration={integration} />
+      <LogSection integration={integration} />
     </div>
     <aside className="border-haku-divider-subtle max-lg:border-t">
       <Connection integration={integration} provider={provider} />

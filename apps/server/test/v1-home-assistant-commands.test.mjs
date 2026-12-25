@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { extension, connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
+import { connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const address = Object.values(networkInterfaces()).flat().find(item =>
@@ -71,39 +71,16 @@ test('Home Assistant only invokes typed power on the currently registered light'
   fixture.states = [{ ...originalState, entity_id: renamed }]
   fixture.registry = [{ ...registry[0], entity_id: renamed }, ...registry.slice(1)]
   fixture.stateChange(fixture.entityId, null)
-  // The built-in connection starts over for a new name. The extension lists again, and the resource stays.
-  if (extension) fixture.registryChange(renamed, { entity_id: fixture.entityId })
-  else assert.equal(await first.session.closed, 'offline')
-  const second = extension ? first : await open()
-  await waitFor(() => extension ? fixture.follows(renamed) : second.updates.some(update => update.type === 'baseline.end'))
-  assert.equal(await send(second, invocation()), 'accepted')
+  // A new name lists again, and the resource stays.
+  fixture.registryChange(renamed, { entity_id: fixture.entityId })
+  await waitFor(() => fixture.follows(renamed))
+  assert.equal(await send(first, invocation()), 'accepted')
   assert.deepEqual(fixture.serviceCalls.at(-1).target, { entity_id: renamed })
 
   fixture.serviceReply = () => ({ success: false, error: { code: 'unauthorized', message: 'private error details' } })
-  assert.equal(await send(second, invocation()), 'declined')
+  assert.equal(await send(first, invocation()), 'declined')
   fixture.serviceReply = () => ({ success: false, error: { code: 'home_assistant_error' } })
-  assert.equal(await send(second, invocation()), 'unknown')
-
-  // Haku itself doesn't hand an extension a command that expired, and a module's answers have a time limit of their own.
-  if (extension) return
-  const beforeExpiry = fixture.serviceCalls.length
-  fixture.beforeRegistryReply = () => sleep(300)
-  const expiring = invocation({ expiresAt: new Date(Date.now() + 180).toISOString() })
-  assert.equal(second.session.invoke(expiring), true)
-  assert.equal(second.session.invoke(invocation()), false)
-  assert.equal((await waitFor(() => second.updates.find(update => update.invocationId === expiring.invocationId))).outcome, 'declined')
-  assert.equal(fixture.serviceCalls.length, beforeExpiry)
-  fixture.beforeRegistryReply = async () => {}
-
-  fixture.serviceReply = () => undefined
-  const silent = invocation({ expiresAt: new Date(Date.now() + 300).toISOString() })
-  assert.equal(await send(second, silent), 'unknown')
-  assert.equal(fixture.serviceCalls.length, beforeExpiry + 1)
-  assert.equal(second.session.invoke(invocation()), true)
-  await waitFor(() => fixture.serviceCalls.length === beforeExpiry + 2)
-  fixture.disconnect()
-  assert.equal(await second.session.closed, 'offline')
-  assert.equal(second.session.invoke(invocation()), false)
+  assert.equal(await send(first, invocation()), 'unknown')
 })
 
 test('Home Assistant sets light brightness as a percentage, and level 0 turns the light off (HAK-99)', { skip: !address, timeout: 12000 }, async t => {
