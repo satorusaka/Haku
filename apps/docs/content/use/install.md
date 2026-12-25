@@ -27,6 +27,18 @@ description: Run Haku on your own server with Docker Compose.
 
 The link works once, for ten minutes. If it has expired, choose **Print a new code** on the setup page and look in the logs again.
 
+## Change the port
+
+Haku listens on port `3000`, and only on the server itself. To use another port, set it in `.env`:
+
+```sh
+HAKU_HOST_PORT=8090
+```
+
+Run `docker compose up -d --wait` again, and point your proxy at the new port. `HAKU_ORIGIN` is the proxy's address, so it doesn't change.
+
+A proxy [on another server](reverse-proxy.md#a-proxy-on-another-server) also needs `HAKU_BIND_ADDRESS`. A proxy [in Docker](reverse-proxy.md#a-proxy-in-docker) uses Haku's own port, `8080`, which stays the same.
+
 ## Copy the encryption key
 
 Keep a copy of `secrets/encryption/key` away from this server. Without it, a backup can't bring back your sign-ins to other services.
@@ -44,7 +56,8 @@ The screen shows a code. In Studio, choose **Displays › Add display** and ente
 ## If Haku doesn't start
 
 - **`docker compose up` reports a failure:** run `docker compose logs migrate`, then `docker compose logs haku`. Fix the cause and start again. Don't delete the database volume.
-- **The address doesn't open:** on the server, run `curl http://127.0.0.1:3000/health/ready`. If that answers, check the proxy.
+- **The port is already in use:** [choose another one](#change-the-port).
+- **The address doesn't open:** on the server, run `curl http://127.0.0.1:3000/health/ready`, with your own port if you changed it. If that answers, check the proxy.
 - **Studio opens, but displays don't update:** the proxy isn't passing [WebSockets](reverse-proxy.md) on.
 
 ## Change the Compose file

@@ -12,7 +12,7 @@ Settings go in `.env`, beside `compose.yaml`. Run `docker compose up -d --wait` 
 | `HAKU_ORIGIN` | Required. The HTTPS address of Studio and your displays. |
 | `HAKU_IMAGE` | Which Haku to run. [Choose another version](update.md#choose-another-version) lists the options. |
 | `HAKU_BIND_ADDRESS` | The address Haku listens on. The default is `127.0.0.1`. |
-| `HAKU_HOST_PORT` | The port Haku listens on. The default is `3000`. |
+| `HAKU_HOST_PORT` | The [port](install.md#change-the-port) Haku listens on. The default is `3000`. |
 | `HAKU_TRUSTED_PROXIES` | Proxies whose forwarded headers Haku believes, as addresses or CIDRs separated by commas. The default is none. |
 | `HAKU_EXTENSION_AUTO_UPDATES` | `off` stops extensions from updating on their own, whatever Studio's update rule says. |
 | `HAKU_EXTENSION_CATALOG` | A public GitHub repository with your own extension catalog. |

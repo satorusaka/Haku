@@ -3,7 +3,7 @@ title: Reverse proxy
 description: Give Haku an HTTPS address with Caddy, nginx or another proxy.
 ---
 
-Haku listens on `127.0.0.1:3000`. Your proxy handles HTTPS and passes everything on to it, WebSockets included. Use a certificate your displays trust.
+Haku listens on `127.0.0.1:3000`, unless you [changed the port](install.md#change-the-port). Your proxy handles HTTPS and passes everything on to it, WebSockets included. Use a certificate your displays trust.
 
 ## Caddy
 
