@@ -11,7 +11,7 @@ Extensions have a new look, and show what an update brings before you install it
 
 ### What’s new
 
-- **Release notes before you update:** an extension update shows what’s new in every version it brings, and any new access it asks for.
+- **Release notes before you update:** an extension update shows what’s new in every version it brings, any new access it asks for, and any widget it would remove from a display. Such an update used to be refused.
 - **Discover:** browse extensions in a redesigned list or a grid, with their widgets shown before you install. A repository you add shows up first, and a refresh button checks for new releases.
 - **Extension pages:** see an extension’s widgets, access, connections and earlier versions in one place. Connecting one links to its setup guide. Installed also shows memory use. Removing an extension now takes its widgets and connections with it. Extensions can have their own icon, and Home Assistant and Immich show their logos, but Haku 0.1 can’t install a release that includes one.
 - **For extension developers:** start with `npx haku-sdk init`, then try your own extension from a file before you publish it, with `haku pack` and Developer mode under Extensions › Sources. `haku dev --server` sends each save to your own Haku, and your displays follow it. `haku-sdk` has ready-made buttons, also for each row of a list, and lists with pages. Widgets can show pictures such as posters, and an extension can name the oldest Haku it works on. Pictures in columns and long rows in a list now fit without extra settings, a module can start more than four requests at once, and a module can format dates and sort names in any language.

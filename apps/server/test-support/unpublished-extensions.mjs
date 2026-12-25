@@ -132,10 +132,10 @@ export async function server(t, { at: origin = 'https://haku.test' } = {}) {
     const { githubId, commit, manifestDigest } = await call('GET', `/extensions/catalog/release?repository=${repository}&version=${version}`)
     return (await call('POST', '/extensions/installed', { repository, version, githubId, commit, manifestDigest, allowRuntime: true }, 201)).extension
   }
-  async function takePublished(extension, expectedVersion, status = 200) {
+  async function takePublished(extension, expectedVersion, status = 200, more = {}) {
     const { update } = await call('GET', `/extensions/installed/${extension.id}/update`)
     const { version, githubId, commit, manifestDigest } = update
-    return { update, result: await call('PUT', `/extensions/installed/${extension.id}/release`, { version, githubId, commit, manifestDigest, expectedVersion, allowRuntime: true }, status) }
+    return { update, result: await call('PUT', `/extensions/installed/${extension.id}/release`, { version, githubId, commit, manifestDigest, expectedVersion, allowRuntime: true, ...more }, status) }
   }
   const rows = async (sql, values) => (await pool.query(sql, values)).rows
   async function until(poll) {

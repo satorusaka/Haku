@@ -1,14 +1,15 @@
 import { RequestError } from "@haku/browser"
 import { extensionsV1 } from "@haku/browser/v1"
 import type {
-  V1ExtensionComputer, V1ExtensionPreview, V1ExtensionRemoval, V1ExtensionReleaseList, V1ExtensionTestBuildCheck, V1ExtensionSummary, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
+  V1ExtensionComputer, V1ExtensionPreview, V1ExtensionRemoval, V1ExtensionUpdateImpact, V1ExtensionReleaseList, V1ExtensionTestBuildCheck, V1ExtensionSummary, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
 } from "@haku/contracts"
 import { skipToken, useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
-import { widgetFootprintLabel, type WidgetManifest } from "@haku/contracts/widgets"
+import { widgetFootprint, widgetFootprintCovers, widgetFootprintLabel, widgetFootprintSpan, type WidgetManifest } from "@haku/contracts/widgets"
 import { studioApi } from "@/api/client"
 
 export type ExtensionPreview = V1ExtensionPreview
 export type ExtensionRemoval = V1ExtensionRemoval
+export type UpdateImpact = V1ExtensionUpdateImpact
 export type ExtensionSummary = V1ExtensionSummary
 export type CatalogItem = ReturnType<typeof v1ExtensionBrowseSchema.parse>["items"][number]
 export type CuratedStatus = ReturnType<typeof v1ExtensionBrowseSchema.parse>["curatedStatus"]
@@ -29,6 +30,7 @@ export const extensionKeys = {
   preview: (repository: string, version: string | undefined) => ["extensions", "preview", repository, version ?? "latest"] as const,
   summary: (repository: string) => ["extensions", "summary", repository] as const,
   update: (id: string) => ["extensions", "installed", id, "update"] as const,
+  updateImpact: (id: string, version: string | undefined) => ["extensions", "installed", id, "update-impact", version] as const,
   github: ["extensions", "github"] as const,
   updatePolicy: ["extensions", "update-policy"] as const,
   developerMode: ["extensions", "developer-mode"] as const,
@@ -185,6 +187,12 @@ export const useSummaries = (repositories: string[]) => useQueries({
 export const useAvailableUpdate = (id: string) => useQuery({
   queryKey: extensionKeys.update(id), retry: false, staleTime: 600_000,
   queryFn: ({ signal }) => oneAtATime(() => extensionsV1.availableUpdate(id, signal)),
+})
+
+/** What an update takes off displays, checked each time its dialog opens. */
+export const useUpdateImpact = (id: string, version: string | undefined, enabled: boolean) => useQuery({
+  queryKey: extensionKeys.updateImpact(id, version), enabled: enabled && Boolean(version), retry: false, staleTime: 0, gcTime: 0,
+  queryFn: ({ signal }) => extensionsV1.updateImpact(id, version!, signal),
 })
 
 export type UpdatePolicy = InstalledExtension["update"]["policy"]
@@ -345,17 +353,26 @@ export const useComputerBuild = (id: string, enabled: boolean) => useQuery({
   queryKey: extensionKeys.computerBuild(id), enabled, retry: false, gcTime: 0, queryFn: ({ signal }) => extensionsV1.computerBuild(id, signal),
 })
 
+const between = ([from, to]: [number, number]) => Array.from({ length: to - from + 1 }, (_, index) => from + index)
+
 /** Widget keys and footprints that differ between two releases, for the update preview. */
 export function releaseChanges(current: { key: string; title: string; layouts: { footprint: string }[] }[], next: typeof current) {
-  const sizes = (widget: typeof current[number]) => [...new Set(widget.layouts.map(({ footprint }) => sizeLabel(footprint)))]
+  type Sized = typeof current[number]
+  // A size inside another release's range isn't a change, so 4×4 becoming 4×4 to 6×8 only adds.
+  const covers = ({ layouts }: Sized, footprint: string) => {
+    const span = widgetFootprintSpan(footprint)
+    const cells = span ? between(span.cols).flatMap(cols => between(span.rows).map(rows => widgetFootprint(cols, rows))) : [footprint]
+    return cells.every(cell => layouts.some(layout => widgetFootprintCovers(layout.footprint, cell)))
+  }
+  const missing = (from: Sized, other: Sized) => [...new Set(from.layouts.filter(({ footprint }) => !covers(other, footprint)).map(({ footprint }) => sizeLabel(footprint)))]
   const changes: string[] = []
   for (const widget of next) {
     const before = current.find(item => item.key === widget.key)
     if (!before) { changes.push(`Adds ${widget.title}`); continue }
-    const added = sizes(widget).filter(size => !sizes(before).includes(size))
-    const removed = sizes(before).filter(size => !sizes(widget).includes(size))
-    if (added.length) changes.push(`${widget.title} adds ${added.join(", ")}`)
-    if (removed.length) changes.push(`${widget.title} drops ${removed.join(", ")}`)
+    const added = missing(widget, before)
+    // A range can lose only some of its sizes, so what is left says it best.
+    if (missing(before, widget).length) changes.push(`${widget.title} now comes in ${[...new Set(widget.layouts.map(({ footprint }) => sizeLabel(footprint)))].join(", ")}`)
+    else if (added.length) changes.push(`${widget.title} adds ${added.join(", ")}`)
   }
   for (const widget of current) if (!next.some(item => item.key === widget.key)) changes.push(`Removes ${widget.title}`)
   return changes

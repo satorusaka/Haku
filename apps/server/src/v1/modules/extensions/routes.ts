@@ -20,7 +20,7 @@ import type { GitHubRawReader, GitHubReader, StagedExtension } from './github.ts
 import {
   addExtensionSource, authorVersion, extensionImpact, extensionRemoval, getInstalledExtension, getExtensionRelease, installExtension, installTestBuild,
   listExtensionSources, listInstalledExtensions, presentExtension, presentStoredRelease, removeExtension, removeExtensionSource,
-  rollbackExtension, runsTestBuild, storedExtensionIcon, updateExtension,
+  rollbackExtension, runsTestBuild, storedExtensionIcon, updateExtension, updateLosses,
 } from './store.ts'
 import { createExtensionUpdates } from './updates.ts'
 import type { ExtensionUpdateOptions, ExtensionUpdates, UpdatePolicy } from './updates.ts'
@@ -52,7 +52,10 @@ const approval = z.strictObject({
 })
 const installRequest = approval.extend({ repository: extensionRepositorySchema })
 const expected = z.strictObject({ expectedVersion: extensionVersionSchema })
-const updateRequest = approval.extend(expected.shape)
+const updateRequest = approval.extend(expected.shape).extend({
+  /** The Owner saw which widgets and photos the update takes off displays (HAK-659). */
+  allowRemoval: z.literal(true).optional(),
+})
 const policy = z.enum(['automatic', 'notify'])
 const householdPolicyRequest = z.strictObject({ policy })
 const extensionPolicyRequest = z.strictObject({ policy: policy.nullable() })
@@ -142,12 +145,12 @@ export function registerExtensionRoutes(
 
   function notify(result: Awaited<ReturnType<typeof updateExtension>>) {
     for (const id of result.affectedDisplayIds) changes.emit('display', id)
-    integrations?.refreshExtension(result.integrationIds)
+    integrations?.refreshExtension(result.integrationIds, result.forgetReports)
     return result
   }
   /** Tells displays and connections about a switch, and answers with it. */
   function switched(result: Awaited<ReturnType<typeof updateExtension>>) {
-    const { extension, release, ...rest } = notify(result)
+    const { extension, release, losses: _losses, photoDisplayIds: _photos, forgetReports: _forget, ...rest } = notify(result)
     return { extension: presentExtension(extension, release), release: release && presentStoredRelease(release), ...rest }
   }
 
@@ -330,6 +333,17 @@ export function registerExtensionRoutes(
     return reply.code(201).send(switched(result))
   })
 
+  /** What `work` finds, with everything it changed undone. */
+  async function tryOut<T>(work: (db: PoolClient) => Promise<T>) {
+    const undo = Symbol('undo')
+    let found: T
+    await inV1Transaction(pool, async db => {
+      found = await work(db)
+      throw undo
+    }).catch(error => { if (error !== undo) throw error })
+    return found!
+  }
+
   app.get(base + '/installed/:packageId', async request => {
     await requireOwner(pool, request)
     const { packageId } = validate(packageParams, request.params)
@@ -371,6 +385,15 @@ export function registerExtensionRoutes(
     return presentInstalled(await getInstalledExtension(pool, packageId), version)
   })
 
+  app.get(base + '/installed/:packageId/update-impact', async request => {
+    await requireOwner(pool, request)
+    const { packageId } = validate(packageParams, request.params)
+    const { version } = validate(requiredVersionQuery, request.query)
+    const extension = await getInstalledExtension(pool, packageId)
+    const staged = await github.stage(extension.repository, version)
+    return tryOut(db => updateLosses(db, packageId, extension.activeVersion!, staged))
+  })
+
   /** The stored version, when it is the one the Owner saw. */
   function expectActive(extension: Awaited<ReturnType<typeof getInstalledExtension>>, expectedVersion: string) {
     if (authorVersion(extension.activeVersion!) !== expectedVersion) throw new V1Problem(409, 'EXTENSION_VERSION_CHANGED', 'Conflict')
@@ -389,7 +412,7 @@ export function registerExtensionRoutes(
     return switched(await auditedChange(pool, humanAudit(owner, request.id), 'extension.update', [packageId],
       async db => {
         await recordCodeNotice(db, staged)
-        const updated = await updateExtension(db, packageId, active, staged, { approved: true, curated })
+        const updated = await updateExtension(db, packageId, active, staged, { approved: true, curated, allowRemoval: input.allowRemoval })
         await updates.afterOwnerChange(db, packageId, staged.manifest.version)
         noticeStudio(db, { topic: 'notifications', ids: [], audience: 'owner' })
         return updated
@@ -452,12 +475,7 @@ export function registerExtensionRoutes(
   async function describeTestBuild({ staged, installed, widening }: TestBuild) {
     const { manifest, manifestDigest, widgets, capabilities, icon } = staged
     // Installing it and taking that back finds what would refuse it, such as a display that can't show it.
-    const undo = Symbol('undo')
-    let changed: string[] = []
-    await inV1Transaction(pool, async db => {
-      changed = (await installTestBuild(db, staged, 'check')).affectedDisplayIds
-      throw undo
-    }).catch(error => { if (error !== undo) throw error })
+    const changed = await tryOut(async db => (await installTestBuild(db, staged, 'check')).affectedDisplayIds)
     const using = installed ? (await inV1Transaction(pool, db => extensionImpact(db, installed))).displayIds : []
     return {
       repository: manifest.repository, version: manifest.version, manifest, manifestDigest, widgets: presentWidgets(widgets), capabilities,

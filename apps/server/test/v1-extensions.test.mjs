@@ -375,9 +375,13 @@ test('extensions verify GitHub releases and retain published bindings through up
     const { repository: _, ...approved } = approval(staged)
     return body('PUT', path + '/release', { ...approved, expectedVersion: '1.0.0' }, expectStatus)
   }
-  // 2.0.1 drops the placed size and changes the code: the display couldn't stay on the old code, so it's refused (HAK-512).
+  // 2.0.1 drops the placed size and changes the code: the display couldn't stay on the old code, so it's refused (HAK-512) unless the Owner agrees to lose the widget (HAK-659).
   const blocked = await update('2.0.1', 409)
   assert.deepEqual([blocked.code, blocked.affectedDisplayIds], ['EXTENSION_UPDATE_BLOCKED', [display.id]])
+  const losses = async version => (await body('GET', path + '/update-impact?version=' + version)).displays.map(({ id, widgets, photos }) => [id, widgets.length, photos])
+  assert.deepEqual(await losses('2.0.1'), [[display.id, 1, false]])
+  // With the same code the display can stay on the old widget, so nothing goes.
+  assert.deepEqual(await losses('2.0.0'), [])
   assert.equal((await body('GET', installed)).items[0].activeVersion, '1.0.0')
   // 2.0.0 drops the placed size with the same code. The update still applies; the display keeps its revision on 1.0.0 (HAK-463).
   const partial = await update('2.0.0')

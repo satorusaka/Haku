@@ -37,7 +37,6 @@ function buildProblem(error: ServerRefusal) {
   switch (error.code) {
     case 'INCOMPATIBLE_EXTENSION': return [error.needsHaku ? `It needs Haku ${error.needsHaku} or newer.` : 'It needs a newer Haku.']
     case 'EXTENSION_UPDATE_BLOCKED': return ['A display uses a widget, size or photo source this build no longer has. Bring it back, or change that display in Studio.']
-    case 'EXTENSION_CAPABILITY_CHANGED': return ['It changes a capability that a published version defined. Give the changed one a new name, such as .v2.']
     case 'EXTENSION_SECRET_REDEFINED': return ['It would send a secret you entered somewhere new. Ask for a new setting instead.']
     case 'EXTENSION_SOURCE_CONFLICT': return ['This extension is installed from another repository.']
     case 'EXTENSION_ID_RESERVED': return ['An id that starts with haku. is for extensions that come with Haku.']
