@@ -17,6 +17,7 @@ import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
 import { ComplicationCatalogContext, controlInputs, defaultFootprint, footprintsFor, presentedInput, presetEntry, sizeChoicesFor, type CatalogEntry, type SizeChoice, type WidgetCatalog } from "./catalog"
 import { presetSuggests } from "./preset-suggestion"
+import { startingResource } from "./starting-resources"
 import { NumberField, NumberFieldDecrement, NumberFieldGroup, NumberFieldIncrement, NumberFieldInput } from "@/components/ui/number-field"
 import { useContext } from "react"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -39,6 +40,8 @@ export type BindableLight = {
   requestedIcon?: string | null
   /** The provider's kind of device, such as Home Assistant's `battery` device class (HAK-491). */
   deviceClass?: string | null
+  /** Its extension marked it as the one new widgets start with (HAK-665). */
+  default?: boolean
   /** The current report of each capability, when Studio asked for them (the live editor's preview). */
   values?: Record<string, unknown>
   integrationId?: string
@@ -301,7 +304,12 @@ function SlotsSection({ widget, slots, resources, onEdit }: {
   const chosen = widget.complications ?? {}
   const choose = (slot: string, definitionId: string) => {
     const { [slot]: _previous, ...rest } = chosen
-    const next = definitionId === "none" ? rest : { ...rest, [slot]: { id: crypto.randomUUID(), definitionId, settings: {}, bindings: {} } }
+    // Its inputs start as a new widget's do (HAK-665).
+    const bindings = Object.fromEntries(Object.entries(complications.get(definitionId)?.manifest.inputs ?? {}).flatMap(([key, input]) => {
+      const found = startingResource(input, resources)
+      return found ? [[key, found.id]] : []
+    }))
+    const next = definitionId === "none" ? rest : { ...rest, [slot]: { id: crypto.randomUUID(), definitionId, settings: {}, bindings } }
     const { complications: _all, ...base } = widget
     onEdit(Object.keys(next).length ? { ...base, complications: next } : base)
   }

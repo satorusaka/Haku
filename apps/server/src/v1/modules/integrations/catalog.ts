@@ -146,20 +146,24 @@ async function upsertResources(db: PoolClient, integrationId: string, resources:
   // The provider's kind of device (0113, HAK-491), for Studio's preset suggestions.
   const classed = (await db.query(`SELECT 1 FROM information_schema.columns
     WHERE table_schema = 'haku_v1' AND table_name = 'resources' AND column_name = 'device_class'`)).rowCount === 1
+  // The resource new widgets start with (0136, HAK-665).
+  const defaulted = (await db.query(`SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'haku_v1' AND table_name = 'resources' AND column_name = 'is_default'`)).rowCount === 1
   // Each column beside what the provider calls it. A row that already says the same is not written.
   const columns = [['label', 'label'], ['capabilities', 'capabilities'], ['icon', 'icon'], ['part_of', '"partOf"'],
     ...(ordered ? [['catalog_order', '"order"']] : []), ...(requested ? [['requested_icon', '"requestedIcon"']] : []),
-    ...(colored ? [['reported_color', '"reportedColor"']] : []), ...(classed ? [['device_class', '"deviceClass"']] : [])]
+    ...(colored ? [['reported_color', '"reportedColor"']] : []), ...(classed ? [['device_class', '"deviceClass"']] : []),
+    ...(defaulted ? [['is_default', '"isDefault"']] : [])]
   const each = (write: (column: string, field: string) => string) => columns.map(([column, field]) => write(column, field)).join(', ')
   await db.query(`
     INSERT INTO haku_v1.resources (integration_id, external_key, ${each(column => column)})
     SELECT $1, item.key, ${each((_, field) => `item.${field}`)}
-    FROM jsonb_to_recordset($2::jsonb) AS item(key text, label text, capabilities text[], icon text, "partOf" text, "order" integer, "requestedIcon" text, "reportedColor" text, "deviceClass" text)
+    FROM jsonb_to_recordset($2::jsonb) AS item(key text, label text, capabilities text[], icon text, "partOf" text, "order" integer, "requestedIcon" text, "reportedColor" text, "deviceClass" text, "isDefault" boolean)
     ON CONFLICT (integration_id, external_key) WHERE retired_at IS NULL
     DO UPDATE SET ${each(column => `${column} = EXCLUDED.${column}`)}
     WHERE (${each(column => `resources.${column}`)}) IS DISTINCT FROM (${each(column => `EXCLUDED.${column}`)})
-  `, [integrationId, JSON.stringify(resources.map(({ color, ...resource }) => ({
-    ...resource, reportedColor: nearestCalendarColor(color) ?? null,
+  `, [integrationId, JSON.stringify(resources.map(({ color, default: isDefault, ...resource }) => ({
+    ...resource, reportedColor: nearestCalendarColor(color) ?? null, isDefault: isDefault ?? false,
   })))])
 }
 

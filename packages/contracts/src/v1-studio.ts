@@ -64,6 +64,8 @@ export const v1SpaceResourcePageSchema = page(resourceSummary.extend({
   integrationName: name.optional(), icon: iconNameSchema.nullable().optional().catch(null),
   requestedIcon: z.string().max(128).nullable().optional().catch(null),
   /** The provider's kind of device, such as Home Assistant's `battery` device class (HAK-491); older servers omit it. */
+  /** Whether its extension marked it as the one new widgets start with (HAK-665). */
+  default: z.boolean().optional(),
   deviceClass: z.string().max(32).nullable().optional().catch(null), values: z.record(z.string().max(128), z.unknown()).optional(),
 }), v1LargestResourcePage)
 export const v1ResourceEnablementSchema = z.object({ id, enabled: z.boolean() })

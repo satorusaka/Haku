@@ -82,6 +82,8 @@ export type RuntimeResource = {
   color?: string
   /** Where it sits in pickers, lowest first. */
   order?: number
+  /** Your own widgets start with this one when they are added, such as the whole server rather than one part of it. Only for capabilities your extension defines. */
+  default?: boolean
   /** The key of the device this resource is a part of. */
   partOf?: string
 }

@@ -25,7 +25,7 @@ type ResourceRow = Omit<ResourceSummary, 'availability'> & {
   servesPictures: boolean; partOf: string | null; order: number | null; retired: boolean; enabled: boolean; resourceEnabled: boolean; connected: boolean; generation: string | null
 }
 type CatalogRow = ResourceRow & { key: string; disabledAt: Date | null; publishedWidgetCount: number }
-type AvailableRow = ResourceRow & { integrationName: string; icon: string | null; requestedIcon: string | null; deviceClass: string | null }
+type AvailableRow = ResourceRow & { integrationName: string; icon: string | null; requestedIcon: string | null; deviceClass: string | null; isDefault: boolean | null }
 export type ResourceFilter = { q?: string; capability?: string; values?: boolean }
 
 /**
@@ -111,7 +111,7 @@ export async function listSpaceResources(
   await requireSpaceAccess(db, accountId, spaceId)
   const { rows } = await db.query<AvailableRow>(`
     SELECT ${resourceSummary}, integration.name AS "integrationName", resource.icon, resource.requested_icon AS "requestedIcon",
-      to_jsonb(resource) ->> 'device_class' AS "deviceClass"
+      to_jsonb(resource) ->> 'device_class' AS "deviceClass", (to_jsonb(resource) ->> 'is_default')::boolean AS "isDefault"
     FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
       AND integration.enabled AND integration.retired_at IS NULL
@@ -125,10 +125,10 @@ export async function listSpaceResources(
   const units = filter.values ? await readHouseholdUnits(db) : 'auto'
   const contracts = filter.values ? await contractsOf(db, rows) : undefined
   // requestedIcon is sent only when the integration asked for an icon Haku can't draw (HAK-305).
-  // deviceClass is sent when the provider gave one (HAK-491).
-  return rows.map(({ requestedIcon, deviceClass, ...row }) => ({
+  // deviceClass is sent when the provider gave one (HAK-491), default when it marked the resource (HAK-665).
+  return rows.map(({ requestedIcon, deviceClass, isDefault, ...row }) => ({
     ...presentResource(row, observations, filter.values, units, spacePictureRoute(spaceId), contracts), ...(requestedIcon ? { requestedIcon } : {}),
-    ...(deviceClass ? { deviceClass } : {}),
+    ...(deviceClass ? { deviceClass } : {}), ...(isDefault ? { default: true } : {}),
   }))
 }
 

@@ -30,7 +30,8 @@ import type { ReviewTarget } from "./publish-review"
 import { createEditorStore } from "./store"
 import { findPlacement, findWidget, firstFree, generateMissingLayouts, insertWidget, lightFootprint, missingLayouts, moveWidgets, nextParkingSpot, parkedFootprint, placementIssue, removeWidgets, type Footprint, type WidgetMove } from "./placement"
 import { fullPageWidgetHasFields, WidgetInspector, type BindableLight } from "./widget-inspector"
-import { footprintsFor, needsSetup, presentedInput, newWidget, withHakuResources, placementSizes, unplacedSize, unplacedSpots, type WidgetCatalog } from "./catalog"
+import { footprintsFor, needsSetup, presentedInput, newWidget, placementSizes, unplacedSize, unplacedSpots, type WidgetCatalog } from "./catalog"
+import { withStartingResources } from "./starting-resources"
 import { WidgetPicker, type WidgetChoice } from "./widget-picker"
 import { PagePicker, type PageChoice } from "./page-picker"
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip"
@@ -172,7 +173,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     const target = pageId
     const room = Math.max(0, 100 - configuration.pages.reduce((sum, page) => sum + page.widgets.length, 0))
     const widgets = choices.slice(0, room).map(({ entry, size }) => {
-      const widget = withHakuResources(newWidget(entry), entry, resources)
+      const widget = withStartingResources(newWidget(entry), entry, resources, { installed: catalog.get(entry.id) })
       next = insertWidget(next, target, widget, placementSizes(entry), { landscape: size, portrait: size }, sizeOf)
       return widget
     })
@@ -192,7 +193,9 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     if (choice.type === "grid") return addPageNow()
     const id = crypto.randomUUID()
     const after = selected && !selected.cover ? selected.id : undefined
-    const widget = newWidget(choice.entry)
+    // A cover's presenting input is filled by its event on the display (HAK-326).
+    const presented = choice.type === "cover" ? choice.entry.manifest.presents?.find(item => item.event === choice.kind)?.input : undefined
+    const widget = withStartingResources(newWidget(choice.entry), choice.entry, resources, { presented })
     if (choice.type === "cover") {
       if (!configuration.pages.some(page => page.cover === choice.kind) && configuration.pages.length >= 32) return
       change(addCoverPage(configuration, id, choice.kind, widget))

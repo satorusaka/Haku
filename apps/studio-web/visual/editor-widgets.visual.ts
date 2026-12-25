@@ -67,3 +67,20 @@ test("the Add widgets sidebar groups widgets by connected integration, then buil
   await expect(picker.getByRole("region", { name: "Lights" })).toBeVisible()
   await page.screenshot({ path: info.outputPath("home-assistant.png"), animations: "disabled" })
 })
+
+test("a new widget starts with the only resource that matches, and asks when there are several (HAK-665)", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1440", "Editing starts at 1024 CSS pixels.")
+  await page.goto("__editor")
+  const inspector = page.getByRole("complementary", { name: "Widget inspector" })
+  const add = async (name: RegExp) => {
+    await page.getByRole("toolbar", { name: "Canvas tools" }).getByRole("button", { name: "Add widget", exact: true }).click()
+    const picker = page.getByRole("dialog", { name: "Add widgets" })
+    await picker.getByRole("checkbox", { name }).first().click()
+    await picker.getByRole("button", { name: "Add widget", exact: true }).click()
+  }
+  await add(/^Cover /)
+  await expect(inspector.getByRole("combobox", { name: "Resource" })).toHaveValue("Garage door")
+  await expect(inspector.getByRole("heading", { name: "Garage door", exact: true })).toBeVisible()
+  await add(/^Switch /)
+  await expect(inspector.getByRole("combobox", { name: "Resource" })).toHaveValue("")
+})
