@@ -133,6 +133,27 @@ test('a new name shows without a new list', async t => {
   assert.equal(module.reloads, 0)
 })
 
+test('a child device without an area takes its parent’s (HAK-695)', async t => {
+  const outlet = name => state(`switch.${name}`, 'on', { friendly_name: name })
+  const choice = value => JSON.stringify([{ value, label: value }])
+  const { home, module } = await start(t, [outlet('Lamp'), outlet('Heater'), outlet('Fan'), outlet('Spare')], {
+    settings: { bringIn: 'areas', areas: choice('kitchen'), names: 'area' },
+  })
+  home.areas = [{ area_id: 'kitchen', name: 'Kitchen' }, { area_id: 'bedroom', name: 'Bedroom' }]
+  home.devices = [
+    { id: 'strip', area_id: 'kitchen', parent_device_id: null },
+    { id: 'outlet1', area_id: null, parent_device_id: 'strip' },
+    { id: 'outlet2', area_id: 'bedroom', parent_device_id: 'strip' },
+    // Before 2026.9, Home Assistant sent no parent.
+    { id: 'older', area_id: null },
+  ]
+  home.registry[0].device_id = 'outlet1'
+  home.registry[1].device_id = 'outlet2'
+  Object.assign(home.registry[2], { device_id: 'outlet1', area_id: 'bedroom' })
+  home.registry[3].device_id = 'older'
+  assert.deepEqual((await module.catalog()).map(({ key, label }) => [key, label]), [[id(0), 'Kitchen · Lamp']])
+})
+
 test('answers a calendar’s dates in the household’s zone, without entries that have no real time', async t => {
   const { home, module } = await start(t, [state('calendar.family', 'off', { friendly_name: 'Family' })])
   home.serviceReply = () => ({ success: true, result: { context: {}, response: { 'calendar.family': { events: [

@@ -39,6 +39,8 @@ type Entry = {
   id: string; entity_id: string; disabled_by: string | null; entity_category?: string | null; hidden_by?: string | null
   area_id?: string | null; device_id?: string | null; labels?: string[]
 }
+/** Home Assistant sends `parent_device_id` from 2026.9. */
+type Device = { id: string; area_id: string | null; parent_device_id?: string | null }
 /** An entity Haku lists. */
 type Known = {
   entity: string
@@ -247,7 +249,7 @@ async function list(ctx: Context) {
     listed<Entry>(ctx, { type: 'config/entity_registry/list' }, 'result', ['id', 'entity_id', 'disabled_by', 'entity_category', 'hidden_by', 'area_id', 'device_id', 'labels']),
     optional(listed<{ area_id: string; name: string }>(ctx, { type: 'config/area_registry/list' }, 'result', ['area_id', 'name'])),
     optional(listed<{ label_id: string; name: string }>(ctx, { type: 'config/label_registry/list' }, 'result', ['label_id', 'name'])),
-    optional(listed<{ id: string; area_id: string | null }>(ctx, { type: 'config/device_registry/list' }, 'result', ['id', 'area_id'])),
+    optional(listed<Device>(ctx, { type: 'config/device_registry/list' }, 'result', ['id', 'area_id', 'parent_device_id'])),
     optional(listed<{ ei: string; dp?: number }>(ctx, { type: 'config/entity_registry/list_for_display' }, 'result.entities', ['ei', 'dp'])),
     // Home Assistant's own icons for mode options (HAK-301).
     ask(ctx, { type: 'frontend/get_icons', category: 'entity_component', integration: ['climate', 'fan'] }).then(({ answer }) => answer.result, () => undefined),
@@ -262,6 +264,8 @@ async function list(ctx: Context) {
   const registered = new Map(entries.map(entry => [entry.entity_id, entry]))
   const areaNames = new Map(areas.map(area => [area.area_id, area.name.trim()]))
   const deviceAreas = new Map(devices.map(device => [device.id, device.area_id]))
+  // A child device, such as one outlet of a power strip, is in its parent's area unless it has its own. A parent is never a child.
+  for (const { id, area_id, parent_device_id } of devices) if (area_id == null && parent_device_id) deviceAreas.set(id, deviceAreas.get(parent_device_id) ?? null)
   const areaOf = (entry: Entry) => entry.area_id ?? deviceAreas.get(entry.device_id ?? '') ?? undefined
   const chosen = chooser(settings, areaOf)
   const devicesFound: Known[] = []

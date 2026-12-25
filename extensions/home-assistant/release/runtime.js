@@ -3428,7 +3428,7 @@ var __module = (() => {
       listed(ctx, { type: "config/entity_registry/list" }, "result", ["id", "entity_id", "disabled_by", "entity_category", "hidden_by", "area_id", "device_id", "labels"]),
       optional(listed(ctx, { type: "config/area_registry/list" }, "result", ["area_id", "name"])),
       optional(listed(ctx, { type: "config/label_registry/list" }, "result", ["label_id", "name"])),
-      optional(listed(ctx, { type: "config/device_registry/list" }, "result", ["id", "area_id"])),
+      optional(listed(ctx, { type: "config/device_registry/list" }, "result", ["id", "area_id", "parent_device_id"])),
       optional(listed(ctx, { type: "config/entity_registry/list_for_display" }, "result.entities", ["ei", "dp"])),
       // Home Assistant's own icons for mode options (HAK-301).
       ask(ctx, { type: "frontend/get_icons", category: "entity_component", integration: ["climate", "fan"] }).then(({ answer: answer2 }) => answer2.result, () => void 0)
@@ -3446,6 +3446,7 @@ var __module = (() => {
     const registered = new Map(entries.map((entry) => [entry.entity_id, entry]));
     const areaNames = new Map(areas.map((area) => [area.area_id, area.name.trim()]));
     const deviceAreas = new Map(devices.map((device) => [device.id, device.area_id]));
+    for (const { id, area_id, parent_device_id } of devices) if (area_id == null && parent_device_id) deviceAreas.set(id, deviceAreas.get(parent_device_id) ?? null);
     const areaOf = (entry) => entry.area_id ?? deviceAreas.get(entry.device_id ?? "") ?? void 0;
     const chosen = chooser(settings, areaOf);
     const devicesFound = [];
