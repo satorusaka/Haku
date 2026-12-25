@@ -1,10 +1,10 @@
 import {
   type WidgetNode, type WidgetRef, background, calendarInput, clip, clock, fitList, frame, level, minical, modify, optional, padding, paint,
-  preview, scaleToFill, slotDeclaration, stack, strip, text, textSetting, tone, value, when, widget,
+  preview, scaleToFill, stack, strip, text, textSetting, tone, value, when, widget,
 } from 'haku-sdk/widgets'
 import { keep } from './calendar-chip.ts'
 import { pageInset, pageLayouts, pageNumeral, palette } from './clock-date.ts'
-import { complicationLine } from './complication-line.ts'
+import { complicationLines, places } from './complication-line.ts'
 import { calendarRange, fullDay, moment } from './samples.ts'
 import { column, row, scaler } from './weather-pages.ts'
 
@@ -42,7 +42,7 @@ const date = (r: Scale): WidgetNode => row({ gap: r(8), align: 'center', justify
     row({ gap: r(8) }, paint(name('Week', r(28)), 'accentSecondary'), paint(name(clock.weekNumber, r(28)), 'accentSecondary'))))
 const month = (align: 'start' | 'end', vertical: 'start' | 'end') =>
   modify(modify(minical(calendar.events), frame({ width: 200, height: 150 })), scaleToFill({ min: 0.5, max: 3, align, vertical }))
-const lines = (r: Scale) => row({ gap: r(22), justify: 'start' }, complicationLine('first', r(15)), complicationLine('second', r(15)))
+const lines = (r: Scale) => row({ gap: r(22), justify: 'start' }, ...complicationLines(2, r(15)))
 
 const landscape = (k: number) => {
   const r = scaler(k)
@@ -59,10 +59,7 @@ const portrait = (k: number) => {
   return { padding: pageInset(k, 28, k === 1 ? 26 : 36), root: column({ align: 'stretch', fill: true, gap: r(24) }, head, list(r, 14)) }
 }
 
-const agenda = widget('haku.agenda', '1.0.0', 'Agenda', [calendar], pageLayouts(landscape, portrait), { label: textSetting('Name', 'Agenda') }, palette, undefined, {
-  first: slotDeclaration(['inline', 'text'], { lines: 1 }),
-  second: slotDeclaration(['inline', 'text'], { lines: 1 }),
-})
+const agenda = widget('haku.agenda', '1.0.0', 'Agenda', [calendar], pageLayouts(landscape, portrait), { label: textSetting('Name', 'Agenda') }, palette, undefined, places(2))
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30).
 export default preview(agenda, { ...moment, reports: { calendar: calendarRange(fullDay) } })

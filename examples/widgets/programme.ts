@@ -1,10 +1,10 @@
 import {
-  type WidgetRef, calendarInput, clock, fitList, frame, layoutPriority, level, modify, padding, paint, preview, rule, slotDeclaration, strip, text, textSetting,
+  type WidgetRef, calendarInput, clock, fitList, frame, layoutPriority, level, modify, padding, paint, preview, rule, strip, text, textSetting,
   value, when, widget,
 } from 'haku-sdk/widgets'
 import { keep } from './calendar-chip.ts'
 import { pageCaption, pageInset, pageLayouts, palette } from './clock-date.ts'
-import { complicationLine } from './complication-line.ts'
+import { complicationLines, places } from './complication-line.ts'
 import { calendarRange, fullDay, moment } from './samples.ts'
 import { column, row, scaler } from './weather-pages.ts'
 
@@ -44,7 +44,7 @@ const list = (r: Scale, look: Look, days: number) => {
 }
 
 const date = (r: Scale) => row({ gap: r(9), justify: 'start' }, pageCaption(clock.weekdayLong, r(15)), pageCaption(clock.day, r(15)), pageCaption(clock.monthLong, r(15)))
-const lines = (r: Scale, gap: number) => row({ gap: r(gap), justify: 'start' }, ...['first', 'second', 'third'].map(slot => complicationLine(slot, r(14))))
+const lines = (r: Scale, gap: number) => row({ gap: r(gap), justify: 'start' }, ...complicationLines(3, r(14)))
 
 const landscape = (k: number) => {
   const r = scaler(k)
@@ -57,9 +57,8 @@ const portrait = (k: number) => {
     list(r, { title: narrow ? 25 : 30, line: 60, time: narrow ? 56 : 70, places: narrow ? 0 : 150 }, 14)) }
 }
 
-const slot = () => slotDeclaration(['inline', 'text'], { lines: 1 })
 const programme = widget('haku.programme', '1.0.0', 'Programme', [calendar], pageLayouts(landscape, portrait), { label: textSetting('Name', 'Programme') }, palette, undefined,
-  { first: slot(), second: slot(), third: slot() })
+  places(3))
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30).
 export default preview(programme, { ...moment, reports: { calendar: calendarRange(fullDay) } })

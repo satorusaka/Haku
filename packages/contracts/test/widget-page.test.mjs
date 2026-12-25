@@ -51,6 +51,15 @@ test('the Clock and Date designs fill a page at each size class and orientation,
   assert.match(marks, /"text":\{"ref":"\$clock.minutes"\},"size":\d+,"paint":"accent"/)
 })
 
+test('the clock, date, photo and weather pages have optional places for complications', async () => {
+  for (const [name, places] of [['stacked', 4], ['big-date', 3], ['day-dial', 3], ['date-page', 3], ['this-week', 3], ['year', 3], ['words', 3],
+    ['serif-date', 2], ['photos', 2], ['weather-1', 2], ['weather-2', 2]]) {
+    const { default: page } = await import(`../../../examples/widgets/${name}.ts`)
+    assert.deepEqual(validateManifest(page).filter(item => item.severity === 'error'), [], name)
+    assert.deepEqual(Object.values(page.slots).map(slot => [slot.accepts, Boolean(slot.required)]), Array(places).fill([['inline', 'text'], false]), name)
+  }
+})
+
 test('page layouts take an orientation, once each', () => {
   assert.deepEqual(codes(face(placed)), [])
   const both = face(undefined, undefined, [{ footprint: 'page', orientation: 'landscape', root: placed }, { footprint: 'page', orientation: 'portrait', root: placed }])

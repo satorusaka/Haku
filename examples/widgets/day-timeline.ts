@@ -1,10 +1,10 @@
 import {
   type WidgetRef, background, calendarInput, clip, clock, dayTimeline, fitList, frame, level, modify, optional, padding, paint,
-  preview, slotDeclaration, strip, text, textSetting, tone, value, when, widget,
+  preview, strip, text, textSetting, tone, value, when, widget,
 } from 'haku-sdk/widgets'
 import { keep } from './calendar-chip.ts'
 import { pageInset, pageLayouts, palette } from './clock-date.ts'
-import { complicationLine } from './complication-line.ts'
+import { complicationLines, places } from './complication-line.ts'
 import { calendarRange, fullDay, moment } from './samples.ts'
 import { column, row, scaler } from './weather-pages.ts'
 
@@ -46,20 +46,17 @@ const landscape = (k: number) => {
   const r = scaler(k)
   return { padding: pageInset(k, 28, 36), root: row({ align: 'stretch', fill: true, gap: r(30) },
     modify(column({ align: 'stretch', justify: 'between', fill: true }, heading(r, 40), upNext(r, 24),
-      row({ gap: r(22), justify: 'start' }, complicationLine('first', r(15)), complicationLine('second', r(15)))), frame({ width: r(k === 1 ? 280 : 330) })),
+      row({ gap: r(22), justify: 'start' }, ...complicationLines(2, r(15)))), frame({ width: r(k === 1 ? 280 : 330) })),
     day(r)) }
 }
 const portrait = (k: number) => {
   const r = scaler(k)
   return { padding: pageInset(k, 28, k === 1 ? 26 : 36), root: column({ align: 'stretch', fill: true, gap: r(14) },
-    row({ justify: 'between', align: 'start' }, heading(r, k === 1 ? 34 : 40), column({ gap: r(8), align: 'end' }, complicationLine('first', r(15)), complicationLine('second', r(15)))),
+    row({ justify: 'between', align: 'start' }, heading(r, k === 1 ? 34 : 40), column({ gap: r(8), align: 'end' }, ...complicationLines(2, r(15)))),
     upNext(r, 20), day(r)) }
 }
 
-const timeline = widget('haku.day-timeline', '1.0.0', 'Day timeline', [calendar], pageLayouts(landscape, portrait), { label: textSetting('Name', 'Day timeline') }, palette, undefined, {
-  first: slotDeclaration(['inline', 'text'], { lines: 1 }),
-  second: slotDeclaration(['inline', 'text'], { lines: 1 }),
-})
+const timeline = widget('haku.day-timeline', '1.0.0', 'Day timeline', [calendar], pageLayouts(landscape, portrait), { label: textSetting('Name', 'Day timeline') }, palette, undefined, places(2))
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30).
 export default preview(timeline, { ...moment, reports: { calendar: calendarRange(fullDay) } })

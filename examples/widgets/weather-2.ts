@@ -1,6 +1,7 @@
 import { chart, clock, columns, fit, frame, itemsTime, level, modify, overlay, padding, paint, plot, preview, rule, text, value, verticalFade, widget } from 'haku-sdk/widgets'
 import type { WidgetNode } from 'haku-sdk/widgets'
 import { forecast, moment } from './samples.ts'
+import { complicationLines, places } from './complication-line.ts'
 import { column, conditionText, credit, degrees, field, glyph, hourly, pageLayouts, row, scaler, settings, weather } from './weather-pages.ts'
 
 // Weather 2 (HAK-460): the weather said in large serif words, over a faded curve of the next twelve hours that runs from
@@ -28,6 +29,8 @@ function page(k: number, portrait: boolean) {
     row({ gap: r(9), align: 'baseline' as never },
       level(text('high', 'title', serif(rest)), 'tertiary'), degrees(field('high'), serif(rest), 'secondary'),
       level(text('low', 'title', serif(rest)), 'tertiary'), degrees(field('low'), serif(rest), 'secondary')))
+  // Beside the shorter lines on a wide page, and beside the temperature on a tall one.
+  const aside = modify(row({ justify: 'end', fill: true }, column({ gap: r(9), align: 'end' }, ...complicationLines(2, r(16)))), frame({ width: r(portrait ? 220 : 290) }), padding({ horizontal: 0, vertical: r(portrait ? 14 : 72) }))
   const curve = chart({
     sources: { hours: hourly }, scales: { x: itemsTime({ padding: 'halfStep' }), y: fit(undefined, { padding: 'auto', minSpan: 10 }) }, summary: 'extrema',
     paints: { wash: verticalFade('accent', 0.1, 0), faded: verticalFade('accent', 0.5, 0.5) },
@@ -36,7 +39,7 @@ function page(k: number, portrait: boolean) {
   // The curve's top sits this far under the words' top, so the peak lands just under the sentence.
   const clearance = r(portrait ? 220 : 120)
   const sky = modify(column({ gap: 0, align: 'stretch', fill: true }, modify(text('', 'caption'), frame({ height: clearance })), curve),
-    overlay(side(words), 'topStart', 0), frame('fill'))
+    overlay(side(words), 'topStart', 0), overlay(side(aside), 'topEnd', 0), frame('fill'))
   const strip = columns(hourly, {
     limit: 12, minWidth: r(portrait ? 30 : 44), gap: 0,
     item: item => column({ align: 'center', gap: r(4) },
@@ -50,6 +53,6 @@ function page(k: number, portrait: boolean) {
   }
 }
 
-const base = widget('haku.weather-2', '1.0.0', 'Weather 2', [weather], pageLayouts(k => page(k, false), k => page(k, true)), settings('Weather 2'))
+const base = widget('haku.weather-2', '1.0.0', 'Weather 2', [weather], pageLayouts(k => page(k, false), k => page(k, true)), settings('Weather 2'), undefined, undefined, places(2))
 
 export default preview(base, { ...moment, reports: { weather: forecast() } })

@@ -1,5 +1,6 @@
-import { backgroundSetting, hourCycleSetting, textSetting, caption, clock, level, modify, scaleToFill, stack, text, widget } from 'haku-sdk/widgets'
+import { type WidgetNode, backgroundSetting, hourCycleSetting, textSetting, caption, clock, frame, level, modify, rule, scaleToFill, stack, text, widget } from 'haku-sdk/widgets'
 import { pageCaption, pageInset, pageLayouts, palette } from './clock-date.ts'
+import { complicationLines, places } from './complication-line.ts'
 
 // Word clock (HAK-273): the time in words, set in Fraunces, with the exact time in mono above it. The phrase
 // crossfades when it changes. English households get the phrase; other locales show the time.
@@ -12,6 +13,10 @@ const date = stack({ axis: 'horizontal', gap: 4 },
 
 const pageDate = (k: number) => stack({ axis: 'horizontal', gap: Math.round(10 * k) },
   level(pageCaption(clock.weekdayLong, 20 * k), 'tertiary'), level(pageCaption(clock.day, 20 * k), 'tertiary'), level(pageCaption(clock.monthShort, 20 * k), 'tertiary'))
+
+/** The sentence, and the complications under a rule. */
+const foot = (k: number, sentence: WidgetNode) => modify(stack({ axis: 'vertical', align: 'stretch', gap: Math.round(14 * k) }, sentence,
+  stack({ axis: 'vertical', align: 'stretch', gap: Math.round(14 * k) }, rule(), stack({ axis: 'horizontal', justify: 'between', gap: Math.round(16 * k) }, ...complicationLines(3, Math.round(16 * k))))), frame({ width: 'fill' }))
 
 export default widget('haku.words', '1.0.0', 'Word clock', [], {
   '2x1': { padding: 'tight', root: stack({ axis: 'vertical', justify: 'center', fill: true }, words(16, 400)) },
@@ -27,8 +32,8 @@ export default widget('haku.words', '1.0.0', 'Word clock', [], {
   // Full Page: the 4x2's sentence large, the time and date in mono capitals over it.
   ...pageLayouts(k => ({ padding: pageInset(k, 40, 56), root: stack(fill,
     stack({ axis: 'horizontal', justify: 'between', align: 'start' }, pageCaption(clock.shortTime, 20 * k), pageDate(k)),
-    words(Math.round(72 * k), 300, 3, clock.wordsSentence)) }),
+    foot(k, words(Math.round(72 * k), 300, 3, clock.wordsSentence))) }),
   k => ({ padding: pageInset(k, 48, 40), root: stack(fill,
     stack({ axis: 'vertical', gap: Math.round(6 * k) }, pageCaption(clock.shortTime, 20 * k), pageDate(k)),
-    words(Math.round(60 * k), 300, 4, clock.wordsSentence)) })),
-}, { label: textSetting('Name', 'Word clock'), hourCycle: hourCycleSetting(), background: backgroundSetting() }, palette)
+    foot(k, words(Math.round(60 * k), 300, 4, clock.wordsSentence))) })),
+}, { label: textSetting('Name', 'Word clock'), hourCycle: hourCycleSetting(), background: backgroundSetting() }, palette, undefined, places(3))

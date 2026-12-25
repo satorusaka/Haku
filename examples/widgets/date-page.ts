@@ -1,5 +1,6 @@
-import { type WidgetNode, background, backgroundSetting, textSetting, bleed, clock, frame, modify, paint, stack, text, value, widget } from 'haku-sdk/widgets'
+import { type WidgetNode, background, backgroundSetting, textSetting, bleed, clock, frame, modify, paint, scaleToFill, stack, text, value, widget } from 'haku-sdk/widgets'
 import { pageLayouts, pageNumeral, palette } from './clock-date.ts'
+import { complicationDials, places } from './complication-line.ts'
 
 // Date page (HAK-273): a tear-off calendar page. A key-colour band bleeds to the tile edge with the month on it; the day
 // sits on the page below and rolls at midnight. In tinted mode the band takes the tint.
@@ -13,10 +14,11 @@ const topBand = (height: number, label: WidgetNode) => modify(
   stack({ axis: 'vertical', align: 'center', justify: 'center', fill: true }, label),
   frame({ height }), background('accent'), bleed('horizontal'), bleed('top'))
 
-const pageOf = (k: number, band: number, weekday: number, gap: number) => stack({ axis: 'vertical', align: 'stretch', fill: true },
+const pageOf = (k: number, band: number, weekday: number, gap: number, dials: number) => stack({ axis: 'vertical', align: 'stretch', fill: true },
   topBand(Math.round(band * k), onBand(clock.monthLong, Math.round(30 * k))),
-  stack({ axis: 'vertical', align: 'center', justify: 'center', gap: Math.round(gap * k), fill: true },
-    pageNumeral(clock.day, 200 * k, { weight: 640, width: 96 }), text(clock.weekdayLong, 'label', { size: Math.round(weekday * k), weight: 500 })))
+  modify(stack({ axis: 'vertical', align: 'center', justify: 'center', gap: Math.round(gap * k) },
+    pageNumeral(clock.day, 200 * k, { weight: 640, width: 96 }), text(clock.weekdayLong, 'label', { size: Math.round(weekday * k), weight: 500 })), scaleToFill({ min: 0.6, max: 1 })),
+  complicationDials(3, k, { justify: 'center', gap: dials }))
 
 export default widget('haku.date-page', '1.0.0', 'Date page', [], {
   '1x1': stack({ axis: 'vertical', align: 'stretch', fill: true },
@@ -32,5 +34,5 @@ export default widget('haku.date-page', '1.0.0', 'Date page', [], {
     stack({ axis: 'vertical', align: 'center', justify: 'center', gap: 6, fill: true },
       day(80, 96), text(clock.weekdayLong, 'label', { size: 14, weight: 500 }))),
   // Full Page: the 2x2's page large, the band across the top of the screen. The day is scene text, past the text cap.
-  ...pageLayouts(k => pageOf(k, 112, 40, 22), k => pageOf(k, 140, 44, 26)),
-}, { label: textSetting('Name', 'Date page'), background: backgroundSetting() }, palette)
+  ...pageLayouts(k => pageOf(k, 112, 40, 22, 72), k => pageOf(k, 140, 44, 26, 32)),
+}, { label: textSetting('Name', 'Date page'), background: backgroundSetting() }, palette, undefined, places(3))

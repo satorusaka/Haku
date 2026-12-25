@@ -138,8 +138,17 @@ function ImageOrFallback({ src, alt, fallback }: { src: string | undefined; alt:
   </>
 }
 
+/** Whether a node only holds places for complications, and rules between them, and none is filled (HAK-694). */
+function emptyPlaces(node: WidgetNode, context: Context): boolean {
+  if (node.type === 'slot') return !!context.cover || !context.complications?.[node.slot]
+  if (node.type !== 'row' && node.type !== 'column' && node.type !== 'alternatives') return false
+  return node.children.some(child => child.type !== 'rule') && node.children.every(child => child.type === 'rule' || emptyPlaces(child, context))
+}
+
 function render(node: WidgetNode, scope: Scope, context: Context, key: number|string = 0, path = ''): ReactNode {
   if (!conditionMatches(node.when,scope)) return null
+  // Left out with its gaps and padding, so a page without complications looks as it does without places. Studio shows them.
+  if ((context.cover || !context.slotTargets) && emptyPlaces(node,context)) return null
   const chosen = chosenBy(context.redaction,node.when)
   if (chosen !== context.redaction) context = {...context, redaction:chosen}
   const child = (n:WidgetNode,i:number,p:string) => render(n,scope,context,i,p)

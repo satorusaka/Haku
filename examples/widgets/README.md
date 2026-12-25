@@ -85,7 +85,7 @@ Use `grid` with one-based `cell` coordinates, fixed, intrinsic or flexible track
 
 ## Complications
 
-[Sunset](sunset.ts) and [Outside temperature](outside-temperature.ts) (`inline`) and [Date](date.ts) (`text`) are complications: packages with `kind: 'complication'`, one shape and its content instead of layouts. Full Page faces show them in slots: [Agenda](agenda.ts) and [Day timeline](day-timeline.ts) have two and [Programme](programme.ts) three, drawn by [`complicationLine`](complication-line.ts). Import either JSON in the lab Studio to see what a face would receive at the fixture clock (Sunset reads the lab household's `$sun`), its short and spoken forms, and the worst case that slots are measured with. See [Package kinds and complications](../../docs/sdk/widgets/complications.md).
+[Sunset](sunset.ts) and [Outside temperature](outside-temperature.ts) (`inline`) and [Date](date.ts) (`text`) are complications: packages with `kind: 'complication'`, one shape and its content instead of layouts. Full Page faces show them in slots, two to four on each built-in page except Weather 3 and Now playing, drawn by [`complicationLine` and `complicationDials`](complication-line.ts). Import either JSON in the lab Studio to see what a face would receive at the fixture clock (Sunset reads the lab household's `$sun`), its short and spoken forms, and the worst case that slots are measured with. See [Package kinds and complications](../../docs/sdk/widgets/complications.md).
 
 ## Verify the examples
 
