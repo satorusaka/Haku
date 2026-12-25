@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { alignListUnits, generatedReport, isListInput, listAvailability, listReport, previewData, standardRegistry, stepDomain, validateManifest } from '@haku/contracts/widgets'
+import { alignListUnits, combineList, generatedReport, isListInput, listAvailability, listReport, previewData, standardRegistry, stepDomain, validateManifest } from '@haku/contracts/widgets'
 
 // HAK-481 and HAK-482: any capability but a calendar range reads several resources as a list of entries.
 const errors = manifest => validateManifest(manifest).filter(item => item.severity === 'error').map(item => item.code + ' ' + item.path)
@@ -118,4 +118,47 @@ test('a repeat sorts, counts and sums its items, and its leading reads the summa
     ['SCOPE_INVALID /layouts/0/root/leading/children/0/value', 'SCOPE_INVALID /layouts/0/root/leading/children/1/value'])
   assert.deepEqual(errors(widget(temps, { ...repeat('temps.entries', { type: 'rule', axis: 'horizontal' }), axis: 'horizontal', columns: 2 })),
     ['REPEAT_COLUMNS /layouts/0/root/columns'])
+})
+
+const updates = { name: 'demo.updates.v1', report: { type: 'object', required: ['host', 'count', 'checkedAt', 'items'], properties: {
+  host: { type: 'string', maxLength: 32 }, count: { type: 'number' }, checkedAt: { type: 'string', maxLength: 32, nullable: true },
+  items: { type: 'array', maxItems: 3, items: { type: 'object', required: ['id', 'size'], properties: { id: { type: 'string', maxLength: 32 }, size: { type: 'number' } } } },
+} }, actions: { update: { args: { type: 'object', required: ['id'], properties: { id: { type: 'string', maxLength: 32 } } } } } }
+const combined = (combine = { host: 'first', count: 'sum', checkedAt: 'max', items: { by: ['size', 'id'], descending: true } }) =>
+  ({ servers: { capability: updates.name, multiple: { max: 4, combine } } })
+const withUpdates = { ...standardRegistry, [updates.name]: updates }
+const problems = manifest => validateManifest(manifest, withUpdates).filter(item => item.severity === 'error').map(item => item.code + ' ' + item.path)
+
+test('combine reads several resources as one: totals, and one sorted list whose rows know their resource (HAK-672)', () => {
+  const from = (key, report) => ({ key, name: key, report, availability: report ? 'ready' : 'unavailable' })
+  const report = combineList(listReport([
+    from('a', { host: 'a', count: 2, checkedAt: '2026-12-26T01:00:00Z', items: [{ id: 'web', size: 1 }, { id: 'db', size: 9 }] }),
+    from('b', { host: 'b', count: 3, checkedAt: null, items: [{ id: 'web', size: 5 }, { id: 'api', size: 1 }] }),
+    from('c', null),
+  ]), combined().servers, updates.report)
+  assert.deepEqual({ ...report.all, items: report.all.items.map(item => [item.entry.key, item.id]) },
+    // The capability's own limit holds for the joined list too.
+    { host: 'a', count: 5, checkedAt: '2026-12-26T01:00:00Z', items: [['a', 'db'], ['b', 'web'], ['a', 'web']] })
+  assert.deepEqual([report.picked, report.missing], [3, 1])
+  // Each item is sent once: the entries keep the numbers and leave the joined list out.
+  assert.deepEqual(report.entries.map(({ entry, ...own }) => Object.keys(own)), [['host', 'count', 'checkedAt'], ['host', 'count', 'checkedAt'], []])
+  const plain = listReport([from('a', null)])
+  assert.equal(combineList(plain, { multiple: { max: 4 } }, updates.report), plain)
+})
+
+test('a row of a joined list has a button for its own resource', () => {
+  const button = { type: 'button', action: { input: 'servers', name: 'update' }, args: { id: { ref: '$item.id' } }, label: 'Update' }
+  const list = (source, extra = {}) => ({ type: 'fitList', source: { ref: source }, limit: 3, key: { ref: '$item.id' }, overflow: 'page', row: button, ...extra })
+  const total = { type: 'value', value: { ref: 'servers.all.count' } }
+  assert.deepEqual(problems(widget(combined(), { type: 'column', children: [total, list('servers.all.items', { row: { type: 'text', text: { ref: '$item.entry.name' } } })] })), [])
+  assert.deepEqual(problems(widget(combined(), list('servers.all.items'))), [])
+  // The entries leave the joined field out, and a field that isn't combined isn't under `all`.
+  assert.deepEqual(problems(widget(combined({ count: 'sum' }), { type: 'value', value: { ref: 'servers.all.host' } })), ['FIELD_MISSING /layouts/0/root/value'])
+})
+
+test('combine takes only fields its rules fit', () => {
+  const at = combine => problems(widget(combined(combine), { type: 'value', value: { ref: 'servers.picked' } }))
+  assert.deepEqual(at({ count: 'sum' }), [])
+  for (const [key, rule] of [['host', 'sum'], ['items', 'max'], ['count', { by: ['id'] }], ['items', { by: ['nope'] }], ['nope', 'first']])
+    assert.deepEqual(at({ [key]: rule }), ['MULTIPLE_INPUT /inputs/servers/multiple/combine/' + key])
 })

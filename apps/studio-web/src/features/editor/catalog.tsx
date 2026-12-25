@@ -2,7 +2,7 @@ import "@haku/renderer-react/widgets.css"
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentProps } from "react"
 import { boundIds, calendarRangeFor, policiesFor, readAgainMs, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, spacePaths, unboundCalendar, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/widget-runtime"
 import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1HouseholdBindingFor, v1HouseholdFollows, type GridProfile, type Orientation, type V1Configuration, type V1ResolvedHouseholdDefaults } from "@haku/contracts"
-import { alignListUnits, calendarRangeCapability, chosenPhotos, findPreset, presetManifest, civilDateOf, isListInput, listAvailability, listReport, widgetFootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, widgetGridScale, widgetPageSize, type ComplicationManifest, type WidgetManifest, type WidgetPackage, type WidgetPreset, type WidgetRegistry } from "@haku/contracts/widgets"
+import { alignListUnits, combineList, calendarRangeCapability, chosenPhotos, findPreset, presetManifest, civilDateOf, isListInput, listAvailability, listReport, widgetFootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, widgetGridScale, widgetPageSize, type ComplicationManifest, type WidgetManifest, type WidgetPackage, type WidgetPreset, type WidgetRegistry } from "@haku/contracts/widgets"
 import { useSelectionPhoto } from "@/features/backgrounds/photo-data"
 import { DisplayGrid, displayFirstWeekday, useDisplayStyle, usePagePhoto } from "@haku/renderer-react"
 import { Widget, widgetBackground, type WidgetEnvironment } from "@haku/renderer-react/widgets"
@@ -235,10 +235,10 @@ export function studioResources(widget: DraftWidget, entry: CatalogEntry, resour
       const found = ids.map(id => resources.find(item => item.id === id))
       const reportOf = (item: BindableLight | undefined) => item && (item.availability === "ready" || item.availability === "stale")
         && item.values && Object.hasOwn(item.values, input.capability) ? item.values[input.capability] as Record<string, unknown> | null : null
-      const report = alignListUnits(listReport(ids.map((id, index) => {
+      const report = combineList(alignListUnits(listReport(ids.map((id, index) => {
         const item = found[index], own = reportOf(item)
         return { key: id, name: item?.label ?? "", icon: item?.icon ?? undefined, report: own, availability: own ? item!.availability as "ready" | "stale" : "unavailable" }
-      }), widget.inputEntries?.[key]))
+      }), widget.inputEntries?.[key])), input, contract?.report)
       const availability = listAvailability(report)
       // Each entry offers its own resource's controls; Studio never sends them.
       const entryActions = Object.fromEntries(found.flatMap(item => item?.allowDeviceControl ? [[item.id, Object.keys(contract?.actions ?? {})]] : []))

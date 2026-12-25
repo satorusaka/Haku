@@ -17,8 +17,8 @@ import { mappedIcon, mappedTint, standardRegistry, widgetFootprintCorners, isFoo
 import { clampBackground } from '../display/style.ts'
 import { Columns } from './columns.tsx'
 import { Repeat, Span } from './repeat.tsx'
-import { entriesInput, entryIntent, entryResource } from './list-entries.ts'
-import { isListInput } from '@haku/contracts/widgets'
+import { entryIntent, entryResource } from './list-entries.ts'
+import { entryList, isListInput } from '@haku/contracts/widgets'
 import { iconData, iconsVersion, subscribeIcons, transportIconViewBoxes } from '../display/icons.ts'
 import { NamedIconSvg } from '../display/haku-icon.tsx'
 import { PhotoLayers } from '../display/background.tsx'
@@ -358,7 +358,7 @@ function render(node: WidgetNode, scope: Scope, context: Context, key: number|st
       return <FittedList key={key} {...{node,scope,path}} env={context.env} until={window?.end}
         live={!!(context.env.active && context.variant !== 'ambient' && context.onIntent)}
         complete={alias === '$clock' || (resource?.availability === 'ready' && resource.complete && exact)}
-        render={(item,itemScope,itemPath)=>render(item,itemScope,rows(node.source,context),itemPath,itemPath)}/>
+        render={(item,itemScope,itemPath)=>render(item,itemScope,entryContext(node.source,itemScope,rows(node.source,context)),itemPath,itemPath)}/>
     }
     case 'range':
       // Glyphs at a groove's ends sit outside its drag area (Media's volume, HAK-312).
@@ -425,7 +425,7 @@ function ChoiceChips({node,scope,context,path}:{node:Extract<WidgetNode,{type:'c
  * acts on the entry's resource, with its own grants and state, and its intents name the entry.
  */
 function entryContext(source: {ref:string}, scope: Scope, context: Context): Context {
-  const alias = entriesInput(context.manifest, source.ref)
+  const alias = entryList(context.manifest.inputs, source.ref)
   const list = alias ? context.resources[alias] : undefined
   const resource = list && entryResource(list, scope.$item)
   if (!alias || !resource) return context

@@ -634,8 +634,8 @@ A slider. `style` draws it your way, `limits` narrows it to what the device repo
 
 | Option | Type | |
 | --- | --- | --- |
-| `min` * | `number` | The lowest value |
 | `max` * | `number` | The highest value |
+| `min` * | `number` | The lowest value |
 | `step` * | `number` | The size of a step |
 | `arg` * | `string` | The argument of the action that takes the new value |
 | `label` * | `string` | Its name, for a screen reader |

@@ -16,7 +16,7 @@ Draws marks over shared scales. `summary` says which words a screen reader gets.
 | Option | Type | |
 | --- | --- | --- |
 | `scales` * | `WidgetChartScales` | How to place values: `x`, `y` and `color` |
-| `summary` * | `'compare' \| 'latest' \| 'extrema' \| 'sum' \| 'transitions'` | What a screen reader gets: the latest value, the lowest and highest, a comparison, a total, or when it changed |
+| `summary` * | `'sum' \| 'compare' \| 'latest' \| 'extrema' \| 'transitions'` | What a screen reader gets: the latest value, the lowest and highest, a comparison, a total, or when it changed |
 | `sources` * | `Record<string, WidgetRef & { each?: string }>` | The lists to draw, by a name of your own |
 | `axes` | `('x' \| 'y')[]` | Which axes to draw |
 | `legend` | `'latest'` | Names each series, with its latest value |
@@ -73,7 +73,7 @@ The marks of a chart. `source` is a name from the chart's `sources`, and `x` and
 | `interval(source: string, options)` | A block from `x` to `x2`, for when something was open or on |
 | `rect(source: string, options)` | A cell for each item, coloured by the chart's `color` scale. For a heatmap |
 | `rule(value: number \| WidgetRef \| WidgetChartStat, paint: string, label?: string, options?)` | A line across at a value: a number, a number setting, or `plot.mean`, `plot.min` or `plot.max`. `{value}` in the label is that number: `plot.rule(plot.mean('e', 'delta'), 'secondary', '{value} AVG')` |
-| `label(source: string, stat: 'min' \| 'max' \| 'latest', field: string, paint?: string)` | The lowest, highest or latest value, written at its point |
+| `label(source: string, stat: 'max' \| 'min' \| 'latest', field: string, paint?: string)` | The lowest, highest or latest value, written at its point |
 | `max(source: string, field: string)` | A field's highest value, for `plot.rule` |
 | `min(source: string, field: string)` | A field's lowest value, for `plot.rule` |
 | `mean(source: string, field: string)` | A field's average, for `plot.rule` |

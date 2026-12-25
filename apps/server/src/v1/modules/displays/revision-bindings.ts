@@ -1,6 +1,6 @@
 import { v1BoundResourceIds, v1GroupMemberCapabilities, v1SnapshotMaxBytes, v2GroupMembersSchema, v2WorstCaseValue } from '@haku/contracts'
 import type { FieldIssue, Orientation, V1Configuration, V1RuntimeInputState, V1RuntimeWidgetState } from '@haku/contracts'
-import { isListInput, isWidget, listEntrySchema, listInputLimit, placedGrants, displayEventKinds, widgetFootprintCovers, standardRegistry, validateSettings, type ComplicationManifest, type WidgetManifest } from '@haku/contracts/widgets'
+import { combineList, isListInput, isWidget, listEntrySchema, listInputLimit, placedGrants, displayEventKinds, widgetFootprintCovers, standardRegistry, validateSettings, type ComplicationManifest, type WidgetListEntry, type WidgetManifest } from '@haku/contracts/widgets'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import type { WidgetVersion } from '../widgets/catalog.ts'
@@ -155,7 +155,7 @@ export async function prepareRevisionBindings(
           const sample = worst
           const entry = v2WorstCaseValue(listEntrySchema(listInputLimit(input))) as Record<string, unknown>
           // History is read on request, entry by entry: the snapshot carries only the entries' names.
-          worst = input.history ? null : { entries: Array.from({ length: Math.max(1, ids.length) }, () => ({ ...sample, entry })), mixedUnits: true }
+          worst = input.history ? null : combineList({ entries: Array.from({ length: Math.max(1, ids.length) }, () => ({ ...sample, entry } as unknown as WidgetListEntry)), mixedUnits: true }, input, contract?.report)
         }
         inputs.push([key, worst
           ? { availability: 'stale', receivedAt: sampleTime, value: worst as Extract<V1RuntimeInputState, { availability: 'stale' }>['value'] }

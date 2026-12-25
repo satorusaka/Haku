@@ -120,6 +120,7 @@
 "eq" | "gt" | "gte" | "lt" | "lte"
 "evenodd" | "nonzero"
 "fill"
+"first" | "max" | "sum"
 "fit" | "includeZero"
 "fit" | "six"
 "fitList"
@@ -284,6 +285,7 @@ true
 { below, field, not }
 { blur, children, clip, opacity, rotate, shadow, sweep, transforms, transition, type }
 { body, count, max, type }
+{ by, descending }
 { by, order }
 { cap, center, dash, paint, radius, start, stroke, sweep, transition, type }
 { cap, commands, dash, fill, fillRule, join, paint, stroke, transition, type }
@@ -301,6 +303,7 @@ true
 { color, shape, source, type, x, y }
 { color, x, y }
 { colors, preset, speed, type }
+{ combine, max }
 { commands, fillRule, type }
 { compare, maxItems, resolution, window }
 { cornerRadius, emphasis, openEnd, paint, source, type, where, x, x2 }
@@ -354,7 +357,6 @@ true
 { label, value }
 { map, ref }
 { map, value }
-{ max }
 { max, min, step }
 { max, min, when }
 { maxItems, span }

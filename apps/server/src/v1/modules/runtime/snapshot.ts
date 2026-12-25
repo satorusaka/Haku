@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { hoistGroupMembers, v1ConfigurationSchema, v1FollowsHousehold, v1SnapshotMaxBytes, v2StandardCapabilities } from '@haku/contracts'
 import type { V1DisplayEvent, V1IconDrawings, V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
-import { alignListUnits, isListInput, listAvailability, listReport, type WidgetInputDeclaration, type WidgetListSource } from '@haku/contracts/widgets'
+import { alignListUnits, combineList, isListInput, listAvailability, listReport, type WidgetInputDeclaration, type WidgetListSource } from '@haku/contracts/widgets'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
 import { lockDisplaySession } from '../displays/pairings.ts'
@@ -152,7 +152,7 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
           })
           const sources = states.map(({ binding, state }): WidgetListSource => ({ key: binding.resourceId, name: binding.label,
             report: state.value as Record<string, unknown> | null, availability: state.availability }))
-          const report = alignListUnits(listReport(sources, overrides))
+          const report = combineList(alignListUnits(listReport(sources, overrides)), input, contracts[capability]?.report)
           const received = states.flatMap(({ state }) => state.value !== null && state.receivedAt ? [state.receivedAt] : []).sort()
           const availability = listAvailability(report)
           // Waiting for every entry's first report is loading (doc 30); once any has reported, the others show unavailable.
