@@ -33,9 +33,10 @@ const stories = (air: number, row: (item: Fields) => WidgetNode) => fitList(feed
 })
 
 const list = widget('haku.feeds.headlines', '1.0.0', 'Headlines', [feed], {
-  '2x2': column(7, heading, repeatList(feed.field('items'), { limit: 2, fit: true, gap: 8, item: item => together(1, headline(item.title!, 13, 2), byline(item)) })),
+  // Taller tiles show more stories.
+  '2x2..2x8': column(7, heading, repeatList(feed.field('items'), { limit: 12, fit: true, gap: 8, item: item => together(1, headline(item.title!, 13, 2), byline(item)) })),
   '4x2': column(4, heading, stories(4, item => together(2, headline(item.title!, 13, 1), byline(item)))),
-  '4x4': column(6, heading, stories(7, item => stack({ axis: 'horizontal', align: 'center', gap: 12, fill: true },
+  '4x3..4x8': column(6, heading, stories(7, item => stack({ axis: 'horizontal', align: 'center', gap: 12, fill: true },
     wide(together(3, headline(item.title!, 14, 2), byline(item))), thumbnail(item)))),
 }, settings)
 
@@ -70,6 +71,12 @@ const items = [
   sample('What a forest smells like, explained', 'Field Notes', 190, 3),
   sample('Old lighthouse opens its doors to overnight guests', 'Harbour Times', 260, 4),
   sample('Kestrels are nesting on city rooftops again', 'Field Notes', 600, 5),
+  sample('The case for smaller town libraries', 'Harbour Times', 680, null),
+  sample('A pocket radio that runs on candlelight', 'Bytes Weekly', 745, 1),
+  sample('Tide pools, and how to visit them kindly', 'The Lantern', 830, 2),
+  sample('Bakers bring back a loaf from 1890', 'Harbour Times', 910, 3),
+  sample('New map shows every footpath in the valley', 'Field Notes', 1020, 4),
+  sample('Why old keyboards sound better', 'Bytes Weekly', 1130, null),
 ]
 const reports = { feed: { name: 'All feeds', ...items[0]!, summary: 'The first crossing left at 11 PM with every cabin booked. Two more sailings a week start in March.', items } }
 export const widgets = [list, top, ticker].map(manifest => preview(manifest, { reports }))
