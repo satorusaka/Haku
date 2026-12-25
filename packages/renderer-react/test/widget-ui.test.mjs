@@ -232,6 +232,26 @@ test('a fitted list with days keeps only rows in the next N days, ongoing ones a
   assert.deepEqual(shown(undefined), [0,1,2,3,4])
 })
 
+test('rows know what is on now and what comes next, also under a filter (HAK-693)', () => {
+  // Midnight on Sunday 13 December in Singapore.
+  const at = (time, day = '13') => `2026-12-${day}T${time}:00+08:00`
+  const items = [
+    { start:at('23:00','12'), end:at('02:00') }, { start:'2026-12-13', end:'2026-12-14' }, { start:'2026-12-14', end:'2026-12-15' },
+    { start:at('09:00'), end:at('10:00') }, { start:at('09:00'), end:at('09:30') }, { start:at('11:00'), end:at('12:00') },
+  ]
+  const list = { source:ref('items'), end:ref('$item.end'), sortBy:ref('$item.start') }
+  const phases = node => Object.fromEntries(entries(node,{items},env).map(({row}) => [row.$index,row.$list?.phase]))
+  assert.deepEqual(phases(list), { 0:'now', 1:'now', 2:'later', 3:'next', 4:'next', 5:'later' })
+  assert.deepEqual(phases({ ...list, filter:[{ field:ref('$list.phase'), equals:'next' }] }), { 3:'next', 4:'next' })
+  assert.deepEqual(phases({ source:ref('items'), sortBy:ref('$item.start') })[3], undefined)
+})
+
+test('a wait in words counts hours and minutes, then days (HAK-693)', () => {
+  const until = minutes => formatValue({ format:'until', value:ref('at') }, { at:new Date(env.now + minutes * 60_000).toISOString() }, { ...env, locale:'en-US' })
+  assert.deepEqual([0,45,60,141,1439,1440,3000].map(until), ['0 min','45 min','1 hr','2 hr 21 min','23 hr 59 min','1 day','2 days'])
+  assert.equal(formatValue({ format:'until', value:ref('at') }, {}, env), '—')
+})
+
 test('a report confirms an asked-for number within one device step, anything else exactly (HAK-348)', () => {
   assert.equal(confirms(true,true),true)
   assert.equal(confirms('low','high'),false)

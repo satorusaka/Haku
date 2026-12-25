@@ -4,6 +4,7 @@ import { isIconName } from '../icons.ts'
 import type { WidgetAction, WidgetChoiceOptions, WidgetFieldPredicate, WidgetDiagnostic, WidgetExpr, WidgetManifest, WidgetNode, WidgetPredicate, WidgetRef, WidgetRegistry, WidgetScalar, WidgetSetting } from './types.ts'
 import { checkScene, sceneCost } from './scene-semantics.ts'
 import { checkFont } from './fonts.ts'
+import { widgetTimelineEvents } from './calendar.ts'
 import { widgetFootprintSpan, widgetFootprintsOverlap } from './footprints.ts'
 import { clockField } from './clock.ts'
 import { sunField } from './sun.ts'
@@ -117,7 +118,7 @@ export function validateListFields(source: Schema, expected: Record<string, Expe
   return issues
 }
 
-type Scope = { /** Inside a repeat over this list input's entries (HAK-482): `$item` is one entry, and controls act on it. */ entries?: string; dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema; complication?: boolean; /** A repeat's scale (HAK-313): `$list.low` and `$list.high`. */ scale?: Schema; /** A repeat that counts (HAK-490): `$list.count`, in its items and its leading. */ counted?: boolean; /** Inside a fitted list's row (HAK-616): the input its rows come from, and whether a button may sit there. */ rows?: { input: string; keyed: boolean; scrolls: boolean } }
+type Scope = { /** Inside a repeat over this list input's entries (HAK-482): `$item` is one entry, and controls act on it. */ entries?: string; dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema; complication?: boolean; /** A repeat's scale (HAK-313): `$list.low` and `$list.high`. */ scale?: Schema; /** A repeat that counts (HAK-490): `$list.count`, in its items and its leading. */ counted?: boolean; /** Rows with a start and an end (HAK-693): `$list.phase`. */ phased?: boolean; /** Inside a fitted list's row (HAK-616): the input its rows come from, and whether a button may sit there. */ rows?: { input: string; keyed: boolean; scrolls: boolean } }
 /** The longest key a list's row may have: a command names its row by it. */
 const maxRowKey = 256
 const boolean: Schema = {type:'boolean'}
@@ -386,6 +387,7 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
             const key = parts.shift()
             available = !!scope.list || (['count','total','mean'].includes(key!) && !!scope.counted)
             if (key === 'today') field = string
+            else if (key === 'phase' && scope.phased) field = {type:'string',enum:['now','next','later']} as Schema
             else if (key === 'count' && scope.counted) field = {type:'integer',minimum:0} as Schema
             else if ((key === 'total' || key === 'mean') && scope.counted) field = {type:'number',nullable:true} as Schema
             else if ((key === 'low' || key === 'high') && scope.scale) field = scope.scale
@@ -750,7 +752,7 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
         case 'strip': resolvePaint(n.index,path+'/index',scope); break
         case 'value': {
           const time = n.format === 'day' || n.format === 'time' || n.format === 'relativeDay' || n.format === 'relativeTime' || n.format === 'elapsed'
-            || n.format === 'hour' || n.format === 'hourOfDay' || n.format === 'weekday' || n.format === 'minutes'
+            || n.format === 'hour' || n.format === 'hourOfDay' || n.format === 'weekday' || n.format === 'minutes' || n.format === 'until'
           if (n.typography) checkFont(n.typography,path+'/typography',fail)
           if (n.unitTypography) checkFont(n.unitTypography,path+'/unitTypography',fail)
           read(n.value,'value',time ? ['string'] : n.format === 'number' || n.digits !== undefined ? numeric : scalar)
@@ -841,7 +843,7 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
           checkChoice(n,path,read,scope)
           break
         }
-        case 'dateGrid': case 'dayColumns': {
+        case 'dateGrid': case 'dayColumns': case 'dayTimeline': {
           if (scope.control || scope.list || scope.decoration) fail('NESTED_LIST',path,'standalone calendar view',n.type,'Move the calendar view outside repeated or styled content.')
           const [alias = '', field] = n.source.ref.split('.')
           const input = own(manifest.inputs,alias)
@@ -855,6 +857,12 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
             fail('CALENDAR_SPAN',path+'/source','month or twoMonths',input.range.span,'Request a month range for a month grid.')
           if (n.type === 'dateGrid' && n.month !== undefined && typeof n.month !== 'number') read(n.month,'month',['integer'])
           const inner = {...scope,list:true,item:source.items}
+          if (n.type === 'dayTimeline') {
+            visit(n.item,path+'/item',inner,copies * Math.min(source.maxItems,widgetTimelineEvents),depth+1)
+            if (n.brief) visit(n.brief,path+'/brief',inner,copies * Math.min(source.maxItems,widgetTimelineEvents),depth+1)
+            if (n.chip) visit(n.chip,path+'/chip',inner,copies * (n.slots ?? 3),depth+1)
+            break
+          }
           const cells = n.type === 'dateGrid' ? 42 : n.days
           const slots = n.slots ?? (n.type === 'dateGrid' ? 2 : 3)
           if (n.chip) visit(n.chip,path+'/chip',inner,copies * cells * slots,depth+1)
@@ -912,7 +920,7 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
           if (scope.control || scope.list || scope.decoration) fail('NESTED_LIST',path,'standalone list',n.type,'Move the list outside repeated or styled content.')
           const source = read(n.source,'source',['array'])
           if (source?.type !== 'array') break
-          const inner = {...scope,list:true,item:source.items,entries:entriesOf(n.source)}
+          const inner = {...scope,list:true,item:source.items,entries:entriesOf(n.source),phased:!!n.end && !!(n.sortBy ?? n.groupBy)}
           const repetitions = copies * Math.min(source.maxItems,n.limit)
           if (n.key) {
             const key = n.key.ref.startsWith('$item.') ? resolve(n.key,path+'/key',inner,['string','integer']) : undefined
@@ -921,7 +929,7 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
           }
           if (n.overflow === 'page') {
             pagedLists++
-            for (const key of ['groupBy','leading','emptyDay','remainder','remainderBy','remainderNoun'] as const)
+            for (const key of ['groupBy','leading','emptyDay','remainder','remainderBy','remainderNoun','remainderSize'] as const)
               if (n[key] !== undefined) fail('LIST_PAGE',path+'/'+key,'a plain list',key,'A list with pages has no day headings and no "N more" line.')
           }
           if (n.sortBy) resolve(n.sortBy,path+'/sortBy',inner,['string'])

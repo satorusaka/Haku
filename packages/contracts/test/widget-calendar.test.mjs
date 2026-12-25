@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  addDays, calendarColors, checkCalendarRange, emptyCalendarRange, mergeCalendarRanges, nearestCalendarColor, paintCalendarRange, negotiateCalendarRange, rangeCoverage, standardRegistry, validateManifest, civilDateOf, eventDays, laneCount, monthGrid, packLanes, rowCells, spanRange, startOfWeek,
+  addDays, calendarColors, checkCalendarRange, emptyCalendarRange, mergeCalendarRanges, nearestCalendarColor, paintCalendarRange, negotiateCalendarRange, rangeCoverage, standardRegistry, validateManifest, civilDateOf, eventDays, laneCount, monthGrid, packLanes, planDayTimeline, rowCells, spanRange, startOfWeek,
 } from '@haku/contracts/widgets'
 
 const sg = 'Asia/Singapore'
@@ -330,4 +330,46 @@ test("a provider's own colour maps to the nearest calendar colour", () => {
   assert.equal(nearestCalendarColor('#00ACC1'), 'teal')
   assert.equal(nearestCalendarColor('#d81b60'), 'pink')
   for (const bad of ['blue', '#fff', '#12345g', null, 42]) assert.equal(nearestCalendarColor(bad), undefined, String(bad))
+})
+
+test('a day timeline covers its hours, lays overlaps side by side and clips to the day (HAK-693)', () => {
+  const at = (time, day = '12') => `2026-12-${day}T${time}:00+08:00`
+  const plan = (events, now = '10:09', ...rest) => planDayTimeline(events, Date.parse(at(now)), sg, ...rest)
+  const lane = ({ blocks }) => blocks.map(block => `${block.id}:${block.start}-${block.end}@${block.lane}/${block.lanes}`)
+  // The hours alone, then wider for what isn't over: an early finished event doesn't pull the start up, a late one the end.
+  assert.deepEqual(plan([]), { from: 480, to: 1260, now: 609, blocks: [] })
+  assert.deepEqual(plan([timed('run', at('06:00'), at('07:00')), timed('late', at('21:30'), at('22:15'))]),
+    { from: 480, to: 1380, now: 609, blocks: [{ id: 'late', start: 1290, end: 1335, lane: 0, lanes: 1, past: false, now: false }] })
+  assert.equal(plan([timed('run', at('06:00'), at('07:00'))], '05:30').from, 240)
+  // Now, past, all-day events and other days.
+  const day = plan([timed('done', at('08:00'), at('09:00')), timed('on', at('09:30'), at('10:30')), allDay('trip', '2026-12-12', '2026-12-13'), timed('tomorrow', at('09:00', '13'), at('10:00', '13'))])
+  assert.deepEqual(day.blocks.map(({ id, past, now }) => [id, past, now]), [['done', true, false], ['on', false, true]])
+  // A group shares its lanes, a freed lane is used again, and a later event has the whole width.
+  assert.deepEqual(lane(plan([timed('a', at('15:00'), at('17:00')), timed('b', at('15:30'), at('16:00')), timed('c', at('16:00'), at('18:00')), timed('d', at('18:00'), at('19:00'))])),
+    ['a:900-1020@0/2', 'b:930-960@1/2', 'c:960-1080@1/2', 'd:1080-1140@0/1'])
+  // Short events that would touch as drawn get lanes of their own.
+  const short = [timed('x', at('12:00'), at('12:05')), timed('y', at('12:10'), at('12:15'))]
+  assert.deepEqual(lane(plan(short)), ['x:720-725@0/1', 'y:730-735@0/1'])
+  assert.deepEqual(lane(plan(short, '10:09', [8, 21], 30)), ['x:720-725@0/2', 'y:730-735@1/2'])
+  // Events over midnight are clipped to today.
+  assert.deepEqual(lane(plan([timed('night', at('22:00', '11'), at('11:00')), timed('party', at('22:00'), at('02:00', '13'))])), ['night:0-660@0/1', 'party:1320-1440@0/1'])
+  // The wall clock places events on a day the clocks change.
+  assert.deepEqual(planDayTimeline([timed('noon', '2026-03-08T12:00:00-04:00', '2026-03-08T13:00:00-04:00')], Date.parse('2026-03-08T14:00:00Z'), ny).blocks[0].start, 720)
+})
+
+test('a day timeline needs a calendar range, and a row phase a start and an end (HAK-693)', () => {
+  const ref = ref => ({ ref })
+  const manifest = root => ({
+    formatVersion: 1, kind: 'widget', key: 'test.day', release: '1.0.0', title: 'Day', settings: {},
+    inputs: { calendar: { capability: 'calendar.range.v1', optional: true, range: { span: 'upcoming', maxItems: 40 } } },
+    layouts: [{ footprint: '4x4', root }],
+  })
+  const codes = root => validateManifest(manifest(root), standardRegistry).filter(item => item.severity !== 'warning').map(item => item.code)
+  const item = { type: 'text', text: ref('$item.title') }, source = ref('calendar.events')
+  assert.deepEqual(codes({ type: 'dayTimeline', source, item, brief: item, chip: item, hours: [7, 22] }), [])
+  assert.notDeepEqual(codes({ type: 'dayTimeline', source, item, hours: [22, 7] }), [])
+  assert.deepEqual(codes({ type: 'dayTimeline', source, item: { type: 'text', text: ref('$item.nothing') } }), ['FIELD_MISSING'])
+  const row = { type: 'text', text: ref('$list.phase') }, list = { type: 'fitList', source, limit: 4, row }
+  assert.deepEqual(codes({ ...list, end: ref('$item.end'), sortBy: ref('$item.start') }), [])
+  assert.notDeepEqual(codes({ ...list, sortBy: ref('$item.start') }), [])
 })

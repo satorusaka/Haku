@@ -115,7 +115,7 @@ const node: z.ZodType<WidgetNode> = z.lazy(() => z.discriminatedUnion('type', [
     ...common, transition, paint: name.optional(), typography:typography.optional(), type: z.literal('value'), level: z.enum(['primary','secondary','tertiary']).optional(), scale: z.enum(['s','m','l']).optional(), value: expr, fallback: z.string().optional(), digits: expr.optional(),
     unitStyle:z.literal('compact').optional(),unitTypography:typography.optional(), fallbackDigits:expr.optional(), magnitude:z.boolean().optional(),
     words:z.strictObject({on:z.string().optional(),off:z.string().optional(),zero:z.string().optional()}).optional(),
-    format: z.enum(['number','day','time','relativeDay','relativeTime','elapsed','hour','hourOfDay','weekday','minutes']).optional(), allDay: expr.optional(), unit: expr.optional(),
+    format: z.enum(['number','day','time','relativeDay','relativeTime','elapsed','hour','hourOfDay','weekday','minutes','until']).optional(), allDay: expr.optional(), unit: expr.optional(),
     pad: z.literal(2).optional(),
   }),
   z.strictObject({ ...control, type: z.literal('button'), value:ref.optional(), arg:name.optional(), sendValue:z.boolean().optional(),
@@ -142,6 +142,11 @@ const node: z.ZodType<WidgetNode> = z.lazy(() => z.discriminatedUnion('type', [
     ...common, type: z.literal('dayColumns'), source: ref, days: z.union([z.literal(3), z.literal(7)]), header: z.boolean().optional(),
     chip: node.optional(), slots: z.int().min(1).max(6).optional(), item: node.optional(), empty: node.optional(),
   }).refine(n => !!n.chip || !!n.item, 'Draw events with a chip, an item or both.'),
+  z.strictObject({
+    ...common, type: z.literal('dayTimeline'), source: ref, item: node, brief: node.optional(), tall: z.number().min(14).max(200).optional(),
+    chip: node.optional(), slots: z.int().min(1).max(6).optional(), size: z.number().min(8).max(40).optional(),
+    hours: z.tuple([z.int().min(0).max(23), z.int().min(1).max(24)]).refine(([from, to]) => from < to, 'End after the first hour.').optional(),
+  }),
   z.strictObject({ ...common, type: z.literal('slot'), slot: name, style: node.optional() }),
   z.strictObject({ ...common, type: z.literal('countdown'), typography: typography.optional() }),
   z.strictObject({ ...common, type: z.literal('coverAction'), command: z.literal('dismiss'), label: title, style: node.optional() }),
@@ -160,7 +165,7 @@ const node: z.ZodType<WidgetNode> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({
     ...common, type: z.literal('fitList'), source: ref, key: ref.optional(), limit: z.int().min(1).max(developmentEnvelope.items),
     row: node, groupBy: ref.optional(), where: ref.optional(), end: ref.optional(), heading: node.optional(), empty: node.optional(),
-    sortBy:ref.optional(), leading:node.optional(), emptyDay:node.optional(), remainderBy:ref.optional(), remainderTinted:z.literal('keep').optional(), remainderNoun:z.strictObject({one:title,other:title}).optional(), remainder:z.literal(false).optional(), pin:conditions.optional(), filter:conditions.optional(), overflow:z.enum(['scroll','page']).optional(),
+    sortBy:ref.optional(), leading:node.optional(), emptyDay:node.optional(), remainderBy:ref.optional(), remainderTinted:z.literal('keep').optional(), remainderNoun:z.strictObject({one:title,other:title}).optional(), remainderSize:z.number().min(6).max(60).optional(), remainder:z.literal(false).optional(), pin:conditions.optional(), filter:conditions.optional(), overflow:z.enum(['scroll','page']).optional(),
     days:z.union([z.int().min(1).max(31),ref]).optional(),
   }),
 ]))

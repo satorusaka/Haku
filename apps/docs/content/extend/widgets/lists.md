@@ -46,7 +46,33 @@ export default widget('demo.tasks', '1.0.0', 'Tasks', [calendar], {
 | `days` | Only the next few days |
 | `empty` | Shown when there are no rows |
 | `remainderNoun` | Names what is left: "3 more tasks". `remainder: false` leaves the line out |
+| `remainderSize` | How big that line is |
 | `overflow` | `'scroll'` loops the rows that don't fit. `'page'` adds arrows |
+
+## Now and next
+
+With `end` and `sortBy` or `groupBy`, a list knows where each row is in time. `row`, `filter` and `pin` get it as a second argument: `phase` is `now` while the row is under way, `next` for what starts next, and otherwise `later`.
+
+```ts example="now-next" sizes="4x2"
+import { calendarInput, fitList, paint, stack, text, value, when, widget } from 'haku-sdk/widgets'
+
+const calendar = calendarInput('calendar', { span: 'upcoming', maxItems: 40 })
+
+export default widget('demo.next', '1.0.0', 'Now and next', [calendar], {
+  '4x2': fitList(calendar.events, {
+    limit: 3,
+    remainder: false,
+    sortBy: item => item.start,
+    end: item => item.end,
+    filter: (item, { phase }) => [{ field: phase, equals: 'later', not: true }],
+    empty: text('Nothing coming up', 'label'),
+    row: (item, { phase }) => stack({ axis: 'vertical', align: 'start', gap: 2 },
+      when(paint(text('Now', 'caption'), 'accent'), { field: phase, equals: 'now' }),
+      when(value(item.start, { format: 'until', level: 'secondary' }), { field: phase, equals: 'next' }),
+      text(item.title, 'name', { lines: 1 })),
+  }),
+})
+```
 
 ## Rows with buttons
 

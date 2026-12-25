@@ -5,7 +5,7 @@ import {
 import { keep } from './calendar-chip.ts'
 import { pageInset, pageLayouts, pageNumeral, palette } from './clock-date.ts'
 import { complicationLine } from './complication-line.ts'
-import { calendarRange, moment } from './samples.ts'
+import { calendarRange, fullDay, moment } from './samples.ts'
 import { column, row, scaler } from './weather-pages.ts'
 
 // Agenda: the day as a Full Page. Today's date and month beside a list that rolls into the next days, so a quiet day
@@ -34,7 +34,7 @@ const list = (r: Scale, days: number) => modify(column({ align: 'stretch', fill:
   heading: day => value(day, { format: 'relativeDay', typography: { ...mono(r), transform: 'uppercase' } }),
   emptyDay: modify(level(text('No more events', 'label', { size: r(16) }), 'secondary'), padding({ horizontal: 0, vertical: r(7) })),
   empty: level(text('No upcoming events', 'label', { size: r(16) }), 'secondary'),
-  row: event(r), remainderBy: item => item.color, remainderTinted: 'keep', remainderNoun: { one: 'event', other: 'events' },
+  row: event(r), remainderBy: item => item.color, remainderTinted: 'keep', remainderSize: r(13), remainderNoun: { one: 'event', other: 'events' },
 })), frame('fill'))
 
 const date = (r: Scale): WidgetNode => row({ gap: r(8), align: 'center', justify: 'start' }, pageNumeral(clock.day, r(112), { weight: 430 }, 'start', 1.16),
@@ -65,4 +65,4 @@ const agenda = widget('haku.agenda', '1.0.0', 'Agenda', [calendar], pageLayouts(
 })
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30).
-export default preview(agenda, { ...moment, reports: { calendar: calendarRange() } })
+export default preview(agenda, { ...moment, reports: { calendar: calendarRange(fullDay) } })

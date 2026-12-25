@@ -15,7 +15,7 @@ type ColumnsNode = Extract<WidgetNode, { type: 'dayColumns' }>
 type Render = (node: WidgetNode, scope: Scope, path: string) => ReactNode
 type Props<N> = { node: N; scope: Scope; env: WidgetEnvironment; path: string; render: Render }
 
-function sourceOf(node: GridNode | ColumnsNode, scope: Scope): CalendarRangeReport | undefined {
+export function sourceOf(node: Pick<GridNode, 'source'>, scope: Scope): CalendarRangeReport | undefined {
   const report = scope[node.source.ref.split('.')[0]!]
   return report && typeof report === 'object' && Array.isArray((report as CalendarRangeReport).events)
     ? report as CalendarRangeReport : undefined
@@ -40,7 +40,7 @@ function holidays(report: CalendarRangeReport, zone: string): Set<CivilDate> {
 }
 
 /** Watches an element's content box. */
-function useSize<T extends HTMLElement>() {
+export function useSize<T extends HTMLElement>() {
   const ref = useRef<T>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   useLayoutEffect(() => {
