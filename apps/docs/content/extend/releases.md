@@ -48,7 +48,7 @@ By default Haku installs a patch release, such as 1.2.0 to 1.2.1, on its own: at
 
 If an automatic update breaks the connections, Haku goes back to the version before. What the module stored goes back too, unless both releases have the same `storageVersion` in `runtime`. Raise that number when older code can't read what you store.
 
-Keep the sizes and inputs people may have placed. Without them, a display stays on the old version, or the update waits until its page is changed.
+Keep the sizes and inputs people may have placed. Without them, a display stays on the old version, or Studio asks before the update removes those widgets.
 
 ## The oldest Haku
 
