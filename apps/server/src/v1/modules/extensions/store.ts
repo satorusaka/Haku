@@ -5,7 +5,7 @@ import type { ExtensionRelease } from './icons.ts'
 import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { activateExtensionWidgets, widgetUsage } from '../widgets/activation.ts'
-import { stageWidgetVersion } from '../widgets/catalog.ts'
+import { stageWidgetVersion, widgetPackageDigest } from '../widgets/catalog.ts'
 import { forgetKeptValues } from '../widgets/kept-values.ts'
 import { displaysLosingPhotos, displaysShowingPhotosSql } from '../photos/playlists.ts'
 import { applyGrants, connectionsBeforeTestBuilds, readGrants, refuseRedefinedSecrets, restorePublishedGrants, savePublishedGrants } from './grants.ts'
@@ -534,10 +534,12 @@ export async function removeExtension(db: PoolClient, id: string, audit: AuditAc
 
 /**
  * Makes a bundled extension's build the active release. Each build is stored under its version and digest, so an edited
- * module takes effect without a new version, and an older Haku image brings its own build back. Choosing the Haku
- * version is the Owner's approval of what its extensions may do.
+ * module takes effect without a new version, and an older Haku image brings its own build back. Its widgets carry their
+ * digest too, as built-in widgets do, so a changed one is always a new version (HAK-668). Choosing the Haku version is
+ * the Owner's approval of what its extensions may do.
  */
-export async function activateBundledRelease(db: PoolClient, staged: ExtensionRelease) {
+export async function activateBundledRelease(db: PoolClient, release: ExtensionRelease) {
+  const staged = { ...release, widgets: release.widgets.map(widget => ({ ...widget, release: `${widget.release}-${widgetPackageDigest(widget).slice(0, 12)}` })) }
   await lockExtensions(db)
   const key = staged.manifest.id
   const version = buildVersion(staged)

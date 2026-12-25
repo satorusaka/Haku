@@ -150,6 +150,28 @@ test('starting again changes nothing; an edited or older build replaces the runn
   assert.deepEqual(await active(), first)
 })
 
+test('a widget changed without a new version still reaches a server that has the extension (HAK-668)', { skip: !database }, async t => {
+  const { pool, body, active } = await setup(t)
+  const feeds = (await readBundledExtensions()).find(({ manifest }) => manifest.id === 'haku.feeds')
+  const titles = async () => (await body('GET', '/widgets')).items.filter(({ extension }) => extension).map(({ title }) => title).sort()
+  await syncBundledExtension(pool, feeds)
+  const [first] = await active(), before = await titles()
+
+  const widgets = feeds.widgets.map(widget => widget.key === 'haku.feeds.headlines' ? { ...widget, title: 'News' } : widget)
+  await syncBundledExtension(pool, { ...edited(feeds, 'globalThis.__module = {}'), widgets })
+  assert.notEqual((await active())[0].version, first.version)
+  assert.deepEqual(await titles(), ['Latest headline', 'News', 'Top story'])
+  // Only the changed widget got a new version.
+  const { rows } = await pool.query(`
+    SELECT definition.key, count(*)::int AS count FROM haku_v1.widget_versions AS version
+    JOIN haku_v1.widget_definitions AS definition ON definition.id = version.definition_id
+    WHERE definition.extension_id = $1 GROUP BY definition.key ORDER BY definition.key`, [first.id])
+  assert.deepEqual(rows.map(({ count }) => count), [2, 1, 1])
+  // An older Haku image brings its own widgets back.
+  await syncBundledExtension(pool, feeds)
+  assert.deepEqual(await titles(), before)
+})
+
 test('a new build keeps connections and may ask for more, since the Owner chose this Haku', { skip: !database }, async t => {
   const { pool, body, active } = await setup(t)
   const weather = await readWeather()
