@@ -14,8 +14,8 @@ export const sampleResources = [
   { id: "00000000-0000-4000-8000-000000000018", label: "Garage door", icon: "garage_home", availability: "ready", allowDeviceControl: true, capabilities: ["cover.position.v1", "control.power.v1"], values: { "cover.position.v1": { state: "closed", position: null, since: null, deviceClass: "garage", supports: { open: true, close: true, stop: true, position: false } } } },
 ] as const
 
-/** The built-ins the server seeds (`dev/widgets/build-builtins.mjs`), keyed by package key. */
-export const builtins = new Map((builtinPackages as unknown as WidgetManifest[]).map(item => [item.key, item]))
+/** The built-in widgets the server seeds (`dev/widgets/build-builtins.mjs`), keyed by package key. Its complications aren't here. */
+export const builtins = new Map((builtinPackages as unknown as WidgetManifest[]).filter(item => item.kind === "widget").map(item => [item.key, item]))
 export function builtin(key: string): WidgetManifest {
   const found = builtins.get(key)
   if (!found) throw new Error(`No built-in ${key}`)
@@ -30,8 +30,8 @@ const temperaturePackage: WidgetManifest = {
 }
 export const sampleTemperatureId = "00000000-0000-4000-8000-000000000014"
 /**
- * A Full Page widget that takes complications, standing in for any extension page in the fixture and visual tests: no
- * built-in page takes them since the Weather station split into Weather 1, Weather 2 and Weather 3 (HAK-460).
+ * A Full Page widget that takes complications, standing in for any extension page in the fixture and visual tests. Its
+ * slots take different shapes, which the built-in Agenda's don't.
  */
 const stationPackage: WidgetManifest = {
   ...builtin("haku.weather-3"), key: "fixture.weather-station", release: "1", title: "Weather station",
