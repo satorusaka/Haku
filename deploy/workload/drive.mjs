@@ -185,10 +185,11 @@ async function exerciseOutage(owner, integrations, failed, unaffected) {
   const began = performance.now()
   try {
     await until('provider loss and disabled affected controls', async () => {
-      const [integration, state] = await Promise.all([owner('/integrations/' + integrations[0]), snapshot(failed)])
-      const bound = state.widgets[0]
-      return integration.status === 'offline' && bound.inputs.device.availability !== 'ready' && !bound.availableActions.length
+      const bound = (await snapshot(failed)).widgets[0]
+      return bound.inputs.device.availability !== 'ready' && !bound.availableActions.length
     }, 15000)
+    // An extension's connection has a minute to come back before the integration counts as offline.
+    await until('the offline integration', async () => (await owner('/integrations/' + integrations[0])).status === 'offline', 75000)
     let checks = 0
     do {
       const state = await snapshot(unaffected)
