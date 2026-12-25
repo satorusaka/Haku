@@ -112,6 +112,8 @@ const { data } = await ctx.exchange(`tcp://${host}:3493`, 'LIST VAR ups\n', { un
 
 With `live: true`, Haku stops calling `refresh` on a timer. Values stay fresh while the connections are up, and go stale as soon as one drops. When it is back, `message` gets `open`, and then `refresh` runs for every resource. Throw there until the service has answered, and Haku tries again.
 
+`message` gets what arrives as soon as `catalog` has returned, also while a `refresh` runs. So the first `refresh` can wait up to 15 seconds for the service to say its values.
+
 Give a resource `timed: true` when the service doesn't push it. Haku then reads it every `refreshSeconds`.
 
 ### Only what is in use

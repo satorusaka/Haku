@@ -349,3 +349,53 @@ test('live values that could not be read at the start are read again', async t =
   home.refuse = false
   await until(() => read('lamp')[0] === 'ready', 'and works')
 })
+
+test('messages reach a module while its first refresh waits for them', async t => {
+  const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
+  t.after(() => { for (const socket of server.clients) socket.terminate(); server.close() })
+  // Like Uptime Kuma: it greets first, and says its values only to who answers that.
+  server.on('connection', socket => {
+    socket.on('message', () => socket.send('{"lamp":1}'))
+    socket.send('"hello"')
+  })
+  await new Promise(resolve => { server.on('listening', resolve) })
+  const code = `
+let states
+let heard
+const hearing = new Promise(resolve => { heard = resolve })
+globalThis.__module = {
+  catalog: async ctx => { await ctx.connections.open('home', 'ws://home.lan:8123/'); return [{ key: 'lamp', label: 'Lamp', capabilities: ['${number}'] }] },
+  refresh: async (ctx, keys) => {
+    await Promise.race([hearing, new Promise(resolve => { setTimeout(resolve, 1000) })])
+    if (!states) throw new Error('Still waiting.')
+    return keys.map(key => ({ key, capability: '${number}', value: { value: states[key], unit: '°C' } }))
+  },
+  message: async (ctx, events) => {
+    for (const event of events) {
+      if (event.type !== 'message') continue
+      const said = JSON.parse(event.data)
+      if (said === 'hello') await ctx.connections.send('home', 'values')
+      else { states = said; heard() }
+    }
+    return []
+  },
+}`
+  const runtime = runtimeDeclarationSchema.parse({ live: true, local: [{ setting: 'home', protocols: ['http', 'ws'], purpose: 'Home' }], settings: [{ key: 'home' }] })
+  const updates = []
+  let connected
+  const baseline = new Promise(resolve => { connected = resolve })
+  const session = await connectRuntimeModule({
+    integrationId: randomUUID(), generation: randomUUID(), endpoint: 'haku-runtime://home', capabilities: v2StandardCapabilities, context: { settings: { home: 'http://home.lan:8123' }, household: null },
+  }, async update => {
+    updates.push(update)
+    if (update.type === 'baseline.end') connected()
+  }, {
+    runtimeModules: new Map([['home', { name: 'home', code, runtime, trustedCertificates: {} }]]),
+    runtimeTesting: { resolve: async () => ['192.168.1.50'], route: () => ({ address: '127.0.0.1', port: server.address().port }) },
+  })
+  t.after(() => session.close())
+  await Promise.race([baseline, session.closed])
+  const { calls, failedCalls, logs } = await session.status()
+  assert.deepEqual([calls.refresh, failedCalls, logs], [1, 0, []], 'the first refresh answers')
+  assert.deepEqual(updates.map(({ type }) => type), ['ready', 'catalog.complete', 'observations', 'baseline.end'])
+})
