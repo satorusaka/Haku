@@ -2,6 +2,8 @@
 
 An open-source, self-hosted platform for customizable smart displays and dashboards.
 
+**[Documentation](https://haku-docs.satorusaka.com)**
+
 ## Install
 
 Haku runs with Docker Compose, on amd64 or arm64, behind an HTTPS reverse proxy of yours. Displays need trusted HTTPS to keep working offline.
