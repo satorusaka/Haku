@@ -233,6 +233,11 @@
   @keyframes skeleton {
     to { background-position: -200% 0; }
   }
+  /* A count or other small value that arrives after its row. */
+  --animate-appear: appear 0.2s ease-out;
+  @keyframes appear {
+    from { opacity: 0; }
+  }
   /* The bar of a status badge that is still being worked out. */
   --animate-badge-busy: badge-busy 1.1s ease-in-out infinite alternate;
   @keyframes badge-busy {
