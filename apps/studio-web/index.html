@@ -18,6 +18,14 @@
       } catch {}
     </script>
     <div id="root"></div>
+    <script>
+      // The outline of Studio's top bar and sidebar until its code runs, in a browser that was signed in (styles.css, .studio-opening).
+      try {
+        if (localStorage.getItem('haku.studio.account') && !/\/(sign-in|join|setup|editor|__\w+)(\/|$)/.test(location.pathname)) {
+          document.getElementById('root').innerHTML = '<div class="studio-opening"' + (localStorage.getItem('haku.studio.sidebar') === 'collapsed' ? ' data-rail' : '') + '></div>'
+        }
+      } catch {}
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

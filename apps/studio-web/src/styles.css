@@ -222,6 +222,42 @@
   }
 }
 
+/* Pages that scroll and pages that don't are equally wide, so moving between them doesn't shift the page. */
+html:has(#main, .studio-opening) {
+  scrollbar-gutter: stable;
+}
+
+/* The strip kept for the scroll bar shows the body's background, so it dims with the page behind a dialog. */
+[data-haku-studio] {
+  transition: background-color 200ms;
+}
+[data-haku-studio]:has(#main):has([data-slot$="-backdrop"][data-open]) {
+  background-color: color-mix(in srgb, var(--haku-studio-shell-background), #000 32%);
+}
+
+/* The top bar and sidebar before Studio's code runs (index.html), at the sizes AppShell draws them. */
+.studio-opening {
+  min-height: 100dvh;
+  background: url("./shell/haku-mark.svg") 56px 16px / 24px 24px no-repeat, linear-gradient(var(--haku-studio-divider-subtle), var(--haku-studio-divider-subtle)) 0 55px / 100% 1px no-repeat,
+    linear-gradient(var(--haku-studio-shell-background), var(--haku-studio-shell-background)) 0 0 / 100% 56px no-repeat, var(--haku-studio-canvas);
+}
+@media (width >= 64rem) {
+  .studio-opening {
+    background-position: 18px 16px, 0 55px, 0 0;
+  }
+  .studio-opening::before {
+    content: "";
+    position: fixed;
+    inset: 56px auto 0 0;
+    width: 15rem;
+    border-inline-end: 1px solid var(--haku-studio-divider);
+    background: var(--sidebar);
+  }
+  .studio-opening[data-rail]::before {
+    width: 3rem;
+  }
+}
+
 @utility studio-shell-type {
   @apply font-haku antialiased;
   font-feature-settings: "ss01";

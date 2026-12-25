@@ -2,7 +2,7 @@ import { lazy, Suspense } from "react"
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router"
 import { useAuthState } from "@/api/queries"
 
-import { AuthGate } from "@/features/auth/auth-gate"
+import { AuthGate, AuthWait } from "@/features/auth/auth-gate"
 import { SignInPage } from "@/features/auth/sign-in"
 import { EditorLoading } from "@/features/editor/editor-loading"
 import { StudioShell } from "@/features/studio-shell"
@@ -37,7 +37,7 @@ function StudioIndex() {
 
 function OidcFailure() {
   const auth = useAuthState()
-  if (auth.isPending) return null
+  if (auth.isPending) return <AuthWait />
   return <Navigate to={auth.data?.account ? "/account?oidc=failed" : "/sign-in?oidc=failed"} replace />
 }
 

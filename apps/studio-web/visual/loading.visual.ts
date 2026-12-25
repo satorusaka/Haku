@@ -62,12 +62,13 @@ for (const [name, path] of Object.entries(studioPaths)) {
 test("a page whose code is on its way shows its own placeholders at once", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop-1440", "The sidebar is a sheet below 1024 px.")
   const studio = await mockStudio(page)
+  // Held from the start, because Studio downloads the other pages once it has nothing better to do.
+  let letCodeThrough = () => {}
+  const code = new Promise<void>(resolve => { letCodeThrough = resolve })
+  await page.route(/\/assets\/(spaces|people|activity|display-fleet)-[^/]+\.js$/, async route => { await code; await route.continue() })
   await page.goto("overview")
   const main = page.locator("main"), nav = page.getByRole("navigation", { name: "Main" })
   await expect(nav.getByRole("link", { name: "Displays" })).toBeVisible()
-  let letCodeThrough = () => {}
-  const code = new Promise<void>(resolve => { letCodeThrough = resolve })
-  await page.route("**/studio/assets/*.js", async route => { await code; await route.continue() })
   for (const name of ["Spaces", "People", "Activity", "Displays"]) {
     await nav.getByRole("link", { name }).click()
     await expect(main.getByRole("heading", { level: 1 })).toHaveText(name)

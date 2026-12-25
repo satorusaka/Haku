@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import { AuthMessage } from "@/features/auth/auth-gate"
+import { AuthMessage, AuthWait } from "@/features/auth/auth-gate"
 import { editorStyle } from "@/features/displays/display-settings"
 import { HouseholdDialog } from "@/features/displays/household-dialog"
 import { screenSize } from "@/features/displays/screen-labels"
@@ -54,7 +54,7 @@ const further = (a: SetupStep, b: SetupStep) => setupSteps.indexOf(a) >= setupSt
 /** /setup: the first account when there is none, else the step the Owner was on. */
 export function SetupEntry() {
   const auth = useAuthState()
-  if (auth.isPending) return <AuthMessage title="Loading Studio"><Spinner /></AuthMessage>
+  if (auth.isPending) return <AuthWait />
   if (auth.isError) return <AuthMessage title="Couldn’t reach Haku">
     <p>{problemMessage(auth.error)}</p>
     <Button variant="outline" onClick={() => void auth.refetch()}>Try again</Button>
