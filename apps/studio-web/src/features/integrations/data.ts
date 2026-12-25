@@ -31,8 +31,8 @@ export const useProviders = () => useQuery({
 })
 
 /** The provider a connection was made with. */
-export function useProvider(integration: Pick<Integration, "kind" | "extensionId">) {
-  return useProviders().data?.find(provider => provider.kind === integration.kind && provider.extensionId === (integration.extensionId ?? null))
+export function useProvider(integration: Pick<Integration, "extensionId">) {
+  return useProviders().data?.find(provider => provider.extensionId === integration.extensionId)
 }
 
 /** What uses a connection and, with a target, what would stand in for each resource (HAK-518). */

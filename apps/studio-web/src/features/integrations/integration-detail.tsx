@@ -112,7 +112,7 @@ function IntegrationContent({ integration, heading, error }: {
   const empty = listSetting ? { title: `No ${listSetting.label.toLowerCase()} yet`, action: "Open Settings", onAction: () => openTab("settings") } : undefined
   // Back from signing in at the provider's address: say how it went once, then drop it from the page's address.
   // An extension's sign-in reads its own outcome beside its Sign in button.
-  const signsInHere = integration.kind !== "extension" || provider?.signsInAtAddress === true
+  const signsInHere = provider?.signsInAtAddress === true
   const [back] = useState(() => readSignInReturn(params))
   const returned = signsInHere ? back : null
   const signedIn = returned && signInOutcome(returned, provider?.title ?? "the provider")

@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { deltasFrom, envelopeFrom, historyCapabilitiesOf, intervalsFrom, samplesFrom } from '../../../extensions/home-assistant/src/history.ts'
-import { homeAssistantHistory } from '../src/v1/modules/integrations/providers/home-assistant/history.ts'
 
-const zone = 'Asia/Singapore'
 const now = Date.parse('2026-12-17T04:00:00Z')
 const hour = 3600_000
 const temperature = { entity_id: 'sensor.living_temperature', state: '23.4', attributes: { unit_of_measurement: '°C', state_class: 'measurement' } }
@@ -71,38 +69,4 @@ test('meter deltas come from statistics; the running bucket is partial', () => {
   ] }
   const buckets = deltasFrom(result['sensor.energy'], window, now)
   assert.deepEqual(buckets.map(bucket => [bucket.delta, bucket.partial]), [[0.4, false], [0.6, false], [0.1, true]])
-})
-
-test('homeAssistantHistory asks the recorder and returns a checked report', async () => {
-  const asked = []
-  const ask = async body => {
-    asked.push(body)
-    if (body.type === 'recorder/statistics_during_period') {
-      const start = Date.parse(body.start_time)
-      return { 'sensor.energy': [{ start, end: start + hour, change: 1.25 }] }
-    }
-    const start = Date.parse(body.start_time) / 1000
-    return { [body.entity_ids[0]]: [{ s: '21', lu: start - 60 }, { s: '22', lu: start + 600 }, { s: '23', lu: start + 1800 }] }
-  }
-  const sample = await homeAssistantHistory(ask, { id: temperature.entity_id, unit: '°C', capabilities: ['sensor.number.v1', 'history.sample.v1', 'history.envelope.v1'] },
-    { kind: 'sample', window: '6h', resolution: 'raw', maxItems: 120 }, zone, now)
-  assert.equal(sample.issue, undefined)
-  assert.equal(sample.report.unit, '°C')
-  assert.deepEqual(sample.report.samples.map(item => item.value), [21, 22, 23])
-  assert.equal(asked[0].type, 'history/history_during_period')
-  assert.equal(asked[0].include_start_time_state, true)
-
-  const delta = await homeAssistantHistory(ask, { id: energy.entity_id, unit: 'kWh', capabilities: ['history.delta.v1'] },
-    { kind: 'delta', window: '24h', resolution: 'hour', maxItems: 24 }, zone, now)
-  assert.equal(delta.issue, undefined)
-  assert.equal(delta.report.buckets[0].delta, 1.25)
-  assert.equal(asked[1].period, 'hour')
-
-  const refused = await homeAssistantHistory(ask, { id: temperature.entity_id, unit: '°C', capabilities: ['history.sample.v1'] },
-    { kind: 'delta', window: '24h', resolution: 'hour', maxItems: 24 }, zone, now)
-  assert.equal(refused.issue.code, 'HISTORY_KIND')
-
-  const failing = await homeAssistantHistory(async () => { throw new Error('gone') }, { id: door.entity_id, unit: '', capabilities: ['history.state.v1'] },
-    { kind: 'state', window: '24h', resolution: 'raw', maxItems: 48 }, zone, now)
-  assert.equal(failing.issue.code, 'HISTORY_UNAVAILABLE')
 })

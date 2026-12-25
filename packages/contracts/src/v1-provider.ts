@@ -77,18 +77,12 @@ const observation = key.extend({
   reportedAt: z.iso.datetime(), availability: z.enum(['ready', 'unavailable']), capability: providerCapabilityNameSchema,
   value: report.nullable(),
 }).refine(item => (item.availability === 'unavailable') === (item.value === null))
-export const providerEventSchema = frame.extend({
-  type: z.literal('event'), key: providerResourceKeySchema, eventId: z.uuid(), occurredAt: z.iso.datetime(), name: z.literal('changed'),
-  capability: providerCapabilityNameSchema, value: report,
-})
 
 /** What a provider's session tells Haku, whether it runs in the server or in the extension sandbox. */
 export const providerFrameSchema = z.discriminatedUnion('type', [
   frame.extend({
     type: z.literal('ready'), providerInstanceId: z.uuid().toLowerCase(),
     capabilities: z.array(capabilityId).max(64).refine(distinct),
-    /** What the provider calls itself, such as a Home Assistant location's name. Studio names a new connection after it. */
-    providerName: text(80).optional(),
   }),
   frame.extend({ type: z.literal('catalog'), snapshotId: z.uuid(), batch: z.int().nonnegative(), final: z.boolean(), resources: resourceBatch }),
   frame.extend({
@@ -96,7 +90,6 @@ export const providerFrameSchema = z.discriminatedUnion('type', [
   }).refine(delta => delta.upserts.length + delta.retiredKeys.length <= providerBatchSize),
   frame.extend({ type: z.literal('observations'), observations: z.array(observation).max(providerBatchSize) }),
   frame.extend({ type: z.literal('baseline.end'), snapshotId: z.uuid() }),
-  providerEventSchema,
   frame.extend({ type: z.literal('result'), invocationId: z.uuid(), outcome: z.enum(['accepted', 'declined', 'unknown']) }),
 ])
 

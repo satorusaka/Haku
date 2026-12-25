@@ -3,9 +3,9 @@ import { randomUUID } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import test from 'node:test'
-import { homeAssistantSettings, readHomeAssistantSettings, v1ExtensionManifestSchema } from '@haku/contracts'
-import { calendarReport } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
-import { connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
+import { calendarReport } from '../../../extensions/home-assistant/src/calendar.ts'
+import { calendarDays } from '../../../extensions/home-assistant/src/settings.ts'
+import { connectHomeAssistant, zoneOf } from '../test-support/connect-home-assistant.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const address = Object.values(networkInterfaces()).flat().find(item =>
@@ -15,23 +15,12 @@ const entity = (entity_id, friendly_name, state = 'off', attributes = {}) =>
   ({ entity_id, state, attributes: { friendly_name, ...attributes }, last_updated: '2026-01-01T01:02:03Z' })
 const choices = values => JSON.stringify(values.map(value => ({ value, label: value })))
 
-test('the Home Assistant settings declaration is a valid connection declaration with safe defaults (HAK-390)', () => {
-  const connection = v1ExtensionManifestSchema.shape.connection.safeParse({ settings: homeAssistantSettings })
-  assert.equal(connection.success, true, JSON.stringify(connection.error?.issues))
-  assert.deepEqual(connection.data.settings, homeAssistantSettings)
-  const defaults = readHomeAssistantSettings(undefined)
-  assert.equal(defaults.bringIn, 'everything')
-  assert.ok(Object.values(defaults.kinds).every(Boolean))
-  assert.equal(defaults.calendarDays, 7)
-  assert.equal(readHomeAssistantSettings({ calendarDays: '31', kindLights: 'false', names: 'area' }).calendarDays, 31)
-})
-
 test('calendar read ahead takes the chosen number of days', () => {
   const now = Date.parse('2026-01-01T00:00:00Z')
   const event = start => ({ summary: 'Trip', start, end: start.replace('T09', 'T10') })
-  const result = { response: { 'calendar.home': { events: [event('2026-01-03T09:00:00Z'), event('2026-01-20T09:00:00Z')] } } }
-  assert.equal(calendarReport(result, 'calendar.home', 'Home', 'UTC', now).events.length, 1)
-  assert.equal(calendarReport(result, 'calendar.home', 'Home', 'UTC', now, 31).events.length, 2)
+  const listed = [event('2026-01-03T09:00:00Z'), event('2026-01-20T09:00:00Z')]
+  assert.equal(calendarReport(listed, 'Home', zoneOf('UTC'), now, calendarDays({ calendarDays: null })).events.length, 1)
+  assert.equal(calendarReport(listed, 'Home', zoneOf('UTC'), now, calendarDays({ calendarDays: '31' })).events.length, 2)
 })
 
 test('Home Assistant brings in what the Settings tab chooses and searches areas, labels and entities', { skip: !address, timeout: 8000 }, async t => {

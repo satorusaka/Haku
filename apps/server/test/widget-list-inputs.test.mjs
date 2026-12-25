@@ -61,7 +61,7 @@ async function server(t) {
   const display = await call('POST', '/spaces/' + spaceId + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Hall' }, 201)
   const cipher = integrationCredentialCipher(randomBytes(32))
   const source = await inV1Transaction(pool, db => registerIntegration(db, cipher,
-    { name: 'Household HA', kind: 'home-assistant', endpoint: 'http://127.0.0.1:9', credential: 'token' }, randomUUID()))
+    { name: 'Household HA', kind: 'extension', endpoint: 'haku-runtime://haku.home-assistant', credential: 'token' }, randomUUID()))
   const connection = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, source.id))
   const catalog = [
     { key: 'light.kitchen', label: 'Kitchen', capabilities: ['light.power.v1'] },

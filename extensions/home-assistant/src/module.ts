@@ -1,5 +1,5 @@
 // Home Assistant for Haku (HAK-568), over its WebSocket API. Haku says which resources are in use, and only those
-// entities are followed. The other files here say what an entity means to Haku. The built-in connection uses them too.
+// entities are followed. The other files here say what an entity means to Haku.
 import { defineRuntimeModule } from 'haku-sdk/runtime'
 import type { RuntimeCalendarAnswer, RuntimeConnectionEvent, RuntimeHistory, RuntimeReport, RuntimeSettingOption } from 'haku-sdk/runtime'
 import { calendarReport } from './calendar.ts'

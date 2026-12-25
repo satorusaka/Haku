@@ -18,7 +18,7 @@ import { hashPassword } from '../src/v1/modules/identity/password.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { applyResourceChanges, beginCatalogConnection, registerIntegration, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
 import { integrationCredentialCipher } from '../src/v1/modules/integrations/credentials.ts'
-import { connectHomeAssistant } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
+import { readBundledExtensions, syncBundledExtension } from '../src/v1/modules/extensions/bundled.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
 import { pruneExpiredAudit } from '../src/v1/modules/operations/audit.ts'
 import { createCommandStore } from '../src/v1/modules/runtime/command-store.ts'
@@ -36,6 +36,12 @@ const origin = 'https://haku.test'
 const password = 'test-local-owner-password'
 const lanAddress = Object.values(networkInterfaces()).flat().find(item =>
   item?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(item.address))?.address
+
+/** Installs the Home Assistant extension, as the server does when it starts. */
+async function homeAssistantExtension(pool) {
+  await syncBundledExtension(pool, (await readBundledExtensions()).find(({ manifest }) => manifest.id === 'haku.home-assistant'))
+  return (await pool.query("SELECT id FROM haku_v1.extensions WHERE package_key = 'haku.home-assistant'")).rows[0].id
+}
 
 test('v1 owner setup and local sessions enforce origin, scope and expiry', { skip: !database }, async (t) => {
   const suffix = randomBytes(8).toString('hex')
@@ -618,7 +624,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await request('PUT', member, { session: ownerSession })).statusCode, 204)
       const cipher = integrationCredentialCipher(randomBytes(32))
       const integration = await inV1Transaction(pool, db => registerIntegration(db, cipher, {
-        name: 'Fixture provider', kind: 'home-assistant', endpoint: 'https://ha.test', credential: 'test-only-provider-key',
+        name: 'Fixture provider', kind: 'extension', endpoint: 'haku-runtime://haku.home-assistant', credential: 'test-only-provider-key',
       }))
       const { generation } = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, integration.id))
       const sensor = { key: 'temperature', label: 'Temperature', capabilities: ['sensor.number.v1'] }
@@ -649,7 +655,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         .filter(item => item.integrationId === integration.id).length, 2)
 
       // What the Add widgets picker groups by: every connection of a provider together, for Editors too.
-      const offered = async () => (await request('GET', '/widget-integrations', { session: editorCookie })).json().items.find(item => item.id === 'home-assistant')?.capabilities
+      const offered = async () => (await request('GET', '/widget-integrations', { session: editorCookie })).json().items.find(item => item.id === 'extension')?.capabilities
       assert.deepEqual(await offered(), ['light.power.v1', 'sensor.number.v1'])
 
       const toggle = (enabled, session = ownerSession, path = catalogPath + '/' + resource.id + '/enabled', requestOrigin) =>
@@ -706,7 +712,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       skip: !lanAddress, timeout: 30000,
     }, async t => {
       const fixture = await fakeHomeAssistant(t, lanAddress)
-      const { credential, accountId } = fixture
+      const { credential } = fixture
+      const extensionId = await homeAssistantExtension(pool)
       const rotatedCredential = 'disposable-rotated-key'
       const competing = ['disposable-competing-key-a', 'disposable-competing-key-b']
       const accepted = new Set([credential, rotatedCredential, ...competing])
@@ -724,17 +731,13 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       }
       const label = 'Fixture front light'
       const [reported] = fixture.states
-      // Another account at the same address: Haku must not take its resources for this connection's.
-      const announce = other => {
-        fixture.accountId = other ?? accountId
-        fixture.states = [{ ...reported, attributes: { friendly_name: other ? 'Replacement provider' : 'Updated light' } }]
-      }
       const fixtureKey = randomBytes(32)
-      let lifecycle = createIntegrationLifecycle(pool, fixtureKey)
+      let lifecycle = createIntegrationLifecycle(pool, fixtureKey, { runtimeTesting: { relistMs: 50 } })
       let server = createV1App(() => true, false, { pool, origin, cursorKey, integrations: lifecycle })
       try {
         const endpoint = fixture.origin
-        const config = { name: 'Household lights', kind: 'home-assistant', credential, endpoint }
+        const edit = { name: 'Household lights', kind: 'extension', credential, endpoint }
+        const config = { ...edit, extensionId }
         const integrations = '/integrations'
         const owner = (method, path, payload) => request(method, path, { server, session: ownerSession, payload })
         const count = async () => (await setupDb.query('SELECT count(*)::int AS count FROM haku_v1.integrations')).rows[0].count
@@ -746,7 +749,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         assert.ok(tested.json().capabilities.includes('light.power.v1'))
         assert.equal(await count(), before)
         const wrong = { ...config, credential: 'wrong fixture credential' }
-        assert.deepEqual((await owner('POST', integrations + '/test', wrong)).json(), { result: 'invalidCredentials', capabilities: [] })
+        assert.deepEqual((await owner('POST', integrations + '/test', wrong)).json(), { result: 'invalidCredentials', capabilities: [], message: 'Home Assistant doesn’t accept this token.' })
         assert.equal((await owner('POST', integrations, wrong)).statusCode, 422)
         assert.equal(await count(), before)
         const added = await owner('POST', integrations, config)
@@ -778,9 +781,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         const [resource] = await resources()
         assert.equal(resource.label, label)
         assert.equal(resource.availability, 'ready')
-        announce()
-        fixture.stateChange(fixture.entityId, { ...fixture.states[0], last_updated: '2026-01-01T01:02:03.000002+00:00' })
-        for (let tick = 0; tick < 100 && (await resources())[0].label === label; tick++) await sleep(10)
+        fixture.states = [{ ...reported, attributes: { friendly_name: 'Updated light' } }]
+        fixture.registryChange(fixture.entityId, { name: null })
+        for (let tick = 0; tick < 200 && (await resources())[0].label === label; tick++) await sleep(10)
         assert.equal((await resources())[0].label, 'Updated light')
         const report = (await owner('GET', path)).json()
         assert.ok(report.lastGoodAt)
@@ -798,25 +801,22 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         assert.equal((await owner('PUT', path + '/enabled', { enabled: true })).statusCode, 200)
         const second = await ready(first)
         assert.equal((await resources())[0].id, resource.id)
+        // After a drop the extension signs in again by itself, so the connection's generation stays.
+        usedToken = undefined
         fixture.disconnect()
-        const retried = await ready(second)
+        for (let tick = 0; tick < 200 && (!usedToken || (await resources())[0].availability !== 'ready'); tick++) await sleep(20)
+        assert.equal(usedToken, credential)
+        assert.equal(await currentGeneration(), second)
         assert.equal((await resources())[0].id, resource.id)
 
         const credentialPath = path + '/credential'
         assert.equal((await request('PUT', credentialPath, { server, session: editorCookie, payload: { credential: rotatedCredential } })).statusCode, 403)
         assert.equal((await owner('PUT', credentialPath, { credential: wrong.credential })).statusCode, 422)
-        const replacementId = randomUUID().replaceAll('-', '')
-        announce(replacementId)
-        const different = await owner('PUT', credentialPath, { credential: rotatedCredential })
-        assert.equal(different.statusCode, 409, different.body)
-        assert.equal(different.json().code, 'PROVIDER_CHANGED')
-        assert.equal(await currentGeneration(), retried)
-        announce()
         assert.equal((await owner('PUT', credentialPath, { credential: rotatedCredential })).statusCode, 200)
-        const rotated = await ready(retried)
+        const rotated = await ready(second)
         assert.equal(usedToken, rotatedCredential)
         assert.equal((await resources())[0].id, resource.id)
-        assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, retried, 999, {
+        assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, second, 999, {
           upserts: [], retiredKeys: [fixture.registryId],
         })), false)
 
@@ -826,13 +826,13 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         assert.equal(rotations.find(response => response.statusCode === 409).json().code, 'INTEGRATION_CHANGED')
         const competed = await ready(rotated)
         assert.notEqual(usedToken, rotatedCredential)
-        assert.equal((await owner('PUT', path, { ...config, name: 'Renamed lights', credential: usedToken })).json().name, 'Renamed lights')
+        assert.equal((await owner('PUT', path, { ...edit, name: 'Renamed lights', credential: usedToken })).json().name, 'Renamed lights')
         const renamed = await ready(competed)
         const connectionPath = path + '/connection'
         assert.equal((await request('GET', connectionPath, { server, session: editorCookie })).statusCode, 403)
         const { settings: _settings, ...connection } = (await owner('GET', connectionPath)).json()
-        assert.deepEqual(connection, { id: integration.id, name: 'Renamed lights', kind: 'home-assistant', endpoint, signedIn: false })
-        const { credential: _kept, ...withoutCredential } = config
+        assert.deepEqual(connection, { id: integration.id, name: 'Renamed lights', kind: 'extension', endpoint, signedIn: false })
+        const { credential: _kept, ...withoutCredential } = edit
         const nameOnly = await owner('PUT', path, { ...withoutCredential, name: 'Kitchen lights' })
         assert.equal(nameOnly.statusCode, 200, nameOnly.body)
         assert.equal(nameOnly.json().name, 'Kitchen lights')
@@ -844,21 +844,12 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         assert.equal(moved.json().code, 'INTEGRATION_CREDENTIAL_REQUIRED')
         assert.equal((await owner('GET', connectionPath)).json().endpoint, endpoint)
 
-        announce(replacementId)
-        assert.equal((await owner('POST', path + '/reconnect')).statusCode, 202)
-        for (let tick = 0; tick < 100 && (await owner('GET', path)).json().status !== 'incompatible'; tick++) await sleep(20)
-        assert.equal((await owner('GET', path)).json().status, 'incompatible')
-        assert.deepEqual((await resources())[0], { ...resource, label: 'Updated light', availability: 'stale' })
-        announce()
-        assert.equal((await owner('POST', path + '/reconnect')).statusCode, 202)
-        const restored = await ready(renamed)
-
         await lifecycle.close()
         await server.close()
-        lifecycle = createIntegrationLifecycle(pool, fixtureKey)
+        lifecycle = createIntegrationLifecycle(pool, fixtureKey, { runtimeTesting: { relistMs: 50 } })
         server = createV1App(() => true, false, { pool, origin, cursorKey, integrations: lifecycle })
         await lifecycle.start()
-        await ready(restored)
+        await ready(renamed)
         assert.equal((await resources())[0].id, resource.id)
         assert.ok((await owner('GET', integrations)).json().items.some(item => item.id === integration.id && item.enabled))
       } finally {
@@ -867,7 +858,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       }
     })
 
-    await t.test('Home Assistant enrollment and reports are scoped to the authenticated account and registered lights', {
+    await t.test('Home Assistant enrollment and reports reach health, snapshots and streams', {
       skip: !lanAddress, timeout: 30000,
     }, async t => {
       const fixture = await fakeHomeAssistant(t, lanAddress)
@@ -879,44 +870,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         }
         assert.fail('Home Assistant fixture did not reach its expected state.')
       }
-      const updates = []
-      t.mock.timers.enable({ apis: ['setInterval'] })
-      const direct = await connectHomeAssistant({
-        endpoint: fixture.origin, credential: fixture.credential, generation: randomUUID(),
-      }, async update => { updates.push(update) })
-      try {
-        await waitFor(() => updates.some(update => update.type === 'baseline.end'))
-        assert.deepEqual(updates[1].resources, [{
-          key: fixture.registryId, label: 'Fixture front light', capabilities: ['light.control.v1', 'light.power.v1', 'control.power.v1', 'history.state.v1'], icon: 'lightbulb',
-        }])
-        assert.equal(updates[2].baseline, true)
-        const power = update => update.observations.find(observation => observation.capability === 'light.power.v1')
-        assert.deepEqual(power(updates[2]).value, { isOn: false })
-        const first = fixture.states[0]
-        fixture.stateChange(fixture.entityId, { ...first, last_updated: '2026-01-01T01:02:03.000003+00:00', state: 'on' })
-        const live = await waitFor(() => updates.find(update => update.type === 'observations' && !update.baseline))
-        assert.deepEqual(power(live).value, { isOn: true })
-        const count = updates.length
-        fixture.stateChange(fixture.entityId, { ...first, last_updated: '2026-01-01T01:02:03.000002+00:00', state: 'off' })
-        fixture.stateChange(fixture.entityId, { ...first, last_updated: '2026-01-01T01:02:03.000004+00:00', state: 'unavailable' })
-        await waitFor(() => updates.length > count)
-        assert.equal(updates.length, count + 1)
-        assert.deepEqual(power(updates.at(-1)), {
-          key: fixture.registryId, capability: 'light.power.v1', reportedAt: '2026-01-01T01:02:03.000004Z',
-          availability: 'unavailable', value: null,
-        })
-        fixture.states = [{ ...first, last_updated: '2026-01-01T01:02:03.000004Z', state: 'unavailable' }]
-        t.mock.timers.tick(20000)
-        await waitFor(() => updates.length > count + 1)
-        assert.deepEqual(power(updates.at(-1)), power(updates.at(-2)))
-        fixture.states = [first]
-      } finally {
-        direct.close()
-        assert.equal(await direct.closed, 'stopped')
-        t.mock.timers.reset()
-      }
-
-      const lifecycle = createIntegrationLifecycle(pool, randomBytes(32))
+      const extensionId = await homeAssistantExtension(pool)
+      const lifecycle = createIntegrationLifecycle(pool, randomBytes(32), { runtimeTesting: { relistMs: 50 } })
       const commands = createRuntimeCommands(pool, lifecycle, () => assert.fail('Display command worker failed.'))
       const server = createV1App(() => true, false, {
         pool, origin, cursorKey, integrations: lifecycle, commands, serverVersion: 'v1.0.0-test',
@@ -925,17 +880,16 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       try {
         await commands.start()
         const owner = (method, path, payload) => request(method, path, { server, session: ownerSession, payload })
-        const configuration = { name: 'Fixture HA', kind: 'home-assistant', endpoint: fixture.origin, credential: fixture.credential }
+        const configuration = { name: 'Fixture HA', kind: 'extension', extensionId, endpoint: fixture.origin, credential: fixture.credential }
         const denied = await owner('POST', '/integrations/test', { ...configuration, credential: 'bad fixture key' })
-        assert.deepEqual(denied.json(), { result: 'invalidCredentials', capabilities: [] })
-        // Adding tests first and says why it failed; left unnamed, the connection takes Home Assistant's location name.
+        assert.deepEqual(denied.json(), { result: 'invalidCredentials', capabilities: [], message: 'Home Assistant doesn’t accept this token.' })
+        // Adding tests first and says why it failed; left unnamed, the connection takes the extension's name.
         const refused = await owner('POST', '/integrations', { ...configuration, credential: 'bad fixture key' })
         assert.deepEqual([refused.statusCode, refused.json().code, refused.json().testResult], [422, 'INTEGRATION_TEST_FAILED', 'invalidCredentials'])
-        fixture.locationName = 'Fixture Home'
         const { name: _name, ...unnamed } = configuration
         const enrolled = await owner('POST', '/integrations', unnamed)
         assert.equal(enrolled.statusCode, 201, enrolled.body)
-        assert.equal(enrolled.json().name, 'Home Assistant · Fixture Home')
+        assert.equal(enrolled.json().name, 'Home Assistant')
         const path = '/integrations/' + enrolled.json().id
         const available = async state => waitFor(async () => (await owner('GET', path)).json().status === state)
         await available('ready')
@@ -963,13 +917,10 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         assert.equal((await resources()).length, 1)
         assert.equal(resource.label, 'Fixture front light')
         assert.equal(resource.availability, 'ready')
-        fixture.stateChange(fixture.entityId, { ...fixture.states[0], last_updated: '2026-01-01T01:02:03.000002Z',
-          attributes: { friendly_name: 'Updated fixture light' } })
-        await waitFor(async () => (await resources())[0]?.label === 'Updated fixture light')
         const renamedEntity = 'light.fixture_renamed'
         fixture.states = [{ ...fixture.states[0], entity_id: renamedEntity, attributes: { friendly_name: 'Renamed fixture light' } }]
         fixture.registry = fixture.registry.map(entry => entry.entity_id === fixture.entityId ? { ...entry, entity_id: renamedEntity } : entry)
-        fixture.stateChange(fixture.entityId, null)
+        fixture.registryChange(renamedEntity, { entity_id: fixture.entityId })
         await waitFor(async () => (await resources())[0]?.label === 'Renamed fixture light')
         await available('ready')
         assert.equal((await resources())[0].id, resource.id)
@@ -1189,14 +1140,14 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const uncertain = commandRequest(false)
           assert.equal((await send(uncertain)).statusCode, 202)
           assert.equal((await live.wait(frame => frame.type === 'command.result' && frame.commandId === uncertain.commandId)).outcome, 'unknown')
-          assert.equal((await send(commandRequest(false))).json().code, 'RESOURCE_UNAVAILABLE')
           fixture.serviceReply = () => ({ success: true, result: {} })
           fixture.stateChange(renamedEntity, { ...fixture.states[0], state: 'on', last_updated: '2026-01-01T01:02:03.000006Z' })
           await waitFor(async () => (await snapshot()).json().widgets[0].inputs.device.availability === 'ready')
           const different = commandRequest(false)
           assert.equal((await send(different)).statusCode, 202)
           await waitFor(() => fixture.serviceCalls.length === 4)
-          fixture.stateChange(renamedEntity, { ...fixture.states[0], state: 'on', last_updated: '2026-01-01T01:02:03.000007Z' })
+          // The light reports something else, and is still on.
+          fixture.stateChange(renamedEntity, { ...fixture.states[0], state: 'on', last_updated: '2026-01-01T01:02:03.000007Z', attributes: { ...fixture.states[0].attributes, brightness: 120 } })
           const differentNotice = await waitFor(() => live.frames.find(frame =>
             frame.type === 'command.result' && frame.commandId === different.commandId), 650)
           assert.equal(differentNotice.outcome, 'different')
@@ -1250,7 +1201,11 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await result(startCommand.commandId)).statusCode, 410)
           assert.equal((await result(startCommand.commandId, renewed)).statusCode, 404)
           assert.equal((await owner('PUT', share, { enabled: true })).statusCode, 200)
-          assert.deepEqual((await snapshot(renewed)).json().widgets[0].availableActions, [{ inputKey: 'device', action: 'setLevel' }, { inputKey: 'device', action: 'setPower' }])
+          // The extension hears that the light is used again, and reports it.
+          assert.deepEqual(await waitFor(async () => {
+            const { availableActions } = (await snapshot(renewed)).json().widgets[0]
+            return availableActions.length && availableActions
+          }), [{ inputKey: 'device', action: 'setLevel' }, { inputKey: 'device', action: 'setPower' }])
           const invalid = connect(renewed)
           assert.equal((await invalid.wait(frame => frame.type === 'sync')).revisionId, revisionId)
           const policyClose = once(invalid.socket, 'close')
@@ -1371,11 +1326,6 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await setupDb.query('SELECT 1 FROM haku_v1.runtime_commands WHERE command_id = $1', [unsent.commandId])).rowCount, 0)
         })
 
-        fixture.accountId = randomUUID().replaceAll('-', '')
-        assert.equal((await owner('PUT', path + '/credential', { credential: configuration.credential })).json().code, 'PROVIDER_CHANGED')
-        assert.equal((await owner('POST', path + '/reconnect')).statusCode, 202)
-        await available('incompatible')
-        assert.equal((await resources())[0].id, resource.id)
       } finally {
         await commands.close()
         await lifecycle.close()
@@ -1489,7 +1439,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
 
       const cipher = integrationCredentialCipher(randomBytes(32))
       const integration = await inV1Transaction(pool, db => registerIntegration(db, cipher, {
-        name: 'Binding fixture', kind: 'home-assistant', endpoint: 'https://fixture.test', credential: 'test-only-provider-key',
+        name: 'Binding fixture', kind: 'extension', endpoint: 'haku-runtime://haku.home-assistant', credential: 'test-only-provider-key',
       }))
       const { generation } = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, integration.id))
       const lifecycle = createIntegrationLifecycle(pool, randomBytes(32))

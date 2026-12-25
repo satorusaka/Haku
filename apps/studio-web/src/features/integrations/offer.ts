@@ -23,10 +23,10 @@ export function useOffers(): (provider: IntegrationProvider) => Offer {
   return useMemo(() => {
     const entries = catalog && [...catalog.values()].filter(entry => !entry.preset)
     return provider => {
-      const live = connected?.find(item => item.id === (provider.extensionId ?? provider.kind))
+      const live = connected?.find(item => item.id === provider.extensionId)
       const capabilities = [...new Set([...provider.capabilities, ...live?.capabilities ?? []])]
       const photos = provider.photos || Boolean(live?.photos)
-      const fits = entries?.filter(entry => worksWith(entry, { id: provider.extensionId ?? provider.kind, title: provider.title, icon: null, iconUrl: null, capabilities, photos }))
+      const fits = entries?.filter(entry => worksWith(entry, { id: provider.extensionId, title: provider.title, icon: null, iconUrl: null, capabilities, photos }))
         .sort((first, second) => Number(!first.extension) - Number(!second.extension) || place(first) - place(second))
       const own = fits?.filter(entry => entry.extension).map(entry => entry.manifest) ?? []
       return { kinds: kindsWith([...capabilities, ...inputsOf(own)], photos), widgets: fits?.map(entry => entry.manifest) }

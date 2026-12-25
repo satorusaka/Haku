@@ -11,8 +11,6 @@ const reportedAt = '2026-01-01T12:00:00Z'
 const ready = { type: 'ready', providerInstanceId: randomUUID(), capabilities: [...light.capabilities, ...sensor.capabilities] }
 const catalog = { type: 'catalog', snapshotId, batch: 0, final: true, resources: [light, sensor] }
 const observation = { key: light.key, capability: 'light.power.v1', reportedAt, availability: 'ready', value: { isOn: true } }
-const event = { type: 'event', key: light.key, capability: observation.capability, name: 'changed',
-  eventId: randomUUID(), occurredAt: reportedAt, value: { isOn: true } }
 
 test('provider schemas validate capability names and bounded values', () => {
   const frame = body => providerFrameSchema.safeParse({ seq: 1, ...body }).success
@@ -40,11 +38,9 @@ test('provider schemas validate capability names and bounded values', () => {
   assert.equal(accepts({ ...observation, availability: 'unavailable' }), false)
   assert.equal(accepts({ ...observation, value: 'on' }), false, 'a report is an object')
   assert.equal(accepts({ ...observation, capability: 'sensor.number.v1', value: { value: 23.5, unit: '°C' } }), true)
-  assert.equal(frame(event), true)
-  assert.equal(frame({ ...event, name: 'unknown' }), false)
 })
 
-test('provider ingress assembles a complete catalog before baseline and live events', () => {
+test('provider ingress assembles a complete catalog before baseline and live reports', () => {
   const { accept } = createProviderIngress()
   assert.equal(accept(ready).type, 'ready')
   assert.equal(accept({ ...catalog, final: false, resources: [light] }), null)
@@ -54,9 +50,8 @@ test('provider ingress assembles a complete catalog before baseline and live eve
   assert.equal(accept(observations).baseline, true)
   assert.equal(accept({ type: 'baseline.end', snapshotId }).type, 'baseline.end')
   assert.equal(accept(observations).baseline, false)
-  assert.equal(accept(event).type, 'event')
   assert.equal(accept({ type: 'resources.changed', upserts: [], retiredKeys: [light.key] }).type, 'resources.changed')
-  assert.throws(() => accept(event), /unknown resource capability/)
+  assert.throws(() => accept(observations), /unknown resource capability/)
 })
 
 test('provider ingress checks reports against the capability schema and leaves out unsupported capabilities', () => {
@@ -88,10 +83,6 @@ test('provider ingress checks reports against the capability schema and leaves o
   assert.deepEqual(batch.observations.map(item => item.value), [{ total: 12 }])
   assert.equal(rejected, 3, 'invalid reports are counted; unsupported ones are only left out')
   accept({ type: 'baseline.end', snapshotId })
-  const change = value => ({ ...event, key: 'graph', capability: 'example.github.contributions.v1', eventId: randomUUID(), value })
-  assert.equal(accept(change({ total: 13 })).type, 'event')
-  assert.equal(accept(change({ total: 'many' })), null)
-  assert.equal(rejected, 4)
   const delta = accept({ type: 'resources.changed', upserts: [{ ...graph, capabilities: ['example.other.feed.v1'] }], retiredKeys: [] })
   assert.deepEqual([delta.upserts, delta.retiredKeys], [[], ['graph']], 'a resource left without a served capability is retired')
 })
@@ -112,7 +103,6 @@ test('provider ingress rejects incomplete, malformed, oversized and out-of-order
   bad(ingress(ready), { ...catalog, resources: [light, light] }, /duplicate resource keys/)
   bad(ingress({ ...ready, capabilities: [] }), catalog, /has not advertised/)
   bad(ingress(ready), { type: 'observations', observations: [observation] }, /complete catalog/)
-  bad(ingress(ready, catalog), event, /complete baseline/)
   bad(ingress(ready, catalog), { type: 'baseline.end', snapshotId: randomUUID() }, /match the completed catalog/)
   bad(ingress(ready, catalog), { type: 'resources.changed', upserts: [light], retiredKeys: [] }, /complete baseline/)
 

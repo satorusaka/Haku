@@ -109,8 +109,10 @@ try {
   // Studio opens on Overview once guided setup is over.
   await api('/setup/finish', 'POST', undefined, 204)
   const { items: [{ id: spaceId }] } = await (await api('/spaces')).json()
+  const { items: providers } = await (await api('/integration-providers')).json()
+  const { extensionId } = providers.find(item => item.title === 'Home Assistant')
   const connection = await (await api('/integrations', 'POST', {
-    name: 'Simulated provider', endpoint: provider.origin, kind: 'home-assistant', credential: provider.credential,
+    name: 'Simulated provider', endpoint: provider.origin, kind: 'extension', extensionId, credential: provider.credential,
     allowDeviceControl: false,
   }, 201)).json()
   assert.equal(connection.allowDeviceControl, false)

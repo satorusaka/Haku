@@ -161,9 +161,9 @@ export function AddressListCard({ integration, setting, provider, stored, widget
           onChoose={(kind, from) => start({ kind, account }, from)} />)}
       </ul>
     </RuledSection>}
-    {change?.kind === "add" && <AddressDialog {...dialog} setting={setting} extensionId={provider.extensionId ?? ""} accounts={accounts} room={max - items.length}
+    {change?.kind === "add" && <AddressDialog {...dialog} setting={setting} extensionId={provider.extensionId} accounts={accounts} room={max - items.length}
       save={added => commit(items, added)} />}
-    {change?.kind === "replace" && <AddressDialog {...dialog} setting={setting} extensionId={provider.extensionId ?? ""}
+    {change?.kind === "replace" && <AddressDialog {...dialog} setting={setting} extensionId={provider.extensionId}
       replacing={change.item.label} save={([next]) => replaceItem(change.item.id, { url: next && !("kind" in next) ? next.url : undefined })} />}
     {change?.kind === "rename" && <RenameDialog {...dialog} item={change.item} save={label => replaceItem(change.item.id, { label })} />}
     {change?.kind === "remove" && <RemoveDialog {...dialog} label={change.item.label}

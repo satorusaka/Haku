@@ -2,7 +2,6 @@ import type { LookupAddress } from 'node:dns'
 import { lookup } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
 import type { LookupFunction } from 'node:net'
-import { WebSocket } from 'ws'
 
 const connectDeadlineMs = 5000
 const lan = new BlockList()
@@ -33,28 +32,16 @@ export type SocketOptions = {
 }
 
 export class EndpointError extends Error {
-  readonly reason: 'invalidEndpoint' | 'restrictedEndpoint' | 'unreachable'
+  readonly reason: 'restrictedEndpoint' | 'unreachable'
 
   constructor(reason: EndpointError['reason']) {
     const messages = {
-      invalidEndpoint: 'The address is invalid.',
       restrictedEndpoint: 'The address does not meet the connection policy.',
       unreachable: 'The address could not be reached.',
     }
     super(messages[reason])
     this.reason = reason
   }
-}
-
-/** The WebSocket address of a Home Assistant at `endpoint`. */
-function socketUrl(endpoint: string) {
-  if (endpoint.length > 2048 || /[\p{Cc}\s]/u.test(endpoint)) throw new EndpointError('invalidEndpoint')
-  const url = URL.parse(endpoint)
-  if (!url?.hostname || url.username || url.password || url.search || url.hash) throw new EndpointError('invalidEndpoint')
-  if (!['http:', 'https:'].includes(url.protocol)) throw new EndpointError('invalidEndpoint')
-  url.pathname = url.pathname.replace(/\/?$/, '/api/websocket')
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-  return url
 }
 
 function allowedAddress(address: LookupAddress, privateOnly: boolean) {
@@ -83,16 +70,6 @@ async function resolveAll(hostname: string, resolver: NonNullable<SocketOptions[
   }
 }
 
-export async function resolveHomeAssistantSocket(endpoint: string, options: SocketOptions = {}) {
-  const url = socketUrl(endpoint)
-  const hostname = url.hostname.replace(/^\[|\]$/g, '')
-  const privateOnly = url.protocol === 'ws:'
-  const addresses = await resolveAll(hostname, options.lookupAll ?? (name => lookup(name, { all: true })))
-  if (!addresses.length) throw new EndpointError('unreachable')
-  if (addresses.some(address => !allowedAddress(address, privateOnly))) throw new EndpointError('restrictedEndpoint')
-  return { url, hostname, address: addresses[0] }
-}
-
 export async function resolveHttpDestination(url: URL, privateEndpoint: boolean, options: SocketOptions = {}) {
   const hostname = url.hostname.replace(/^\[|\]$/g, '')
   if (privateEndpoint ? !isIP(hostname) || !['http:', 'https:'].includes(url.protocol) : url.protocol !== 'https:') {
@@ -111,19 +88,6 @@ export async function resolveHttpDestination(url: URL, privateEndpoint: boolean,
   return pinnedLookup(hostname, addresses[0])
 }
 
-/**
- * A URL on a Home Assistant endpoint, checked under the same address policy as its WebSocket, with a lookup pinned to
- * the checked address. `path` is joined to the endpoint's own path.
- */
-export async function resolveHomeAssistantHttp(endpoint: string, path: string, search: string, options: SocketOptions = {}) {
-  const { url: socket, hostname, address } = await resolveHomeAssistantSocket(endpoint, options)
-  const url = new URL(socket)
-  url.protocol = socket.protocol === 'wss:' ? 'https:' : 'http:'
-  url.pathname = socket.pathname.replace(/\/api\/websocket$/, '') + path
-  url.search = search
-  return { url, lookup: pinnedLookup(hostname, address) }
-}
-
 function pinnedLookup(hostname: string, address: LookupAddress): LookupFunction {
   return (host, request, done) => {
     if (host !== hostname) {
@@ -133,30 +97,4 @@ function pinnedLookup(hostname: string, address: LookupAddress): LookupFunction 
     if (request.all) done(null, [address])
     else done(null, address.address, address.family)
   }
-}
-
-// Construct the socket after checking its resolved addresses. Attach transport listeners
-// immediately after awaiting this function. The socket has not completed its handshake yet.
-export async function dialHomeAssistantSocket(endpoint: string, options: SocketOptions = {}) {
-  const deadline = performance.now() + connectDeadlineMs
-  const { url, hostname, address } = await resolveHomeAssistantSocket(endpoint, options)
-  const remaining = Math.floor(deadline - performance.now())
-  if (remaining <= 0) throw new EndpointError('unreachable')
-  // Use a fresh direct connection and keep the configured hostname for Host and TLS verification.
-  const socketOptions = {
-    agent: false as const,
-    lookup: pinnedLookup(hostname, address),
-    family: address.family,
-    followRedirects: false,
-    rejectUnauthorized: true,
-    handshakeTimeout: remaining,
-    perMessageDeflate: false,
-    maxPayload: 8 * 1024 * 1024,
-  }
-  const socket = new WebSocket(url, socketOptions)
-  const timer = setTimeout(() => socket.terminate(), remaining)
-  timer.unref()
-  socket.once('open', () => clearTimeout(timer))
-  socket.once('close', () => clearTimeout(timer))
-  return socket
 }

@@ -2626,7 +2626,7 @@
             "$ref": "#/components/responses/Problem422"
           }
         },
-        "description": "Owner only. Nothing is saved. With extensionId, key and value: checks an address typed for an address setting that the extension’s runtime module reaches as a local device, under the same rules as the module’s requests, then opens a connection to it (422 ADDRESS_NOT_TESTABLE for any other setting). With kind and endpoint: checks a Home Assistant address under the connection policy and opens its WebSocket without a token; detail carries its version.",
+        "description": "Owner only. Nothing is saved. With extensionId, key and value: checks an address typed for an address setting that the extension’s runtime module reaches as a local device, under the same rules as the module’s requests, then opens a connection to it (422 ADDRESS_NOT_TESTABLE for any other setting). With extensionId and endpoint: does the same for the address the extension connects at.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2661,14 +2661,13 @@
                     "type": "object",
                     "additionalProperties": false,
                     "required": [
-                      "kind",
+                      "extensionId",
                       "endpoint"
                     ],
                     "properties": {
-                      "kind": {
-                        "enum": [
-                          "home-assistant"
-                        ]
+                      "extensionId": {
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "endpoint": {
                         "type": "string",
@@ -9048,7 +9047,7 @@
             "$ref": "#/components/responses/Problem503"
           }
         },
-        "description": "How a connection signs in (HAK-510): strategy home-assistant, oauth or device; provider, host, scopes, the redirect URI to register (OAuth only), whether it is signed in, whether Revoke applies, and the device sign-in waiting for the Owner or its outcome. Null when the connection has no sign-in; API keys and tokens are secret settings. Owner only."
+        "description": "How a connection signs in (HAK-510): strategy oauth or device; provider, host, scopes, the redirect URI to register (OAuth only), whether it is signed in, whether Revoke applies, and the device sign-in waiting for the Owner or its outcome. Null when the connection has no sign-in; API keys and tokens are secret settings. Owner only."
       },
       "post": {
         "operationId": "startIntegrationSignIn",
@@ -9419,7 +9418,7 @@
             "$ref": "#/components/responses/Problem422"
           }
         },
-        "description": "Owner only. Checks the address against the Home Assistant connection policy (422 INTEGRATION_TEST_FAILED with testResult otherwise) and returns Home Assistant's login page on that address: client_id is Haku's origin, redirect_uri is the callback on the same origin, so nothing is registered in Home Assistant, with PKCE (S256) and a single-use state that expires in 10 minutes. Studio sends the Owner's browser there, so the browser must reach the address too. 409 PROVIDER_CHANGED when integrationId isn't a Home Assistant connection; 429 TOO_MANY_SIGN_INS. Signing an existing connection in again uses /api/v1/integrations/{integrationId}/sign-in (HAK-510).",
+        "description": "Owner only. For an extension whose Owner signs in at the address they type, such as Home Assistant. Checks the address under the extension's rules (422 INTEGRATION_TEST_FAILED with testResult otherwise) and returns the login page there: client_id is Haku's origin, redirect_uri is the callback on the same origin, so nothing is registered with the provider, with PKCE (S256) and a single-use state that expires in 10 minutes. Studio sends the Owner's browser there, so the browser must reach the address too. 429 TOO_MANY_SIGN_INS. Signing an existing connection in again uses /api/v1/integrations/{integrationId}/sign-in (HAK-510).",
         "requestBody": {
           "required": true,
           "content": {
@@ -9428,28 +9427,25 @@
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
-                  "provider",
+                  "extensionId",
                   "endpoint"
                 ],
                 "properties": {
-                  "provider": {
+                  "extensionId": {
                     "type": "string",
-                    "enum": [
-                      "home-assistant"
-                    ],
-                    "description": "Only Home Assistant signs in before its connection exists."
+                    "format": "uuid"
                   },
                   "endpoint": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 2048,
-                    "description": "The Home Assistant base URL, as for a Home Assistant integration."
+                    "description": "The address to connect to."
                   },
                   "name": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 120,
-                    "description": "A name for a new connection. Left out, it is named after Home Assistant's location."
+                    "description": "A name for the new connection. Left out, it is named after its extension."
                   },
                   "allowDeviceControl": {
                     "type": "boolean",
@@ -14152,159 +14148,87 @@
         ]
       },
       "IntegrationTestRequest": {
-        "oneOf": [
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "name": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 120
-              },
-              "kind": {
-                "const": "home-assistant"
-              },
-              "endpoint": {
-                "type": "string",
-                "format": "uri",
-                "maxLength": 2048
-              },
-              "credential": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              }
-            },
-            "required": [
-              "name",
-              "kind",
-              "endpoint",
-              "credential"
-            ]
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
           },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "name": {
+          "kind": {
+            "const": "extension"
+          },
+          "endpoint": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048
+          },
+          "credential": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "The token Home Assistant asks for. Leave it out for a haku-runtime:// endpoint, which runs an installed extension's code on the server and has no token (ADR-041)."
+          },
+          "extensionId": {
+            "anyOf": [
+              {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 120
+                "format": "uuid"
               },
-              "kind": {
-                "enum": [
-                  "extension"
-                ]
-              },
-              "endpoint": {
-                "type": "string",
-                "format": "uri",
-                "maxLength": 2048
-              },
-              "credential": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096,
-                "description": "The token Home Assistant asks for. Leave it out for a haku-runtime:// endpoint, which runs an installed extension's code on the server and has no token (ADR-041)."
-              },
-              "extensionId": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "The installed extension this connection runs, whose capabilities it can provide. Fixed for the connection's life."
-              },
-              "settings": {
-                "type": "object",
-                "maxProperties": 24,
-                "propertyNames": {
-                  "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
-                },
-                "additionalProperties": {
-                  "type": "string",
-                  "maxLength": 16384
-                },
-                "description": "Values for the settings the extension declares in its manifest's connection.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
+              {
+                "type": "null"
               }
+            ],
+            "description": "The installed extension this connection runs, whose capabilities it can provide. Fixed for the connection's life."
+          },
+          "settings": {
+            "type": "object",
+            "maxProperties": 24,
+            "propertyNames": {
+              "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
             },
-            "required": [
-              "name",
-              "kind",
-              "endpoint"
-            ]
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 16384
+            },
+            "description": "Values for the settings the extension declares in its manifest's connection.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
           }
+        },
+        "required": [
+          "name",
+          "kind",
+          "endpoint"
         ]
       },
       "IntegrationConfig": {
-        "oneOf": [
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "name": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 120
-              },
-              "kind": {
-                "const": "home-assistant"
-              },
-              "endpoint": {
-                "type": "string",
-                "format": "uri",
-                "maxLength": 2048
-              },
-              "credential": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              }
-            },
-            "required": [
-              "name",
-              "kind",
-              "endpoint",
-              "credential"
-            ]
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
           },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "name": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 120
-              },
-              "kind": {
-                "enum": [
-                  "extension"
-                ]
-              },
-              "endpoint": {
-                "type": "string",
-                "format": "uri",
-                "maxLength": 2048
-              },
-              "credential": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              }
-            },
-            "required": [
-              "name",
-              "kind",
-              "endpoint",
-              "credential"
-            ]
+          "kind": {
+            "const": "extension"
+          },
+          "endpoint": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048
+          },
+          "credential": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
           }
+        },
+        "required": [
+          "name",
+          "kind",
+          "endpoint",
+          "credential"
         ]
       },
       "Integration": {
@@ -14322,10 +14246,7 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "home-assistant",
-              "extension"
-            ]
+            "const": "extension"
           },
           "enabled": {
             "type": "boolean"
@@ -14366,7 +14287,7 @@
                 "type": "null"
               }
             ],
-            "description": "The installed extension this connection runs (ADR-031). Null for Home Assistant."
+            "description": "The installed extension this connection runs (ADR-031)."
           },
           "rejectedReports": {
             "type": "integer",
@@ -15688,103 +15609,62 @@
         ]
       },
       "IntegrationCreate": {
-        "oneOf": [
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "name": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 120,
-                "description": "Optional. Left out, the connection is named after its provider: \"Home Assistant · <location name>\", the name an extension’s module gives, or the extension’s title."
-              },
-              "kind": {
-                "const": "home-assistant"
-              },
-              "endpoint": {
-                "type": "string",
-                "format": "uri",
-                "maxLength": 2048
-              },
-              "credential": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "allowDeviceControl": {
-                "type": "boolean",
-                "default": true,
-                "description": "Allow device control from the start. Defaults to true."
-              }
-            },
-            "required": [
-              "kind",
-              "endpoint",
-              "credential"
-            ]
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Optional. Left out, the connection is named after its extension."
           },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "name": {
+          "kind": {
+            "const": "extension"
+          },
+          "endpoint": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048
+          },
+          "credential": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "The token Home Assistant asks for. Leave it out for a haku-runtime:// endpoint, which runs an installed extension's code on the server and has no token (ADR-041)."
+          },
+          "allowDeviceControl": {
+            "type": "boolean",
+            "default": true,
+            "description": "Allow device control from the start. Defaults to true."
+          },
+          "extensionId": {
+            "anyOf": [
+              {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 120,
-                "description": "Optional. Left out, the connection is named after its provider: \"Home Assistant · <location name>\", the name an extension’s module gives, or the extension’s title."
+                "format": "uuid"
               },
-              "kind": {
-                "enum": [
-                  "extension"
-                ]
-              },
-              "endpoint": {
-                "type": "string",
-                "format": "uri",
-                "maxLength": 2048
-              },
-              "credential": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096,
-                "description": "The token Home Assistant asks for. Leave it out for a haku-runtime:// endpoint, which runs an installed extension's code on the server and has no token (ADR-041)."
-              },
-              "allowDeviceControl": {
-                "type": "boolean",
-                "default": true,
-                "description": "Allow device control from the start. Defaults to true."
-              },
-              "extensionId": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "The installed extension this connection runs, whose capabilities it can provide. Fixed for the connection's life."
-              },
-              "settings": {
-                "type": "object",
-                "maxProperties": 24,
-                "propertyNames": {
-                  "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
-                },
-                "additionalProperties": {
-                  "type": "string",
-                  "maxLength": 16384
-                },
-                "description": "Values for the settings the extension declares in its manifest's connection.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
+              {
+                "type": "null"
               }
+            ],
+            "description": "The installed extension this connection runs, whose capabilities it can provide. Fixed for the connection's life."
+          },
+          "settings": {
+            "type": "object",
+            "maxProperties": 24,
+            "propertyNames": {
+              "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
             },
-            "required": [
-              "kind",
-              "endpoint"
-            ]
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 16384
+            },
+            "description": "Values for the settings the extension declares in its manifest's connection.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
           }
+        },
+        "required": [
+          "kind",
+          "endpoint"
         ]
       },
       "ResourceEnablement": {
@@ -18605,83 +18485,46 @@
         "additionalProperties": false
       },
       "IntegrationUpdate": {
-        "oneOf": [
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "name": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 120
-              },
-              "kind": {
-                "const": "home-assistant"
-              },
-              "endpoint": {
-                "type": "string",
-                "format": "uri",
-                "maxLength": 2048
-              },
-              "credential": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096,
-                "description": "Leave out to keep the stored credential. Required when the endpoint changes."
-              }
-            },
-            "required": [
-              "name",
-              "kind",
-              "endpoint"
-            ]
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
           },
-          {
+          "kind": {
+            "const": "extension"
+          },
+          "endpoint": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048
+          },
+          "credential": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "Leave out to keep the stored credential. Required when the endpoint changes."
+          },
+          "settings": {
             "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "name": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 120
-              },
-              "kind": {
-                "enum": [
-                  "extension"
-                ]
-              },
-              "endpoint": {
-                "type": "string",
-                "format": "uri",
-                "maxLength": 2048
-              },
-              "credential": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096,
-                "description": "Leave out to keep the stored credential. Required when the endpoint changes."
-              },
-              "settings": {
-                "type": "object",
-                "maxProperties": 24,
-                "propertyNames": {
-                  "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
-                },
-                "additionalProperties": {
-                  "type": "string",
-                  "maxLength": 16384
-                },
-                "description": "Values for the settings the extension declares in its manifest's connection.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
-              }
+            "maxProperties": 24,
+            "propertyNames": {
+              "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
             },
-            "required": [
-              "name",
-              "kind",
-              "endpoint"
-            ]
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 16384
+            },
+            "description": "Values for the settings the extension declares in its manifest's connection.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
           }
-        ],
-        "properties": {}
+        },
+        "required": [
+          "name",
+          "kind",
+          "endpoint"
+        ]
       },
       "IntegrationConnection": {
         "type": "object",
@@ -18697,10 +18540,8 @@
             "maxLength": 120
           },
           "kind": {
-            "enum": [
-              "home-assistant",
-              "extension"
-            ]
+            "type": "string",
+            "const": "extension"
           },
           "endpoint": {
             "type": "string",
@@ -21533,21 +21374,11 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "home-assistant",
-              "extension"
-            ]
+            "const": "extension"
           },
           "extensionId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "type": "string",
+            "format": "uuid"
           },
           "title": {
             "type": "string"

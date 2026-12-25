@@ -95,25 +95,25 @@ export const v1IntegrationImpactSchema = z.object({
   displayIds: z.array(id).max(500), resourceCount: z.int().nonnegative(),
 })
 export const v1IntegrationSchema = z.object({
-  id, name, kind: z.enum(['home-assistant', 'extension']), enabled: z.boolean(), allowDeviceControl: z.boolean(), lastGoodAt: date.nullable(),
+  id, name, kind: z.literal('extension'), enabled: z.boolean(), allowDeviceControl: z.boolean(), lastGoodAt: date.nullable(),
   status: z.enum(['connecting', 'ready', 'offline', 'invalidCredentials', 'incompatible', 'disabled']),
   /** The installed extension whose capabilities the connection provides (ADR-031). Older servers omit it. */
   extensionId: id.nullable().optional(),
   /** Reports and events dropped since the server started for not matching their capability's schema. */
   rejectedReports: z.int().nonnegative().optional(),
-  /** Eligible Home Assistant sensors omitted to stay within the resource limit. */
+  /** Resources left out to stay within the resource limit. */
   resourcesOmitted: z.int().nonnegative().optional(),
   /** With `invalidCredentials`: the extension's reason, such as a permission its API key is missing (HAK-540). */
   problem: z.string().max(500).optional(),
 })
 export const v1IntegrationPageSchema = page(v1IntegrationSchema)
 /**
- * What the Owner can connect (HAK-517): the built-in providers and every installed extension that runs code. Studio draws
+ * What the Owner can connect (HAK-517): every extension that runs code, those that come with Haku first. Studio draws
  * the Add integration card, the connect form and the connection's pages from this, and knows no provider by name.
  */
 export const v1IntegrationProviderSchema = z.object({
-  /** The provider kind of a built-in one, or the installed extension's id. */
-  id: z.string().min(1).max(64), kind: z.enum(['home-assistant', 'extension']), extensionId: id.nullable(),
+  /** The extension's id. */
+  id: z.string().min(1).max(64), kind: z.literal('extension'), extensionId: id,
   title: name, description: z.string().max(200).nullable(), icon: iconNameSchema.nullable().catch(null), iconUrl,
   builtIn: z.boolean(), connections: z.int().nonnegative(),
   /** The service its data must be credited to, with a link. */
@@ -180,7 +180,7 @@ export const v1IntegrationReplacementUndoSchema = z.object({ keptDisplays })
 /** The editable connection of an integration. Summaries leave the endpoint out. */
 export const v1IntegrationConnectionSchema = z.object({
   /** Empty for an extension that signs in at an address, once a restored backup dropped it with the credential. */
-  id, name, kind: z.enum(['home-assistant', 'extension']), endpoint: z.string().max(2048),
+  id, name, kind: z.literal('extension'), endpoint: z.string().max(2048),
   /** The linked extension's settings: a plain one's value, and only whether a secret one is set. */
   settings: z.record(z.string().max(32), z.union([z.object({ set: z.boolean() }), z.object({
     value: z.string().max(16384).nullable(),
@@ -205,8 +205,8 @@ export const v1IntegrationRuntimeCertificateSchema = z.object({ origin: z.string
 const trustedCertificates = z.array(v1IntegrationRuntimeCertificateSchema).max(16)
 export const v1IntegrationRuntimeCertificatePageSchema = z.object({ items: trustedCertificates })
 /**
- * How a connection signs in to its provider (HAK-510), from the one sign-in coordinator: Sign in with Home Assistant
- * at the Owner's address, OAuth with the provider's page (`oauth`) or a short code entered on the provider's site
+ * How a connection signs in to its provider (HAK-510), from the one sign-in coordinator: OAuth on the provider's
+ * page, which may be at the Owner's own address (`oauth`), or a short code entered on the provider's site
  * (`device`). An API key is a secret setting instead, which the provider's `apiKey` names (HAK-540). Null when the connection has no sign-in.
  */
 export const v1IntegrationDeviceSignInSchema = z.object({
@@ -215,12 +215,12 @@ export const v1IntegrationDeviceSignInSchema = z.object({
 })
 export type V1IntegrationDeviceSignIn = z.infer<typeof v1IntegrationDeviceSignInSchema>
 export const v1IntegrationSignInSchema = z.object({
-  strategy: z.enum(['home-assistant', 'oauth', 'device']),
+  strategy: z.enum(['oauth', 'device']),
   provider: z.string().max(40), host: z.string().max(253), scopes: z.array(z.string().max(200)).max(32),
   /** Where the provider sends the Owner back, which they register with their app. Null when nothing is registered. */
   redirectUri: z.string().max(500).nullable(),
   signedIn: z.boolean(), problem: z.string().max(200).nullable(),
-  /** Whether Revoke applies: Home Assistant signs out by removing the connection. */
+  /** Whether Revoke applies: one that signs in at the Owner's address signs out by removing the connection. */
   revocable: z.boolean(),
   /** The device sign-in waiting for the Owner, or the last one's outcome. */
   device: v1IntegrationDeviceSignInSchema.nullable(),

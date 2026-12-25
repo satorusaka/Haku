@@ -55,7 +55,7 @@ export function WeatherRow({ provider, connection, resources, located, hasWeathe
     mutationFn: async (on: boolean) => {
       if (on) {
         const { kind, extensionId, endpoint } = provider
-        await studioApi.createIntegration({ kind, extensionId: extensionId!, endpoint: endpoint!, allowDeviceControl: false })
+        await studioApi.createIntegration({ kind, extensionId, endpoint: endpoint!, allowDeviceControl: false })
       } else if (connection) {
         await studioApi.retireIntegration(connection.id)
         await client.cancelQueries({ queryKey: integrationKeys.list })

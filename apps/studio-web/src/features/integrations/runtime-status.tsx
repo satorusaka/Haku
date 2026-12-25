@@ -22,14 +22,12 @@ const plural = (count: number, one: string, many = `${one}s`) => `${count.toLoca
 const time = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" })
 const shownLogLines = 12
 
-/** What an extension connection's code is doing (HAK-207), or undefined for a connection without code. */
-export const useRuntime = (integration: Integration) => useQuery({ ...runtimeQuery(integration.id), enabled: integration.kind === "extension" })
+/** What a connection's code is doing (HAK-207). */
+export const useRuntime = (integration: Integration) => useQuery(runtimeQuery(integration.id))
 
 /** Beside the page: the code running for this connection, refreshed every 10 seconds while the page is open. */
 export function RuntimeSide({ integration, provider }: { integration: Integration; provider: IntegrationProvider | undefined }) {
   const status = useRuntime(integration)
-  // An extension connection runs its code on this server (ADR-041).
-  if (integration.kind !== "extension") return null
   return <>
     {/* One that signs in at its address does so from the connection. */}
     {!provider?.signsInAtAddress && <SignInRow integration={integration} frame={children => <SideSection title="Account">{children}</SideSection>} />}

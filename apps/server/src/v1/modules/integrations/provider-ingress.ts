@@ -126,18 +126,6 @@ export function createProviderIngress(
         const unserved = frame.upserts.filter(resource => !upserts.some(item => item.key === resource.key)).map(resource => resource.key)
         return { ...frame, upserts, retiredKeys: [...frame.retiredKeys, ...unserved] }
       }
-      case 'event':
-        if (stage !== 'live') throw new ProviderProtocolError('Events require a complete baseline.')
-        requireKnown(frame.key, frame.capability)
-        if (!supported.has(frame.capability)) return null
-        {
-          const problem = reportProblem(frame.key, frame.capability, frame.value)
-          if (problem) {
-            onRejected(1, [problem])
-            return null
-          }
-        }
-        break
       case 'result':
         if (stage !== 'live') throw new ProviderProtocolError('Results require a complete baseline.')
         break

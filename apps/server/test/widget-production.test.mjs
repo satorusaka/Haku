@@ -74,7 +74,7 @@ async function server(t, widgets, extra = {}) {
 
   const cipher = integrationCredentialCipher(randomBytes(32))
   const source = await inV1Transaction(pool, db => registerIntegration(db, cipher,
-    { name: 'Household HA', kind: 'home-assistant', endpoint: 'http://127.0.0.1:9', credential: 'token' }, randomUUID()))
+    { name: 'Household HA', kind: 'extension', endpoint: 'haku-runtime://haku.home-assistant', credential: 'token' }, randomUUID()))
   const connection = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, source.id))
   const identities = await inV1Transaction(pool, async db => {
     await replaceResourceCatalog(db, source.id, connection.generation, 1, [
@@ -380,7 +380,7 @@ test('each calendar has one colour: automatic, its provider\'s, or the Owner\'s 
   // A provider's own colour maps onto the palette and leads until the Owner picks one.
   const cipher = integrationCredentialCipher(randomBytes(32))
   const google = await inV1Transaction(pool, db => registerIntegration(db, cipher,
-    { name: 'Calendars', kind: 'home-assistant', endpoint: 'http://127.0.0.1:9', credential: 'token' }, randomUUID()))
+    { name: 'Calendars', kind: 'extension', endpoint: 'haku-runtime://haku.home-assistant', credential: 'token' }, randomUUID()))
   const connection = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, google.id))
   await inV1Transaction(pool, db => replaceResourceCatalog(db, google.id, connection.generation, 1, [
     { key: 'calendar.school', label: 'School', capabilities: ['calendar.events.v1', 'calendar.range.v1'], color: '#039be5' },

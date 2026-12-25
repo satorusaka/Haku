@@ -116,7 +116,7 @@ test('Haku reports its integrations, displays and updates through a connection t
   // A connection that dropped keeps the time it dropped through every retry.
   const immich = randomUUID()
   await direct.query(`INSERT INTO haku_v1.integrations (id, name, kind, endpoint, secret_envelope, status)
-    SELECT $1, 'Immich', 'home-assistant', 'http://192.168.1.9', secret_envelope, 'ready' FROM haku_v1.integrations WHERE kind = 'haku'`, [immich])
+    SELECT $1, 'Immich', 'extension', 'haku-runtime://haku.immich', secret_envelope, 'ready' FROM haku_v1.integrations WHERE kind = 'haku'`, [immich])
   const since = async () => (await direct.query('SELECT not_ready_since AS at FROM haku_v1.integrations WHERE id = $1', [immich])).rows[0].at
   assert.equal(await since(), null)
   await report('haku.integrations.v1', value => value.ready === 1 && value.items[0].word === 'Connected')
@@ -128,7 +128,7 @@ test('Haku reports its integrations, displays and updates through a connection t
   assert.equal((await readHakuReports(pool, releases, all, dropped.getTime() + 30_000)).get('haku.status.v1').ok, true, 'Short drops stay quiet.')
   const later = await readHakuReports(pool, releases, all, dropped.getTime() + 120_000)
   assert.deepEqual(later.get('haku.integrations.v1'), { ready: 0, total: 1, down: 1, items: [
-    { icon: 'home', name: 'Immich', detail: 'Can’t be reached', state: 'down', word: 'Offline', since: dropped.toISOString() }] })
+    { icon: 'hub', name: 'Immich', detail: 'Can’t be reached', state: 'down', word: 'Offline', since: dropped.toISOString() }] })
 
   // A display with a screen, last seen a while ago. One without a screen isn't counted.
   const { rows: [space] } = await direct.query('SELECT id FROM haku_v1.spaces LIMIT 1')

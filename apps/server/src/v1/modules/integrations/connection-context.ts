@@ -46,15 +46,10 @@ export async function readConnectionDeclaration(db: Pool | PoolClient, extension
   return row?.manifest.connection
 }
 
-/**
- * The settings a connection declares for its Settings tab: a linked extension's connection settings, or the built-in
- * Home Assistant connection's own (HAK-390).
- */
+/** The settings a connection declares for its Settings tab: its extension's connection settings. */
 export async function readSettingsDeclaration(db: Pool | PoolClient, kind: string, extensionId: string | null | undefined): Promise<ConnectionDeclaration | undefined> {
   if (!isProviderKind(kind)) return undefined
-  const { settings } = providerOf(kind)
-  if (settings === 'extension') return readConnectionDeclaration(db, extensionId)
-  return settings ? { settings } : undefined
+  return providerOf(kind).extension ? readConnectionDeclaration(db, extensionId) : undefined
 }
 
 /**

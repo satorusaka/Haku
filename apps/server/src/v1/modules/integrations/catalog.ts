@@ -7,7 +7,7 @@ import type { PoolClient } from 'pg'
 import { z } from 'zod'
 import type { integrationCredentialCipher } from './credentials.ts'
 import type { CatalogResourceIdentity } from './observations.ts'
-import { providerKinds, providerOf } from './providers.ts'
+import { providerKinds } from './providers.ts'
 import type { ProviderKind } from './providers.ts'
 
 const displayText = z.string().min(1).max(120).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
@@ -31,17 +31,10 @@ export const integrationConfigurationFields = z.strictObject({
   }),
   credential: integrationCredentialSchema,
 })
-/** An extension connection always names a runtime module, and nothing else does; other addresses suit their provider (HAK-508). */
-export function addressSuitsProvider(input: { kind: z.infer<typeof integrationConfigurationFields>['kind']; endpoint: string }) {
-  const protocol = URL.parse(input.endpoint)?.protocol
-  if (input.kind === 'extension') return protocol === 'haku-runtime:'
-  return protocol !== undefined && protocol !== 'haku-runtime:' && Boolean(providerOf(input.kind).address?.protocols.includes(protocol))
-}
-/** What Studio may send: an extension that signs in at an address has the one the Owner typed, which the lifecycle files. */
-export const typedAddressSuitsProvider = (input: Parameters<typeof addressSuitsProvider>[0]) => addressSuitsProvider(input)
-  || (input.kind === 'extension' && ['http:', 'https:'].includes(URL.parse(input.endpoint)?.protocol ?? ''))
+/** A connection's address names the runtime module it runs. */
+const namesModule = ({ endpoint }: { endpoint: string }) => URL.parse(endpoint)?.protocol === 'haku-runtime:'
 const addressCheck = { path: ['endpoint'], message: 'This address does not suit the integration kind.' }
-export const integrationConfigurationSchema = integrationConfigurationFields.refine(addressSuitsProvider, addressCheck)
+export const integrationConfigurationSchema = integrationConfigurationFields.refine(namesModule, addressCheck)
 
 /** The Owner's values for the settings a linked extension declares, by key (ADR-016 amendment, 14 December 2026). */
 export const connectionSettingsInputSchema = z.record(z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/), z.string().max(16_384))
@@ -52,7 +45,7 @@ export const connectionSettingsInputSchema = z.record(z.string().regex(/^[a-z][A
  */
 export const integrationUpdateSchema = integrationConfigurationFields.extend({
   credential: integrationCredentialSchema.optional(), settings: connectionSettingsInputSchema.optional(),
-}).refine(typedAddressSuitsProvider, addressCheck)
+})
 
 type CredentialCipher = ReturnType<typeof integrationCredentialCipher>
 type Delta = z.infer<typeof deltaSchema>
@@ -65,16 +58,15 @@ export type IntegrationKind = IntegrationEnrollment['kind']
 
 export async function registerIntegration(db: PoolClient, cipher: CredentialCipher, input: IntegrationEnrollment, providerInstanceId: string | null = null) {
   const { name, kind, endpoint, credential } = integrationConfigurationSchema.parse({ name: input.name, kind: input.kind, endpoint: input.endpoint, credential: input.credential })
-  const extensionId = input.kind !== 'home-assistant' ? input.extensionId ?? null : null
   const id = randomUUID()
-  const settings = input.kind !== 'home-assistant' && input.settings && Object.keys(input.settings).length
+  const settings = input.settings && Object.keys(input.settings).length
     ? cipher.seal(id, JSON.stringify(input.settings), 'settings') : null
   // The settings column is only named when there are settings, so older schemas in migration tests still take the rest.
   const { rows: [created] } = await db.query<{ id: string; name: string; kind: IntegrationKind; enabled: boolean }>(`
     INSERT INTO haku_v1.integrations (id, name, kind, endpoint, secret_envelope, provider_instance_id, extension_id${settings ? ', settings_envelope' : ''})
     VALUES ($1, $2, $3, $4, $5, $6, $7${settings ? ', $8' : ''}) RETURNING id, name, kind, enabled
   `, [id, name, kind, endpoint, cipher.seal(id, credential), providerInstanceId,
-    extensionId, ...(settings ? [settings] : [])])
+    input.extensionId ?? null, ...(settings ? [settings] : [])])
   return created
 }
 

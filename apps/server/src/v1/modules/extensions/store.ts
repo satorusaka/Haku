@@ -486,11 +486,6 @@ export async function rollbackExtension(db: PoolClient, id: string, expectedVers
   return activateRelease(db, extension, extension.previousVersion, runsTestBuild(extension) ? null : expectedVersion)
 }
 
-/** Stops offering a bundled extension that no connection uses. Its next sync brings it back. */
-export async function retireBundledExtension(db: PoolClient, extension: Installed) {
-  await activateRelease(db, extension, null, extension.activeVersion)
-}
-
 /** What an update would take off displays, found by making it. The caller undoes it. */
 export async function updateLosses(db: PoolClient, id: string, expectedVersion: string, staged: StagedExtension): Promise<V1ExtensionUpdateImpact> {
   const { losses, photoDisplayIds } = await updateExtension(db, id, expectedVersion, staged, { approved: true, allowRemoval: true })

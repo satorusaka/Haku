@@ -46,7 +46,7 @@ export default function AddIntegration() {
   const [provider, setProvider] = useState<IntegrationProvider | null>(null)
   const [open, setOpen] = useState(false)
   const [params, setParams] = useSearchParams()
-  const requested = providers.data?.find(item => item.extensionId !== null && item.extensionId === params.get("extension"))
+  const requested = providers.data?.find(item => item.extensionId === params.get("extension"))
   const trigger = useRef<HTMLElement | null>(null)
   const phone = useMediaQuery("(width < 768px)")
   // Back from the provider's login page without a connection: reopen its form as the Owner left it, saying what went wrong.
@@ -63,7 +63,7 @@ export default function AddIntegration() {
   useEffect(() => {
     if (!returned || provider) return
     // Without a draft (private browsing), the only provider that signs in this way is the one they came from.
-    const from = providers.data?.find(item => item.signsInAtAddress && (!returned.draft || item.id === returned.draft.provider))
+    const from = providers.data?.find(item => item.signsInAtAddress && (!returned.draft || item.extensionId === returned.draft.extensionId))
     if (from) { setProvider(from); setOpen(true) }
   }, [providers.data, returned, provider])
 
@@ -87,7 +87,7 @@ export default function AddIntegration() {
   const toInstall = entries.flatMap(entry => entry.manifest?.runtime && !entry.installed ? [{ entry, manifest: entry.manifest, offer: offerOf(entry.manifest, entry.widgets) }] : [])
     .filter(({ entry, manifest, offer }) => matches(entry.title, manifest.description, offer))
   const nothing = !(show !== "install" && ready.length) && !(show !== "ready" && toInstall.length)
-  const worst = (item: IntegrationProvider) => integrations?.filter(each => each.kind === item.kind && (each.extensionId ?? null) === item.extensionId)
+  const worst = (item: IntegrationProvider) => integrations?.filter(each => each.extensionId === item.extensionId)
     .sort(byUrgency)[0]
 
   return <>
@@ -243,7 +243,7 @@ export function Connect({ provider, returned, phone, open, onOpenChange, finalFo
     },
   })
   const normalized = {
-    kind: provider.kind, ...provider.extensionId ? { extensionId: provider.extensionId } : {},
+    kind: provider.kind, extensionId: provider.extensionId,
     name: config.name.trim() || undefined, endpoint: config.endpoint.trim(), ...asksToken ? { credential: config.credential } : {},
     settings: connectionSettingsInput(declared, settings),
   }
@@ -297,7 +297,7 @@ export function Connect({ provider, returned, phone, open, onOpenChange, finalFo
     pending.current = true
     setReturnedOutcome(undefined)
     try {
-      if (signingIn) await signIn.mutateAsync({ provider: provider.id, endpoint: normalized.endpoint, name: config.name, allowDeviceControl })
+      if (signingIn) await signIn.mutateAsync({ extensionId: provider.extensionId, endpoint: normalized.endpoint, name: config.name, allowDeviceControl })
       else await create.mutateAsync()
     } catch (error) {
       // The mutation renders its Problem Details.

@@ -9,7 +9,7 @@ export type { FieldIssue } from './messages.ts'
 export { builtInCoverId, isBuiltInCover, withBuiltInCovers, withoutBuiltInCovers, withoutRemovedWidgets, v1BackgroundSchema, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1ImageBlurSigma, v1ConfigurationSchema, v1DraftParkingSchema, v1InputEntriesSchema, v1PublicationIssues, v1ShaderPresets } from './v1-publication.ts'
 export type { V1Background, V1Binding, V1Configuration, V1DraftParking, V1InputEntries } from './v1-publication.ts'
 export {
-  providerArgumentsSchema, providerBatchSize, providerCapabilityNameSchema, providerCapabilitySchema, providerEventSchema, providerFrameBytes, providerFrameSchema,
+  providerArgumentsSchema, providerBatchSize, providerCapabilityNameSchema, providerCapabilitySchema, providerFrameBytes, providerFrameSchema,
   providerHouseholdSchema, providerInvocationSchema, providerMaxResources, providerResourceKeySchema, providerResourceSchema,
 } from './v1-provider.ts'
 export type { ProviderFrame, ProviderInvocation, ProviderResource } from './v1-provider.ts'
@@ -113,8 +113,6 @@ export {
 export type { V1HouseholdDefaults, V1HouseholdDefaultsDocument, V1HouseholdSource, V1ResolvedHouseholdDefaults } from './v1-household-defaults.ts'
 export { v1CombineInputs, v1MergeCalendars } from './v1-combine.ts'
 export type { V1CombineSource } from './v1-combine.ts'
-export { homeAssistantKindOf, homeAssistantKinds, homeAssistantSettings, readHomeAssistantSettings } from './v1-home-assistant-settings.ts'
-export type { HomeAssistantSettingValues } from './v1-home-assistant-settings.ts'
 export {
   displayRequestCodeAlphabet, displayRequestCodeLength, displayRequestCodeSchema, displayRequestSecretHeader,
   formatDisplayRequestCode, normalizeDisplayRequestCode, parseNotificationFeed,

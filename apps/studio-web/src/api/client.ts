@@ -285,8 +285,8 @@ export const studioApi = {
     apiV1(`${integrationPath(integrationId)}/resources/${path(resourceId)}/color`, v1ResourceColorSchema, { method: "PUT", body: { color } }),
   /** Tests an address typed for an extension's device setting, without saving it (HAK-233). */
   /** Tests the address the Owner typed for a provider that has one, before they sign in or enter a token. */
-  testProviderAddress: ({ kind, extensionId }: Pick<IntegrationProvider, "kind" | "extensionId">, endpoint: string) =>
-    apiV1("/integrations/address-test", v1IntegrationAddressTestSchema, { method: "POST", body: { kind, ...extensionId ? { extensionId } : {}, endpoint } }),
+  testProviderAddress: ({ extensionId }: Pick<IntegrationProvider, "extensionId">, endpoint: string) =>
+    apiV1("/integrations/address-test", v1IntegrationAddressTestSchema, { method: "POST", body: { extensionId, endpoint } }),
   testIntegrationAddress: (body: { extensionId: string; key: string; value: string }) =>
     apiV1("/integrations/address-test", v1IntegrationAddressTestSchema, { method: "POST", body }),
   /** Asks an extension's code what a pasted link is, without saving it (HAK-554). */
@@ -316,7 +316,7 @@ export const studioApi = {
   setIntegrationRuntimeCertificate: (id: string, origin: string, fingerprint: string | null) =>
     apiV1(`${integrationPath(id)}/runtime/certificates`, v1IntegrationRuntimeCertificatePageSchema, { method: "PUT", body: { origin, fingerprint } }),
   /** Signs in at a provider's address as a new connection: the login page there (HAK-510). */
-  startNewIntegrationSignIn: (body: { provider: string; endpoint: string; name?: string; allowDeviceControl?: boolean }) =>
+  startNewIntegrationSignIn: (body: { extensionId: string; endpoint: string; name?: string; allowDeviceControl?: boolean }) =>
     apiV1("/integrations/sign-in", v1IntegrationSignInStartSchema, { method: "POST", body }),
   /** Owner only. How a connection signs in, and a device sign-in's code or outcome; null when it has none (HAK-510). */
   integrationSignIn: async (id: string, signal?: AbortSignal) =>

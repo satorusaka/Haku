@@ -170,8 +170,6 @@ test('extension modules serve their own capabilities and actions for linked conn
   }
   assert.deepEqual(await tested(plainConfig), ['ready', 'sensor.number.v1'])
   assert.deepEqual(await tested(config), ['ready', graph.name, 'sensor.number.v1'])
-  assert.equal((await owner('POST', '/integrations/test', { ...config, kind: 'home-assistant', endpoint: 'https://ha.test',
-    credential: 'test-only-token' }, 422)).code, 'EXTENSION_LINK_UNSUPPORTED')
   assert.equal((await owner('POST', '/integrations/test', { ...config, extensionId: randomUUID() }, 404)).code, 'NOT_FOUND')
 
   const linked = await owner('POST', '/integrations', config, 201)

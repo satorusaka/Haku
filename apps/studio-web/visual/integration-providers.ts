@@ -2,8 +2,9 @@
 type Installed = { id: string; manifest: { title: string; id: string; repository?: string; description?: string; icon?: string
   connection?: { settings?: unknown[]; household?: boolean; apiKey?: { setting: string; create?: object } }; runtime?: { local?: unknown[]; actions?: boolean; photos?: object } } }
 
+export const homeAssistantId = "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e20"
 const homeAssistant = {
-  id: "home-assistant", kind: "home-assistant", extensionId: null, title: "Home Assistant",
+  id: homeAssistantId, kind: "extension", extensionId: homeAssistantId, title: "Home Assistant",
   description: "Lights, climate, media, sensors and calendars from your Home Assistant server.", icon: "home", iconUrl: "/api/v1/extensions/icon?home-assistant", builtIn: true, credit: null, guide: null,
   endpoint: null, address: { placeholder: "http://192.168.1.20:8123" }, signsInAtAddress: true,
   token: { label: "Long-lived access token", help: "Create one under Security in your Home Assistant profile." },

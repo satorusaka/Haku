@@ -49,11 +49,14 @@ export async function seed() {
   const light = definitions.find(item => item.key === 'haku.light')
   assert.ok(light, 'The built-in light must be present.')
 
+  const { items: providers } = await owner('/integration-providers')
+  const { extensionId } = providers.find(item => item.title === 'Home Assistant')
+
   const integrations = []
   const catalogs = []
   for (let index = 0; index < 5; index++) {
     const integration = await owner('/integrations', write('POST', {
-      name: 'Workload provider ' + index, kind: 'home-assistant',
+      name: 'Workload provider ' + index, kind: 'extension', extensionId,
       endpoint: 'http://workload-provider:' + (8081 + index), credential: process.env.HAKU_WORKLOAD_TOKEN,
       allowDeviceControl: false,
     }, 201))
