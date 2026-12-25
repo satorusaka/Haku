@@ -118,3 +118,65 @@ test("Editors are sent from Owner pages to Overview", async ({ page }) => {
   await page.goto("people")
   await expect(page).toHaveURL(/\/overview$/)
 })
+
+test("sidebar sections slide open, and stay as they were left", async ({ page }) => {
+  desktopOnly()
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await mockSlowStudio(page, { api: 0, code: 0 })
+  await page.goto("overview")
+  const nav = page.getByRole("navigation", { name: "Main" })
+  const section = nav.getByRole("button", { name: "Extensions" })
+  await expect(section).toHaveAttribute("aria-expanded", "false")
+  // The heading below the section moves down through in-between places, not in one jump.
+  const places = page.evaluate(() => new Promise<number[]>(resolve => {
+    const below = [...document.querySelectorAll("nav[aria-label=Main] h2")].at(-1)!
+    const seen: number[] = []
+    const start = performance.now()
+    const step = () => {
+      const top = Math.round(below.getBoundingClientRect().top)
+      if (seen.at(-1) !== top) seen.push(top)
+      if (performance.now() - start < 1_000) requestAnimationFrame(step)
+      else resolve(seen)
+    }
+    step()
+  }))
+  await section.click()
+  const seen = await places
+  expect(seen.length).toBeGreaterThan(3)
+  expect([...seen].sort((a, b) => a - b)).toEqual(seen)
+
+  await page.reload()
+  await expect(section).toHaveAttribute("aria-expanded", "true")
+  await section.click()
+  await expect(nav.getByRole("link", { name: "Sources" })).toBeHidden()
+  await page.reload()
+  await expect(section).toHaveAttribute("aria-expanded", "false")
+  // Going to one of its pages from elsewhere opens it.
+  await page.goto("extensions/sources")
+  await expect(nav.getByRole("link", { name: "Sources" })).toHaveAttribute("aria-current", "page")
+})
+
+test("the phone menu slides all the way shut after a tap", async ({ page }) => {
+  test.skip(test.info().project.name !== "phone-390", "Only the phone layout has the sheet.")
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await mockSlowStudio(page, { api: 0, code: 0 })
+  await page.goto("overview")
+  await page.getByRole("button", { name: "Open navigation" }).click()
+  const link = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Displays" })
+  await expect(link).toBeVisible()
+  await page.waitForTimeout(400)
+  await page.evaluate(() => {
+    const sheet = document.querySelector("[data-mobile=true]")!
+    Object.assign(window, { sheetOpacity: 1 })
+    const step = () => {
+      if (!sheet.isConnected) return
+      Object.assign(window, { sheetOpacity: Number(getComputedStyle(sheet).opacity) })
+      requestAnimationFrame(step)
+    }
+    step()
+  })
+  await link.click()
+  await expect(page.locator("[data-mobile=true]")).toHaveCount(0)
+  // It faded out before it went.
+  expect(await page.evaluate(() => (window as unknown as { sheetOpacity: number }).sheetOpacity)).toBeLessThan(0.3)
+})
