@@ -5,7 +5,7 @@ import {
   AlertCircleIcon as CircleAlertIcon,
   CheckmarkCircle02Icon as CircleCheckIcon,
   InformationCircleIcon as InfoIcon,
-  Loading02Icon as LoadingIcon,
+  LoaderCircleIcon as LoadingIcon,
   Alert02Icon as TriangleAlertIcon,
 } from "@hugeicons/core-free-icons";
 import { StudioIcon } from "@/components/haku/icon";
