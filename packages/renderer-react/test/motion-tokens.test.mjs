@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { easeInOutCurve, moveDuration, revealDuration, travelDuration, turnDuration } from '../src/widgets/motion-tokens.ts'
+import { easeInOutCurve, easeOutCurve, moveDuration, revealDuration, travelDuration, turnDuration } from '../src/widgets/motion-tokens.ts'
 import { glideDuration } from '../src/widgets/glide-math.ts'
 
 // Motion timing lives in the host tokens in style.css. Motion computed in JavaScript copies them in motion-tokens.ts;
@@ -27,6 +27,10 @@ test('the reveal duration matches --hw-dur-reveal', () => {
 
 test('the ease-in-out curve matches --hw-ease-in-out', () => {
   assert.deepEqual([...easeInOutCurve], bezier(token('--hw-ease-in-out')), 'update easeInOutCurve in motion-tokens.ts to match the token')
+})
+
+test('the ease-out curve matches --hw-ease-out (HAK-674)', () => {
+  assert.deepEqual([...easeOutCurve], bezier(token('--hw-ease-out')), 'update easeOutCurve in motion-tokens.ts to match the token')
 })
 
 test('the travel duration matches --hw-dur-travel (HAK-350)', () => {

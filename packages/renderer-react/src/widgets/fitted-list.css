@@ -55,16 +55,10 @@
 .hw-pager-arrows { display:flex; gap:max(calc(14 * var(--u)), calc(44px - 30 * var(--u))); }
 .hw-pager-count { font-variant-numeric:tabular-nums; }
 .hw[data-skeleton] .hw-pager { visibility:hidden; }
-/* A page turn (HAK-674): the old page slides out on one side as the new one slides in from the other, together, so rows
-   never overlap. The clip reaches into the tile's inset, so rows leave towards its edge. */
-.hw .hw-list[data-turning] { position:relative; overflow:visible; clip-path:inset(0 calc(-14 * var(--u))); --hw-turn:1; }
-.hw .hw-list[data-turning="previous"], .hw[dir="rtl"] .hw-list[data-turning="next"] { --hw-turn:-1; }
-.hw[dir="rtl"] .hw-list[data-turning="previous"] { --hw-turn:1; }
-.hw-list[data-turning] { --hw-turn-by:calc(var(--hw-turn) * (100% + 28 * var(--u))); }
-.hw .hw-list[data-turning] > .hw-entry { animation:hw-turn-in var(--hw-dur-turn) var(--hw-ease-out) both; }
-.hw .hw-list[data-turning] > .hw-entry[data-leaving] { position:absolute; inset-inline:0; animation-name:hw-turn-out; pointer-events:none; }
-@keyframes hw-turn-in { from { transform:translateX(var(--hw-turn-by)); opacity:0; } }
-@keyframes hw-turn-out { to { transform:translateX(calc(-1 * var(--hw-turn-by))); opacity:0; } }
-.hw[data-motion="reduced"] .hw-list[data-turning] > .hw-entry { animation-name:hw-fade-in; animation-duration:var(--hw-dur-quick); }
+/* A page turn (HAK-674): paged-list.tsx slides the pages past as one strip, so rows never overlap. The clip reaches into
+   the tile's inset, so rows leave towards its edge. Without movement the new rows only fade in. */
+.hw .hw-list[data-turning="slide"] { position:relative; overflow:visible; clip-path:inset(0 calc(-14 * var(--u))); }
+.hw .hw-list[data-turning="slide"] > .hw-entry[data-leaving] { position:absolute; inset-inline:0; pointer-events:none; }
+.hw .hw-list[data-turning="fade"] > .hw-entry { animation:hw-fade-in var(--hw-dur-quick) var(--hw-ease-out) both; }
 .hw[data-motion="off"] .hw-list[data-turning] > .hw-entry { animation:none; }
 .hw .hw-pager .hw-control[aria-disabled="true"] { opacity:.45; }

@@ -33,7 +33,7 @@ Tokens on `.hw` are the only source of timing:
 * `--hw-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)` for things moving on screen;
 * `--hw-dur-quick` (150 ms), `--hw-dur-base` (220 ms), `--hw-dur-move` (280 ms) and `--hw-dur-turn` (420 ms, for a list's page).
 
-Scene glides, and the timers that clear chart motion and page turns once they end, run in JavaScript, so `motion-tokens.ts` copies `--hw-dur-move`, `--hw-dur-reveal`, `--hw-dur-turn` and `--hw-ease-in-out`. `test/motion-tokens.test.mjs` fails if a token and its copy drift apart, so change both together.
+Scene glides, page turns, and the timers that clear chart motion once it ends, run in JavaScript, so `motion-tokens.ts` copies `--hw-dur-move`, `--hw-dur-reveal`, `--hw-dur-turn`, `--hw-ease-out` and `--hw-ease-in-out`. `test/motion-tokens.test.mjs` fails if a token and its copy drift apart, so change both together.
 
 Nothing uses ease-in. Only `transform` and `opacity` animate, plus `stroke-dashoffset` in SVG. Motion only ever bridges a change: the first render is static, so pinned previews and visual baselines stay deterministic.
 
@@ -60,7 +60,7 @@ Nothing uses ease-in. Only `transform` and `opacity` animate, plus `stroke-dasho
 | --- | --- | --- | --- |
 | A [paged list](fitted-lists.md#paged-lists) turns its page | The old page slides out towards the tile's edge and fades, and the new one slides in beside it from the other side: from the right for Next, from the left for Previous and for the return to the first page. The two travel together, turn timing with ease-out, so rows never overlap. | The new rows fade in | Instant |
 
-* Leaving rows take no taps. A second tap mid-turn goes on from the page it reached.
+* A tap mid-turn carries on from where the pages are: several quick taps slide past the pages between and settle on the last one asked for. A tap the other way turns round from there. Leaving rows take no taps.
 * Only a turn moves: rows that come, go or refit with a new report don't slide.
 * The count fades in as text does.
 * `packages/renderer-react/visual/widget-list-rows.mjs` checks the direction, that the pages stay apart, both other levels, and that nothing is left behind.

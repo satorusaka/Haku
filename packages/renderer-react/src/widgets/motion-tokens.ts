@@ -1,6 +1,6 @@
 /**
- * The host motion tokens in style.css, copied for motion computed in JavaScript: scene glides and the timers that clear
- * chart motion and page turns once their CSS animation is done. test/motion-tokens.test.mjs fails if a copy drifts from its token, so
+ * The host motion tokens in style.css, copied for motion computed in JavaScript: scene glides, page turns and the timers that clear
+ * chart motion once its CSS animation is done. test/motion-tokens.test.mjs fails if a copy drifts from its token, so
  * change both together.
  */
 
@@ -12,5 +12,7 @@ export const travelDuration = 1000
 export const turnDuration = 420
 /** --hw-dur-reveal */
 export const revealDuration = 600
+/** --hw-ease-out */
+export const easeOutCurve = [0.23, 1, 0.32, 1] as const
 /** --hw-ease-in-out */
 export const easeInOutCurve = [0.77, 0, 0.175, 1] as const
