@@ -479,6 +479,7 @@ Data is a string or bytes (`Uint8Array`). Secret handles are replaced in text da
 With `runtime.live`, the module follows its service over a WebSocket or MQTT connection and reports changes from `message`. Haku then doesn't call `refresh` on a timer:
 
 - Values stay fresh while every connection the module opened is up, however long nothing changes. They turn stale as soon as one drops.
+- `message` gets what arrives as soon as `catalog` has returned, also while a `refresh` runs. So the first `refresh` may wait for what the service says after signing in, within its 15 seconds.
 - When it is back, `message` gets `open`, where the module signs in and subscribes again. Haku then calls `refresh` for every resource. A value is fresh again once it is reported, so answer from what the service said since the connection opened, and throw while it isn't ready. Haku tries again after 1, 2, 4 and 8 seconds.
 - Up to 20,000 messages (16 MiB) wait while the module is busy. Past that Haku drops all of them, waits half a second for the rush to pass, and sends one `dropped` event followed by `refresh` for every resource. Forget what you know on `dropped`, as on `closed`, and ask the service again.
 - Haku also calls `refresh` for one resource when a command's outcome is unknown.

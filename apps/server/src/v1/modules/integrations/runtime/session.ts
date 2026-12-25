@@ -175,6 +175,8 @@ export async function connectRuntimeModule(
   const lifetime = new AbortController()
   const signal = lifetime.signal
   let baseline = false
+  /** The resources are recorded, so `message` may report on them. */
+  let listed = false
   let runner: Runner | undefined
   const saved = connection.persistent ? options.runtimeStore : undefined
   let events: ConnectionEvent[] = []
@@ -337,9 +339,9 @@ export async function connectRuntimeModule(
     void deliver()
   }
 
-  /** Hands queued events to the module's `message` handler in batches, one call at a time, after the baseline. */
+  /** Hands queued events to the module's `message` handler in batches, one call at a time, once its resources are listed. */
   async function deliver() {
-    if (delivering || !baseline) return
+    if (delivering || !listed) return
     delivering = true
     try {
       while ((events.length || (dropped && !rushing)) && !signal.aborted) {
@@ -634,9 +636,8 @@ export async function connectRuntimeModule(
         reservedHosts: options.runtimeReservedHosts, refusedAccounts: connection.refusedAccounts, onAccounts: connection.onAccounts, store, persist, onConnectionEvent: queue, onResources: change => change.reload ? reload() : list.change(change), onLog: log, oauth, onSignInEnded: stopForOwner, events: options.runtimeEvents?.(connection.integrationId), ...options.runtimeTesting,
       })
       signal.throwIfAborted()
-      const listed = await readCatalog()
-      if (!listed.resources) throw refused ?? new RuntimeModuleError(listed.error)
-      const { resources } = listed
+      const { resources, error } = await readCatalog()
+      if (!resources) throw refused ?? new RuntimeModuleError(error)
       const named = resources.flatMap(resource => Array.isArray(resource?.capabilities) ? resource.capabilities : [])
       // The module advertises what it lists now, its extension's own capabilities, and then standard ones as room
       // allows: a module with nothing to list yet, such as one waiting for the Owner to sign in or to add stops in
@@ -655,11 +656,13 @@ export async function connectRuntimeModule(
       }
       record(resources)
       follow()
+      // Before the first reading, which may wait for what the service says over a connection.
+      listed = true
+      void deliver()
       if (!await read(true)) unread = true
       if (refused) throw refused
       await emit({ type: 'baseline.end', snapshotId })
       baseline = true
-      void deliver()
       void applyChanges()
       let failures = 0
       const intervalMs = options.runtimeTesting?.refreshMs ?? definition.runtime.refreshSeconds * 1000
