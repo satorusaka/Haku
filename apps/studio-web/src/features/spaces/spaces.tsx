@@ -9,7 +9,7 @@ import { useSpaces } from "@/api/queries"
 import { EmptyState } from "@/components/haku/empty-state"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
-import { LiveShell } from "@/features/live-shell"
+import { PageName } from "@/features/studio-shell"
 import { useIsOwner } from "@/session/session"
 import { ManageSpace } from "./space-actions"
 import { useSpaceDisplays, useSpaceMembers } from "./space-detail-data"
@@ -27,13 +27,13 @@ function SpaceDetailContent({ id }: { id: string }) {
   const spaces = useSpaces()
   const space = spaces.data?.find(item => item.id === id && !item.archived)
 
-  if (!space) return <LiveShell title="Space" section="spaces" detail>
+  if (!space) return <>
     {spaces.isPending ? <p role="status" className="px-4 py-6 sm:px-6 lg:px-10">Loading Space…</p> :
       spaces.isError ? <EmptyState icon={<StudioIcon icon={HomeIcon} />} title="Couldn’t load this Space" description={problemMessage(spaces.error)}
         action={<Button variant="outline" onClick={() => void spaces.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} /> :
       <EmptyState icon={<StudioIcon icon={HomeIcon} />} title="Space unavailable" description="Choose a Space you have access to."
         action={<Button variant="outline" render={<Link to="/spaces" />}>Back to Spaces<StudioIcon icon={ArrowLeft02Icon} /></Button>} />}
-  </LiveShell>
+  </>
 
   return <PresentSpace space={space} />
 }
@@ -48,7 +48,8 @@ function PresentSpace({ space }: { space: Space }) {
   const tab = requested === "members" && owner ? requested : "displays"
   useEffect(() => { heading.current?.focus() }, [])
 
-  return <LiveShell title={space.name} section="spaces" detail>
+  return <>
+    <PageName title={space.name} />
     <header className="px-4 pt-4 pb-4 sm:px-6 lg:px-10 lg:pt-7">
       <ParentCrumb to="/spaces" label="Spaces" className="lg:hidden" />
       <div className="flex items-start justify-between gap-3">
@@ -74,7 +75,7 @@ function PresentSpace({ space }: { space: Space }) {
       <TabsPanel value="displays"><SpaceDisplays space={space} owner={owner} displays={displays} /></TabsPanel>
       {owner && <TabsPanel value="members"><SpaceMembers space={space} roster={members} /></TabsPanel>}
     </Tabs>
-  </LiveShell>
+  </>
 }
 
 function tabLabel(label: string, count: number | undefined) {

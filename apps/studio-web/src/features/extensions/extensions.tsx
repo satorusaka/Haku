@@ -15,7 +15,6 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { LiveShell } from "@/features/live-shell"
 import { columnLabel, tableBodyClasses, tableClasses, tableHeadClasses } from "@/features/integrations/integration-state"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { contentsLabel, extensionPath, useAddSource, useCatalog, useExtensionImpact, useInstalledExtensions, useSources } from "./data"
@@ -38,7 +37,7 @@ const pages: Record<ExtensionsPage, { title: string }> = {
  * Extensions (Haku Flows K1–K6, K29, Z6): one page per sidebar item under Extensions: discover the catalog and added
  * repositories, see what's installed, its updates, and the sources. Owner-only.
  */
-export default function Extensions({ page = "discover" }: { page?: ExtensionsPage }) {
+function Extensions({ page }: { page: ExtensionsPage }) {
   const catalog = useCatalog()
   const installed = useInstalledExtensions()
   const sources = useSources()
@@ -51,15 +50,16 @@ export default function Extensions({ page = "discover" }: { page?: ExtensionsPag
     </Button>
   }
   const { title } = pages[page]
-  return <LiveShell section="extensions" page={page} title={title} detail parent={{ label: "Extensions", to: "/extensions" }}>
+  return <>
     {page === "updates" ? <UpdatesPage query={installed} />
       : page === "installed" ? <><PageHeader title={title} /><div className="pb-10"><Installed query={installed} /></div></>
       : page === "sources" ? <Sources catalog={catalog} query={sources} installed={installed.data} addButton={addButton} />
       : <Discover catalog={catalog} installed={installed.data} addButton={addButton} />}
     <AddRepository open={adding} onOpenChange={setAdding} finalFocus={() => addTrigger.current} />
-  </LiveShell>
+  </>
 }
 
+export const DiscoverExtensions = () => <Extensions page="discover" />
 export const InstalledExtensions = () => <Extensions page="installed" />
 export const ExtensionUpdatesPage = () => <Extensions page="updates" />
 export const ExtensionSources = () => <Extensions page="sources" />

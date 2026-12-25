@@ -15,7 +15,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { IconTile } from "@/features/extensions/extension-icon"
 import { inset } from "@/features/extensions/updates"
-import { LiveShell } from "@/features/live-shell"
+import { PageName } from "@/features/studio-shell"
 import { cn } from "@/lib/utils"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { clearSignInDraft, readSignInReturn, signInOutcome, withoutSignInReturn } from "./address-sign-in"
@@ -31,8 +31,6 @@ import { ConnectionStatus, SourceBadge, useKindLabel } from "./integration-state
 import { ReplacedNotice, type Replaced } from "./replaced-notice"
 import { countKinds } from "./resource-kinds"
 
-const connectedParent = { label: "Connected", to: "/integrations" }
-
 export default function IntegrationDetail() {
   const { integrationId = "" } = useParams()
   // Malformed IDs never reach the Owner API.
@@ -41,10 +39,10 @@ export default function IntegrationDetail() {
 }
 
 function Unavailable() {
-  return <LiveShell section="integrations" page="connected" parent={connectedParent} title="Integration" detail>
+  return <>
     <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Integration unavailable" description="This connection may have been retired."
       action={<Button variant="outline" render={<Link to="/integrations" />}>Back to Connected<StudioIcon icon={ArrowLeftIcon} /></Button>} />
-  </LiveShell>
+  </>
 }
 
 function Detail({ id }: { id: string }) {
@@ -53,11 +51,11 @@ function Detail({ id }: { id: string }) {
   const ready = Boolean(integration.data)
   useEffect(() => { if (ready) heading.current?.focus() }, [ready])
   if (isNotFound(integration.error)) return <Unavailable />
-  if (!integration.data) return <LiveShell section="integrations" page="connected" parent={connectedParent} title="Integration" detail>
+  if (!integration.data) return <>
     {integration.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading integration…</p>
       : <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load this integration" description={problemMessage(integration.error)}
         action={<Button variant="outline" onClick={() => void integration.refetch()}><StudioIcon icon={RefreshIcon} />Try again</Button>} />}
-  </LiveShell>
+  </>
   return <IntegrationContent integration={integration.data} heading={heading} error={integration.error} />
 }
 
@@ -136,7 +134,8 @@ function IntegrationContent({ integration, heading, error }: {
   ].filter(Boolean)
   const message = notice || (reconnect.isSuccess ? "Reconnect requested." : "")
 
-  return <LiveShell section="integrations" page="connected" parent={connectedParent} title={integration.name} detail>
+  return <>
+    <PageName title={integration.name} />
     <div className="pb-10">
       <Problem integration={integration} provider={provider} reconnect={reconnect} onReplaceKey={() => setReplacingKey(true)}
         onRotate={() => rotate.current?.()} onOpenSettings={() => openTab("settings")} />
@@ -200,7 +199,7 @@ function IntegrationContent({ integration, heading, error }: {
     </div>
     {provider?.apiKey && <ApiKeyDialog integration={integration} provider={provider} values={plainSettings} phone={phone}
       open={replacingKey} onOpenChange={setReplacingKey} finalFocus={() => heading.current} />}
-  </LiveShell>
+  </>
 }
 
 /** Across the top while the connection is broken: what is wrong, the provider's reason, and the one way to fix it. */

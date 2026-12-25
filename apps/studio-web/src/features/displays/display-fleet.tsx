@@ -13,7 +13,6 @@ import { EmptyState } from "@/components/haku/empty-state"
 import { PageHeader } from "@/components/haku/page-header"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { LiveShell } from "@/features/live-shell"
 import { useIsOwner } from "@/session/session"
 import { allSpaces, DisplaysToolbar, NewDisplayButton } from "@/routes/displays-toolbar"
 import { DisplayCards } from "./display-cards"
@@ -90,7 +89,7 @@ export function DisplayFleet() {
   const firstRun = !fleet.pending && !fleet.error && fleet.displays.length === 0
 
   return (
-    <LiveShell title="Displays">
+    <>
       <div className="flex min-h-full flex-col">
         <PageHeader title="Displays">
           {!firstRun && <DisplaysToolbar space={space} setSpace={value => filter("space", value)}
@@ -122,6 +121,6 @@ export function DisplayFleet() {
         spaces={fleet.spaces} displays={fleet.displays} defaultSpace={defaultSpace}
         open={open} onOpenChange={setOpen} onDismissed={dismissed} finalFocus={focusTrigger}
         onCreateWithoutScreen={() => { createAfter.current = true; setOpen(false) }} />}
-    </LiveShell>
+    </>
   )
 }

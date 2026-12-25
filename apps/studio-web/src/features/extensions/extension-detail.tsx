@@ -23,7 +23,7 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
-import { LiveShell } from "@/features/live-shell"
+import { PageName } from "@/features/studio-shell"
 import { cn } from "@/lib/utils"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { LabelBadge, StatusBadge } from "@/shell/status-badge"
@@ -153,8 +153,9 @@ export default function ExtensionDetail() {
     }
   }, [installAfterCheck, preview.data, installed, state, params, setParams])
 
-  return <LiveShell section="extensions" page={installed ? "installed" : "discover"} title={title} detail
-    parent={installed ? { label: "Installed", to: "/extensions/installed" } : { label: "Discover", to: "/extensions" }}>
+  return <>
+    <PageName title={title} page={installed ? "installed" : "discover"}
+      parentLabel={installed ? "Installed" : "Discover"} parentTo={installed ? "/extensions/installed" : "/extensions"} />
     <div className="flex-1 pb-10">
       {((justInstalled && installed) || problem || notice) && <div className={cn("grid gap-3 border-b border-haku-divider-subtle py-4", inset)}>
         {justInstalled && installed && <Alert variant="success" role="status">
@@ -251,7 +252,7 @@ export default function ExtensionDetail() {
     {preview.data && !installed && <InstallDialog preview={preview.data} open={installing} onOpenChange={setInstalling}
       onInstalled={() => { setJustInstalled(true); if (version) setParams({}, { replace: true }) }}
       finalFocus={() => installTrigger.current} />}
-  </LiveShell>
+  </>
 }
 
 const Heading = ({ title, detail, children }: { title: string; detail?: string | null; children?: ReactNode }) =>

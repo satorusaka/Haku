@@ -14,7 +14,6 @@ import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { LiveShell } from "@/features/live-shell"
 import { lastSeenLabel } from "@/lib/display-profile"
 import { useSession } from "@/session/session"
 import { useMediaQuery } from "@/shell/use-media-query"
@@ -60,7 +59,7 @@ export default function AccountSettings() {
     open, setOpen, phone, onDismissed: () => setAction(null),
     finalFocus: () => trigger.current?.isConnected ? trigger.current : heading.current,
   }
-  return <LiveShell title="Account settings" section="account">
+  return <>
     <PageHeader title="Account settings" description={`${account.username} · ${account.role === "owner" ? "Owner" : "Editor"}`} />
     <div className="grid max-w-2xl gap-6 px-4 pb-8 text-sm sm:px-6 lg:px-10">
       {params.get("oidc") === "linked" && linked && <Alert variant="success" role="status">OpenID Connect linked.</Alert>}
@@ -106,7 +105,7 @@ export default function AccountSettings() {
         else { setNotice("Browser session revoked."); setOpen(false) }
       }} />}
     {action && action.kind !== "session" && <SecurityDialog {...overlay} action={action.kind} onSignOut={signedOut} />}
-  </LiveShell>
+  </>
 }
 
 type SettingsOverlay = {

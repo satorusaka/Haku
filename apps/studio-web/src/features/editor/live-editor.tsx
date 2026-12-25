@@ -20,7 +20,7 @@ import { lastSeenLabel } from "@/lib/display-profile"
 import { useSession } from "@/session/session"
 import { StudioPreferences } from "@/shell/app-shell"
 import { LiveNotificationTray } from "@/features/notifications/notification-tray"
-import { LiveShell } from "@/features/live-shell"
+import { StudioFrame } from "@/features/studio-shell"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { useStore } from "zustand"
 import { createEditorStore } from "./store"
@@ -401,7 +401,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
           <MenuItem onClick={() => setTouring(true)}>Show the tour</MenuItem>
         </ActionMenu>}
       </> : undefined}
-      narrowShell={content => <LiveShell title={name} tabTitle={editorTabTitle(name)} detail>{content}</LiveShell>}
+      narrowShell={content => <StudioFrame section="displays" title={name} tabTitle={editorTabTitle(name)} detail>{content}</StudioFrame>}
       narrowStatus={<>
         <p role="status">{view === "published" ? "Live" : "Draft"} · {view === "published" ? lastSeenLabel(published!.publishedAt)
           : dirty ? "Unsaved changes" : unpublishedChanges ? `${unpublishedChanges} unpublished ${unpublishedChanges === 1 ? "change" : "changes"}`

@@ -5,46 +5,21 @@ import { useAuthState } from "@/api/queries"
 import { AuthGate } from "@/features/auth/auth-gate"
 import { SignInPage } from "@/features/auth/sign-in"
 import { EditorLoading } from "@/features/editor/editor-loading"
+import { StudioShell } from "@/features/studio-shell"
+import { LiveEditor, studioPages } from "@/pages"
 import { NotFound } from "@/routes/not-found"
-import { useIsOwner } from "@/session/session"
 
 // The kit ships only in dev builds, or when using the visual test mode for visual review.
 export const kitEnabled = import.meta.env.DEV || import.meta.env.MODE === "visual"
 const Kit = kitEnabled ? lazy(() => import("@/routes/kit")) : null
 
-const LiveEditor = lazy(() => import("@/features/editor/live-editor"))
 const EditorFixture = kitEnabled ? lazy(() => import("@/routes/editor-fixture")) : null
 const EditorOptionIconsFixture = kitEnabled ? lazy(() => import("@/routes/editor-option-icons-fixture")) : null
 const ShellFixture = kitEnabled ? lazy(() => import("@/routes/shell-fixture")) : null
 const IntegrationResourcesFixture = kitEnabled ? lazy(() => import("@/routes/integration-resources-fixture")) : null
-const DisplayFleet = lazy(() => import("@/features/displays/display-fleet").then(module => ({ default: module.DisplayFleet })))
-const LiveDisplayOverview = lazy(() => import("@/features/displays/live-overview").then(module => ({ default: module.LiveDisplayOverview })))
-const Integrations = lazy(() => import("@/features/integrations/integration-list"))
-const IntegrationDetail = lazy(() => import("@/features/integrations/integration-detail"))
-const ReplaceIntegration = lazy(() => import("@/features/integrations/replace-integration"))
-const AddIntegration = lazy(() => import("@/features/integrations/add-integration"))
 const SetupEntry = lazy(() => import("@/features/setup/setup").then(module => ({ default: module.SetupEntry })))
 const Setup = lazy(() => import("@/features/setup/setup"))
-const Overview = lazy(() => import("@/features/overview/overview"))
-const Extensions = lazy(() => import("@/features/extensions/extensions").then(module => ({ default: () => <module.default /> })))
-const InstalledExtensions = lazy(() => import("@/features/extensions/extensions").then(module => ({ default: module.InstalledExtensions })))
-const ExtensionUpdates = lazy(() => import("@/features/extensions/extensions").then(module => ({ default: module.ExtensionUpdatesPage })))
-const ExtensionSources = lazy(() => import("@/features/extensions/extensions").then(module => ({ default: module.ExtensionSources })))
-const ExtensionDetail = lazy(() => import("@/features/extensions/extension-detail"))
-const Spaces = lazy(() => import("@/features/spaces/spaces").then(module => ({ default: module.Spaces })))
-const SpaceDetail = lazy(() => import("@/features/spaces/spaces").then(module => ({ default: module.SpaceDetail })))
-const People = lazy(() => import("@/features/people/people"))
-const HouseholdSettings = lazy(() => import("@/features/settings/household-settings"))
-const HouseholdCalendars = lazy(() => import("@/features/settings/household-calendars"))
 const JoinStudio = lazy(() => import("@/features/auth/join-studio"))
-const AccountSettings = lazy(() => import("@/features/account/account-settings"))
-const About = lazy(() => import("@/features/about/about"))
-const OwnerActivity = lazy(() => import("@/features/operations/activity"))
-
-function OwnerRoute({ screen: Screen }: { screen: typeof Integrations }) {
-  const isOwner = useIsOwner()
-  return isOwner ? <Suspense fallback={null}><Screen /></Suspense> : <Navigate to="/overview" replace />
-}
 
 /** The editor's frame while its own code downloads, before it can ask for the display. */
 function EditorCodeLoading() {
@@ -94,28 +69,11 @@ export function App() {
       <Route path="/setup" element={<Suspense fallback={null}><SetupEntry /></Suspense>} />
       <Route element={<AuthGate />}>
         <Route path="/setup/:step" element={<Suspense fallback={null}><Setup /></Suspense>} />
-        <Route path="/overview" element={<Suspense fallback={null}><Overview /></Suspense>} />
-        <Route path="/displays" element={<Suspense fallback={null}><DisplayFleet /></Suspense>} />
-        <Route path="/displays/add" element={<Suspense fallback={null}><DisplayFleet /></Suspense>} />
         <Route path="/displays/:displayId/editor" element={<Suspense fallback={<EditorCodeLoading />}><LiveEditor /></Suspense>} />
-        <Route path="/displays/:displayId" element={<Suspense fallback={null}><LiveDisplayOverview /></Suspense>} />
-        <Route path="/spaces" element={<Suspense fallback={null}><Spaces /></Suspense>} />
-        <Route path="/spaces/:spaceId" element={<Suspense fallback={null}><SpaceDetail /></Suspense>} />
-        <Route path="/people" element={<OwnerRoute screen={People} />} />
-        <Route path="/account" element={<Suspense fallback={null}><AccountSettings /></Suspense>} />
-        <Route path="/about" element={<Suspense fallback={null}><About /></Suspense>} />
-        <Route path="/settings" element={<OwnerRoute screen={HouseholdSettings} />} />
-        <Route path="/settings/calendars" element={<OwnerRoute screen={HouseholdCalendars} />} />
-        <Route path="/activity" element={<OwnerRoute screen={OwnerActivity} />} />
-        <Route path="/integrations" element={<OwnerRoute screen={Integrations} />} />
-        <Route path="/integrations/new" element={<OwnerRoute screen={AddIntegration} />} />
-        <Route path="/integrations/:integrationId/replace" element={<OwnerRoute screen={ReplaceIntegration} />} />
-        <Route path="/integrations/:integrationId" element={<OwnerRoute screen={IntegrationDetail} />} />
-        <Route path="/extensions" element={<OwnerRoute screen={Extensions} />} />
-        <Route path="/extensions/installed" element={<OwnerRoute screen={InstalledExtensions} />} />
-        <Route path="/extensions/updates" element={<OwnerRoute screen={ExtensionUpdates} />} />
-        <Route path="/extensions/sources" element={<OwnerRoute screen={ExtensionSources} />} />
-        <Route path="/extensions/:owner/:repo" element={<OwnerRoute screen={ExtensionDetail} />} />
+        {/* The shell draws the page its address names (pages.ts), so it stays put from one page to the next. */}
+        <Route element={<StudioShell />}>
+          {studioPages.flatMap(page => page.paths.map(path => <Route key={path} path={path} />))}
+        </Route>
       </Route>
       <Route path="*" element={<NotFound />} />
     </Routes>

@@ -13,7 +13,6 @@ import { Alert } from "@/components/ui/alert"
 import { Spinner } from "@/components/ui/spinner"
 import { HouseholdDialog } from "@/features/displays/household-dialog"
 import { PinDialog } from "./pin-dialog"
-import { LiveShell } from "@/features/live-shell"
 import { useSetUpdatePolicy, useUpdatePolicy } from "@/features/extensions/data"
 
 // Settings (ADR-040): the Owner's household-wide settings, which every display and Studio preview follows. Each change saves
@@ -44,7 +43,7 @@ export default function HouseholdSettings() {
   const household = useHousehold()
   const [locationOpen, setLocationOpen] = useState(false)
   const [pinOpen, setPinOpen] = useState(false)
-  return <LiveShell title="Settings" section="settings">
+  return <>
     <PageHeader title="Settings" />
     <div className="grid max-w-2xl gap-6 px-4 pb-8 text-sm sm:px-6 lg:px-10">
       {household.isPending ? <p role="status" className="flex items-center gap-2 text-haku-secondary"><Spinner />Loading settings…</p>
@@ -61,7 +60,7 @@ export default function HouseholdSettings() {
     </div>
     <HouseholdDialog household={household.data} open={locationOpen} onOpenChange={setLocationOpen} />
     <PinDialog pinSet={household.data?.pinSet ?? false} open={pinOpen} onOpenChange={setPinOpen} />
-  </LiveShell>
+  </>
 }
 
 /** Location, time zone and formats, saved as they change. Guided setup shows it too. */
