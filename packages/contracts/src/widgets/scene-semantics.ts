@@ -1,5 +1,5 @@
 import {
-  invalidSceneArguments, sceneCondition, sceneCoordinateLimit as limit, sceneDevelopmentEnvelope as envelope,
+  angularSlices, invalidSceneArguments, sceneCondition, sceneCoordinateLimit as limit, sceneDevelopmentEnvelope as envelope,
   sceneOperation, sceneSystemPaints,
 } from './scene-expression.ts'
 import type { WidgetRef } from './types.ts'
@@ -113,13 +113,19 @@ export function checkScene(
     }
   }
 
-  function checkShape(shape: WidgetSceneMark | WidgetSceneClip, at: string, times: number, indexed: boolean, closed: boolean) {
-    if (exceeded) return
+  /** Checks one shape's or gradient's numbers against the coordinate domain. */
+  function geometry(at: string, times: number, indexed: boolean) {
     const field = (value: WidgetSceneNumber, suffix: string, min = -limit, max = limit) => {
       const fixed = number(value,at+'/'+suffix,times,indexed)
       if (fixed !== undefined && (fixed < min || fixed > max)) fail('DOMAIN_MISMATCH',at+'/'+suffix,`${min}–${max}`,String(fixed),'Use geometry within the scene coordinate domain.')
+      return fixed
     }
-    const point = (value: WidgetScenePoint, suffix: string) => value.forEach((v,i) => field(v,suffix+'/'+i))
+    return { field, point: (value: WidgetScenePoint, suffix: string) => value.forEach((v,i) => field(v,suffix+'/'+i)) }
+  }
+
+  function checkShape(shape: WidgetSceneMark | WidgetSceneClip, at: string, times: number, indexed: boolean, closed: boolean) {
+    if (exceeded) return
+    const { field, point } = geometry(at,times,indexed)
     function paint(name: string, suffix: string) {
       if (!systemPaints.has(name) && !paletteNames.has(name) && !Object.hasOwn(paints,name))
         fail('DEFINITION_MISSING',at+'/'+suffix,'declared paint',name,'Use a system paint, palette color or local gradient.')
@@ -288,6 +294,19 @@ export function checkScene(
     if (!charge('definitions',1+paint.stops.length,copies,at)) return
     if (systemPaints.has(name) || paletteNames.has(name))
       fail('RESERVED_PAINT',at,'unique local name',name,'Choose a name distinct from system and palette paints.')
+    const { field, point } = geometry(at,copies,false)
+    if (paint.type === 'linear') {
+      point(paint.from,'from')
+      point(paint.to,'to')
+    } else point(paint.center,'center')
+    if (paint.type === 'radial') field(paint.radius,'radius',1 / limit)
+    if (paint.type === 'angular') {
+      // The host draws an angular gradient in slices, which cost what a path of that many segments does.
+      if (!charge('expandedSegments',angularSlices,copies,at)) return
+      if (paint.start !== undefined) field(paint.start,'start')
+      if (paint.sweep !== undefined && field(paint.sweep,'sweep',-360,360) === 0)
+        fail('INVALID_PAINT',at+'/sweep','a sweep other than 0','0','Turn the gradient by some degrees, or use a solid paint.')
+    }
     let last = 0
     for (const [i,[offset,color]] of paint.stops.entries()) {
       const stop = at+'/stops/'+i

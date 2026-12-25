@@ -45,6 +45,7 @@ export const samples = {
   gauges: sample({ sensor: number(58, '%') }),
   scene: sample({}),
   'scene-data': sample({ tank: number(68, '%') }),
+  'scene-gradient': sample({ battery: number(72, '%') }),
   clock: sample({}),
   weather: sample({ weather: forecast() }),
   calendar: sample({ calendar: calendarRange() }),

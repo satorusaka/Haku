@@ -1,7 +1,7 @@
 // Chart builders. They only construct JSON; scales, layout and drawing belong to the
 // host. Marks live under `plot` so they never clash with scene marks such as line or rect.
 import type {
-  WidgetChart, WidgetChartLinear, WidgetChartMark, WidgetChartNumber, WidgetChartScales, WidgetChartStat, WidgetHistoryRequest, WidgetNode, WidgetRef, WidgetScenePaint, WidgetSceneStopOpacity,
+  WidgetChart, WidgetChartLinear, WidgetChartMark, WidgetChartNumber, WidgetChartScales, WidgetChartStat, WidgetHistoryRequest, WidgetNode, WidgetRef, WidgetChartPaint, WidgetSceneStopOpacity,
 } from '@haku/contracts/widgets'
 import { record } from './sources.ts'
 
@@ -73,7 +73,7 @@ export const categories = (field: string): NonNullable<WidgetChartScales['x']> =
 export const steps = (field: string, thresholds: number[], paints: string[], options: { of?: 'max' } = {}): NonNullable<WidgetChartScales['color']> =>
   record({ kind: 'steps', field, thresholds, paints, ...options })
 /** A paint that fades from top to bottom. An opacity is a number, or `{ light, dark }`. */
-export const verticalFade = (paint: string, top: WidgetSceneStopOpacity, bottom: WidgetSceneStopOpacity): WidgetScenePaint =>
+export const verticalFade = (paint: string, top: WidgetSceneStopOpacity, bottom: WidgetSceneStopOpacity): WidgetChartPaint =>
   record({ type: 'linear', from: [0, 0], to: [0, 1], stops: [[0, paint, top], [1, paint, bottom]] })
 
 // ---- Marks ----

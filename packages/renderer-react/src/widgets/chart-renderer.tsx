@@ -1,5 +1,6 @@
 // Draws a chart leaf (HAK-229). The SVG fills its box; geometry comes from chart-geometry.ts once the box is measured,
 // so marks are never placed against a guessed size. Axes, legend and the full description arrive with HAK-230.
+import { AngularGradient } from './angular-gradient.tsx'
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { chartWithSettings, checkHistory, historyCapabilityKind, historyFresh, historyKinds, historyTime, summarizeHistory, type HistoryReport, type WidgetChart, type WidgetDrawnChart } from '@haku/contracts/widgets'
 import { arcPath, barTrackPaint, chartGeometry, mutedPaint, roundedRect, timeDomain, type ChartGeometry, type ChartSourceData } from './chart-geometry.ts'
@@ -279,6 +280,8 @@ export function ChartRenderer({ chart: declared, settings, resources: bound, now
       {Object.entries(chart.paints ?? {}).map(([name, gradient]) => {
         // Chart gradients are in plot fractions, so they stretch with the plot.
         const stops = gradient.stops.map(([offset, color, opacity], i) => <stop key={i} offset={offset} stopColor={resolvedPaint(color, { ...defaultPaints, ...provided })} stopOpacity={stopOpacity(opacity, env.theme !== 'light')}/>)
+        if (gradient.type === 'angular') return <AngularGradient key={name} id={gradientIds[name]!} center={[gradient.center[0] * plot.width, gradient.center[1] * plot.height]}
+          start={gradient.start} sweep={gradient.sweep} stops={gradient.stops} color={color => resolvedPaint(color, { ...defaultPaints, ...provided })} dark={env.theme !== 'light'} width={plot.width} height={plot.height}/>
         return gradient.type === 'linear'
           ? <linearGradient key={name} id={gradientIds[name]} gradientUnits="userSpaceOnUse" x1={gradient.from[0] * plot.width} y1={gradient.from[1] * plot.height} x2={gradient.to[0] * plot.width} y2={gradient.to[1] * plot.height}>{stops}</linearGradient>
           : <radialGradient key={name} id={gradientIds[name]} gradientUnits="userSpaceOnUse" cx={gradient.center[0] * plot.width} cy={gradient.center[1] * plot.height} r={gradient.radius * Math.max(plot.width, plot.height)}>{stops}</radialGradient>

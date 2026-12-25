@@ -20,7 +20,7 @@ Draws marks over shared scales. `summary` says which words a screen reader gets.
 | `sources` * | `Record<string, WidgetRef & { each?: string }>` | The lists to draw, by a name of your own |
 | `axes` | `('x' \| 'y')[]` | Which axes to draw |
 | `legend` | `'latest'` | Names each series, with its latest value |
-| `paints` | `Record<string, WidgetScenePaint>` | Gradients, by a name of your own. `[0, 0]` is the top left and `[1, 1]` the bottom right |
+| `paints` | `Record<string, WidgetChartPaint>` | Gradients, by a name of your own. `[0, 0]` is the top left and `[1, 1]` the bottom right |
 | `currentLabel` | `'pill'` | Puts the label of the current period in a pill |
 | `reveal` | `boolean` | Draws the lines in when the page first appears |
 

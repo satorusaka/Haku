@@ -231,7 +231,15 @@ bevel: { type: 'linear', from: [22, 16], to: [78, 84], stops: [
 ] }
 ```
 
-The pair is a literal, so gradients stay definitions with no expressions. Chart gradients, such as `verticalFade(paint, top, bottom)`, take the same pair.
+The pair is a literal. Chart gradients, such as `verticalFade(paint, top, bottom)`, take the same pair.
+
+## Gradients
+
+A gradient is `linear`, `radial` or, since HAK-676, `angular`: `{ type: 'angular', center, start?, sweep?, stops }`. Its stops run around the centre, clockwise in degrees from three o'clock as an arc does, over `sweep` (default 360, negative for the other way). A shorter sweep holds its last colour for the first half of the rest of the turn and its first colour for the second half, so a round line cap past either end keeps its colour.
+
+In a scene the geometry (points, radius, start, sweep) takes scene numbers, so a gradient can follow `sceneSize`, a value or the clock. `$index` and `$clock.secondAngle` are not available there: a definition is drawn once per scene, and seconds are never re-rendered. A gradient whose number is missing isn't defined, and marks that use it draw nothing. Stops stay literal. A chart's gradients keep literal geometry in plot fractions.
+
+SVG has no angular gradient, so the renderer draws one as a pattern of 240 flat slices, about one for each step of an 8-bit colour, and a few wide ones where the colour doesn't change. The slices are not antialiased, so every pixel belongs to one slice and no seam shows, also where they are see-through. CSS `conic-gradient` in a pattern draws nothing in Chromium or WebKit. Each angular gradient is charged 240 segments. To turn one with a hand, put the mark it paints in the hand's rotated group: the slices then stay as they are.
 
 ## Soft shadow
 
@@ -242,6 +250,8 @@ A shadowed hand that sweeps redraws its shadow every frame, which costs more tha
 ## Blur
 
 `group(children, { blur })` blurs the group's content by a standard deviation in scene units. It is a literal greater than 0 and at most 12, so the host makes one filter for each distinct value. Use it for glows and blooms: draw the lit marks again, wider and in a glow colour, inside one blurred group under the sharp ones. One blurred group can hold many marks, and children keep their own opacity, so a repeat of 60 ticks that light one by one needs a single filter.
+
+A blur is drawn again whenever something over it moves, and its cost grows with the area the group covers. Under a sweeping second hand, keep blurred groups small, and don't sweep a blurred hand: let it `glide` each minute. The [Dress clock](../../../examples/widgets/dress-clock.ts) took 36% of a core with one dial-wide blur and 9% without it (software drawing, 4×4 at 150%).
 
 The filter wraps the group outside its own transform, so a turned group stays inside its region. Each blurred group costs one clip use. Kiosk frame cost of large blurred layers is measured in HAK-256.
 

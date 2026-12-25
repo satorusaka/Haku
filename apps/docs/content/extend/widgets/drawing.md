@@ -33,7 +33,39 @@ export default widget('demo.watch', '1.0.0', 'Watch', [], { '2x2..4x4': face })
 | `group(marks, options)` | Several marks, turned, moved, clipped or faded together |
 | `repeat(count, i => mark)` | The same mark up to 400 times |
 
-Paints are `primary`, `secondary`, `accent`, `track`, `level`, `levelStrong` and `levelFaint`, or a colour from the widget's palette. They follow the theme.
+Paints are `primary`, `secondary`, `accent`, `track`, `level`, `levelStrong` and `levelFaint`, or a colour from the widget's palette. They follow the theme. A gradient is a paint too.
+
+## Gradients
+
+Name a gradient under `paints` and use the name wherever a mark takes a paint, for a fill, a line or text.
+
+| `type` | Runs |
+| --- | --- |
+| `linear` | From the point `from` to the point `to` |
+| `radial` | From `center` out to `radius` |
+| `angular` | Around `center`, clockwise from `start` over `sweep` degrees. They default to 0, which is three o'clock, and 360 |
+
+A stop is `[offset, paint, opacity]`, with the offset and the opacity from 0 to 1. Write the opacity as `{ light, dark }` to give each theme its own.
+
+```ts example="scene-gradient" sizes="2x2"
+import { arc, input, mapClamp, scene, sceneText, widget } from 'haku-sdk/widgets'
+
+const battery = input('battery', 'sensor.number.v1')
+const turn = mapClamp(battery.field('value'), 0, 100, 1, 270)
+
+const ring = scene([100, 100], [
+  arc([50, 50], 40, 135, 270, 'track', 10, { cap: 'round' }),
+  arc([50, 50], 40, 135, turn, 'charge', 10, { cap: 'round' }),
+  sceneText([50, 50], battery.field('value'), 26, 'primary'),
+], {
+  equivalent: battery.field('value'),
+  paints: { charge: { type: 'angular', center: [50, 50], start: 135, sweep: turn, stops: [[0, 'accent', 0.15], [1, 'accent']] } },
+})
+
+export default widget('demo.battery-ring', '1.0.0', 'Battery ring', [battery], { '2x2': ring })
+```
+
+The points, the radius and the angles take references and calculations like any number of a mark, so a gradient can follow a value or `sceneSize`. Beyond a shorter `sweep`, the end colours carry on, so a round line end keeps its colour. A [chart's](charts.md) gradients take plain numbers, as shares of the plot.
 
 ## Numbers from data
 

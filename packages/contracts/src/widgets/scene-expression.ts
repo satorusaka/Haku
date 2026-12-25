@@ -4,6 +4,8 @@ import type { WidgetSceneComparison, WidgetSceneNumber, WidgetSceneOperation } f
 export const sceneCoordinateLimit = 65535
 /** Largest group blur, as a standard deviation in scene units. */
 export const sceneBlurLimit = 12
+/** Slices a renderer draws an angular gradient's sweep in: about one for each step of an 8-bit colour, so none shows. */
+export const angularSlices = 240
 export const sceneSystemPaints = ['primary','secondary','accent','accentSecondary','track','surface','accentWash','level','levelStrong','levelFaint'] as const
 
 // Parser and renderer work guardrails for the isolated development path. Kiosk

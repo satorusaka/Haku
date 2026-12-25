@@ -119,6 +119,11 @@
     "width": 528,
     "height": 200
   },
+  "scene-gradient": {
+    "digest": "d7d97dc4712089e5",
+    "width": 200,
+    "height": 200
+  },
   "sensor": {
     "digest": "04c0592941af47ba",
     "width": 456,

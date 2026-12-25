@@ -32,7 +32,7 @@ const code = text => `\`${text}\``
 
 const plainText = (type, flags = 0) => checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseSingleQuotesForStringLiteralType | flags)
 /** The names a page keeps, because its Types section explains them. Any other alias is written out when it is short. */
-const kept = /^(WidgetRef|WidgetExpr|WidgetNode|WidgetAction|WidgetPredicate|WidgetSceneNumber|WidgetTypography|WidgetSceneMark|WidgetScenePaint|WidgetScenePoint|WidgetHistoryRequest|WidgetChoiceOptions|WidgetPolicy|IconName|string|number|boolean|Runtime\w+)$/
+const kept = /^(WidgetRef|WidgetExpr|WidgetNode|WidgetAction|WidgetPredicate|WidgetSceneNumber|WidgetTypography|WidgetSceneMark|WidgetScenePaint|WidgetChartPaint|WidgetScenePoint|WidgetHistoryRequest|WidgetChoiceOptions|WidgetPolicy|IconName|string|number|boolean|Runtime\w+)$/
 
 /** A type as the source writes it, or as TypeScript does when the source is too indirect to read. */
 function typeText(whole, node) {

@@ -80,10 +80,19 @@ export type WidgetSceneMark =
 export type WidgetSceneStopOpacity = number | { light: number; dark: number }
 /** `[offset, color, opacity?]`. The color is a system or palette paint, so a palette token already varies by theme. */
 export type WidgetScenePaintStop = [number, string, WidgetSceneStopOpacity?]
-export type WidgetScenePaint = (
-  | { type: 'linear'; from: [number,number]; to: [number,number] }
-  | { type: 'radial'; center: [number,number]; radius: number }
+type Gradient<N> = (
+  | { type: 'linear'; from: [N,N]; to: [N,N] }
+  | { type: 'radial'; center: [N,N]; radius: N }
+  /**
+   * Turns around its centre, clockwise in degrees from three o'clock like an arc. The stops run from `start` (default 0)
+   * over `sweep` (default 360, negative to turn the other way). A shorter sweep holds its end colours either side.
+   */
+  | { type: 'angular'; center: [N,N]; start?: N; sweep?: N }
 ) & { stops: WidgetScenePaintStop[] }
+/** A gradient. Its geometry takes scene numbers, so it can follow the scene's size, a value or the clock. */
+export type WidgetScenePaint = Gradient<WidgetSceneNumber>
+/** A chart's gradient: its geometry is literal, in fractions of the plot. */
+export type WidgetChartPaint = Gradient<number>
 export type WidgetScene = WidgetCommon & {
   type: 'scene'
   /** Logical coordinates scaled to fit, or 'fill': CSS pixels of the space the scene receives. */
