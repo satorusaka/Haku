@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { v2StandardCapabilities } from '@haku/contracts'
 import type { FieldIssue, V2CapabilityDefinition, V2CapabilityRegistry } from '@haku/contracts'
 import { providerRegistry, standardRegistry, validateManifest } from '@haku/contracts/widgets'
@@ -6,7 +5,7 @@ import type { WidgetManifest } from '@haku/contracts/widgets'
 import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 
-/** JSON with sorted object keys, so the same schema always has the same digest. */
+/** JSON with sorted object keys, so the same schema always reads the same. */
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']'
   if (value && typeof value === 'object') {
@@ -17,8 +16,10 @@ function canonical(value: unknown): string {
   return JSON.stringify(value)
 }
 
-export function capabilityDigest(definition: V2CapabilityDefinition) {
-  return createHash('sha256').update(canonical(definition)).digest('hex')
+/** The names two releases both define with different schemas. */
+export function changedCapabilities(before: V2CapabilityDefinition[], after: V2CapabilityDefinition[]) {
+  const known = new Map(before.map(definition => [definition.name, canonical(definition)]))
+  return after.filter(definition => known.has(definition.name) && known.get(definition.name) !== canonical(definition)).map(({ name }) => name)
 }
 
 /** The definitions of every installed extension's active release, without the standard capabilities. */
@@ -47,32 +48,21 @@ const capabilityIssue = (name: string, code: string, message: string): FieldIssu
 
 /**
  * Records the capabilities a release defines. A name belongs to the extension that first installed it, even after a
- * later release drops it, and keeps its schema: a changed schema needs a new name (HAK-505). A name only test builds
- * have had (HAK-600) may still change, until a published release brings it. Callers hold the extension lock.
+ * later release drops it. Its schema may change with the release, as the extension's widgets and code switch together
+ * (HAK-659). A name only test builds have had (HAK-600) is marked until a published release brings it. Callers hold
+ * the extension lock.
  */
 export async function registerCapabilities(db: PoolClient, extensionId: string, definitions: V2CapabilityDefinition[], test = false) {
-  for (const definition of definitions) {
-    const digest = capabilityDigest(definition)
-    const { rows: [known] } = await db.query<{ extensionId: string; digest: string; test: boolean }>(`
-      SELECT extension_id AS "extensionId", schema_digest AS digest, test FROM haku_v1.extension_capabilities WHERE name = $1
-    `, [definition.name])
-    if (known && known.extensionId !== extensionId) {
+  for (const { name } of definitions) {
+    const { rows: [known] } = await db.query<{ extensionId: string }>(`
+      INSERT INTO haku_v1.extension_capabilities (name, extension_id, test) VALUES ($1, $2, $3)
+      ON CONFLICT (name) DO UPDATE SET test = haku_v1.extension_capabilities.test AND EXCLUDED.test
+      RETURNING extension_id AS "extensionId"
+    `, [name, extensionId, test])
+    if (known!.extensionId !== extensionId) {
       throw new V1Problem(409, 'EXTENSION_CAPABILITY_CONFLICT', 'Conflict', undefined, {
-        issues: [capabilityIssue(definition.name, 'EXTENSION_CAPABILITY_CONFLICT', 'Another extension defines this capability.')],
+        issues: [capabilityIssue(name, 'EXTENSION_CAPABILITY_CONFLICT', 'Another extension defines this capability.')],
       })
-    }
-    if (known && known.digest !== digest && !known.test) {
-      // A name means one schema for good (HAK-505): held displays, cached widgets, rollback and other readers rely on it.
-      throw new V1Problem(409, 'EXTENSION_CAPABILITY_CHANGED', 'Conflict', undefined, {
-        issues: [capabilityIssue(definition.name, 'EXTENSION_CAPABILITY_CHANGED', 'This changes the schema of an existing capability. Give a changed schema a new name, such as .v2.')],
-      })
-    }
-    if (!known) {
-      await db.query(`
-        INSERT INTO haku_v1.extension_capabilities (name, extension_id, schema_digest, test) VALUES ($1, $2, $3, $4)
-      `, [definition.name, extensionId, digest, test])
-    } else if (known.test) {
-      await db.query('UPDATE haku_v1.extension_capabilities SET schema_digest = $2, test = $3 WHERE name = $1', [definition.name, digest, test])
     }
   }
 }
@@ -126,6 +116,33 @@ export async function requireCapabilitiesUnused(db: PoolClient, removed: string[
     path: '/widgets/' + widget.key, code: 'EXTENSION_CAPABILITY_IN_USE', message: `This widget uses ${name}.`,
   }))).slice(0, 100)
   throw new V1Problem(409, 'EXTENSION_CAPABILITY_IN_USE', 'Conflict', undefined, { affectedDisplayIds: displays.map(row => row.id), issues })
+}
+
+/**
+ * Refuses a release whose changed schemas a widget from elsewhere can't read: one imported in Studio, which doesn't
+ * change with the extension. Run it after the change, inside its transaction.
+ */
+export async function requireReadableCapabilities(db: PoolClient, extensionId: string, changed: string[]) {
+  if (!changed.length) return
+  const { rows } = await db.query<{ key: string; package: WidgetManifest }>(`
+    SELECT definition.key, version.artifact AS package FROM haku_v1.widget_definitions AS definition
+    JOIN haku_v1.widget_versions AS version ON version.definition_id = definition.id
+    WHERE definition.extension_id IS DISTINCT FROM $2 AND NOT definition.retired AND ${declares} AND (
+      version.id = definition.active_version_id OR EXISTS (
+        SELECT FROM haku_v1.display_revision_widgets AS widget
+        JOIN haku_v1.displays AS display ON display.id = widget.display_id AND display.active_revision_id = widget.revision_id
+        WHERE widget.version_id = version.id AND NOT display.archived
+      )
+    ) ORDER BY definition.key
+  `, [changed, extensionId])
+  const registry = { ...await readCapabilityRegistry(db), ...standardRegistry }
+  const broken = rows.filter(row => validateManifest(row.package, registry).some(diagnostic => diagnostic.severity === 'error'))
+  if (!broken.length) return
+  throw new V1Problem(409, 'EXTENSION_CAPABILITY_IN_USE', 'Conflict', undefined, {
+    issues: [...new Set(broken.map(row => row.key))].slice(0, 100).map(key => ({
+      path: '/widgets/' + key, code: 'EXTENSION_CAPABILITY_IN_USE', message: 'This widget reads a capability in a way the release no longer allows.',
+    })),
+  })
 }
 
 /**

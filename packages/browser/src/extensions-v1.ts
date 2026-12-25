@@ -1,5 +1,5 @@
 import {
-  v1ExtensionActivationSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1ExtensionRemovalSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema, v1ExtensionSummarySchema, v1ExtensionUpdateCheckSchema,
+  v1ExtensionActivationSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1ExtensionRemovalSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema, v1ExtensionSummarySchema, v1ExtensionUpdateCheckSchema, v1ExtensionUpdateImpactSchema,
   v1ExtensionUpdateStateSchema, v1ExtensionHouseholdPolicySchema, v1ExtensionDeveloperModeSchema, v1ExtensionTestBuildCheckSchema,
   v1ExtensionComputerFoundSchema, v1ExtensionComputerListSchema,
   v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1GitHubAccountSchema, v1GitHubDeviceFlowSchema, v1GitHubDeviceStatusSchema,
@@ -59,10 +59,14 @@ export const extensionsV1 = {
   /** The update an installed extension should take, verified, or null when it's current. */
   availableUpdate: (packageId: string, signal?: AbortSignal) =>
     apiV1(installedPath(packageId) + '/update', v1ExtensionUpdateCheckSchema, { signal }).then(result => result.update),
+  /** What updating to `version` takes off displays, for the update dialog. */
+  updateImpact: (packageId: string, version: string, signal?: AbortSignal) =>
+    apiV1(installedPath(packageId) + '/update-impact?' + new URLSearchParams({ version }), v1ExtensionUpdateImpactSchema, { signal }),
+  /** The Owner has seen `updateImpact`, so what can't stay may go. */
   update(packageId: string, preview: V1ExtensionPreview, expectedVersion: string, signal?: AbortSignal) {
     const { version, githubId, commit, manifestDigest } = preview
     return apiV1(installedPath(packageId) + '/release', v1ExtensionActivationSchema, {
-      method: 'PUT', body: { version, githubId, commit, manifestDigest, expectedVersion, ...(preview.runtimeWidening.length ? { allowRuntime: true as const } : {}) }, signal,
+      method: 'PUT', body: { version, githubId, commit, manifestDigest, expectedVersion, allowRemoval: true, ...(preview.runtimeWidening.length ? { allowRuntime: true as const } : {}) }, signal,
     })
   },
   rollback: (packageId: string, expectedVersion: string, signal?: AbortSignal) =>

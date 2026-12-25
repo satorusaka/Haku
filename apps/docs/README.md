@@ -31,6 +31,8 @@ The site looks like Studio: its colours, Geist, thin lines from edge to edge, an
 
 ## Host it
 
+The site is at [haku-docs.satorusaka.com](https://haku-docs.satorusaka.com).
+
 [wrangler.jsonc](wrangler.jsonc) sets the site up as static files on Cloudflare Workers. In Cloudflare, import this repository as a Worker named `haku-docs`, with these build settings:
 
 | Setting | Value |
@@ -39,5 +41,7 @@ The site looks like Studio: its colours, Geist, thin lines from edge to edge, an
 | Build command | `npm run build` |
 | Deploy command | `npx wrangler deploy` |
 | Preview command | `npx wrangler preview` |
+
+The address is a custom domain, under **Settings › Domains & Routes** of the Worker. Studio's About page and the READMEs link to it.
 
 Each push to main then updates the site, and each pull request gets a comment with its own preview.

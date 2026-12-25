@@ -130,8 +130,6 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "This release isn’t a valid Haku extension. Nothing was installed."
     case "EXTENSION_CAPABILITY_CONFLICT":
       return "Another installed extension already defines a capability in this release. Nothing was installed."
-    case "EXTENSION_CAPABILITY_CHANGED":
-      return "This release changes an existing capability. The publisher must give a changed capability a new name, such as .v2."
     case "EXTENSION_LINK_UNSUPPORTED":
       return "This kind of connection can’t provide an extension’s capabilities."
     case "EXTENSION_SECRET_REDEFINED":
@@ -149,7 +147,7 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
     case "EXTENSION_ID_RESERVED":
       return "Its ID starts with haku., which only Haku’s own extensions use. Give it another ID."
     case "EXTENSION_CAPABILITY_IN_USE":
-      return "Widgets still use a capability this would remove. Remove those widgets first, or keep a release that defines it."
+      return "Widgets you imported use data this would remove or change. Remove those widgets first."
     case "EXTENSION_ALREADY_INSTALLED":
       return "This extension is already installed."
     case "EXTENSION_INSTALL_LIMIT":
