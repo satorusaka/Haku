@@ -9,7 +9,7 @@ import { error, pointerPart } from './wire.ts'
 import { checkHistory, historyCapabilityKind, historyRequestFor, type HistoryReport } from './history.ts'
 import { addDays, civilDateOf } from './calendar.ts'
 import { calendarRangeCapability, checkCalendarRange, type CalendarRangeReport } from './calendar-range.ts'
-import { isListInput, listEntrySchema, listInputLimit, listReport } from './list-input.ts'
+import { combineList, isListInput, listEntrySchema, listInputLimit, listReport, type WidgetListReport } from './list-input.ts'
 
 /** The moment a preview shows unless it pins its own: 10:09:30 on Saturday 12 December 2026, in UTC. */
 export const previewDefaults = { at: '2026-12-12T10:09:30', zone: 'UTC' } as const
@@ -60,7 +60,7 @@ export function generatedReport(input: WidgetManifest['inputs'][string], alias: 
   if (isListInput(input)) {
     const one = generatedReport({ ...input, multiple: undefined }, alias, registry, now, zone, placed)
     if (!one) return null
-    return listReport([1, 2].map(n => ({ key: 'preview.' + n, name: alias + ' ' + n, report: one, availability: 'ready' as const })))
+    return combineList(listReport([1, 2].map(n => ({ key: 'preview.' + n, name: alias + ' ' + n, report: one, availability: 'ready' as const }))), input, registry[input.capability]?.report)
   }
   const contract = Object.hasOwn(registry, input.capability) ? registry[input.capability] : undefined
   if (!contract) return null
@@ -105,7 +105,10 @@ export function previewData(manifest: WidgetManifest, footprint: string, registr
   const chosen = Object.fromEntries(Object.entries(manifest.settings).flatMap(([key, setting]) => setting.kind === 'photos' ? [[key, samplePhotos]] : []))
   const settings = { ...chosen, ...preview.settings, ...own?.settings }
   const reports = Object.fromEntries(Object.entries(manifest.inputs).map(([alias, input]) => {
-    if (Object.hasOwn(authored, alias)) return [alias, authored[alias]!]
+    if (Object.hasOwn(authored, alias)) {
+      const report = authored[alias]!
+      return [alias, isListInput(input) && Array.isArray(report.entries) ? combineList(report as WidgetListReport, input, registry[input.capability]?.report) : report]
+    }
     generated.push(alias)
     return [alias, generatedReport(input, alias, registry, now, timeZone, { footprint, settings, declared: manifest.settings })]
   }))

@@ -3,7 +3,7 @@
 // widget can repeat over them, chart them, or put a control in each cell (HAK-482).
 import type { V2ObjectSchema, V2ValueSchema } from '../v2-capabilities.ts'
 import { calendarColors, widgetCombinableCapabilities, type CalendarColor } from './calendar-range.ts'
-import type { WidgetInputDeclaration, WidgetRegistry } from './types.ts'
+import type { WidgetCombine, WidgetInputDeclaration, WidgetRegistry } from './types.ts'
 
 /** The most resources a list input takes when it sets no `max`; a list's report schema must be bounded. */
 export const widgetListInputCap = 32
@@ -17,7 +17,9 @@ export type WidgetListEntry = Record<string, unknown> & { entry: WidgetListEntry
  * A list input's report. `mixedUnits` is present (true) when the entries carry a `unit` and not all the same one after
  * the host converted what it could, so they can't share one scale; Studio warns about it.
  */
-export type WidgetListReport = { entries: WidgetListEntry[]; mixedUnits?: true }
+export type WidgetListReport = { entries: WidgetListEntry[]; mixedUnits?: true } & Partial<WidgetCombined>
+/** What `combine` adds to a list report: the fields as one, and how many resources are picked and not answering. */
+export type WidgetCombined = { all: Record<string, unknown>; picked: number; missing: number }
 /** The Owner's names and colours for an input's entries, by resource id (a placed widget's `inputEntries[inputKey]`). */
 export type WidgetEntryOverrides = Readonly<Record<string, { name?: string; color?: string }>>
 
@@ -46,19 +48,93 @@ export function listEntrySchema(limit: number = widgetListInputCap): V2ObjectSch
  * The report schema of a list input of `capability`: `{ entries }`, each entry the capability's report fields (absent
  * while that resource has no report) and its `entry`.
  */
-export function listReportSchema(report: V2ObjectSchema, limit: number): V2ObjectSchema {
-  const item: V2ValueSchema = { type: 'object', properties: { ...report.properties, entry: listEntrySchema(limit) }, required: ['entry'] }
+export function listReportSchema(report: V2ObjectSchema, limit: number, combine?: WidgetCombine): V2ObjectSchema {
+  const own = Object.fromEntries(Object.entries(report.properties).filter(([key]) => !joins(combine, key)))
+  const item: V2ValueSchema = { type: 'object', properties: { ...own, entry: listEntrySchema(limit) }, required: ['entry'] }
   return { type: 'object', properties: {
     entries: { type: 'array', maxItems: limit, items: item },
     mixedUnits: { type: 'boolean' },
-  }, required: ['entries'] }
+    ...(combine ? { all: combinedSchema(report, limit, combine), picked: { type: 'integer', minimum: 0, maximum: limit }, missing: { type: 'integer', minimum: 0, maximum: limit } } : {}),
+  }, required: ['entries', ...(combine ? ['all', 'picked', 'missing'] : [])] }
+}
+
+/** Whether `combine` joins this field's lists. The entries then leave the field out, so a report carries each item once. */
+const joins = (combine: WidgetCombine | undefined, key: string) => !!combine && Object.hasOwn(combine, key) && typeof combine[key] === 'object'
+
+/** The schema of `<input>.all`. A rule that doesn't fit its field is left out; `combineProblems` names it. */
+function combinedSchema(report: V2ObjectSchema, limit: number, combine: WidgetCombine): V2ObjectSchema {
+  const properties = Object.fromEntries(Object.entries(combine).flatMap(([key, rule]): [string, V2ValueSchema][] => {
+    const field = Object.hasOwn(report.properties, key) ? report.properties[key]! : undefined
+    if (!field || combineProblem(field, rule)) return []
+    if (rule === 'sum') return [[key, { type: 'number' }]]
+    if (typeof rule === 'string' || field.type !== 'array' || field.items.type !== 'object') return [[key, report.required?.includes(key) ? field : { ...field, nullable: true } as V2ValueSchema]]
+    const { items } = field
+    return [[key, { ...field, items: { ...items, properties: { ...items.properties, entry: listEntrySchema(limit) }, required: [...items.required ?? [], 'entry'] } }]]
+  }))
+  return { type: 'object', properties, required: Object.keys(properties) }
+}
+
+/** What `rule` needs that `field` isn't, or undefined. */
+function combineProblem(field: V2ValueSchema, rule: WidgetCombine[string]): string | undefined {
+  if (rule === 'first') return undefined
+  if (rule === 'sum') return field.type === 'number' || field.type === 'integer' ? undefined : 'a number'
+  if (rule === 'max') return field.type === 'number' || field.type === 'integer' || field.type === 'string' ? undefined : 'a number or text'
+  if (field.type !== 'array' || field.items.type !== 'object' || Object.hasOwn(field.items.properties, 'entry')) return 'a list of objects without an entry field'
+  const { properties } = field.items
+  const wrong = rule.by.find(key => !Object.hasOwn(properties, key) || !['number', 'integer', 'string'].includes(properties[key]!.type))
+  return wrong === undefined ? undefined : `items with a number or text in ${wrong}`
+}
+
+/** The fields `combine` names that the report doesn't have, or whose kind the rule can't take. */
+export function combineProblems(report: V2ObjectSchema, combine: WidgetCombine): { key: string; expected: string }[] {
+  return Object.entries(combine).flatMap(([key, rule]) => {
+    const expected = Object.hasOwn(report.properties, key) ? combineProblem(report.properties[key]!, rule) : 'a field of the report'
+    return expected ? [{ key, expected }] : []
+  })
+}
+
+const byText = new Intl.Collator('en', { sensitivity: 'base' })
+/** Numbers by size and text by the alphabet; a missing value goes last. */
+function order(a: unknown, b: unknown, descending: boolean): number {
+  if (a === undefined || a === null || b === undefined || b === null) return Number(a === undefined || a === null) - Number(b === undefined || b === null)
+  const found = typeof a === 'number' && typeof b === 'number' ? a - b : byText.compare(String(a), String(b))
+  return descending ? -found : found
+}
+
+/**
+ * The report with its resources also read as one, when the input asks for it (HAK-672). Shared by the server and Studio's
+ * previews. `schema`: the capability's report, for how many items a joined list keeps.
+ */
+export function combineList(report: WidgetListReport, input: Pick<WidgetInputDeclaration, 'multiple'>, schema: V2ObjectSchema | undefined): WidgetListReport {
+  const combine = input.multiple?.combine
+  if (!combine) return report
+  const all = Object.fromEntries(Object.entries(combine).map(([key, rule]): [string, unknown] => {
+    const values = report.entries.flatMap(item => Object.hasOwn(item, key) && item[key] !== null ? [item[key]] : [])
+    if (rule === 'sum') return [key, values.reduce<number>((total, value) => total + (typeof value === 'number' ? value : 0), 0)]
+    if (rule === 'first') return [key, values[0] ?? null]
+    if (rule === 'max') return [key, values.length ? values.reduce((most, value) => (value as number) > (most as number) ? value : most) : null]
+    const field = schema?.properties[key]
+    const items = report.entries.flatMap(item => Array.isArray(item[key]) ? (item[key] as Record<string, unknown>[]).map(own => ({ ...own, entry: item.entry } as Record<string, unknown>)) : [])
+      .sort((a, b) => rule.by.reduce((found, by) => found || order(a[by], b[by], !!rule.descending), 0))
+    return [key, field?.type === 'array' ? items.slice(0, field.maxItems) : items]
+  }))
+  const entries = report.entries.map(item => Object.fromEntries(Object.entries(item).filter(([key]) => !joins(combine, key))) as WidgetListEntry)
+  return { ...report, entries, all, picked: entries.length, missing: entries.filter(({ entry }) => entry.availability === 'unavailable').length }
+}
+
+/** The input whose resources a list's items come from: `<alias>.entries`, or a list that `combine` joins. */
+export function entryList(inputs: Record<string, WidgetInputDeclaration>, ref: string): string | undefined {
+  const [alias = '', field, key, ...rest] = ref.split('.')
+  const input = Object.hasOwn(inputs, alias) ? inputs[alias] : undefined
+  if (!isListInput(input) || rest.length) return undefined
+  return (field === 'entries' && key === undefined) || (field === 'all' && key !== undefined && joins(input!.multiple!.combine, key)) ? alias : undefined
 }
 
 /** The report schema an input reads: a list input's list, else its capability's report. Undefined for an unknown capability. */
 export function inputReportSchema(input: WidgetInputDeclaration, registry: WidgetRegistry): V2ObjectSchema | undefined {
   const contract = Object.hasOwn(registry, input.capability) ? registry[input.capability] : undefined
   if (!contract) return undefined
-  return isListInput(input) ? listReportSchema(contract.report, listInputLimit(input)) : contract.report
+  return isListInput(input) ? listReportSchema(contract.report, listInputLimit(input), input.multiple?.combine) : contract.report
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)

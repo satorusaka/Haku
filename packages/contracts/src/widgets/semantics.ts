@@ -11,7 +11,7 @@ import { checkChart, isHistoryCapability } from './chart-semantics.ts'
 import { historyCapabilityKind, historyCaps, historyRequestAt, historyWindows } from './history.ts'
 import { calendarCaps, calendarColors, calendarRangeCapability, isCalendarColor } from './calendar-range.ts'
 import { layoutActions } from './grants.ts'
-import { inputReportSchema, isListInput, widgetListInputCap } from './list-input.ts'
+import { combineProblems, entryList, inputReportSchema, isListInput, widgetListInputCap } from './list-input.ts'
 import { developmentEnvelope, error, pointerPart, widgetTextSetting } from './wire.ts'
 import { weatherConditions } from './forecast.ts'
 import { eventScope, isEventKind, displayEventKinds } from './events.ts'
@@ -194,7 +194,14 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
         issues.push(issue('MULTIPLE_INPUT',path+'/max','≤ '+widgetListInputCap,String(input.multiple.max),`A list input takes up to ${widgetListInputCap} resources.`))
       if (drawerCommanded.has(alias))
         issues.push(issue('MULTIPLE_INPUT','/drawer','controls on one resource',alias,'Put a list input\'s controls in a repeat over its entries, one per entry.'))
-    } else if (commanded.has(alias))
+      const contract = capability(alias)
+      if (contract && input.multiple.combine) for (const { key, expected } of combineProblems(contract.report,input.multiple.combine))
+        issues.push(issue('MULTIPLE_INPUT',path+'/combine/'+pointerPart(key),expected,key,'Combine a field with a rule that fits it.'))
+      if (input.history && input.multiple.combine)
+        issues.push(issue('MULTIPLE_INPUT',path+'/combine','a list of current reports','history','History is read for each resource on its own.'))
+    } else if (input.multiple.combine)
+      issues.push(issue('MULTIPLE_INPUT',path+'/combine','a list input',input.capability,'Calendars already read as one.'))
+    else if (commanded.has(alias))
       issues.push(issue('MULTIPLE_INPUT',path,'no controls','controls','Send commands to an input that binds one resource; a combined input has none.'))
   }
   const backgrounds = Object.entries(manifest.settings).filter(([, setting]) => setting.kind === 'background')
@@ -429,11 +436,8 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
       const alias = ref.split('.')[0]!
       return alias === '$item' && scope.entries ? scope.entries : alias
     }
-    /** The list input a repeated body's items are entries of, when its source is `<list input>.entries`. */
-    const entriesOf = (ref: WidgetRef) => {
-      const [alias = '', field, ...rest] = ref.ref.split('.')
-      return field === 'entries' && !rest.length && isListInput(own(manifest.inputs,alias)) ? alias : undefined
-    }
+    /** The list input whose resources a repeated body's items come from. */
+    const entriesOf = (ref: WidgetRef) => entryList(manifest.inputs,ref.ref)
     /**
      * Controls sit outside styles and repeated content, except in a repeat over a list input's entries, where each cell's
      * control acts on its own entry (HAK-482). A list input's controls live only there.
@@ -443,6 +447,7 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
       if (scope.rows && !scope.control && !scope.decoration && type === 'button') {
         if (scope.rows.scrolls) fail('LIST_CONTROL',path,'a list that stays still','a scrolling list','Rows with buttons can\'t scroll by themselves. Use overflow: \'page\'.')
         else if (!scope.rows.keyed) fail('LIST_KEY',path,'a list with a key','no key','Give the list a key, the field that tells its rows apart, so a button\'s state follows its row.')
+        else if (isListInput(own(manifest.inputs,input)) && scope.entries !== input) fail('ENTRY_CONTROL',path,'rows from '+input+'\'s resources',type,'A list input\'s controls act on one entry: list its entries, or a list it combines.')
         else if (scope.rows.input !== input) fail('ACTION_INPUT',path+'/action/input',scope.rows.input,input,'A button on a row acts on the input its rows come from.')
         else return false
         return true
@@ -907,7 +912,7 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
           if (scope.control || scope.list || scope.decoration) fail('NESTED_LIST',path,'standalone list',n.type,'Move the list outside repeated or styled content.')
           const source = read(n.source,'source',['array'])
           if (source?.type !== 'array') break
-          const inner = {...scope,list:true,item:source.items}
+          const inner = {...scope,list:true,item:source.items,entries:entriesOf(n.source)}
           const repetitions = copies * Math.min(source.maxItems,n.limit)
           if (n.key) {
             const key = n.key.ref.startsWith('$item.') ? resolve(n.key,path+'/key',inner,['string','integer']) : undefined

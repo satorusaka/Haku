@@ -228,7 +228,8 @@ const historyRequest = z.strictObject({ window: z.union([z.enum(['6h','24h','7d'
   z.strictObject({ ref: z.string().regex(/^\$settings\.[A-Za-z]\w{0,63}$/) })]), resolution: z.enum(['raw','minute','hour','day']),
   maxItems: z.int().min(1).max(developmentEnvelope.items), compare: z.literal('previous').optional() })
 const inputs = z.record(name, z.strictObject({ capability: v2CapabilityNameSchema, optional: z.boolean().optional(),
-  multiple: z.strictObject({ max: z.int().min(2).optional() }).optional(),
+  multiple: z.strictObject({ max: z.int().min(2).optional(), combine: z.record(name, z.union([z.enum(['sum', 'max', 'first']),
+    z.strictObject({ by: z.array(name).min(1).max(4), descending: z.literal(true).optional() })])).optional() }).optional(),
   history: historyRequest.optional(),
   historyByFootprint: z.record(z.string().max(16).regex(/^\d{1,2}x\d{1,2}$/), historyRequest).refine(sizes => Object.keys(sizes).length <= 16, 'Give at most 16 sizes.').optional(),
   range: z.strictObject({ span: z.enum(['upcoming','days3','week','month','twoMonths']),

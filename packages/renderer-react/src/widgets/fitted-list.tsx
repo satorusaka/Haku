@@ -50,9 +50,11 @@ export function FittedList({node,scope,env,path,complete,until,render,live}:Prop
   const keyed = rows.slice(0,node.limit).map((entry,index) => {
     const own = node.key && read(node.key,entry.row)
     if (typeof own !== 'string' && typeof own !== 'number') return {...entry,id:String(index)}
-    const key = String(own), count = seen.get(key) ?? 0
-    seen.set(key,count+1)
-    const id = count ? key+' '+count : key
+    // Rows of several resources (HAK-672) may share a key, such as a container of the same name on two servers.
+    const of = (entry.row.$item as {entry?:{key?:unknown}} | undefined)?.entry?.key
+    const key = String(own), whole = typeof of === 'string' ? of+' '+key : key, count = seen.get(whole) ?? 0
+    seen.set(whole,count+1)
+    const id = count ? whole+' '+count : whole
     return {...entry,id,row:{...entry.row,$row:{key,id:listId+encodeURIComponent(id)} satisfies ListRow}}
   })
   const limit = Math.min(rows.length,node.limit)

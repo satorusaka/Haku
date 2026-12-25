@@ -106,7 +106,7 @@ async function publish(call, display, widgets, status = 201) {
 const temperatures = {
   formatVersion: 1, kind: 'widget', key: 'demo.temperatures', release: '1.0.0', title: 'Temperatures', settings: {},
   inputs: {
-    now: { capability: 'sensor.number.v1', multiple: {} },
+    now: { capability: 'sensor.number.v1', multiple: { combine: { value: 'sum' } } },
     trend: { capability: 'history.sample.v1', multiple: { max: 4 }, history: { window: '6h', resolution: 'raw', maxItems: 72 } },
   },
   layouts: [{ footprint: '4x2', root: { type: 'column', children: [
@@ -160,6 +160,8 @@ test('a list input binds each resource with its own grants, and the snapshot lis
   // Readings in units that can't share a scale are flagged for Studio.
   const tempsState = snapshot.widgets.find(item => item.instanceId === ids.temps)
   assert.equal(tempsState.inputs.now.value.mixedUnits, true)
+  // What the input combines comes along as one (HAK-672).
+  assert.deepEqual([tempsState.inputs.now.value.all, tempsState.inputs.now.value.picked, tempsState.inputs.now.value.missing], [{ value: 22.7 }, 2, 0])
   // History is read on request: the snapshot names the entries in the Owner's order for the display to fill.
   assert.deepEqual(tempsState.entries.trend.map(({ key, name, color, index }) => [key, name, color, index]),
     [[sensors[1], 'Outside', 'amber', 0], [sensors[0], 'Inside', 'blue', 1]])

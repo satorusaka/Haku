@@ -22,7 +22,7 @@ const reference = <T extends string>(ref: T) => record({ ref })
 /**
  * Something the Owner picks for the widget: a resource with this capability. `optional` lets them leave it out.
  * `multiple` lets them pick several, read as the list `entries`: each has the capability's fields and `entry` (`key`,
- * `name`, `icon`, `color`, `index`, `availability`).
+ * `name`, `icon`, `color`, `index`, `availability`). `combine` also reads them as one, under `all`.
  */
 export function input<const Alias extends string, const C extends string>(alias: Alias, capability: C,
   options: boolean | { optional?: boolean; multiple?: WidgetMultipleInput } = false) {
@@ -31,6 +31,12 @@ export function input<const Alias extends string, const C extends string>(alias:
     alias, capability, optional, ...(multiple ? { multiple: record({ ...multiple }) } : {}),
     /** With `multiple`: what the Owner picked, in order. */
     entries: reference(`${alias}.entries` as const),
+    /** With `combine`: a field of everything picked. An item of a joined list also has `entry`. */
+    all: (name: string): WidgetRef => reference(`${alias}.all.${name}`),
+    /** With `combine`: how many the Owner picked. */
+    picked: reference(`${alias}.picked` as const),
+    /** With `combine`: how many of them don't answer. */
+    missing: reference(`${alias}.missing` as const),
     field: <K extends Names<C, 'fields'>>(name: K) => reference(`${alias}.${name}` as const),
     action: (name: Names<C, 'actions'>) => record({ input: alias, name }),
   }

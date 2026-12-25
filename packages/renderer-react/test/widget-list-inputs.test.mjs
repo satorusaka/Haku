@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import { JSDOM } from 'jsdom'
 import { expandEntries } from '../src/widgets/chart-entries.ts'
-import { entriesInput, entryResource } from '../src/widgets/list-entries.ts'
+import { combineList, entryList, standardRegistry } from '@haku/contracts/widgets'
+import { entryResource } from '../src/widgets/list-entries.ts'
 import { tileStatus } from '../src/widgets/model.ts'
 import grid from '../../../examples/widgets/switch-grid.ts'
 
@@ -17,8 +18,8 @@ const entry = (index, extra = {}) => ({ key: 'r' + index, name: 'Room ' + index,
 test('an entry reads as a resource of its own, with its own grants', () => {
   const list = { id: 'r0,r1', label: '', capability: 'light.power.v1', availability: 'ready', complete: true, actions: ['setPower'],
     report: { entries: [{ isOn: true, entry: entry(0) }, { entry: entry(1, { availability: 'unavailable' }) }] }, entryActions: { r0: ['setPower'] } }
-  assert.equal(entriesInput(grid, 'lights.entries'), 'lights')
-  assert.equal(entriesInput(grid, 'lights.entries.0'), undefined)
+  assert.equal(entryList(grid.inputs, 'lights.entries'), 'lights')
+  assert.equal(entryList(grid.inputs, 'lights.entries.0'), undefined)
   const first = entryResource(list, list.report.entries[0])
   assert.deepEqual([first.id, first.availability, first.actions, first.report.isOn], ['r0', 'ready', ['setPower'], true])
   const second = entryResource(list, list.report.entries[1])
@@ -81,5 +82,37 @@ test('a switch in each cell of a list input acts on its own entry and keeps its 
   assert.deepEqual(sent, [{ input: 'lights', action: 'setPower', args: { isOn: true }, entry: 'r1' }])
   // Only the pressed cell waits for its light.
   assert.deepEqual(switches.map(item => item.getAttribute('data-pending')), ['false', 'true', 'false'])
+  await React.act(async () => root.unmount())
+})
+
+test('a button on a joined row acts on that row\'s own resource, also beside a row with the same key (HAK-672)', async () => {
+  const dom = new JSDOM('<!doctype html><div id="root"></div>', { pretendToBeVisual: true })
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, getComputedStyle: dom.window.getComputedStyle,
+    ResizeObserver: class { observe() {} disconnect() {} unobserve() {} }, IS_REACT_ACT_ENVIRONMENT: true })
+  const React = await import('react')
+  const { createRoot } = await import('react-dom/client')
+  const { Widget } = await import('../src/widgets/index.tsx')
+  const words = { type: 'string', maxLength: 32 }
+  const capability = { report: { type: 'object', required: ['items'], properties: { items: { type: 'array', maxItems: 8, items: { type: 'object', required: ['id'], properties: { id: words } } } } },
+    actions: { update: { args: { type: 'object', required: ['id'], properties: { id: words } } } } }
+  const servers = { capability: 'demo.updates.v1', multiple: { max: 4, combine: { items: { by: ['id'] } } } }
+  const manifest = { formatVersion: 1, kind: 'widget', key: 'demo.updates', release: '1.0.0', title: 'Updates', settings: {}, inputs: { servers },
+    layouts: [{ footprint: '4x4', root: { type: 'fitList', source: { ref: 'servers.all.items' }, limit: 8, key: { ref: '$item.id' }, overflow: 'page',
+      row: { type: 'button', action: { input: 'servers', name: 'update' }, args: { id: { ref: '$item.id' } }, label: 'Update' } } }] }
+  const report = combineList({ entries: [{ items: [{ id: 'web' }], entry: entry(0) }, { items: [{ id: 'web' }], entry: entry(1) }] }, servers, capability.report)
+  const resources = { servers: { id: 'r0,r1', label: '', capability: 'demo.updates.v1', report, availability: 'ready', complete: true,
+    actions: ['update'], entryActions: { r1: ['update'] }, policies: { update: [{ send: 'release', feedback: 'confirmed' }] }, minIntervalMs: 0 } }
+  const sent = []
+  const root = createRoot(document.getElementById('root'))
+  await React.act(async () => root.render(React.createElement(Widget, { manifest, footprint: '4x4', resources, registry: { ...standardRegistry, 'demo.updates.v1': capability },
+    env: { active: true }, onIntent: async intent => { sent.push(intent); await new Promise(() => {}) } })))
+  const rows = [...document.querySelectorAll('.hw-entry')]
+  assert.equal(new Set(rows.map(row => row.id)).size, 2)
+  const buttons = rows.map(row => row.querySelector('button'))
+  // Only the second server allows control.
+  assert.deepEqual(buttons.map(item => item.getAttribute('aria-disabled')), ['true', null])
+  await React.act(async () => { buttons[1].click() })
+  await React.act(async () => new Promise(resolve => setTimeout(resolve, 20)))
+  assert.deepEqual(sent, [{ input: 'servers', action: 'update', args: { id: 'web' }, row: 'web', entry: 'r1' }])
   await React.act(async () => root.unmount())
 })

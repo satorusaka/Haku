@@ -37,12 +37,12 @@ Lists the widget again in Studio for one use, such as Batteries for a bar chart.
 input(alias: string, capability: string, options?)
 ```
 
-Something the Owner picks for the widget: a resource with this capability. `optional` lets them leave it out. `multiple` lets them pick several, read as the list `entries`: each has the capability's fields and `entry` (`key`, `name`, `icon`, `color`, `index`, `availability`).
+Something the Owner picks for the widget: a resource with this capability. `optional` lets them leave it out. `multiple` lets them pick several, read as the list `entries`: each has the capability's fields and `entry` (`key`, `name`, `icon`, `color`, `index`, `availability`). `combine` also reads them as one, under `all`.
 
 | Option | Type | |
 | --- | --- | --- |
 | `optional` | `boolean` | The widget also works without it |
-| `multiple` | `{ max?: number }` | The Owner may pick several, at most `max` |
+| `multiple` | `{ max?: number; combine?: WidgetCombine }` | The Owner may pick several, at most `max` |
 
 ### historyInput
 
@@ -68,7 +68,7 @@ Calendar events between two dates. Without `required` the widget also works with
 | Option | Type | |
 | --- | --- | --- |
 | `required` | `boolean` | The Owner must pick one |
-| `multiple` | `{ max?: number }` | The Owner may pick several, at most `max` |
+| `multiple` | `{ max?: number; combine?: WidgetCombine }` | The Owner may pick several, at most `max` |
 
 ## Settings
 

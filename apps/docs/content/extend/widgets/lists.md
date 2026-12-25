@@ -138,4 +138,18 @@ export default widget('demo.lights', '1.0.0', 'Lights', [lights], {
 })
 ```
 
-A control in the repeated part acts on that entry's device. Controls work in `repeatList` only.
+A control in the repeated part acts on that entry's device. Controls work in `repeatList`, and buttons on the rows of a `fitList` too.
+
+`combine` reads what the Owner picked as one: totals, and one sorted list of everyone's items.
+
+```ts
+const servers = input('servers', 'example.updates.v1', { multiple: { max: 8, combine: {
+  count: 'sum', checkedAt: 'max', items: { by: ['name'] },
+} } })
+
+servers.all('count') // the total of all servers
+servers.all('items') // one list; item['entry.name'] says which server
+servers.missing      // how many don't answer
+```
+
+Numbers can be a `'sum'`, `'max'` works for times too, and `'first'` takes the first one's own. A button on a row of a joined list acts on that row's server.

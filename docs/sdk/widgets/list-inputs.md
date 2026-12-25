@@ -42,6 +42,33 @@ that drag by their handle or move with the arrow keys and Move up / Move down, R
 entry's row renames it and picks its colour in this widget; a calendar's swatch is the calendar's own colour, which the
 Owner changes for every widget (HAK-371), and calendars aren't renamed.
 
+## Several as one
+
+`combine` also reads the entries as one report, under `<alias>.all` (HAK-672). It names each field and how to combine it:
+
+```ts
+const servers = input('servers', 'example.docker.updates.v1', { multiple: { max: 8, combine: {
+  count: 'sum', checkedAt: 'max', items: { by: ['name'] },
+} } })
+servers.all('count')  // the total
+servers.all('items')  // every server's items in one list, by name
+servers.picked        // how many the Owner picked
+servers.missing       // how many of them have no report
+```
+
+| Rule | Field | Result |
+| --- | --- | --- |
+| `'sum'` | number | The numbers added up. |
+| `'max'` | number or text | The highest number, or the latest of ISO times. |
+| `'first'` | any | The first entry's own that has one. |
+| `{ by: [...], descending?: true }` | list of objects | The lists joined and sorted by those fields of the items, cut to the capability's own `maxItems`. |
+
+Each item of a joined list also has the `entry` it came from, so a row can show `item['entry.name']`. The entries
+themselves leave a joined list out, so the report carries every item once. A rule that doesn't fit its field, a history
+input or a calendar fails with `MULTIPLE_INPUT`. The host combines (`combineList`), in the snapshot and in Studio.
+
+An entry that isn't answering adds nothing to a total, so say so with `missing`.
+
 ## Repeats
 
 Repeat over `<alias>.entries` like any list. Inside the repeat, `$item` refers to the entry, so `entry.name`,
@@ -49,8 +76,8 @@ Repeat over `<alias>.entries` like any list. Inside the repeat, `$item` refers t
 
 ## Controls
 
-A list input's controls act on one entry each (HAK-482). They go in a `repeat` over that input's entries (not
-`fitList` or `columns`); anywhere else they fail with `ENTRY_CONTROL`, and drawer controls on a list input fail with
+A list input's controls act on one entry each (HAK-482). They go in a `repeat` over that input's entries or a list it
+combines, or as a button on a row of a `fitList` over one; anywhere else they fail with `ENTRY_CONTROL`, and drawer controls on a list input fail with
 `MULTIPLE_INPUT`. Each repeated cell is its own control: the host keeps its pressed, pending and failed state apart,
 the renderer's intent carries the entry's resource ID (`entry`), and the command request carries it as `resourceId`.
 Grants are kept per binding, so each entry's actions are offered (`availableActions[].resourceId`) only while that

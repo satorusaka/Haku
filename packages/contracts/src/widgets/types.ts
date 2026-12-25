@@ -411,7 +411,13 @@ export type WidgetInputDeclaration = {
 }
 /** Up to `max` resources (2–8) bound to one input, combined into one report in the order they are bound. */
 /** Several resources in order. `max` limits how many the Owner may pick; without it there is no limit (P-HAK-17). */
-export type WidgetMultipleInput = { max?: number }
+export type WidgetMultipleInput = { max?: number; combine?: WidgetCombine }
+/**
+ * How a list input's resources read as one (HAK-672), by report field, under `<input>.all`. `sum` adds numbers up, `max`
+ * takes the highest number or latest text, `first` the first resource's own. `{ by }` joins a list, in order of these
+ * fields of its items; each item also has its resource's `entry`.
+ */
+export type WidgetCombine = Record<string, 'sum' | 'max' | 'first' | { by: string[]; descending?: true }>
 export type WidgetManifest = {
   formatVersion: 1
   kind: 'widget'
