@@ -2,7 +2,9 @@ import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons"
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { Link } from "react-router"
 import { StudioIcon } from "@/components/haku/icon"
+import { TextSkeleton } from "@/components/haku/loading"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 
 export type Trend = { values: number[]; max: number }
@@ -18,29 +20,37 @@ export function CellTitle({ to, children }: { to?: string; children: string }) {
 }
 
 /** One topic of the Overview: its answer in the left column, the detail beside it out to the canvas edge. */
-export function Band({ title, to, value, detail, warn, trend, className, children }: {
+export function Band({ title, to, value, detail, warn, trend, loading, className, children }: {
   title: string
   /** Where the whole left cell leads. */
   to?: string
   value?: string
   detail?: string
   warn?: boolean
-  trend?: Trend
+  /** False keeps no room for one while loading. */
+  trend?: Trend | false
+  /** Its number, detail and trend are on their way, or only its detail. */
+  loading?: boolean | "detail"
   className?: string
   children: ReactNode
 }) {
   return <section aria-label={title} className="grid border-b border-haku-divider-subtle md:grid-cols-[15rem_minmax(0,1fr)]">
     <header className={cn("group relative isolate flex min-w-0 flex-col border-haku-divider-subtle md:border-e", to && "transition-colors hover:bg-haku-raised")}>
-      <div className={cn("px-4 pt-4 sm:px-6 md:pt-6 lg:ps-10", !trend && "md:pb-6")}>
+      <div className={cn("px-4 pt-4 sm:px-6 md:pt-6 lg:ps-10", !trend && !(loading === true && trend !== false) && "md:pb-6")}>
         <CellTitle to={to}>{title}</CellTitle>
+        {loading === true && value === undefined && <TextSkeleton line="mt-2 font-mono text-3xl" className="w-24" />}
         {value !== undefined && <p className="mt-2 font-mono text-3xl tabular-nums">{value}</p>}
+        {loading && !detail && <TextSkeleton line="mt-1 text-xs" className="w-28" />}
         {detail && <p className={cn("mt-1 text-xs", warn ? "text-warning-foreground" : "text-haku-secondary")}>{detail}</p>}
       </div>
+      {loading === true && trend === undefined && <div aria-hidden className={trendBox}><Skeleton className="h-full rounded-lg" /></div>}
       {trend && <QuietTrend {...trend} warn={warn} />}
     </header>
     <div className={cn("min-w-0", className)}>{children}</div>
   </section>
 }
+
+const trendBox = "relative mx-4 mt-6 mb-5 h-12 text-haku-tertiary sm:mx-6 md:mt-auto md:mb-6 md:h-20 lg:ms-10"
 
 /** A faint trend along the bottom of the left column. It has no axis, and only the dot at its end, now, has colour. */
 function QuietTrend({ values, max, warn }: Trend & { warn?: boolean }) {
@@ -48,7 +58,7 @@ function QuietTrend({ values, max, warn }: Trend & { warn?: boolean }) {
   if (values.length < 2) return null
   const y = (value: number) => 100 - 100 * Math.min(1, value / (max || 1))
   const line = values.map((value, index) => index ? `H${100 * index / (values.length - 1)}V${y(value)}` : `M0 ${y(value)}`).join("")
-  return <div aria-hidden className="relative mx-4 mt-6 mb-5 h-12 text-haku-tertiary sm:mx-6 md:mt-auto md:mb-6 md:h-20 lg:ms-10">
+  return <div aria-hidden className={trendBox}>
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
       <defs><linearGradient id={fill} x1="0" x2="0" y1="0" y2="1">
         <stop offset="0%" stopColor="currentColor" stopOpacity={0.12} /><stop offset="100%" stopColor="currentColor" stopOpacity={0} />

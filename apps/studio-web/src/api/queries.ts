@@ -1,9 +1,9 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import type { V1HouseholdDefaults, V1HouseholdDefaultsDocument } from "@haku/contracts"
 import { useMemo } from "react"
 import { householdFormats, type DisplayFormats } from "@haku/renderer-react"
 
-import { serverReady, studioApi, type Display } from "@/api/client"
+import { serverReady, studioApi, type Display, type Space } from "@/api/client"
 
 export const keys = {
   auth: ["auth"] as const,
@@ -58,8 +58,18 @@ export function useFleet() {
   }
 }
 
-export const useDisplay = (displayId: string) =>
-  useQuery({ queryKey: keys.display(displayId), queryFn: ({ signal }) => studioApi.display(displayId, signal) })
+/** Shows what the list it was opened from knows while the display itself loads. */
+export function useDisplay(displayId: string) {
+  const client = useQueryClient()
+  return useQuery({
+    queryKey: keys.display(displayId), queryFn: ({ signal }) => studioApi.display(displayId, signal),
+    placeholderData: listedDisplay(client, displayId),
+  })
+}
+
+/** A display as the last list that was read has it. */
+export const listedDisplay = (client: QueryClient, displayId: string) => client.getQueryData<Space[]>(keys.spaces)
+  ?.flatMap(space => client.getQueryData<Display[]>(keys.displays(space.id)) ?? []).find(display => display.id === displayId)
 
 /** The published configuration when there is one, otherwise the draft (created with the display). */
 export function useDisplayConfiguration(display: Display | undefined) {

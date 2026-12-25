@@ -13,7 +13,6 @@ import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { columnLabel, tableBodyClasses, tableClasses, tableHeadClasses } from "@/features/integrations/integration-state"
 import { useMediaQuery } from "@/shell/use-media-query"
@@ -24,6 +23,8 @@ import { ExtensionIcon } from "./extension-icon"
 import { ExtensionActions, UpdateNowButton, useDisplayNames } from "./lifecycle"
 import { Sources } from "./sources"
 import { UpdateStatus, UpdatesPage } from "./updates"
+import { InstalledTableSkeleton } from "@/features/skeletons/extensions"
+import { cn } from "@/lib/utils"
 
 export type ExtensionsPage = "discover" | "installed" | "updates" | "sources"
 const pages: Record<ExtensionsPage, { title: string }> = {
@@ -66,7 +67,7 @@ export const ExtensionSources = () => <Extensions page="sources" />
 
 function Installed({ query }: { query: ReturnType<typeof useInstalledExtensions> }) {
   const [notice, setNotice] = useState("")
-  if (query.isPending) return <p role="status" className="flex items-center gap-2 py-6"><Spinner />Loading installed extensions…</p>
+  if (query.isPending) return <InstalledTableSkeleton />
   if (query.isError) {
     return <EmptyState icon={<StudioIcon icon={PackageIcon} />} title="Couldn’t load installed extensions" description={problemMessage(query.error)}
       action={<Button variant="outline" onClick={() => void query.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
@@ -78,15 +79,15 @@ function Installed({ query }: { query: ReturnType<typeof useInstalledExtensions>
   }
   return <div className="grid gap-4">
     {notice && <p role="status" className="px-4 text-sm text-haku-secondary sm:px-6 lg:px-10">{notice}</p>}
-    <Table aria-label="Installed extensions" className={tableClasses}>
+    <Table aria-label="Installed extensions" className={cn(tableClasses, "table-fixed")}>
       <TableHeader className={tableHeadClasses}>
         <TableRow>
-          <TableHead scope="col" className={`sm:w-[34%] ps-4 sm:ps-6 lg:ps-10 ${columnLabel}`}>Name</TableHead>
+          <TableHead scope="col" className={`sm:w-[34%] xl:w-[28%] ps-4 sm:ps-6 lg:ps-10 ${columnLabel}`}>Name</TableHead>
           <TableHead scope="col" className={`hidden sm:table-cell ${columnLabel}`}>Version</TableHead>
-          <TableHead scope="col" className={`hidden lg:table-cell ${columnLabel}`}>Contents</TableHead>
-          <TableHead scope="col" className={`hidden md:table-cell ${columnLabel}`}>Used by</TableHead>
+          <TableHead scope="col" className={`hidden lg:table-cell xl:w-[18%] ${columnLabel}`}>Contents</TableHead>
+          <TableHead scope="col" className={`hidden md:table-cell xl:w-[18%] ${columnLabel}`}>Used by</TableHead>
           <TableHead scope="col" className={`hidden xl:table-cell ${columnLabel}`}>Memory</TableHead>
-          <TableHead scope="col" className="pe-4 sm:pe-6 lg:pe-10"><span className="sr-only">Actions</span></TableHead>
+          <TableHead scope="col" className="w-20 pe-4 sm:w-48 sm:pe-6 lg:pe-10"><span className="sr-only">Actions</span></TableHead>
         </TableRow>
       </TableHeader>
       <TableBody className={`${tableBodyClasses} [&_td]:h-[4.5rem]!`}>
@@ -101,7 +102,7 @@ function Installed({ query }: { query: ReturnType<typeof useInstalledExtensions>
             </div>
           </TableCell>
           <TableCell className="hidden font-mono text-xs tabular-nums sm:table-cell">{item.activeVersion}</TableCell>
-          <TableCell className="hidden text-haku-secondary lg:table-cell">
+          <TableCell className="hidden truncate text-haku-secondary lg:table-cell">
             {contentsLabel(item.manifest.widgets.length, Boolean(item.manifest.runtime))}
           </TableCell>
           <TableCell className="hidden max-w-56 truncate text-haku-secondary md:table-cell"><UsedBy id={item.id} /></TableCell>

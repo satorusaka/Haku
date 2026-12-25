@@ -11,7 +11,7 @@ import { SearchField } from "@/components/haku/search-field"
 import { SettingsRow } from "@/components/haku/settings-card"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Spinner } from "@/components/ui/spinner"
+import { IntegrationSkeleton, ResourcesSkeleton, SettingRowsSkeleton } from "@/features/skeletons/integrations"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { IconTile } from "@/features/extensions/extension-icon"
 import { inset } from "@/features/extensions/updates"
@@ -52,7 +52,7 @@ function Detail({ id }: { id: string }) {
   useEffect(() => { if (ready) heading.current?.focus() }, [ready])
   if (isNotFound(integration.error)) return <Unavailable />
   if (!integration.data) return <>
-    {integration.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading integration…</p>
+    {integration.isPending ? <IntegrationSkeleton />
       : <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load this integration" description={problemMessage(integration.error)}
         action={<Button variant="outline" onClick={() => void integration.refetch()}><StudioIcon icon={RefreshIcon} />Try again</Button>} />}
   </>
@@ -180,7 +180,7 @@ function IntegrationContent({ integration, heading, error }: {
                 {item.count !== undefined && <span className="font-mono text-xs text-haku-tertiary tabular-nums">{item.count}</span>}</Button> })}
             </div>}
           </div>
-          {catalog.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading resources…</p>
+          {catalog.isPending ? <ResourcesSkeleton />
             : catalog.isError ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load resources" description={problemMessage(catalog.error)}
               action={<Button variant="outline" onClick={() => void catalog.refetch()}><StudioIcon icon={RefreshIcon} />Try again</Button>} />
             : <ResourceList integration={integration} resources={catalog.data} search={search} kind={kind} phone={phone}
@@ -188,7 +188,7 @@ function IntegrationContent({ integration, heading, error }: {
         </TabsPanel>
         {hasSettings && <TabsPanel value="settings">
           {/* Waits for the providers too: drawing device control before they load would replace its switch, and close what it opened. */}
-          {providers.isPending || (undecided && !declared.length && !controllable) || (declared.length > 0 && connection.isPending) ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading settings…</p>
+          {providers.isPending || (undecided && !declared.length && !controllable) || (declared.length > 0 && connection.isPending) ? <SettingRowsSkeleton />
             : !declared.length || !provider ? deviceControl
             : connection.isError ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load settings" description={problemMessage(connection.error)}
               action={<Button variant="outline" onClick={() => void connection.refetch()}><StudioIcon icon={RefreshIcon} />Try again</Button>} />

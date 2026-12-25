@@ -16,44 +16,21 @@ import { useWatchSpaceValues } from "@/api/studio-stream"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Spinner } from "@/components/ui/spinner"
 import { DisplayPreview, DisplayStatus } from "@/features/displays/display-cards"
 import { ConnectionStatus } from "@/features/integrations/integration-state"
 import { actionLabels } from "@/features/operations/activity"
 import { isOnline } from "@/lib/display-profile"
 import { cn } from "@/lib/utils"
+import { HistoryBands, RecentRows } from "@/features/skeletons/overview"
+import { Loading } from "@/components/haku/loading"
 import { Band, CellTitle, ScrollRow } from "./band"
+import type { Range } from "./overview-header"
+import { activityKeys, activityLabels, Dot, outcomes, resources, series } from "./series"
 
-export type Range = V1OwnerOverview["range"]
 const rangeLabels: Record<Range, string> = { "24h": "24 hours", "7d": "7 days", "30d": "30 days" }
 
-// Series colours come from the Studio tokens, so they follow light and dark themes. The Tailwind theme is inline, so
-// charts read the underlying custom properties directly.
-const cta = "var(--haku-studio-primary-cta)"
-const muted = "var(--haku-studio-text-tertiary)"
 const gridLine = "var(--haku-studio-divider-subtle)"
 const tickText = "var(--haku-studio-text-secondary)"
-const series = {
-  ready: cta, stale: "var(--warning)", unavailable: muted,
-  publishing: cta, sharing: "var(--chart-1)", people: "var(--chart-4)", integrations: "var(--chart-3)",
-  displays: "var(--chart-5)", other: muted,
-}
-const resources = [
-  { label: "Live", now: "resourcesReady", color: series.ready },
-  { label: "Stale", now: "resourcesStale", color: series.stale },
-  { label: "No data", now: "resourcesUnavailable", color: series.unavailable },
-] as const
-const outcomes = [
-  { key: "confirmed", label: "Confirmed", color: cta },
-  { key: "different", label: "Mismatch", color: "var(--warning)" },
-  { key: "unknown", label: "No reply", color: "var(--chart-4)" },
-  { key: "failed", label: "Failed", color: "var(--destructive)" },
-  { key: "canceled", label: "Canceled", color: muted },
-] as const
-const activityKeys = ["publishing", "sharing", "people", "integrations", "displays", "other"] as const
-const activityLabels: Record<(typeof activityKeys)[number], string> = {
-  publishing: "Publishing", sharing: "Sharing", people: "People", integrations: "Integrations", displays: "Displays", other: "Other",
-}
 
 const axis = { tick: { fontSize: 11, fill: tickText }, tickLine: false, axisLine: false }
 
@@ -88,9 +65,9 @@ export function OwnerDashboard({ range, displays, integrations }: { range: Range
   const data = overview.data
   return <>
     <NeedsAttention displays={displays} integrations={integrations} />
-    <DisplaysBand displays={displays} data={data} />
+    <DisplaysBand displays={displays} data={data} loading={overview.isPending} />
     {overview.isError && <div className="border-b border-haku-divider-subtle p-4 sm:px-6 lg:px-10"><Alert variant="error">{problemMessage(overview.error)}</Alert></div>}
-    {overview.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 text-sm sm:px-6 lg:px-10"><Spinner />Loading history…</p> : data && <>
+    {overview.isPending ? <Loading label="history"><HistoryBands /></Loading> : data && <>
       <IntegrationsBand data={data} />
       <CommandsBand commands={data.commands} />
       <ChangesBand data={data} />
@@ -99,12 +76,12 @@ export function OwnerDashboard({ range, displays, integrations }: { range: Range
 }
 
 /** Every display's Home page side by side, with live values pushed for their Spaces. */
-function DisplaysBand({ displays, data }: { displays: Display[]; data?: V1OwnerOverview }) {
+function DisplaysBand({ displays, data, loading }: { displays: Display[]; data?: V1OwnerOverview; loading: boolean }) {
   useWatchSpaceValues(displays.filter(display => display.activeRevisionId).map(display => display.spaceId))
   const samples = data?.samples ?? []
   const availability = average(samples.filter(sample => sample.displaysTotal > 0).map(sample => sample.displaysOnline / sample.displaysTotal))
   const current = data?.current
-  return <Band title="Displays" to="/displays" value={current && `${current.displaysOnline} / ${current.displaysTotal}`}
+  return <Band title="Displays" to="/displays" loading={loading} value={current && `${current.displaysOnline} / ${current.displaysTotal}`}
     detail={data && (availability === undefined ? "Collecting history" : `${percent(availability)} online over ${rangeLabels[data.range]}`)}
     warn={current && current.displaysOnline < current.displaysTotal}
     trend={current && samples.length > 0 ? {
@@ -243,10 +220,6 @@ function ChangesBand({ data }: { data: V1OwnerOverview }) {
   </Band>
 }
 
-function Dot({ color }: { color: string }) {
-  return <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: color }} />
-}
-
 /** One thing to look at, as a row that opens the place to fix it. */
 function AttentionRow({ to, tone, icon, title, detail }: {
   to: string; tone: "danger" | "warning" | "neutral"; icon: typeof Alert02Icon; title: string; detail: ReactNode
@@ -311,6 +284,7 @@ function RecentActivity() {
           <span className="min-w-0 flex-1 truncate">{Object.hasOwn(actionLabels, event.action) ? actionLabels[event.action] : event.action}</span>
           <time className="font-mono text-xs text-haku-secondary" dateTime={event.at}>{day.format(new Date(event.at))}</time>
         </li>)}
-      </ul> : !activity.isPending && <p className="mt-2 text-sm text-haku-secondary">Changes will appear here as they occur.</p>}
+      </ul> : activity.isPending ? <Loading label="recent activity"><RecentRows /></Loading>
+        : <p className="mt-2 text-sm text-haku-secondary">Changes will appear here as they occur.</p>}
   </section>
 }

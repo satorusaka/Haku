@@ -30,7 +30,7 @@ export function SpaceDisplays({ space, owner, displays }: {
   const focusTrigger = () => returnFocus.current?.getClientRects().length ? returnFocus.current : createButton.current
 
   return <>
-    <SpaceRoster label="Displays" primaryLabel="Display" items={active} searchLabel="Search displays"
+    <SpaceRoster label="Displays" primaryLabel="Display" items={active} loading={displays.isPending} searchLabel="Search displays"
       refreshLabel="Refresh displays" refreshing={displays.isFetching} onRefresh={() => void displays.refetch()} action={newDisplay}
       renderName={display => <Link to={`/displays/${display.id}`} className="font-medium underline-offset-4 hover:underline">{display.name}</Link>}
       columns={[
@@ -46,10 +46,9 @@ export function SpaceDisplays({ space, owner, displays }: {
       </div> : <StatusBadge tone="neutral">Never seen</StatusBadge>}
       renderActions={display => <DisplayRowActions display={display} isOwner={owner}
         onPair={(item, trigger) => { returnFocus.current = trigger; setOverlay(item); setOpen(true) }} />}>
-      {displays.isPending ? <p role="status" className="px-4 py-6 sm:px-6 lg:px-10">Loading displays…</p> :
-        displays.isError ? <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="Couldn’t load displays" description={problemMessage(displays.error)}
+      {displays.isError ? <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="Couldn’t load displays" description={problemMessage(displays.error)}
           action={<Button variant="outline" onClick={() => void displays.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} /> :
-        !active.length && <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="No displays in this Space"
+        displays.isSuccess && !active.length && <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="No displays in this Space"
           description="Displays in this Space will appear here."
           action={<Button variant="outline" render={<Link to={`/displays?space=${space.id}`} />}>Go to Displays<StudioIcon icon={ArrowRight02Icon} /></Button>} />}
     </SpaceRoster>

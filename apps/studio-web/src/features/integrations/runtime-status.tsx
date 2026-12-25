@@ -15,6 +15,7 @@ import { SignInRow } from "./sign-in-row"
 import { integrationKeys, runtimeQuery } from "./data"
 import { lastContact, sinceContact } from "./integration-state"
 import { Fact, Facts, MainSection, SideSection } from "./side-section"
+import { TextSkeleton } from "@/components/haku/loading"
 
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString()} ${count === 1 ? one : many}`
@@ -35,7 +36,7 @@ export function RuntimeSide({ integration, provider }: { integration: Integratio
     {status.data && status.data.location.asked !== "none" && <LocationSection integration={integration} location={status.data.location} />}
     {status.data && <CertificateSection integration={integration} status={status.data} />}
     <SideSection title="On this server">
-      {status.data ? <RuntimeFacts status={status.data} enabled={integration.enabled} /> : <Facts><Fact label="State">{status.isError ? "Unavailable" : "Loading…"}</Fact></Facts>}
+      {status.data ? <RuntimeFacts status={status.data} enabled={integration.enabled} /> : <Facts><Fact label="State">{status.isError ? "Unavailable" : <TextSkeleton />}</Fact></Facts>}
     </SideSection>
   </>
 }

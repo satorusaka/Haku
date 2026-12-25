@@ -3,7 +3,8 @@ import { Link } from "react-router"
 import type { Integration, IntegrationProvider } from "@/api/client"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
-import { Spinner } from "@/components/ui/spinner"
+import { Loading, TextSkeleton } from "@/components/haku/loading"
+import { KindGridSkeleton, UsedOnSkeleton } from "@/features/skeletons/integrations"
 import { useInstalledExtensions } from "@/features/extensions/data"
 import { AccessSection } from "./access-section"
 import { useIntegrationReplacement, useIntegrationResources } from "./data"
@@ -56,7 +57,7 @@ function Resources({ integration, photos, empty, onOpen }: {
   return <section aria-label="Resources">
     <div className="px-4 pt-7 pb-4 sm:px-6 lg:px-10"><SectionHeading title="Resources"
       action={kinds.length > 0 && <Button variant="ghost" className="-me-2" onClick={() => onOpen()}>All resources<StudioIcon icon={ArrowRight01Icon} aria-hidden /></Button>} /></div>
-    {kinds.length || photos ? <ul className="grid overflow-hidden border-t border-haku-divider-subtle sm:grid-cols-3">
+    {catalog.isPending && !photos ? <Loading label="resources"><KindGridSkeleton /></Loading> : kinds.length || photos ? <ul className="grid overflow-hidden border-t border-haku-divider-subtle sm:grid-cols-3">
       {photos && <li className="-mb-px border-b border-haku-divider-subtle sm:not-nth-[3n]:border-e"><span className={cell}><KindIcon icon={photosKind.icon} />{photosKind.label}</span></li>}
       {kinds.map(kind => <li key={kind.id} className="-mb-px border-b border-haku-divider-subtle sm:not-nth-[3n]:border-e">
         <button type="button" onClick={() => onOpen(kind.id)} className={`${cell} outline-none transition-colors hover:bg-haku-raised focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset`}>
@@ -64,8 +65,7 @@ function Resources({ integration, photos, empty, onOpen }: {
         </button>
       </li>)}
     </ul> : <div className="flex flex-wrap items-center gap-3 px-4 pb-7 text-sm text-haku-secondary sm:px-6 lg:px-10">
-      {catalog.isPending ? <p role="status" className="flex items-center gap-2"><Spinner />Loading resources…</p>
-        : catalog.isError ? <>Couldn’t load resources.<Button variant="outline" size="sm" onClick={() => void catalog.refetch()}><StudioIcon icon={ReloadIcon} aria-hidden />Try again</Button></>
+      {catalog.isError ? <>Couldn’t load resources.<Button variant="outline" size="sm" onClick={() => void catalog.refetch()}><StudioIcon icon={ReloadIcon} aria-hidden />Try again</Button></>
         : empty ? <>{empty.title}<Button variant="outline" size="sm" onClick={empty.onAction}>{empty.action}</Button></> : "No resources yet"}
     </div>}
   </section>
@@ -83,7 +83,8 @@ function UsedOn({ id }: { id: string }) {
       </Link>
     </li>)}</ul>}
     {photoDisplays > 0 && <p className="mt-2 text-sm text-haku-secondary">Photos behind the pages of {plural(photoDisplays, "display")}</p>}
-    {!displays.length && !photoDisplays && <p className="mt-1 text-sm text-haku-secondary">{usage.isPending ? "Loading…" : usage.isError ? "Unavailable" : "Nothing yet"}</p>}
+    {usage.isPending ? <Loading label="displays"><UsedOnSkeleton /></Loading>
+      : !displays.length && !photoDisplays && <p className="mt-1 text-sm text-haku-secondary">{usage.isError ? "Unavailable" : "Nothing yet"}</p>}
   </MainSection>
 }
 
@@ -93,8 +94,8 @@ function Connection({ integration, provider }: { integration: Integration; provi
   const signIn = data?.signedIn !== undefined ? data.signedIn ? `Signed in with ${provider?.title}` : provider?.token?.label ?? "Token" : provider?.apiKey ? "API key" : null
   return <SideSection title="Connection"><Facts>
     {/* A provider that runs on the Haku server has no address of its own. */}
-    {provider?.address && <Fact label="Address" mono>{data ? data.endpoint || "Not set" : connection.isError ? "Unavailable" : "Loading…"}</Fact>}
-    {signIn && <Fact label="Sign-in">{signIn}</Fact>}
+    {provider?.address && <Fact label="Address" mono>{data ? data.endpoint || "Not set" : connection.isError ? "Unavailable" : <TextSkeleton className="w-40" />}</Fact>}
+    {signIn ? <Fact label="Sign-in">{signIn}</Fact> : provider?.address && connection.isPending && <Fact label="Sign-in"><TextSkeleton className="w-32" /></Fact>}
     <Fact label="Last contact">{sinceContact(integration.lastGoodAt)}</Fact>
     {integration.resourcesOmitted ? <Fact label="Left out">{`${integration.resourcesOmitted} over the 10,000-resource limit`}</Fact> : null}
     {provider?.credit && <Fact label="Data from"><a className="underline underline-offset-2" href={provider.credit.url} target="_blank" rel="noreferrer">{provider.credit.label}</a></Fact>}

@@ -1,6 +1,8 @@
 import { createContext, Suspense, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from "react"
+import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { Link, Navigate, useHref, useLocation } from "react-router"
-import { useAuthState, useFleet } from "@/api/queries"
+import type { Space } from "@/api/client"
+import { keys, listedDisplay, useAuthState, useFleet } from "@/api/queries"
 import { PageErrorBoundary } from "@/components/haku/page-error"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -11,9 +13,9 @@ import { AppShell } from "@/shell/app-shell"
 import { navGroups } from "@/shell/nav"
 import { usePageScroll } from "@/shell/use-page-scroll"
 import { useReleases } from "./about/data"
-import { useIntegrationCount } from "./integrations/data"
+import { listedIntegration, useIntegrationCount } from "./integrations/data"
 import { useAccounts } from "./people/data"
-import { useInstalledExtensions } from "./extensions/data"
+import { listedExtensionTitle, useInstalledExtensions } from "./extensions/data"
 import { LiveNotificationTray } from "./notifications/notification-tray"
 
 const groups = navGroups.map(group => ({
@@ -45,6 +47,7 @@ export function PageName({ title, page, parentLabel, parentTo }: { title: string
 export function StudioShell() {
   const { pathname } = useLocation()
   const owner = useIsOwner()
+  const client = useQueryClient()
   const page = pageAt(pathname)
   const [naming, setNaming] = useState<PageNaming | null>(null)
   usePageScroll()
@@ -52,12 +55,22 @@ export function StudioShell() {
   if (!page) return null
   if (page.ownerOnly && !owner) return <Navigate to="/overview" replace />
   const Page = page.component
-  return <StudioFrame {...page} {...naming}>
+  const known = page.detail ? knownTitle(client, page.id, pathname) : undefined
+  return <StudioFrame {...page} {...known && { title: known }} {...naming}>
     <PageErrorBoundary resetKey={pathname}>
-      <Suspense key={page.id} fallback={null}><PageNaming value={setNaming}><Page /></PageNaming></Suspense>
+      <Suspense key={page.id} fallback={<page.skeleton title={known} />}><PageNaming value={setNaming}><Page /></PageNaming></Suspense>
     </PageErrorBoundary>
-    <PageFocus pathname={pathname} title={naming?.title ?? page.title} />
+    <PageFocus pathname={pathname} title={naming?.title ?? known ?? page.title} />
   </StudioFrame>
+}
+
+/** What the page's display, Space, integration or extension is called, when a list that was already read has it. */
+function knownTitle(client: QueryClient, page: string, pathname: string) {
+  const [, , id = "", name = ""] = pathname.split("/")
+  if (page === "display") return listedDisplay(client, id)?.name
+  if (page === "space") return client.getQueryData<Space[]>(keys.spaces)?.find(space => space.id === id)?.name
+  if (page === "integration") return listedIntegration(client, id)?.name
+  if (page === "extension") return listedExtensionTitle(client, `${id}/${name}`.toLowerCase())
 }
 
 /** Downloads a page's code when its link is pointed at or focused, and the rest once Studio has nothing better to do. */

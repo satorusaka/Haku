@@ -10,7 +10,7 @@ import { keys, studioHourCycle, useHousehold, useHouseholdDefaults, useSetHouseh
 import { PageHeader } from "@/components/haku/page-header"
 import { SettingsChoiceRow, SettingsLinkRow, SettingsSelectRow, SettingsSection } from "@/components/haku/settings-card"
 import { Alert } from "@/components/ui/alert"
-import { Spinner } from "@/components/ui/spinner"
+import { DefaultsSkeleton, SettingsSectionsSkeleton } from "@/features/skeletons/settings"
 import { HouseholdDialog } from "@/features/displays/household-dialog"
 import { PinDialog } from "./pin-dialog"
 import { useSetUpdatePolicy, useUpdatePolicy } from "@/features/extensions/data"
@@ -46,7 +46,7 @@ export default function HouseholdSettings() {
   return <>
     <PageHeader title="Settings" />
     <div className="grid max-w-2xl gap-6 px-4 pb-8 text-sm sm:px-6 lg:px-10">
-      {household.isPending ? <p role="status" className="flex items-center gap-2 text-haku-secondary"><Spinner />Loading settings…</p>
+      {household.isPending ? <SettingsSectionsSkeleton />
         : household.isError ? <Alert variant="error">{problemMessage(household.error)}</Alert>
         : <>
           <SettingsForm household={household.data} onLocation={() => setLocationOpen(true)} />
@@ -122,7 +122,7 @@ function DefaultsSection() {
   const navigate = useNavigate()
   const defaults = useHouseholdDefaults()
   const save = useSetHouseholdDefaults()
-  if (defaults.isPending) return null
+  if (defaults.isPending) return <DefaultsSkeleton />
   if (defaults.isError) return <Alert variant="error">{problemMessage(defaults.error)}</Alert>
   const current = defaults.data
   const { sources, resolved } = current

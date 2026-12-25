@@ -4,7 +4,8 @@ import { ArrowDown01Icon, ArrowUpRight01Icon } from "@hugeicons/core-free-icons"
 import { useState, type ReactNode } from "react"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
-import { Spinner } from "@/components/ui/spinner"
+import { Loading } from "@/components/haku/loading"
+import { VersionLinesSkeleton } from "@/features/skeletons/extensions"
 import { cn } from "@/lib/utils"
 import { useReleases, type ReleaseSummary } from "./data"
 
@@ -50,7 +51,7 @@ export function UpdateNotes({ repository, installed, target }: { repository: str
         Read on GitHub<StudioIcon icon={ArrowUpRight01Icon} aria-hidden className="size-3.5" />
       </a>
     </div>
-    {releases.isPending ? <p role="status" className="mt-2 flex items-center gap-2 text-sm text-haku-secondary"><Spinner />Loading release notes…</p>
+    {releases.isPending ? <Loading label="release notes"><VersionLinesSkeleton /></Loading>
       : !included ? <p role="status" className="mt-2 text-sm text-haku-secondary">Couldn’t load release notes.</p>
       : !included.length ? <ReleaseNotes notes={[]} className="mt-2" />
       : <ol className="mt-3">{included.map((release, index) => <li key={release.version} className="group relative ps-6 pb-5 last:pb-0">
@@ -103,7 +104,7 @@ export const VersionLine = ({ children, label }: { children: ReactNode; label: s
 /** The versions between the installed one and `target` on a line, or why there are none to show. */
 export function VersionsBetween({ repository, installed, target, openCount = 3 }: { repository: string; installed: string; target: string; openCount?: number }) {
   const releases = useReleases(repository)
-  if (releases.isPending) return <p role="status" className="flex items-center gap-2 py-5 text-sm text-haku-secondary"><Spinner />Loading release notes…</p>
+  if (releases.isPending) return <Loading label="release notes"><VersionLinesSkeleton /></Loading>
   const included = releases.data ? releasesBetween(releases.data.items, installed, target) : []
   if (!included.length) return <p role="status" className="py-5 text-sm text-haku-secondary">{releases.isError ? "Couldn’t load release notes." : "No release notes"}</p>
   return <VersionLine label="New versions">{included.map((release, index) => <Version key={release.version} release={release}

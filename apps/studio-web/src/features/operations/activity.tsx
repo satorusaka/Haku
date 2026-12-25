@@ -15,6 +15,7 @@ import { PageHeader } from "@/components/haku/page-header"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { lastSeenLabel } from "@/lib/display-profile"
+import { ActivityListSkeleton } from "@/features/skeletons/lists"
 
 const key = ["owner", "activity"] as const
 type Event = Awaited<ReturnType<typeof studioApi.ownerActivity>>["items"][number]
@@ -119,6 +120,11 @@ export default function OwnerActivity() {
     // New entries arrive while the page is open; only the newest page is likely to change.
     refetchInterval: query => (query.state.data?.pages.length ?? 0) <= 1 ? 60_000 : false,
   })
+  // Back to the newest page, which stays on screen until its new entries arrive.
+  const refresh = () => {
+    client.setQueryData<typeof query.data>([...key, target ?? null], data => data && { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) })
+    void query.refetch()
+  }
   const events = query.data?.pages.flatMap(page => page.items) ?? []
   const error = query.isError && !query.isFetchNextPageError
   return <>
@@ -127,12 +133,12 @@ export default function OwnerActivity() {
       : "Last 30 days"}>
       <div className="mt-4">
         <Button variant="outline" loading={query.isFetching && !query.isFetchingNextPage}
-          disabled={query.isFetchingNextPage} onClick={() => void client.resetQueries({ queryKey: [...key, target ?? null], exact: true })}>
+          disabled={query.isFetchingNextPage} onClick={refresh}>
           <StudioIcon icon={RefreshIcon} aria-hidden />Refresh activity
         </Button>
       </div>
     </PageHeader>
-    {query.isPending ? <p role="status" className="px-4 py-4 sm:px-6 lg:px-10">Loading activity…</p> :
+    {query.isPending ? <ActivityListSkeleton /> :
       error && !events.length ? <EmptyState icon={<StudioIcon icon={ActivityIcon} />} title="Couldn’t load activity" description={problemMessage(query.error)} /> :
       !events.length ? <EmptyState icon={<StudioIcon icon={ActivityIcon} />} title="No recorded activity" description="Changes will appear here as they occur." /> :
       <>

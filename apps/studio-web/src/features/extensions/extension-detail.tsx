@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query"
 import { RequestError } from "@haku/browser"
 import { compareVersions, type V1ExtensionManifest } from "@haku/contracts"
 import type { WidgetManifest, WidgetRegistry } from "@haku/contracts/widgets"
@@ -21,14 +22,13 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { PageName } from "@/features/studio-shell"
 import { cn } from "@/lib/utils"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { LabelBadge, StatusBadge } from "@/shell/status-badge"
 import {
-  contentsLabel, extensionPath, releaseWidgets, shortDigest, useExtensionDetail, useExtensionImpact, useInstall, useInstalledExtensions, useInstalledWidgets,
+  contentsLabel, extensionPath, listedExtensionTitle, releaseWidgets, shortDigest, useExtensionDetail, useExtensionImpact, useInstall, useInstalledExtensions, useInstalledWidgets,
   useLiveComputer, useReleasePreview, useReleases, type ExtensionPreview, type InstalledExtension, type ReleaseSummary,
 } from "./data"
 import { AccessList } from "./access-list"
@@ -41,6 +41,8 @@ import { CodeNotice, RuntimePermissions } from "./runtime-permissions"
 import { candidateNote, inset, SkipButton, UpdateRule } from "./updates"
 import { PublishedVersion, UploadButton, uploadedAt } from "./test-build"
 import { WidgetStrip } from "./widget-strip"
+import { ButtonSkeleton, Loading, TextSkeleton } from "@/components/haku/loading"
+import { DescriptionSkeleton, ReleaseSkeleton, StripSkeleton, VersionLinesSkeleton } from "@/features/skeletons/extensions"
 
 /** What the page shows about one release, whether it comes from GitHub (a preview) or from this server (installed). */
 type ReleaseView = {
@@ -111,6 +113,7 @@ export default function ExtensionDetail() {
   const version = params.get("version") ?? undefined
   // Set by the install dialog; the page outlives the dialog, which closes as the extension appears in the installed list.
   const [justInstalled, setJustInstalled] = useState(false)
+  const client = useQueryClient()
   const installedList = useInstalledExtensions()
   const installed = installedList.data?.find(item => item.repository === repository)
   const testBuild = installed?.testBuild
@@ -141,7 +144,10 @@ export default function ExtensionDetail() {
   const loading = installedList.isPending || (wantsPreview ? preview.isPending : Boolean(installed) && detail.isPending)
   const failure = wantsPreview ? preview.error : installed ? detail.error : installedList.error
   const problem = failure ? releaseProblem(failure, version) : null
-  const title = view?.title ?? installed?.manifest.title ?? repository
+  const known = view?.title ?? installed?.manifest.title ?? listedExtensionTitle(client, repository)
+  const title = known ?? repository
+  // Most extensions have widgets, so there is room for them until it's known.
+  const previews = view ? view.widgetCount > 0 : loading
   // The newest release that works here, offered when the one asked for doesn't (K11).
   const fallback = problem?.incompatible && releases.data?.latestCompatible !== version ? releases.data?.latestCompatible ?? null : null
   useEffect(() => {
@@ -180,25 +186,26 @@ export default function ExtensionDetail() {
         </Alert>}
       </div>}
       {installed && <WaitingBuildAlert extension={installed} onDone={setNotice} />}
-      <section aria-label="About" className={cn("grid border-b border-haku-divider-subtle", view?.widgetCount && "lg:grid-cols-[26rem_minmax(0,1fr)]")}>
-        <div className={cn("flex min-w-0 flex-col py-6 lg:py-8", inset, view?.widgetCount && "border-haku-divider-subtle lg:border-e")}>
+      <section aria-label="About" className={cn("grid border-b border-haku-divider-subtle", previews && "lg:grid-cols-[26rem_minmax(0,1fr)]")}>
+        <div className={cn("flex min-w-0 flex-col py-6 lg:py-8", inset, previews && "border-haku-divider-subtle lg:border-e")}>
           <div className="flex items-center gap-4">
             <ExtensionIcon size={64} manifest={view?.manifest ?? installed?.manifest ?? { repository, version: "" }} />
             <div className="min-w-0">
-              <h1 className="wrap-anywhere text-2xl leading-7 font-normal">{title}</h1>
+              <h1 className="wrap-anywhere text-2xl leading-7 font-normal">{known ?? (loading ? <TextSkeleton className="w-44" /> : repository)}</h1>
               <a href={`https://github.com/${repository}`} target="_blank" rel="noreferrer" aria-label={`${repository} on GitHub`}
                 className="mt-1 inline-flex items-center gap-1 text-xs text-haku-secondary hover:text-foreground">
                 {owner.toLowerCase()}<StudioIcon icon={ArrowUpRightIcon} aria-hidden className="size-3.5" />
               </a>
             </div>
           </div>
+          {!view && loading && <DescriptionSkeleton />}
           {view?.manifest.description && <p className="mt-5 text-sm leading-5 text-haku-secondary">{view.manifest.description}</p>}
-          <p className="mt-8 flex flex-wrap items-baseline gap-x-3 gap-y-1 font-mono tabular-nums lg:mt-auto lg:pt-8">
-            <span className="text-3xl leading-none">{view?.version ?? version ?? installed?.activeVersion ?? "—"}</span>
+          <div className="mt-8 flex flex-wrap items-baseline gap-x-3 gap-y-1 font-mono tabular-nums lg:mt-auto lg:pt-8">
+            <div className="text-3xl leading-none">{view?.version ?? version ?? installed?.activeVersion ?? (loading ? <TextSkeleton className="w-28" /> : "—")}</div>
             {testBuild && !inspecting && <StatusBadge tone={live ? "positive" : "info"}>{live ? "Live" : "Test build"}</StatusBadge>}
             {installed && inspecting ? <span className="text-sm text-haku-secondary">{testBuild ? "Test build" : installed.activeVersion} installed</span>
               : candidate && candidate.waiting !== "releaseRemoved" ? <span className="text-sm text-haku-secondary">→ {candidate.version} available</span> : null}
-          </p>
+          </div>
           <div className="mt-5 flex flex-wrap gap-2">
             {installed ? <>
               {inspecting ? <Button variant="outline" render={<Link to={extensionPath(repository)} />}>Back to {testBuild ? "test build" : installed.activeVersion}</Button>
@@ -212,7 +219,7 @@ export default function ExtensionDetail() {
                 // After removal the page shows the catalog release again.
                 if (message.endsWith("was removed.")) setParams({}, { replace: true })
               }} />
-            </> : <>
+            </> : installedList.isPending ? <ButtonSkeleton className="w-32" /> : <>
               <Button ref={installTrigger} variant="jade" disabled={!preview.data} onClick={() => setInstalling(true)}>
                 <StudioIcon icon={Add01Icon} />{preview.data ? `Install ${preview.data.version}` : version ? `Install ${version}` : "Install"}
               </Button>
@@ -222,8 +229,8 @@ export default function ExtensionDetail() {
             </>}
           </div>
         </div>
-        {Boolean(view?.widgetCount) && <div className={cn("grid h-64 border-haku-divider-subtle max-lg:order-first max-lg:border-b sm:h-80 lg:h-[22rem]", dotted)}>
-          {!view?.widgets ? <p role="status" className="flex items-center gap-2 place-self-center text-sm"><Spinner />Loading previews…</p>
+        {previews && <div className={cn("grid h-64 border-haku-divider-subtle max-lg:order-first max-lg:border-b sm:h-80 lg:h-[22rem]", dotted)}>
+          {!view?.widgets ? <Loading label="previews" className="grid"><StripSkeleton /></Loading>
             : view.widgets.length ? <WidgetStrip key={view.version} widgets={view.widgets} registry={view.registry} className="h-full py-7 lg:py-14" />
             : <p className="place-self-center px-6 text-sm text-haku-secondary">{view.older.length ? "This release’s widgets use an older format." : "No previews"}</p>}
         </div>}
@@ -236,7 +243,7 @@ export default function ExtensionDetail() {
           </TabsList>
         </div>
         <TabsPanel value="overview">
-          {loading ? <p role="status" className={cn("flex items-center gap-2 py-6", inset)}><Spinner />Checking the release…</p>
+          {loading ? <ReleaseSkeleton />
             : view && <Overview view={view} repository={repository} releases={releases.data?.items} installed={inspecting ? undefined : installed}
               rollback={inspecting ? undefined : detail.data?.rollback?.version} onReleases={() => setTab("releases")} onDone={setNotice} />}
         </TabsPanel>
@@ -375,7 +382,7 @@ function Releases({ repository, releases, installed, rollback, inspected, onInsp
     if (next) onInspect(next)
   }
   return <>
-    {releases.isPending && <p role="status" className={cn("flex items-center gap-2 py-6 text-sm", inset)}><Spinner />Listing releases…</p>}
+    {releases.isPending && <Loading label="releases" className={inset}><VersionLinesSkeleton versions={3} /></Loading>}
     {releases.isError && <p role="status" className={cn("py-6 text-sm text-haku-secondary", inset)}>
       {installed?.testBuild && releases.error instanceof RequestError && releases.error.problem.code === "INVALID_EXTENSION_SOURCE" ? "Not on GitHub yet"
         : "Haku couldn’t list releases from GitHub right now. You can still check a release by its version."}

@@ -58,12 +58,20 @@ export function useSaveIntegrationSettings(id: string) {
   })
 }
 
-export const useIntegration = (id: string) =>
-  useQuery({
+/** Shows what the list it was opened from knows while the connection itself loads. */
+export function useIntegration(id: string) {
+  const client = useQueryClient()
+  return useQuery({
     queryKey: integrationKeys.detail(id),
     queryFn: ({ signal }) => studioApi.integration(id, signal),
     refetchInterval: fallbackPollMs,
+    placeholderData: listedIntegration(client, id),
   })
+}
+
+/** A connection as the last list that was read has it. */
+export const listedIntegration = (client: QueryClient, id: string) =>
+  client.getQueryData<Integration[]>(integrationKeys.list)?.find(item => item.id === id)
 
 export function resourcesQuery(id: string) {
   return {
