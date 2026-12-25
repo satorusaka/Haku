@@ -1,4 +1,4 @@
-// Complications (doc 29): a shape and its content instead of layouts. The host resolves the content with the
+// Complications: a shape and its content instead of layouts. The host resolves the content with the
 // complication's own grants and hands a face plain text, so a face never sees these inputs.
 import type {
   WidgetAction, ComplicationContent, ComplicationManifest, ComplicationText, WidgetRef, WidgetScalar, WidgetTextPart,
@@ -8,16 +8,11 @@ import { record } from './sources.ts'
 
 const reference = (ref: string): WidgetRef => record({ ref })
 
-/**
- * Sunrise and sunset from the household location (host scope, no grant; see `widgetSunFields`). `nextRising` and
- * `nextSetting` are instants: format them with `fmt.time()`, and complications read only those two. Widgets also get
- * today's `rising` and `setting`, `riseHour` and `setHour` (local hours for a dial), `daylight`, `minutesToNext` and
- * `untilNext` ("8 h 16 m"). Everything is absent on days the sun doesn't rise or set, so give it a fallback.
- */
+/** Sunrise and sunset at the household's location. Missing on days without one, so give a fallback. */
 export const sun: Readonly<Record<WidgetSunFieldName, WidgetRef>> = Object.freeze(Object.fromEntries(
   Object.keys(widgetSunFields).map(name => [name, reference('$sun.' + name)])) as Record<WidgetSunFieldName, WidgetRef>)
 
-/** Host formatting for complication text, using the household's locale and 12/24-hour choice. */
+/** Formats a value in a complication's text, in the household's language and clock. */
 export const fmt = Object.freeze({
   /** "19:32" or "7:32 pm". */
   time: (value: WidgetRef): WidgetTextPart => record({ format: 'time' as const, value }),
@@ -31,7 +26,7 @@ export const fmt = Object.freeze({
   number: (value: WidgetRef, digits: 0 | 1 | 2 = 0): WidgetTextPart => record({ format: 'number' as const, value, ...(digits ? { digits } : {}) }),
 })
 
-/** Join literal text, bindings and formatted parts into one complication text. */
+/** Joins text, references and formatted values in a complication. */
 export const concat = (...parts: WidgetTextPart[]): ComplicationText => parts
 
 type Text = WidgetTextPart | ComplicationText
@@ -58,7 +53,7 @@ export type ComplicationDefinition = {
   tap?: { action: WidgetAction; args?: Record<string, WidgetScalar> }
 }
 
-/** Declare a complication. Like `widget()`, this only builds data; the CLI validates it. */
+/** A small reading that a page shows in a slot. */
 export function defineComplication(definition: ComplicationDefinition): ComplicationManifest {
   const { key, release, title, shape, inputs = [], settings = {}, content, tap } = definition
   const declarations = Object.fromEntries(inputs.map(({ alias, capability, optional }) =>

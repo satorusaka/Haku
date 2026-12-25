@@ -1,5 +1,7 @@
 # Runtime modules
 
+This page is for people who work on Haku. Extension authors start with [the module guide](../../apps/docs/content/extend/modules/index.md).
+
 **Status** · Preview of [ADR-041](../decisions/ADR-041-sandboxed-extension-code.md): the sandbox (HAK-205), the request checker (HAK-206), connections (HAK-208, HAK-209), the store (HAK-211) and the manifest's `runtime` block (HAK-204). Studio shows what a module can reach before install and asks the Owner to **Install and allow** (HAK-207). The connection's page in Studio shows an **Extension code** section with the module's state, calls, requests, hosts it was refused, memory and its recent log. When a module asks for a precise location, the Owner can switch on **Use approximate location** there, which gives it the household location rounded to about 1 km and restarts it (`PUT /api/v1/integrations/{id}/runtime/location` with `{ "approximate": true }`). When a local device presents a certificate Haku can't verify, such as a NAS's self-signed one, the request is refused and the section lists the device with its SHA-256 fingerprint. The Owner compares it with the device and chooses **Trust certificate**, which pins it for that connection and restarts the module (`PUT /api/v1/integrations/{id}/runtime/certificates` with `{ "origin": "https://192.168.1.40:5001", "fingerprint": "AB:…" }`, or `null` to forget it; at most 16). Only devices at the address the Owner typed are reached at all, so a pin can't open anything else.
 
 A runtime module is a small JavaScript file that connects an outside service to Haku. Haku runs it in QuickJS compiled to WebAssembly, in its own child process with Node's permission model and an empty environment. The module asks Haku for every request, and Haku checks each one against what the module declared.
@@ -365,7 +367,7 @@ A widget asks for a profile: a kind, a window (`6h`, `24h` and `7d` end now; `lo
 
 Haku sets the kind, window, zone, resolution, `maxItems`, `generatedAt` and `revision` itself, derives the summary (latest, low, high, known total), and checks the report against the contract: bad instants, reversed or overlapping spans, items outside the window, a future `asOf` or too many items refuse the whole report, and the refusal shows in the connection's status log. Return null for a resource without history.
 
-Reports are cached per resource and profile until their `freshUntil`, and every reader shares one call. When a later call fails, readers keep the last good report, which already reads as stale. Displays read history at `/api/v1/runtime/resource-history/{resourceId}` for resources their published revision binds, Studio at `/api/v1/spaces/{spaceId}/resource-history/{resourceId}` and `/api/v1/owner/resource-history/{resourceId}`, each with `kind`, `window`, `resolution` and `maxItems` in the query. Only widgets have history inputs, and they run in the lab for now, so nothing published reads these routes yet. Try a module's history with `haku dev --history sample:6h:raw:72`.
+Reports are cached per resource and profile until their `freshUntil`, and every reader shares one call. When a later call fails, readers keep the last good report, which already reads as stale. Displays read history at `/api/v1/runtime/resource-history/{resourceId}` for resources their published revision binds, Studio at `/api/v1/spaces/{spaceId}/resource-history/{resourceId}` and `/api/v1/owner/resource-history/{resourceId}`, each with `kind`, `window`, `resolution` and `maxItems` in the query. Try a module's history with `haku dev --history sample:6h:raw:72`.
 
 ### Photos
 
@@ -510,12 +512,12 @@ const id = await ctx.events.raise('media.playing', { key: 'kitchen' })
 await ctx.events.resolve(id)
 ```
 
-- `kind` is a host event kind from `displayEventKinds` (today `media.playing` and the safety kind `safety.smoke`). A module can't invent kinds. Urgency belongs to the kind: only safety kinds are critical, and declaring one asks the Owner for "Can interrupt every display for alarms" at install. A new kind in an update is a permission widening.
+- `kind` is a host event kind from `displayEventKinds` (today `media.playing`, `calendar.starting` and the safety kind `safety.smoke`). A module can't invent kinds. Urgency belongs to the kind: only safety kinds are critical, and declaring one asks the Owner for "Can interrupt every display for alarms" at install. A new kind in an update is a permission widening.
 - `suggests` (`cover`, `rotate` or `none`) is where each display starts; the household chooses per display. `ends` is `resolve` (the default), `timeout` with `timeoutMs` (5 s to 10 min), or `action` (only a person closes it, so `resolve` is refused).
 - Raising again with the same `dedupe` (default `kind:key`) while the event is live refreshes it and returns the same id.
 - Bounds: 10 raises a minute, 4 live events, and a payload of at most 2 KiB of JSON. A refusal throws in the module with the reason.
 
-What a display then does is the household's choice: the integration's reaction per kind caps every display's, a display reacts only to resources in its own Space except for safety kinds, and only the Owner can turn a safety kind off. The production server checks and drops raises until the cutover; the lab runs a module that raises `media.playing` ([covers](widgets/covers.md#events)). `haku runtime dev` prints each raise.
+What a display then does is the household's choice: the integration's reaction per kind caps every display's, a display reacts only to resources in its own Space except for safety kinds, and only the Owner can turn a safety kind off. See [covers](widgets/covers.md#events). `haku dev` prints each raise.
 
 ## Logs and status
 
@@ -532,6 +534,6 @@ So ordinary npm clients and copied snippets run unchanged, the sandbox also has 
 - `Intl`, and the locale methods of `Date`, `Number` and `String`, such as `toLocaleDateString` and `localeCompare` (HAK-626). Haku answers them outside the sandbox's engine, which has none. Without a locale they use American English, and without a time zone the household's. The other methods of `Date`, such as `getHours`, use the server's clock, so take dates apart with `ctx.time` or `Intl`. To sort thousands of items by an id, compare with `<`: a comparison by locale takes several microseconds, and `refresh` has 250 ms.
 - `console.debug`, `log`, `info`, `warn` and `error`, which write to the extension's log as `ctx.log` does.
 
-TypeScript knows these globals from `"types": ["haku-sdk/sandbox"]` in the `tsconfig.json` of the module's folder, with `"lib": ["ES2023"]` and no `DOM` ([getting started](getting-started.md#1-start-the-project)). Anything else, such as `DOMParser`, is then an error.
+TypeScript knows these globals from `"types": ["haku-sdk/sandbox"]` in the `tsconfig.json` of the module's folder, with `"lib": ["ES2023"]` and no `DOM` ([getting started](../../apps/docs/content/extend/make-an-extension.md#1-start-the-project)). Anything else, such as `DOMParser`, is then an error.
 
 `WebSocket` and an MQTT client come with host-managed connections (HAK-208).

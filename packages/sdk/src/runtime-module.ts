@@ -1,4 +1,4 @@
-// Build preset for runtime modules (ADR-041, HAK-217). A runtime module is one bundled script that Haku runs in its
+// Build preset for runtime modules. A runtime module is one bundled script that Haku runs in its
 // sandbox. Pass these options to esbuild's `build`:
 //
 //   import { build } from 'esbuild'
@@ -60,15 +60,17 @@ export function runtimeModuleBuildOptions(entryPoint: string, outfile: string) {
   }
 }
 
-// Types for the module API (HAK-214). The sandbox passes `ctx` to every handler; these describe it for TypeScript
+// Types for the module API. The sandbox passes `ctx` to every handler; these describe it for TypeScript
 // authors, so a module checks against what Haku gives it. They add nothing at run time.
 
-/** A resource the module reports, as an adapter's catalog does (ADR-016, ADR-036). */
+/** Something the Owner can pick for a widget. */
 export type RuntimeResource = {
+  /** Keep it the same between runs: widgets are bound to it. */
   key: string
   label: string
+  /** What it reports, such as `sensor.number.v1`. */
   capabilities: string[]
-  /** From the Haku icon set. */
+  /** A Material Symbol. */
   icon?: string
   /** The service's own icon when Haku has no drawing for it, such as `mdi:ray-vertex`. Studio names it beside `icon`. */
   requestedIcon?: string
@@ -170,7 +172,7 @@ export type RuntimeAddressCheck = { label?: string | null; detail?: string | nul
 export type RuntimeSettingOption = { value: string; label: string; detail?: string; meta?: string; group?: string }
 
 export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> = Record<string, RuntimeSettingValue>> = {
-  /** Requests a declared host or local device. Redirects come back to the module; they are never followed. */
+  /** Requests a declared host or local device. A redirect comes back as the answer. */
   fetch(url: string | URL, init?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<RuntimeResponse>
   /**
    * Reads a calendar file (iCalendar, `.ics`) of up to 10 MiB, under the same rules as `fetch`, and returns its events
@@ -194,6 +196,7 @@ export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> 
    * replace the key, so throw an ordinary error when the service is only busy or down.
    */
   keyRejected(reason?: string): Error
+  /** What the Owner entered. Secrets are left out: see `secret`. */
   readonly settings: Settings
   /** The household location, rounded when the Owner chose approximate, or null without one. */
   readonly household: { latitude: number; longitude: number; timeZone: string } | null
@@ -203,11 +206,13 @@ export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> 
    * until the Owner signs in again.
    */
   readonly oauth: { signedIn: boolean; renew(): Promise<void> } | null
+  /** JSON values that survive a restart, under keys of up to 128 characters. Encrypted, and deleted with the connection. */
   store: {
     get<T = unknown>(key: string): Promise<T | undefined>
     set(key: string, value: unknown): Promise<void>
     delete(key: string): Promise<void>
   }
+  /** WebSocket and MQTT connections, up to 4. Haku keeps them open, and `message` hears them. */
   connections: {
     open(name: string, url: string, options?: { headers?: Record<string, string>; protocols?: string[]; subscribe?: string[]; username?: string; password?: string; answerBytes?: number; skipLarge?: boolean }): Promise<unknown>
     /**
@@ -236,14 +241,14 @@ export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> 
   /** One request and answer over raw TCP or UDP to a local device. */
   exchange(url: string, data: string | Uint8Array | ArrayBuffer, options?: { until?: string; maxBytes?: number; timeoutMs?: number; binary?: boolean }): Promise<{ data: string | Uint8Array; complete: boolean }>
   /**
-   * Events the displays can react to (Extension Runtime doc 11): only host kinds declared in `runtime.events`, about one
-   * of the module's catalog keys. Raising again with the same dedupe value while live refreshes it. At most 10 raises a
-   * minute and 4 live events; the payload is at most 2 KiB of JSON.
+   * Events displays can react to, of the kinds in `runtime.events`, each about one of your resources. Raising one again
+   * with the same `dedupe` while it is live refreshes it. At most 10 a minute and 4 at once.
    */
   events: {
     raise(kind: string, options: { key: string; dedupe?: string; payload?: unknown }): Promise<string>
     resolve(id: string): Promise<void>
   }
+  /** Writes a line to the log on the connection's page. */
   log(level: 'debug' | 'info' | 'warn' | 'error', message: string): void
   /** The time, to the second. */
   now(): number
@@ -269,7 +274,7 @@ export type RuntimeAnswer<Item = Record<string, unknown>> = {
   pages(): AsyncIterable<Item[]>
 }
 
-/** What `history` is asked for: one resource and a profile Haku already negotiated against `runtime.history` (HAK-211). */
+/** What `history` is asked for: one resource and a period that `runtime.history` offers. */
 export type RuntimeHistoryRequest = {
   key: string
   kind: 'sample' | 'envelope' | 'delta' | 'state'
@@ -283,15 +288,19 @@ export type RuntimeHistoryRequest = {
 type Span = { start: string; end: string }
 type Point = { at: string; value: number }
 /**
- * A history report as a module returns it. Haku fills in the kind, window, zone, profile, generation time and revision,
- * then checks it against the bounded history contract (Widget Framework doc 16).
+ * A resource's past as a module returns it: the list for its kind (`samples`, `buckets` or `intervals`), and when the
+ * service was recording.
  */
 export type RuntimeHistory = {
   unit: string
+  /** What it measures. The key, unless you say. */
   metric?: string
+  /** When the service was recording. Any other time shows as a gap. */
   coverage?: Span[]
   gaps?: (Span & { reason: 'outage' | 'truncated' | 'unknown' | 'reset' })[]
+  /** The time the data runs to. Now, unless you say. */
   asOf?: string
+  /** When Haku should ask again. After `refreshSeconds`, unless you say. */
   freshUntil?: string
   samples?: { at: string; value: number | null }[]
   buckets?: (Span & ({ first: Point; last: Point; min: Point; max: Point; count: number; mean?: number } | { delta: number | null; partial: boolean; reset: boolean }))[]
@@ -322,7 +331,9 @@ export type RuntimeResolvedPhotos = { photos: RuntimePhoto[]; missing?: RuntimeP
  * searches a `choices` setting; `check` names a link pasted for an `addresses` setting; `calendar` needs `runtime.calendar`; `browse`, `search` and `resolve` need `runtime.photos`.
  */
 export type RuntimeModule<Settings extends Record<string, RuntimeSettingValue> = Record<string, RuntimeSettingValue>> = {
+  /** Lists the resources. Runs when the connection starts. */
   catalog(ctx: RuntimeContext<Settings>): RuntimeResource[] | Promise<RuntimeResource[]>
+  /** Reads up to 20 resources, every `refreshSeconds`. */
   refresh(ctx: RuntimeContext<Settings>, keys: string[]): RuntimeReport[] | Promise<RuntimeReport[]>
   /**
    * With `live: 'used'`, hears the keys of every resource in use, whenever that changes and each time the connections are
@@ -330,8 +341,11 @@ export type RuntimeModule<Settings extends Record<string, RuntimeSettingValue> =
    * after a reconnect.
    */
   follow?(ctx: RuntimeContext<Settings>, keys: string[]): void | Promise<void>
+  /** Someone used a control. Needs `actions: true`. */
   invoke?(ctx: RuntimeContext<Settings>, request: { key: string; capability: string; action: string; args: Record<string, unknown> }): 'accepted' | 'declined' | Promise<'accepted' | 'declined'>
+  /** What arrived on the module's connections, in order. Returns the values that changed. */
   message?(ctx: RuntimeContext<Settings>, events: RuntimeConnectionEvent[]): RuntimeReport[] | Promise<RuntimeReport[]>
+  /** A resource's past, for a chart, or null when it has none. Needs a `history` offer. */
   history?(ctx: RuntimeContext<Settings>, request: RuntimeHistoryRequest): RuntimeHistory | null | Promise<RuntimeHistory | null>
   /**
    * A calendar's events for the dates a widget shows, which can be months away. Return `ctx.readCalendar`'s answer as it

@@ -4,7 +4,7 @@ An open-source, self-hosted platform for customizable smart displays and dashboa
 
 ## Install
 
-Haku runs with Docker Compose on Linux, on amd64 or arm64, behind an HTTPS reverse proxy of yours. Displays need trusted HTTPS to keep working offline.
+Haku runs with Docker Compose, on amd64 or arm64, behind an HTTPS reverse proxy of yours. Displays need trusted HTTPS to keep working offline.
 
 1. Download `compose.yaml` and `example.env` from the [newest release](https://github.com/satorusaka/Haku/releases/latest) into an empty folder, and rename `example.env` to `.env`.
 2. In `.env`, set `HAKU_ORIGIN` to the HTTPS address your proxy serves Haku on.

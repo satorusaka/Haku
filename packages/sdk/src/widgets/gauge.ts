@@ -1,16 +1,12 @@
-// Gauges (HAK-486): one value against a range, drawn from general scene parts — arcs, rects and a repeat — so a gauge is
-// no new host capability and a widget can still compose its own. Like SwiftUI's Gauge with its circular and linear
-// capacity styles. The track always runs the whole arc or row and the value is drawn over it, never only the empty part.
+// Gauges: one value against a range, drawn from scene parts, so a widget can still compose its own. The track always runs
+// the whole arc or row and the value is drawn over it, never only the empty part.
 import type { WidgetRef, WidgetSceneMark, WidgetSceneNumber } from '@haku/contracts/widgets'
 import { add, arc, compare, div, glide, group, index, mapClamp, mul, rect, repeat, scene, sceneSize, sceneText, select, sub, type Scene, type SceneEquivalent } from './scene.ts'
 
-/**
- * `ring` a full circle from twelve o'clock, `arc` a ¾ arc open at the bottom, `half` a half circle open at the bottom,
- * `ticks` a row of thin ticks filled from the left (a tick meter) that fills the width it is given.
- */
+/** A full circle, three quarters of one, half of one, or a row of ticks. */
 export type GaugeStyle = 'ring' | 'arc' | 'half' | 'ticks'
 export type GaugeOptions = {
-  /** The range the value is read against; values outside it clamp to the ends. Either end may be a setting (HAK-490). */
+  /** The lowest and highest value. Either may be a setting. */
   in: [WidgetSceneNumber, WidgetSceneNumber]
   style?: GaugeStyle
   /** The value's paint (default accent) and the track's (default track). */
@@ -33,7 +29,7 @@ export type GaugeOptions = {
 /** Start angle and sweep of each arc style, in degrees clockwise from three o'clock. */
 const arcs = { ring: [-90, 360], arc: [135, 270], half: [180, 180] } as const
 
-/** A gauge as a scene: the value against `options.in`, in one of four styles. */
+/** One number against a range, as a ring, an arc or a row of ticks. */
 export function gauge(value: WidgetSceneNumber, options: GaugeOptions): Scene {
   const { in: [low, high], style = 'ring', paint = 'accent', track = 'track', unit, fallback } = options
   if (typeof low === 'number' && typeof high === 'number' && !(low < high)) throw new RangeError('gauge needs an increasing range.')

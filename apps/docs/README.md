@@ -25,6 +25,10 @@ npm run dev
 
 `npm run build` writes the site to `build/client`, and fails on a link that leads nowhere. `npm run preview` serves that folder as Cloudflare does.
 
+## Change the look
+
+The site looks like Studio: its colours, Geist, thin lines from edge to edge, and Jade only on the main button. [app.css](app/app.css) gives Fumadocs a copy of Studio's colours, so change them there too when [Studio's](../studio-web/src/styles.css) change.
+
 ## Host it
 
 [wrangler.jsonc](wrangler.jsonc) sets the site up as static files on Cloudflare Workers. In Cloudflare, import this repository as a Worker named `haku-docs`, with these build settings:

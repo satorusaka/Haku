@@ -3,7 +3,7 @@ title: Single sign-on
 description: Sign in to Studio with your OpenID Connect provider.
 ---
 
-Haku can use any OpenID Connect provider that supports a client secret. Your Haku password keeps working too.
+Haku works with any OpenID Connect provider that supports a client secret. Your password keeps working too.
 
 1. Add an application at the provider with this redirect address:
 
@@ -11,7 +11,7 @@ Haku can use any OpenID Connect provider that supports a client secret. Your Hak
    https://<your Haku address>/api/v1/auth/oidc/callback
    ```
 
-2. Save its client secret as one line in `secrets/oidc-client-secret`, and make the file readable by all, like the other secrets.
+2. Save its client secret as one line in `secrets/oidc-client-secret`, and make the file readable by all.
 3. Add the issuer and client ID to `.env`.
 
    ```sh
