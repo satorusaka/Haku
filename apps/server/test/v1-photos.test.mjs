@@ -318,6 +318,9 @@ test('a Photos background lists its photos, shows them only on its own display a
   }
   const blocked = await update('1.2.0', '1.0.0', 409)
   assert.deepEqual([blocked.code, blocked.affectedDisplayIds], ['EXTENSION_UPDATE_BLOCKED', [kitchen.id, hall.id].sort()])
+  // The Owner may go ahead once Studio has said whose photos stop (HAK-659).
+  const { displays: losing } = await body('GET', extensionPath + '/update-impact?version=1.2.0')
+  assert.deepEqual(losing.map(({ id, widgets, photos }) => [id, widgets, photos]).sort(), [kitchen, hall].map(({ id }) => [id, [], true]).sort())
   await update('1.1.0', '1.0.0')
   // The new release may name its images differently, so every list is asked for again, chosen photos too.
   await until(async () => (await pool.query("SELECT bool_and(resolved_from LIKE '%1.1.0') AS ok FROM haku_v1.photo_playlists")).rows[0].ok)

@@ -188,6 +188,18 @@ export const v1ExtensionRemovalSchema = z.object({
 })
 export type V1ExtensionRemoval = z.infer<typeof v1ExtensionRemovalSchema>
 
+/** What an update takes off displays because the new release can't show it, for the Owner to confirm (HAK-659). */
+export const v1ExtensionUpdateImpactSchema = z.object({
+  displays: z.array(z.object({
+    id: z.uuid(), name: z.string(),
+    /** The titles of the widgets that go. */
+    widgets: z.array(z.string()),
+    /** It shows photos the new release can't bring up to date. */
+    photos: z.boolean(),
+  })),
+})
+export type V1ExtensionUpdateImpact = z.infer<typeof v1ExtensionUpdateImpactSchema>
+
 /** The update an installed extension should take, verified, or null when it's current (HAK-394). */
 export const v1ExtensionUpdateCheckSchema = z.object({ update: v1ExtensionPreviewSchema.nullable() })
 

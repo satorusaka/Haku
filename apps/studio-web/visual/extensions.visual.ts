@@ -77,6 +77,7 @@ type Computer = { id: string; name: string; live: boolean; waiting: object | nul
 async function mockExtensions(page: Page, { installed: isInstalled = false, curatedStatus = "ready", codeNoticeSeen = false,
   busWidening = undefined as Widening | undefined, extensions = undefined as unknown[] | undefined, householdPolicy = "notify",
   notifications = [] as unknown[], rcFrom = {}, testBuilds = undefined as TestBuilds | undefined,
+  losses = [] as { id: string; name: string; widgets: string[]; photos: boolean }[],
   removal = { connections: [{ id: integration.id, name: integration.name }], displays: [{ id: display.id, name: display.name, widgetCount: 2, photoBackground: false }] } } = {}) {
   const list = (items: unknown[]) => ({ items, nextCursor: null })
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
@@ -173,6 +174,7 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
       return route.fulfill({ json: { extension: named, release, rollback: null } })
     }
     if (named && path.endsWith("/update")) return route.fulfill({ json: { update: named.update.candidate ? preview(named.update.candidate.version) : null } })
+    if (path.endsWith("/update-impact")) return route.fulfill({ json: { displays: losses } })
     if (named && path.endsWith("/impact")) return route.fulfill({ json: { connections: [], displayIds: [] } })
     if (busWidening && path === `/extensions/installed/${busInstalled.id}`) {
       const { githubId: _, ...release } = { ...pin, version: "1.0.0", manifest: busManifest("1.0.0") }
@@ -430,6 +432,35 @@ test("Installed shows updates and the update, rollback and removal previews", as
   await expect(removal.getByRole("button", { name: "Remove", exact: true })).toBeEnabled()
   await capture(page, info, "K34-remove-in-use")
   await shot(page, info, "K34-remove-in-use.png")
+})
+
+test("An update names what it removes from displays before it runs (HAK-659)", async ({ page }, info) => {
+  const loses = (index: string, name: string, widgets: string[], photos = false) => ({ id: uuid(index), name, widgets, photos })
+  const open = async (losses: ReturnType<typeof loses>[]) => {
+    await page.unrouteAll({ behavior: "ignoreErrors" })
+    await mockExtensions(page, { installed: true, losses })
+    await page.goto("extensions/installed")
+    await page.getByRole("button", { name: "Sample temperature readout actions" }).click()
+    await page.getByRole("menuitem", { name: "Update to 1.1.0" }).click()
+    return page.getByRole("dialog", { name: "Update Sample temperature readout to 1.1.0?" })
+  }
+  const one = await open([loses("21", "Climate panel", ["Temperature"])])
+  await expect(one.getByRole("alert")).toHaveText("Temperature will be removed from Climate panel.Rolling back to 1.0.0 won’t bring it back.")
+  await one.getByRole("alert").scrollIntoViewIfNeeded()
+  await capture(page, info, "HAK-659-one")
+  const sent = page.waitForRequest(request => request.method() === "PUT" && request.url().endsWith("/release"))
+  await one.getByRole("button", { name: "Update to 1.1.0" }).click()
+  expect((await sent).postDataJSON()).toMatchObject({ version: "1.1.0", allowRemoval: true })
+
+  const many = await open([loses("21", "Kitchen", ["Temperature", "Temperature", "Humidity"], true), loses("22", "Hall", ["Humidity"])])
+  await expect(many.getByRole("alert")).toContainText("4 widgets will be removed from 2 displays.")
+  await expect(many.getByRole("alert").getByRole("listitem")).toHaveText(["Kitchen: Temperature ×2, Humidity", "Hall: Humidity"])
+  await expect(many.getByRole("alert")).toContainText("Photos on Kitchen will stop updating.")
+  await many.getByRole("alert").scrollIntoViewIfNeeded()
+  await capture(page, info, "HAK-659-many")
+
+  const photos = await open([loses("21", "Kitchen", [], true)])
+  await expect(photos.getByRole("alert")).toHaveText("Photos on Kitchen will stop updating.")
 })
 
 test("Remove counts widgets over several displays, and says nothing when nothing uses the extension (HAK-643)", async ({ page }, info) => {

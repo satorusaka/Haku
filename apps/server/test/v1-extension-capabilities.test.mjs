@@ -187,11 +187,10 @@ test('extensions register capabilities that imported widgets can use, and names 
   assert.ok(v1WidgetVersionSchema.safeParse(stored).success, 'clients accept widget versions that use extension capabilities')
   await call('PUT', `/widgets/${stored.definitionId}/active`, { versionId: stored.id, expectedActiveVersionId: null })
 
-  // Another extension cannot take the name, and a schema change needs a new name.
+  // Another extension cannot take the name, even with a schema of its own.
   const taken = await install(clash, '1.0.0', 409)
   assert.equal(taken.code, 'EXTENSION_CAPABILITY_CONFLICT')
   assert.deepEqual(taken.issues.map(issue => issue.path), ['/capabilities/' + feed.name])
-  assert.equal((await update(contribution, '1.1.0', 409)).code, 'EXTENSION_CAPABILITY_CHANGED')
 
   // A capability that active widgets use stays installed.
   const inUse = await update(contribution, '1.2.0', 409)
@@ -200,10 +199,12 @@ test('extensions register capabilities that imported widgets can use, and names 
   assert.equal((await call('DELETE', '/extensions/installed/' + contribution.id, undefined, 409)).code, 'EXTENSION_CAPABILITY_IN_USE')
   await call('DELETE', '/widgets/' + stored.definitionId, undefined, 204)
 
-  // A name keeps its schema for good, even with nothing else reading it: a changed schema needs a new name (HAK-505).
-  assert.equal((await update(contribution, '1.1.0', 409)).code, 'EXTENSION_CAPABILITY_CHANGED')
-  assert.equal((await call('GET', '/capabilities')).items.find(item => item.name === graph.name).report.properties.total.maximum,
-    graph.report.properties.total.maximum)
+  // A release may change its capability's schema, and rolling back brings the earlier one back (HAK-659).
+  const total = async () => (await call('GET', '/capabilities')).items.find(item => item.name === graph.name).report.properties.total.maximum
+  await update(contribution, '1.1.0')
+  assert.equal(await total(), 1000)
+  await call('POST', `/extensions/installed/${contribution.id}/rollback`, { expectedVersion: '1.1.0' })
+  assert.equal(await total(), graph.report.properties.total.maximum)
 
   const updated = await update(contribution, '1.2.0')
   assert.equal(updated.extension.activeVersion, '1.2.0')

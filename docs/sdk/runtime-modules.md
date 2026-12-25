@@ -413,7 +413,7 @@ export const { catalog, refresh, browse, search, resolve } = defineRuntimeModule
 
 - Haku asks `resolve` when a Photos background is saved or a page with a Photos widget is published, then every hour for collections, and again after the connection's settings or your extension's version change. A photo keeps its place in the cache as long as its `id`, `width` and `height` stay the same, so a link that expires is fine.
 - Studio's preview also asks `resolve`, one pick at a time and for the first page only, so put photos worth showing first and mark a pick that no longer exists as missing.
-- A release that stops declaring a kind of pick a display shows can't be installed as an update (`EXTENSION_UPDATE_BLOCKED`). Keep understanding old kinds.
+- When a release stops declaring a kind of pick a display shows, those photos stop updating. Studio warns before the update, and an automatic update waits for the Owner. Keep understanding old kinds.
 
 The server keeps photo lists and serves the photos ([Backgrounds](../architecture/visual-system.md)).
 

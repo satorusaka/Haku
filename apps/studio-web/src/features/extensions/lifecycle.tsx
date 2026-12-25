@@ -12,8 +12,8 @@ import { MenuItem } from "@/components/ui/menu"
 import { cn } from "@/lib/utils"
 import { useMediaQuery } from "@/shell/use-media-query"
 import {
-  releaseChanges, releaseWidgets, useExtensionImpact, useExtensionRemoval, useInstalledWidgets, useAvailableUpdate, useRemove, useRollback, useUpdate,
-  type ExtensionRemoval, type InstalledExtension,
+  releaseChanges, releaseWidgets, useExtensionImpact, useExtensionRemoval, useInstalledWidgets, useAvailableUpdate, useRemove, useRollback, useUpdate, useUpdateImpact,
+  type ExtensionRemoval, type InstalledExtension, type UpdateImpact,
 } from "./data"
 import { ExtensionIcon } from "./extension-icon"
 import { UpdateNotes } from "./release-notes"
@@ -142,6 +142,36 @@ function RemovalWarning({ removal: { displays, connections } }: { removal: Exten
   </Alert>
 }
 
+/** Says what an update takes off displays before the Owner confirms (HAK-659). */
+function UpdateWarning({ displays, active }: { displays: UpdateImpact["displays"]; active: string }) {
+  const losing = displays.filter(display => display.widgets.length)
+  const count = losing.reduce((sum, display) => sum + display.widgets.length, 0)
+  const photos = displays.filter(display => display.photos)
+  const stopping = photos.length > 0 && `Photos on ${photos.length === 1 ? photos[0]!.name : `${photos.length} displays`} will stop updating.`
+  if (!count) return stopping && <Alert variant="warning" className="mt-4">
+    <StudioIcon icon={Alert02Icon} aria-hidden /><AlertTitle>{stopping}</AlertTitle>
+  </Alert>
+  return <Alert variant="warning" className="mt-4">
+    <StudioIcon icon={Alert02Icon} aria-hidden />
+    <AlertTitle>{count === 1 ? losing[0]!.widgets[0] : widgets(count)} will be removed from {losing.length === 1 ? losing[0]!.name : `${losing.length} displays`}.</AlertTitle>
+    <AlertDescription>
+      {count > 1 && <ul className="grid gap-1">{losing.map(display => <li key={display.id}>
+        {losing.length > 1 && <span className="text-foreground">{display.name}: </span>}{tally(display.widgets)}
+      </li>)}</ul>}
+      <p>Rolling back to {active} won’t bring {count === 1 ? "it" : "them"} back.</p>
+      {stopping && <p>{stopping}</p>}
+    </AlertDescription>
+  </Alert>
+}
+
+/** Titles with how often each comes: "Train lines ×2, Container". */
+function tally(titles: string[]) {
+  return [...new Set(titles)].map(title => {
+    const count = titles.filter(item => item === title).length
+    return count > 1 ? `${title} ×${count}` : title
+  }).join(", ")
+}
+
 function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, onDismissed, onDone }: {
   action: Action
   extension: InstalledExtension
@@ -167,8 +197,9 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
   const mutation = action === "update" ? update : action === "rollback" ? rollback : remove
   const target = action === "update" ? latest.data?.version : extension.previousVersion
   const removal = useExtensionRemoval(extension.id, action === "remove")
+  const loses = useUpdateImpact(extension.id, latest.data?.version, action === "update" && open)
   const removes = removal.data && (removal.data.displays.length > 0 || removal.data.connections.length > 0)
-  const checked = action === "remove" ? removal.isSuccess : !impact.isPending
+  const checked = action === "remove" ? removal.isSuccess : action === "update" ? loses.isSuccess && !loses.isFetching : !impact.isPending
   const changes = action === "update" && latest.data && current ? releaseChanges(current, releaseWidgets(latest.data.widgets.map(widget => widget.package)).widgets) : []
   const affects = displays.length ? displays.join(", ") : impact.isPending ? "Checking…" : "No published displays"
 
@@ -223,7 +254,7 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
     icon={<ExtensionIcon manifest={extension.manifest} />} title={copy.heading} description={copy.description}
     footer={<>
       <Button variant="ghost" disabled={mutation.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
-      <Button variant={action === "remove" ? "destructive" : "jade"} loading={mutation.isPending}
+      <Button variant={action === "remove" ? "destructive" : "jade"} loading={mutation.isPending || loses.isFetching}
         disabled={!checked || (action === "update" && !latest.data)} onClick={confirm}>{copy.confirm}</Button>
     </>}>
     {action === "update" && latest.data && <>
@@ -235,6 +266,11 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
       {action === "remove" ? <RemovalFacts removal={removal.data} failed={removal.isError} /> : <Fact label="Displays">{affects}</Fact>}
     </dl>
     {action === "update" && latest.data && <AccessRow manifest={latest.data.manifest} widened={latest.data.runtimeWidening.length > 0} />}
+    {loses.data && !mutation.isError && <UpdateWarning displays={loses.data.displays} active={active} />}
+    {loses.isError && !mutation.isError && <Alert variant="error" role="alert" className="mt-4">
+      <StudioIcon icon={AlertCircleIcon} aria-hidden />
+      <AlertTitle>{problemMessage(loses.error)}</AlertTitle>
+    </Alert>}
     {removes && <RemovalWarning removal={removal.data} />}
     {removal.isError && <Alert variant="error" role="alert" className="mt-4">
       <StudioIcon icon={AlertCircleIcon} aria-hidden />

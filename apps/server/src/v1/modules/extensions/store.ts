@@ -1,5 +1,5 @@
 import type { WidgetManifest } from '@haku/contracts/widgets'
-import type { V1ExtensionManifest, V1ExtensionRemoval, V2CapabilityDefinition } from '@haku/contracts'
+import type { V1ExtensionManifest, V1ExtensionRemoval, V1ExtensionUpdateImpact, V2CapabilityDefinition } from '@haku/contracts'
 import { hakuRepository } from '@haku/extension-host/release'
 import type { ExtensionRelease } from './icons.ts'
 import type { Pool, PoolClient } from 'pg'
@@ -9,9 +9,10 @@ import { stageWidgetVersion } from '../widgets/catalog.ts'
 import { forgetKeptValues } from '../widgets/kept-values.ts'
 import { displaysLosingPhotos, displaysShowingPhotosSql } from '../photos/playlists.ts'
 import { applyGrants, connectionsBeforeTestBuilds, readGrants, refuseRedefinedSecrets, restorePublishedGrants, savePublishedGrants } from './grants.ts'
-import { checkWidgetCapabilities, dropTestCapabilities, readCapabilityRegistry, registerCapabilities, requireCapabilitiesUnused } from './capabilities.ts'
+import { changedCapabilities, checkWidgetCapabilities, dropTestCapabilities, readCapabilityRegistry, registerCapabilities, requireCapabilitiesUnused, requireReadableCapabilities } from './capabilities.ts'
 import type { StagedExtension } from './github.ts'
 import { clearExtensionFromDisplays, planExtensionRemoval } from '../displays/extension-removal.ts'
+import { lockSpaces } from '../displays/replacement.ts'
 import { refreshHouseholdFollowersLater } from '../displays/household-followers.ts'
 import { retireIntegration } from '../integrations/lifecycle-store.ts'
 import { recordAudit } from '../operations/audit.ts'
@@ -238,8 +239,48 @@ async function carryModuleStores(db: PoolClient, integrationIds: string[], from:
   await db.query('DELETE FROM haku_v1.runtime_module_store_snapshots WHERE integration_id = ANY($1::uuid[])', [integrationIds])
 }
 
+const capabilityFamily = (name: string) => name.replace(/\.v[0-9]+$/, '')
+
+/**
+ * A release may move a capability to its next version, such as from `.v1` to `.v2`. The extension's resources offer the
+ * version that release defines at once, instead of when their connection has started again, so a widget keeps the
+ * device picked for it (HAK-659). What the connection then lists replaces this.
+ */
+async function moveResourceCapabilities(db: PoolClient, id: string, capabilities: V2CapabilityDefinition[]) {
+  if (!capabilities.length) return
+  const { rows } = await db.query<{ id: string; capabilities: string[] }>(`
+    SELECT resource.id, resource.capabilities FROM haku_v1.resources AS resource
+    JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
+    WHERE integration.extension_id = $1 AND integration.retired_at IS NULL AND resource.retired_at IS NULL ORDER BY resource.id
+  `, [id])
+  const defined = new Set(capabilities.map(({ name }) => name))
+  const moved = rows.flatMap(resource => {
+    const families = new Set(resource.capabilities.map(capabilityFamily))
+    const offered = [...defined].filter(name => families.has(capabilityFamily(name)))
+    if (offered.every(name => resource.capabilities.includes(name))) return []
+    const replaced = new Set(offered.map(capabilityFamily))
+    return [{ id: resource.id, capabilities: [...resource.capabilities.filter(name => !replaced.has(capabilityFamily(name))), ...offered].slice(0, 16) }]
+  })
+  if (!moved.length) return
+  // In the order a publish takes them: Spaces, then connections.
+  await lockSpaces(db)
+  await db.query('SELECT id FROM haku_v1.integrations WHERE extension_id = $1 AND retired_at IS NULL ORDER BY id FOR UPDATE', [id])
+  await db.query(`
+    UPDATE haku_v1.resources AS resource SET capabilities = ARRAY(SELECT jsonb_array_elements_text(item.capabilities))
+    FROM jsonb_to_recordset($1::jsonb) AS item(id uuid, capabilities jsonb) WHERE resource.id = item.id
+  `, [JSON.stringify(moved)])
+}
+
+type Activation = {
+  /** False when the switch must suit every display, as one can't stay on code that no longer runs. */
+  holdDisplays?: boolean
+  approved?: boolean
+  /** The Owner agreed to lose the widgets and photos this release can't show (HAK-659). */
+  allowRemoval?: boolean
+}
+
 async function activateRelease(
-  db: PoolClient, extension: Installed, next: string | null, previous: string | null, { holdDisplays = true, approved = false } = {},
+  db: PoolClient, extension: Installed, next: string | null, previous: string | null, { holdDisplays = true, approved = false, allowRemoval = false }: Activation = {},
 ) {
   const id = extension.id
   const release = await getExtensionRelease(db, id, next)
@@ -258,17 +299,23 @@ async function activateRelease(
   `, [id, next, previous])
   const registry = await readCapabilityRegistry(db)
   checkWidgetCapabilities(await widgetPackages(db, id, next), registry)
-  const { affectedDisplayIds, heldDisplayIds } = await activateExtensionWidgets(db, id, index(before), index(after), index(rollback),
-    wasTest || isTest ? { toTest: isTest } : undefined)
+  await moveResourceCapabilities(db, id, release?.capabilities ?? [])
+  const mustSuit = !holdDisplays && (isTest || await executableChange(db, id, extension.activeVersion, next))
+  // A display that can stay on the old widgets does, so widgets only go when it can't.
+  const removal = allowRemoval && (mustSuit || before.some(widget => !after.some(item => item.definitionId === widget.definitionId)))
+  const { affectedDisplayIds, heldDisplayIds, losses } = await activateExtensionWidgets(db, id, index(before), index(after), index(rollback),
+    wasTest || isTest ? { toTest: isTest } : undefined, { removal, catchUp: mustSuit })
   // A display held on old widgets would read new code's reports: such an update waits until every display can take it.
   // A test build's widgets aren't kept once it is replaced, so no display may stay behind either (HAK-600).
-  if (heldDisplayIds.length && !holdDisplays && (isTest || await executableChange(db, id, extension.activeVersion, next))) {
+  if (heldDisplayIds.length && mustSuit) {
     throw new V1Problem(409, 'EXTENSION_UPDATE_BLOCKED', 'Conflict', undefined, { affectedDisplayIds: heldDisplayIds })
   }
   // Photos a display shows come live from the new code, so it must still offer them (HAK-543). A rollback goes ahead.
   const losing = holdDisplays ? [] : await displaysLosingPhotos(db, attached.map(connection => connection.id), release?.manifest)
-  if (losing.length) throw new V1Problem(409, 'EXTENSION_UPDATE_BLOCKED', 'Conflict', undefined, { affectedDisplayIds: losing })
+  if (losing.length && !allowRemoval) throw new V1Problem(409, 'EXTENSION_UPDATE_BLOCKED', 'Conflict', undefined, { affectedDisplayIds: losing })
   await requireCapabilitiesUnused(db, installed.filter(name => !Object.hasOwn(registry, name)))
+  const changed = changedCapabilities((await getExtensionRelease(db, id, extension.activeVersion))?.capabilities ?? [], release?.capabilities ?? [])
+  await requireReadableCapabilities(db, id, changed)
 
   const runtimeIds = attached.filter(connection => connection.kind === 'extension').map(connection => connection.id)
   const back = next === extension.previousVersion
@@ -301,7 +348,7 @@ async function activateRelease(
   }
   return {
     extension: { ...extension, activeVersion: next, previousVersion: previous },
-    release, affectedDisplayIds, heldDisplayIds, integrationIds: restart ? attached.map(connection => connection.id) : [],
+    release, affectedDisplayIds, heldDisplayIds, losses, photoDisplayIds: losing, forgetReports: changed.length > 0, integrationIds: restart ? attached.map(connection => connection.id) : [],
   }
 }
 
@@ -369,7 +416,7 @@ export async function installTestBuild(db: PoolClient, staged: ExtensionRelease,
   await lockExtensionWidgets(db, extension.id)
   const version = buildVersion(staged)
   if (extension.activeVersion === version) return {
-    extension, release: await getExtensionRelease(db, extension.id, version), affectedDisplayIds: [], heldDisplayIds: [], integrationIds: [],
+    extension, release: await getExtensionRelease(db, extension.id, version), affectedDisplayIds: [], heldDisplayIds: [], losses: [], photoDisplayIds: [], forgetReports: false, integrationIds: [],
   }
   await stageRelease(db, extension.id, version, staged, null, { testFile: file, testComputer: computer })
   // The published version stays the one to go back to, however many test builds follow.
@@ -407,9 +454,10 @@ export async function installExtension(db: PoolClient, staged: StagedExtension, 
  * `expectedVersion` is the stored one, which tells a test build from a published version of the same number.
  * `curated` says whether the catalog has an extension that is only now tied to its GitHub repository (HAK-600).
  * `approved` when the Owner allowed this release's permissions; an automatic update has only what they approved before.
+ * `allowRemoval` when the Owner saw which widgets it removes; without it, a display that can't take the release refuses it.
  */
 export async function updateExtension(
-  db: PoolClient, id: string, expectedVersion: string, staged: StagedExtension, { approved = false, curated = false } = {},
+  db: PoolClient, id: string, expectedVersion: string, staged: StagedExtension, { approved = false, curated = false, allowRemoval = false } = {},
 ) {
   await lockExtensions(db)
   let extension = await getInstalledExtension(db, id)
@@ -422,11 +470,11 @@ export async function updateExtension(
   await knownOrStageRelease(db, extension, staged)
   const next = staged.manifest.version
   if (next === expectedVersion) return {
-    extension, release: await getExtensionRelease(db, id, next), affectedDisplayIds: [], heldDisplayIds: [], integrationIds: [],
+    extension, release: await getExtensionRelease(db, id, next), affectedDisplayIds: [], heldDisplayIds: [], losses: [], photoDisplayIds: [], forgetReports: false, integrationIds: [],
   }
   // Rollback still holds displays: it restores code that ran before, and must work when an update went wrong.
   const previous = !runsTestBuild(extension) ? expectedVersion : next === extension.previousVersion ? null : extension.previousVersion
-  return activateRelease(db, extension, next, previous, { holdDisplays: false, approved })
+  return activateRelease(db, extension, next, previous, { holdDisplays: false, approved, allowRemoval })
 }
 
 export async function rollbackExtension(db: PoolClient, id: string, expectedVersion: string) {
@@ -441,6 +489,16 @@ export async function rollbackExtension(db: PoolClient, id: string, expectedVers
 /** Stops offering a bundled extension that no connection uses. Its next sync brings it back. */
 export async function retireBundledExtension(db: PoolClient, extension: Installed) {
   await activateRelease(db, extension, null, extension.activeVersion)
+}
+
+/** What an update would take off displays, found by making it. The caller undoes it. */
+export async function updateLosses(db: PoolClient, id: string, expectedVersion: string, staged: StagedExtension): Promise<V1ExtensionUpdateImpact> {
+  const { losses, photoDisplayIds } = await updateExtension(db, id, expectedVersion, staged, { approved: true, allowRemoval: true })
+  const { rows } = await db.query<{ id: string; name: string }>('SELECT id, name FROM haku_v1.displays WHERE id = ANY($1::uuid[]) ORDER BY name, id',
+    [[...losses.map(loss => loss.id), ...photoDisplayIds]])
+  return { displays: rows.map(display => ({
+    ...display, widgets: losses.find(loss => loss.id === display.id)?.widgets ?? [], photos: photoDisplayIds.includes(display.id),
+  })) }
 }
 
 /** What removing an extension would take with it, for the Owner to confirm. */
