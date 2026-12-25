@@ -55,6 +55,10 @@
 .hw-pager-arrows { display:flex; gap:max(calc(14 * var(--u)), calc(44px - 30 * var(--u))); }
 .hw-pager-count { font-variant-numeric:tabular-nums; }
 .hw[data-skeleton] .hw-pager { visibility:hidden; }
-/* Rows fade in when a page turns, not when the tile first draws. */
-.hw .hw-list[data-turned] > .hw-entry { animation:hw-fade-in var(--hw-dur-quick) var(--hw-ease-out) both; }
+/* A page turn (HAK-674): paged-list.tsx slides the pages past as one strip, so rows never overlap. The clip reaches into
+   the tile's inset, so rows leave towards its edge. Without movement the new rows only fade in. */
+.hw .hw-list[data-turning="slide"] { position:relative; overflow:visible; clip-path:inset(0 calc(-14 * var(--u))); }
+.hw .hw-list[data-turning="slide"] > .hw-entry[data-leaving] { position:absolute; inset-inline:0; pointer-events:none; }
+.hw .hw-list[data-turning="fade"] > .hw-entry { animation:hw-fade-in var(--hw-dur-quick) var(--hw-ease-out) both; }
+.hw[data-motion="off"] .hw-list[data-turning] > .hw-entry { animation:none; }
 .hw .hw-pager .hw-control[aria-disabled="true"] { opacity:.45; }

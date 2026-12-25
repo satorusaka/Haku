@@ -53,6 +53,7 @@ fitList(updates.field('items'), {
 
 - `pager({ count: false })` leaves out the count. A placed pager takes no room while every row fits.
 - A layout with a `pager` has one, and exactly one paged list (`PAGER_LIST`).
+- Pages [slide](motion.md#page-turns-hak-674) in the direction of the arrow, with nothing to declare.
 - The arrows turn pages on that display only, and a minute without a touch on the tile goes back to the first page. A page past the end of a shorter list becomes the last one.
 - A paged list draws no day groups, leading heading or "N more" line, so it takes no `groupBy`, `leading`, `emptyDay` or `remainder` options (`LIST_PAGE`). `sortBy`, `filter`, `pin` and `days` work as usual.
 - Paging covers the rows in the report, up to `limit`. The count says "40+" when there are more.

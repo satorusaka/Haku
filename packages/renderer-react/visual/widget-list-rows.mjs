@@ -1,5 +1,5 @@
 // HAK-616. Buttons on a list's rows and paged lists in a real browser: which row a tap is for, state that follows its row,
-// turning pages, and arrows below the rows or in a header. LIST_SHOTS=dir saves the boards; without it only the checks run.
+// turning pages and how they slide, and arrows below the rows or in a header. LIST_SHOTS=dir saves the boards; without it only the checks run.
 import { chromium } from 'playwright'
 import { build } from 'vite'
 import { button, fitList, frame, icon, input, level, modify, pager, paint, stack, text, value, widget } from '../../sdk/src/widgets/index.ts'
@@ -58,6 +58,8 @@ async function open(theme = 'dark') {
   const page = await browser.newPage({ viewport: { width: 1060, height: 720 }, deviceScaleFactor: 2 })
   page.on('pageerror', error => failures.push(String(error)))
   await page.clock.install()
+  // Time only moves by runFor, however long a check takes.
+  await page.clock.pauseAt(Date.now() + 1000)
   await page.setContent('<!doctype html><html><head></head><body></body></html>')
   await page.addStyleTag({ content: css + 'html,body{margin:0;background:#101113;color:#9a9ba1;font:12px system-ui}html[data-theme=light],html[data-theme=light] body{background:#e8e8eb;color:#55565c}main{padding:24px;display:inline-block}section{display:flex;gap:20px;margin-bottom:22px;align-items:flex-start}figure{margin:0}figcaption{margin-top:8px}' })
   await page.addScriptTag({ content: js })
@@ -66,7 +68,7 @@ async function open(theme = 'dark') {
     await page.clock.runFor(500)
   }
   const sent = () => page.evaluate(() => window.intents.splice(0))
-  const shown = () => page.locator('.hw-entry:not([hidden])').evaluateAll(rows => rows.map(row => row.querySelector('p, span')?.textContent))
+  const shown = () => page.locator('.hw-entry:not([hidden], [data-leaving])').evaluateAll(rows => rows.map(row => row.querySelector('p, span')?.textContent))
   const rowOf = name => page.locator('.hw-entry', { hasText: name }).getByRole('button')
   const arrow = name => page.getByRole('button', { name })
   return { page, draw, sent, shown, rowOf, arrow, label: () => page.locator('.hw-pager-count').innerText() }
@@ -142,6 +144,62 @@ try {
     same([await shown(), await label()], [['Paperless', 'Uptime Kuma'], '5–6 of 6'], 'and turns them')
     await draw([[tile(small, '', items.slice(0, 2))]])
     check(await page.locator('.hw-pager').count() === 0, 'it goes when every row fits')
+    await page.close()
+  }
+  {
+    // HAK-674: the old page slides out as the new one slides in, side by side.
+    const { page, draw, shown, arrow } = await open()
+    // Where each page's rows are 60 ms into a turn, from the list's left edge.
+    const midway = () => page.evaluate(() => {
+      for (const animation of document.getAnimations()) { animation.pause(); animation.currentTime = 60 }
+      const list = document.querySelector('.hw-list').getBoundingClientRect()
+      const at = selector => [...document.querySelectorAll(selector)].map(row => row.getBoundingClientRect()).map(box => ({ left: Math.round(box.left - list.left), right: Math.round(box.right - list.left), top: Math.round(box.top - list.top) }))
+      return { width: Math.round(list.width), out: at('.hw-entry[data-leaving]'), into: at('.hw-entry:not([hidden], [data-leaving])') }
+    })
+    const settled = async what => {
+      await page.clock.runFor(450)
+      check(await page.locator('[data-leaving], [data-turning]').count() === 0, what + ' leaves nothing behind')
+    }
+    await draw([[tile(big, '')]])
+    const tops = await page.locator('.hw-entry:not([hidden])').evaluateAll(rows => rows.map(row => Math.round(row.getBoundingClientRect().top - row.parentElement.getBoundingClientRect().top)))
+    await arrow('Next page').click()
+    const next = await midway()
+    check(next.out.length === 4 && next.into.length === 2 && next.out.every(row => row.left < 0 && row.right <= next.into[0].left) && next.into.every(row => row.left > 0), 'Next slides both pages to the left, apart: ' + JSON.stringify(next))
+    same(next.out.map(row => row.top), tops, 'leaving rows keep their height on the tile')
+    await settled('Next')
+    await arrow('Previous page').click()
+    const back = await midway()
+    check(back.out.length === 2 && back.out.every(row => row.left > 0) && back.into.every(row => row.right <= back.out[0].left), 'Previous slides them to the right: ' + JSON.stringify(back))
+    await settled('Previous')
+    // Taps faster than a turn: the pages carry on from where they are, past the one between, to the last one asked for.
+    await draw([[tile(small, '')]])
+    const tap = name => arrow(name).evaluate(button => button.click())
+    const places = () => page.locator('.hw-entry:not([hidden])').evaluateAll(rows => Object.fromEntries(rows.map(row => [row.dataset.onPage, Math.round(row.getBoundingClientRect().left - row.parentElement.getBoundingClientRect().left)])))
+    await tap('Next page')
+    await midway()
+    const before = await places()
+    await tap('Next page')
+    await page.evaluate(() => { for (const animation of document.getAnimations()) { animation.pause(); animation.currentTime = 0 } })
+    const after = await places()
+    check(['0', '1'].every(on => Math.abs(before[on] - after[on]) <= 1) && after['2'] > after['1'], 'a second tap goes on from where the pages are: ' + JSON.stringify([before, after]))
+    await midway()
+    const middle = await places()
+    check(['0', '1', '2'].every(on => middle[on] < after[on]), 'and every page keeps moving the same way: ' + JSON.stringify(middle))
+    same(await shown(), ['Paperless', 'Uptime Kuma'], 'to the last page asked for')
+    await tap('Previous page')
+    await page.evaluate(() => { for (const animation of document.getAnimations()) { animation.pause(); animation.currentTime = 0 } })
+    const turned = await places()
+    check(['1', '2'].every(on => Math.abs(middle[on] - turned[on]) <= 1), 'a tap back turns round from there: ' + JSON.stringify([middle, turned]))
+    await settled('a run of quick taps')
+    same([await shown(), await places()], [['Postgres', 'Vaultwarden'], { 1: 0 }], 'and the page rests in place')
+    await draw([[tile(big, '', items, { reducedMotion: true })]])
+    await arrow('Previous page').click()
+    const faded = await midway()
+    check(faded.out.length === 0 && faded.into.every(row => row.left === 0) && await page.locator('.hw-entry:not([hidden])').first().evaluate(row => +getComputedStyle(row).opacity < 1), 'reduced motion only fades')
+    await page.clock.runFor(450)
+    await draw([[tile(big, '', items, { lowPower: true })]])
+    await arrow('Next page').click()
+    check(await page.locator('.hw-entry:not([hidden])').evaluateAll(rows => rows.length === 2 && rows.every(row => getComputedStyle(row).opacity === '1' && getComputedStyle(row).transform === 'none')), 'low power turns at once')
     await page.close()
   }
   for (const theme of ['dark', 'light']) {

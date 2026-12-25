@@ -46,9 +46,11 @@
   --hw-dur-move: 280ms;
   /* A travelling device (a moving blind) glides this long between reports (HAK-350). */
   --hw-dur-travel: 1000ms;
+  /* A list's page turn: a whole width is far to go, so it takes longer than a move (HAK-674). */
+  --hw-dur-turn: 420ms;
 }
 /* Low power: every change is instant. Reduced motion keeps durations, and each motion rule drops movement for opacity. */
-.hw[data-motion="off"] { --hw-dur-quick: 0ms; --hw-dur-base: 0ms; --hw-dur-move: 0ms; --hw-dur-travel: 0ms; }
+.hw[data-motion="off"] { --hw-dur-quick: 0ms; --hw-dur-base: 0ms; --hw-dur-move: 0ms; --hw-dur-travel: 0ms; --hw-dur-turn: 0ms; }
 .hw[data-font="mono"] { --hw-font: var(--hw-font-mono); }
 .hw-row, .hw-column { display: flex; align-items: center; justify-content: space-between; gap: calc(5 * var(--u)); min-width: 0; }
 .hw-column { flex-direction: column; align-items: start; }
