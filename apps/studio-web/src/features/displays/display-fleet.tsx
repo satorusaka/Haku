@@ -12,7 +12,7 @@ import { useFleet } from "@/api/queries"
 import { EmptyState } from "@/components/haku/empty-state"
 import { PageHeader } from "@/components/haku/page-header"
 import { Button } from "@/components/ui/button"
-import { Spinner } from "@/components/ui/spinner"
+import { DisplayGridSkeleton } from "@/features/skeletons/displays"
 import { useIsOwner } from "@/session/session"
 import { allSpaces, DisplaysToolbar, NewDisplayButton } from "@/routes/displays-toolbar"
 import { DisplayCards } from "./display-cards"
@@ -98,7 +98,7 @@ export function DisplayFleet() {
             onRefresh={fleet.refetch} refreshing={fleet.fetching} />}
         </PageHeader>
         {fleet.pending ? (
-          <p className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10" role="status"><Spinner />Loading displays…</p>
+          <DisplayGridSkeleton />
         ) : fleet.error ? (
           <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="Couldn’t load displays"
             description={problemMessage(fleet.error)}

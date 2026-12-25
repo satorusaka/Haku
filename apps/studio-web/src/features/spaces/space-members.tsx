@@ -74,7 +74,7 @@ export function SpaceMembers({ space, roster }: { space: Space; roster: ReturnTy
   const ready = accounts.isSuccess && memberships.isSuccess
   const refresh = () => { void accounts.refetch(); void memberships.refetch() }
   return <>
-    <SpaceRoster label="Space members" primaryLabel="Member" items={ready ? active : []}
+    <SpaceRoster label="Space members" primaryLabel="Member" items={ready ? active : []} loading={accounts.isPending || memberships.isPending}
       searchLabel="Search members" refreshLabel="Refresh members" refreshing={accounts.isFetching || memberships.isFetching}
       onRefresh={refresh} action={<Button ref={addButton} variant="jade" className="ms-auto" disabled={!ready}
         onClick={event => show({ kind: "add" }, event.currentTarget)}><StudioIcon icon={UserPlusIcon} aria-hidden />Add member</Button>}
@@ -92,11 +92,10 @@ export function SpaceMembers({ space, roster }: { space: Space; roster: ReturnTy
       renderActions={account => account.role === "editor" && <SpaceRowAction name={account.username} label="Remove member" icon={UserMinus02Icon}
         onSelect={button => show({ kind: "remove", account }, button)} />}>
       <p role="status" className={notice ? "px-4 pb-3 text-sm text-haku-secondary sm:px-6 lg:px-10" : "sr-only"}>{notice}</p>
-      {accounts.isPending || memberships.isPending ? <p role="status" className="px-4 py-6 sm:px-6 lg:px-10">Loading members…</p> :
-        accounts.isError || memberships.isError ? <EmptyState icon={<StudioIcon icon={UsersIcon} />} title="Couldn’t load members"
+      {accounts.isError || memberships.isError ? <EmptyState icon={<StudioIcon icon={UsersIcon} />} title="Couldn’t load members"
           description={problemMessage(accounts.error ?? memberships.error)}
           action={<Button variant="outline" onClick={refresh}><StudioIcon icon={ReloadIcon} />Try again</Button>} /> :
-          !active.length && <EmptyState icon={<StudioIcon icon={UsersIcon} />} title="No members yet" description="Members assigned to this Space will appear here." />}
+          ready && !active.length && <EmptyState icon={<StudioIcon icon={UsersIcon} />} title="No members yet" description="Members assigned to this Space will appear here." />}
     </SpaceRoster>
     {action && <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!pending.current) setOpen(next) }}
       onOpenChangeComplete={next => { if (!next) setAction(null) }}

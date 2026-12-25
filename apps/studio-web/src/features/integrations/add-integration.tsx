@@ -15,7 +15,6 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/u
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { WidgetRegistryContext } from "@/features/editor/registry"
 import { extensionPath, useCatalog, useInstalledExtensions, type CatalogItem } from "@/features/extensions/data"
@@ -36,6 +35,7 @@ import { ConnectionSettingsFields, connectionSettingsInput, invalidConnectionSet
 import {
   clearSignInDraft, readSignInDraft, readSignInReturn, signInOutcome, useAddressSignIn, withoutSignInReturn, type AddressSignInDraft,
 } from "./address-sign-in"
+import { OffersSkeleton } from "@/features/skeletons/integrations"
 
 type Show = "all" | "ready" | "install"
 const shows: { value: Show; label: string }[] = [{ value: "all", label: "All" }, { value: "ready", label: "Ready" }, { value: "install", label: "Needs install" }]
@@ -92,12 +92,12 @@ export default function AddIntegration() {
 
   return <>
     <PageHeader title="Add integration">
-      {providers.isSuccess && <div className="mt-4 flex flex-wrap items-center gap-2">
+      {!providers.isError && <div className="mt-4 flex flex-wrap items-center gap-2">
         <SearchField label="Search integrations" value={search} onSearch={setSearch} className="w-full md:w-80" />
         <ChoiceSegments aria-label="Show" value={show} onChange={setShow} options={shows} />
       </div>}
     </PageHeader>
-    {providers.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading integrations…</p>
+    {providers.isPending ? <OffersSkeleton />
       : providers.isError ? <EmptyState icon={<StudioIcon icon={PuzzleIcon} />} title="Couldn’t load integrations" description={problemMessage(providers.error)}
         action={<Button variant="outline" onClick={() => void providers.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
       : <div className="pb-10">

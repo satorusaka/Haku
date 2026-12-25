@@ -6,6 +6,7 @@ import {
 import type { IconSvgElement } from "@hugeicons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState, type ReactNode } from "react"
+import { RosterSkeleton } from "@/features/skeletons/lists"
 import { ActionMenu } from "@/components/haku/action-menu"
 import { EmptyState } from "@/components/haku/empty-state"
 import { SearchToolbar } from "@/components/haku/search-toolbar"
@@ -19,7 +20,7 @@ const columnLabel = "font-mono text-xs font-normal uppercase tracking-[0.1em] te
 const inset = "ps-6 lg:ps-10"
 
 export function SpaceRoster<Item extends Row>({ label, primaryLabel, items, columns, renderName, renderStatus, renderActions,
-  searchLabel, refreshLabel, refreshing, onRefresh, action, children }: {
+  searchLabel, refreshLabel, refreshing, onRefresh, action, loading, children }: {
   label: string
   primaryLabel: string
   items: Item[]
@@ -31,6 +32,7 @@ export function SpaceRoster<Item extends Row>({ label, primaryLabel, items, colu
   refreshLabel: string
   refreshing: boolean
   onRefresh: () => void
+  loading: boolean
   action?: ReactNode
   children?: ReactNode
 }) {
@@ -49,6 +51,7 @@ export function SpaceRoster<Item extends Row>({ label, primaryLabel, items, colu
         isRefreshing={refreshing} onRefresh={onRefresh} action={action} />
     </div>
     {children}
+    {loading && <RosterSkeleton label={label} primaryLabel={primaryLabel} columns={columns} actions={Boolean(renderActions)} />}
     {items.length > 0 && (rows.length ? <>
       <Table aria-label={label} render={<div className="hidden md:block" />}
         className="table-fixed border-separate border-spacing-0 border-t border-haku-divider-subtle text-left">

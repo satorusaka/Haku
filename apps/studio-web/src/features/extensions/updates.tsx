@@ -9,7 +9,6 @@ import { PageHeader } from "@/components/haku/page-header"
 import { SettingsSelectRow } from "@/components/haku/settings-card"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import {
   extensionPath, useCheckForUpdates, useGitHubAccount, useInstalledExtensions, useSetExtensionUpdatePolicy,
@@ -18,6 +17,7 @@ import {
 import { ExtensionIcon } from "./extension-icon"
 import { UpdateNowButton } from "./lifecycle"
 import { VersionsBetween } from "./release-notes"
+import { LastCheckSkeleton, UpdateBlocksSkeleton } from "@/features/skeletons/extensions"
 
 const policyLabels: Record<UpdatePolicy, string> = { automatic: "Automatically", notify: "Notify me" }
 
@@ -113,10 +113,10 @@ export function UpdatesPage({ query }: { query: ReturnType<typeof useInstalledEx
   const failed = check.data?.length ?? 0
   const limited = installed.some(item => item.update.problem === "GITHUB_RATE_LIMITED") && github.data?.configured && !github.data.account
   return <>
-    <PageHeader title="Updates" actions={query.data && <>
-      <p role="status" className="self-center text-sm text-haku-secondary">
+    <PageHeader title="Updates" actions={!query.isError && <>
+      {query.isPending ? <LastCheckSkeleton /> : <p role="status" className="self-center text-sm text-haku-secondary">
         {check.isPending ? "Checking…" : check.isSuccess && !failed ? "Checked just now" : failed ? `${failed} ${failed === 1 ? "check" : "checks"} didn’t finish` : lastChecked(installed)}
-      </p>
+      </p>}
       <Button variant="outline" loading={check.isPending} disabled={!installed.length} onClick={() => check.mutate(installed.map(item => item.id))}>
         <StudioIcon icon={ReloadIcon} />Check now
       </Button>
@@ -124,7 +124,7 @@ export function UpdatesPage({ query }: { query: ReturnType<typeof useInstalledEx
       {limited && <p className="mt-2 text-sm text-haku-secondary"><Link className="text-foreground underline underline-offset-2" to="/extensions/sources">Connect GitHub</Link> to check on time</p>}
       {notice && <p role="status" className="mt-2 text-sm text-haku-secondary">{notice}</p>}
     </PageHeader>
-    {query.isPending ? <p role="status" className={cn("flex items-center gap-2 py-6", inset)}><Spinner />Loading updates…</p>
+    {query.isPending ? <UpdateBlocksSkeleton />
       : query.isError ? <div className={inset}><Alert variant="error" role="alert">{problemMessage(query.error)}</Alert></div>
       : <div className="border-t border-haku-divider-subtle pb-10">
         {!installed.length ? <div className={cn("py-6", inset)}><EmptyState icon={<StudioIcon icon={PuzzleIcon} />} title="No extensions installed"

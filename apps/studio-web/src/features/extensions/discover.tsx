@@ -2,16 +2,14 @@ import { RequestError } from "@haku/browser"
 import { referenceProfile, type V1ExtensionManifest } from "@haku/contracts"
 import type { WidgetManifest, WidgetRegistry } from "@haku/contracts/widgets"
 import { registryOf } from "@haku/browser/widget-runtime"
-import { AlertCircleIcon, GridViewIcon, LayoutTwoRowIcon, PuzzleIcon, ReloadIcon, Search01Icon } from "@hugeicons/core-free-icons"
+import { AlertCircleIcon, PuzzleIcon, ReloadIcon, Search01Icon } from "@hugeicons/core-free-icons"
 import { useMemo, useState, type ReactNode } from "react"
 import { Link } from "react-router"
 import { problemMessage } from "@/api/errors"
-import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { dotted, DottedGap } from "@/components/haku/dotted"
 import { EmptyState } from "@/components/haku/empty-state"
 import { StudioIcon } from "@/components/haku/icon"
 import { PageHeader } from "@/components/haku/page-header"
-import { SearchField } from "@/components/haku/search-field"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -23,15 +21,12 @@ import {
   extensionPath, releaseWidgets, useInstalledWidgets, useJustAdded, useRefreshDiscover, useSummaries, type CatalogItem, type CuratedStatus, type InstalledExtension, type useCatalog,
 } from "./data"
 import { ExtensionIcon } from "./extension-icon"
+import { DiscoverToolbar, savedView, saveView, type Origin, type View } from "./discover-toolbar"
+import { DiscoverListSkeleton } from "@/features/skeletons/extensions"
 import { inset, Status } from "./updates"
 import { WidgetStrip } from "./widget-strip"
 
-type Origin = "all" | "curated" | "custom"
-const origins: { value: Origin; label: string }[] = [{ value: "all", label: "All" }, { value: "curated", label: "Curated" }, { value: "custom", label: "Custom" }]
 
-type View = "rows" | "grid"
-const viewKey = "haku.studio.discoverView"
-const savedView = (): View => { try { return localStorage.getItem(viewKey) === "grid" ? "grid" : "rows" } catch { return "rows" } }
 
 /** An extension as Discover shows it: from this server once installed, else from its release on GitHub. */
 export type Entry = {
@@ -94,7 +89,7 @@ export function Discover({ catalog, installed, addButton }: {
   }
   function show(next: View) {
     setView(next)
-    try { localStorage.setItem(viewKey, next) } catch { /* Private browsing: kept until the page closes. */ }
+    saveView(next)
   }
   const notice = catalog.data && curatedNotice(catalog.data.curatedStatus)
   const term = search.trim().toLowerCase()
@@ -111,19 +106,8 @@ export function Discover({ catalog, installed, addButton }: {
       description="Check the spelling, or add the repository that publishes it." action={addButton()} /> : null
   return <div className="flex min-h-full flex-col">
     <PageHeader title="Discover">
-      {entries.length > 0 && <div className="mt-4 flex flex-wrap items-center gap-2">
-        <SearchField label="Search extensions" value={search} onSearch={setSearch} className="w-full md:w-80" />
-        <ChoiceSegments aria-label="Source" value={origin} onChange={setOrigin} options={origins} />
-        <div className="flex items-center gap-2 max-md:contents md:ms-auto">
-          <ChoiceSegments aria-label="View" className="max-md:ms-auto" value={view} onChange={show} options={[
-            { value: "rows", title: "Rows", label: <StudioIcon icon={LayoutTwoRowIcon} aria-label="Rows" /> },
-            { value: "grid", title: "Grid", label: <StudioIcon icon={GridViewIcon} aria-label="Grid" /> },
-          ]} />
-          <Button variant="outline" size="icon" loading={refresh.isPending} disabled={!installed} aria-label="Refresh extensions"
-            onClick={() => installed && refresh.mutate(installed)}><StudioIcon icon={ReloadIcon} aria-hidden /></Button>
-          {addButton()}
-        </div>
-      </div>}
+      {(entries.length > 0 || catalog.isPending) && <DiscoverToolbar search={search} onSearch={setSearch} origin={origin} onOrigin={setOrigin} view={view} onView={show}
+        refreshing={refresh.isPending} refreshDisabled={!installed} onRefresh={() => installed && refresh.mutate(installed)} addButton={addButton()} />}
       {refresh.isError && <Alert variant="error" className="mt-4"><StudioIcon icon={AlertCircleIcon} aria-hidden />
         <AlertTitle>Couldn’t refresh extensions</AlertTitle><AlertDescription>{problemMessage(refresh.error)}</AlertDescription>
       </Alert>}
@@ -131,7 +115,7 @@ export function Discover({ catalog, installed, addButton }: {
         <AlertTitle>{notice.title}</AlertTitle><AlertDescription>{notice.detail}</AlertDescription>
       </Alert>}
     </PageHeader>
-    {catalog.isPending ? <p role="status" className={cn("flex items-center gap-2 py-6", inset)}><Spinner />Loading extensions…</p>
+    {catalog.isPending ? <DiscoverListSkeleton view={view} />
       : empty ? <div className={cn("border-t border-haku-divider-subtle py-6", inset)}>{empty}</div>
       : !added.length ? list : <>
         <Band title="Just added" />

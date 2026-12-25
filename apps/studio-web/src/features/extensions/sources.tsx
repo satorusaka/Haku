@@ -8,7 +8,6 @@ import { StudioIcon } from "@/components/haku/icon"
 import { PageHeader } from "@/components/haku/page-header"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import mark from "@/shell/haku-mark.svg"
 import { extensionPath, useRemoveSource, type CatalogItem, type InstalledExtension, type useCatalog, type useSources } from "./data"
@@ -17,6 +16,7 @@ import { ExtensionIcon } from "./extension-icon"
 import { GitHubAccount } from "./github-account"
 import { Developer } from "./test-build"
 import { inset, Status } from "./updates"
+import { SourceBlocksSkeleton } from "@/features/skeletons/extensions"
 
 const catalogStates = {
   ready: <Status tone="positive">Reachable</Status>,
@@ -38,7 +38,7 @@ export function Sources({ catalog, query, installed, addButton }: {
   const row = (repository: string) => entries.find(item => item.repository === repository) ?? { repository, title: repository, version: null }
   return <>
     <PageHeader title="Sources" />
-    {query.isPending ? <p role="status" className={cn("flex items-center gap-2 py-6", inset)}><Spinner />Loading sources…</p>
+    {query.isPending ? <SourceBlocksSkeleton />
       : query.isError ? <div className={inset}><EmptyState icon={<StudioIcon icon={PuzzleIcon} />} title="Couldn’t load sources" description={problemMessage(query.error)}
         action={<Button variant="outline" onClick={() => void query.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} /></div>
       : <div className="border-t border-haku-divider-subtle pb-10">

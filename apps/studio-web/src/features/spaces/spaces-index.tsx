@@ -23,6 +23,7 @@ import { useAccounts, usePendingInvitations } from "@/features/people/data"
 import { useIsOwner } from "@/session/session"
 import { StatusBadge } from "@/shell/status-badge"
 import { ManageSpace } from "./space-actions"
+import { SpacesTableSkeleton } from "@/features/skeletons/lists"
 
 const column = "font-mono text-xs font-normal uppercase tracking-[0.1em] text-haku-tertiary"
 const cell = "whitespace-normal wrap-anywhere text-haku-secondary"
@@ -92,7 +93,7 @@ export function Spaces() {
           search={search} onSearch={setSearch} inputRef={searchInput} isRefreshing={refreshing} onRefresh={refresh}
           sort={sort} onSort={toggleSort} action={owner && <ManageSpace className="ms-auto" />} />}
     </PageHeader>
-    {spaces.isPending ? <p role="status" className="px-4 py-4 sm:px-6 lg:px-10">Loading Spaces…</p> :
+    {spaces.isPending ? <SpacesTableSkeleton /> :
       spaces.isError ? <EmptyState icon={<StudioIcon icon={HomeIcon} />} title="Couldn’t load Spaces" description={problemMessage(spaces.error)}
         action={<Button variant="outline" onClick={refresh}><StudioIcon icon={ReloadIcon} />Try again</Button>} /> :
       onlyDefault ? <EmptyState icon={<StudioIcon icon={HomeIcon} />} title="Only the default Space so far"
@@ -108,7 +109,7 @@ export function Spaces() {
         description={owner ? "Create a Space to group your displays and the Editors who edit them." : "Ask the Owner to add you to a Space."}
         action={owner && <ManageSpace />} /> :
       <>
-        {someDetailsFailed && <Alert variant="error" className="mx-4 mb-4 sm:mx-6 lg:mx-10">
+        {someDetailsFailed && <Alert variant="error" className="mx-4 mb-4 w-auto sm:mx-6 lg:mx-10">
           Some Space details couldn’t load. Use Refresh Spaces to try again.
         </Alert>}
         {rows.length ? <>

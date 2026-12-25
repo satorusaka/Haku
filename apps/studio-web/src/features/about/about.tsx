@@ -7,7 +7,8 @@ import { dotted } from "@/components/haku/dotted"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
+import { Loading } from "@/components/haku/loading"
+import { NotesSkeleton, ServerSkeleton, VersionSkeleton } from "@/features/skeletons/about"
 import { Band } from "@/features/overview/band"
 import { Wall } from "@/features/setup/wall"
 import { cn } from "@/lib/utils"
@@ -53,7 +54,8 @@ export default function About() {
       <div className={cn("flex min-w-0 flex-col px-4 py-8 sm:px-6 md:border-e lg:px-10 lg:py-10", line)}>
         <h1 className="text-2xl leading-8 font-normal">Haku</h1>
         <p className="mt-1 text-sm text-haku-secondary">Smart displays you host yourself.</p>
-        <p className={cn("mt-10 mb-3 min-h-12 font-mono leading-none tabular-nums break-all md:mt-auto", (version?.length ?? 0) > 11 ? "text-3xl" : "text-5xl")}>{version}</p>
+        {about.isPending ? <div className="mt-10 mb-3 md:mt-auto"><VersionSkeleton /></div>
+          : <p className={cn("mt-10 mb-3 min-h-12 font-mono leading-none tabular-nums break-all md:mt-auto", (version?.length ?? 0) > 11 ? "text-3xl" : "text-5xl")}>{version}</p>}
         <ReleaseStatus releases={releases.data} failed={releases.isError} />
         <div className="mt-6 flex flex-wrap gap-2">
           <CopyDetails about={about.data} />
@@ -70,6 +72,7 @@ export default function About() {
     </section>
     {about.isError && <div className={cn("border-b p-4 sm:px-6 lg:px-10", line)}><Alert variant="error">{problemMessage(about.error)}</Alert></div>}
     <News releases={releases.data} pending={releases.isPending} />
+    {about.isPending && <Loading label="server"><ServerSkeleton /></Loading>}
     {about.data?.server && <Band title="Server"><Facts facts={serverFacts(about.data.server)} /></Band>}
     <nav aria-label="More about Haku" className={cn("border-b", line)}>
       <ul className="grid overflow-hidden sm:grid-cols-2 xl:grid-cols-4 xl:[&>li:first-child>a]:ps-10">
@@ -116,7 +119,7 @@ function CopyDetails({ about }: { about?: V1About }) {
 function News({ releases, pending }: { releases?: V1AboutReleases; pending: boolean }) {
   const release = releases?.running ?? releases?.latest
   const row = "flex min-h-11 items-center gap-3 px-4 py-3 text-sm sm:px-6"
-  if (pending) return <Band title="What’s new"><div aria-hidden className="grid gap-4 px-4 py-6 sm:px-6"><Skeleton className="h-4 w-56" /><Skeleton className="h-4 w-44" /><Skeleton className="h-4 w-52" /></div></Band>
+  if (pending) return <Band title="What’s new" loading="detail"><Loading label="release notes"><NotesSkeleton /></Loading></Band>
   if (!release) return null
   return <Band title={releases?.running ? "What’s new" : "Latest release"}
     detail={[`Version ${release.version}`, release.publishedAt && day(release.publishedAt)].filter(Boolean).join(" · ")}>

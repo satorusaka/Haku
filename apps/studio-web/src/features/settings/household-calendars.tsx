@@ -15,7 +15,7 @@ import { SettingsRow, SettingsSection } from "@/components/haku/settings-card"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu"
-import { Spinner } from "@/components/ui/spinner"
+import { CalendarListSkeleton } from "@/features/skeletons/settings"
 import { Switch } from "@/components/ui/switch"
 import { CalendarSwatch } from "@/features/integrations/calendar-color"
 import { useMediaQuery } from "@/shell/use-media-query"
@@ -31,7 +31,7 @@ export default function HouseholdCalendars() {
       <h1 className="text-2xl leading-8 font-normal">Calendars</h1>
     </header>
     <div className="grid max-w-2xl gap-6 px-4 pb-8 text-sm sm:px-6 lg:px-10">
-      {defaults.isPending ? <p role="status" className="flex items-center gap-2 text-haku-secondary"><Spinner />Loading calendars…</p>
+      {defaults.isPending ? <CalendarListSkeleton />
         : defaults.isError ? <Alert variant="error">{problemMessage(defaults.error)}</Alert>
         : <CalendarList defaults={defaults.data} />}
     </div>

@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input"
 import { lastSeenLabel } from "@/lib/display-profile"
 import { useSession } from "@/session/session"
 import { useMediaQuery } from "@/shell/use-media-query"
+import { SessionsSkeleton } from "@/features/skeletons/settings"
 
 const sessionKey = ["account", "sessions"] as const
 type AccountSession = Awaited<ReturnType<typeof studioApi.sessions>>[number]
@@ -83,7 +84,7 @@ export default function AccountSettings() {
             onClick={() => void sessions.refetch()}><StudioIcon icon={ReloadIcon} /></Button>
         </div>
         <p role="status" className={notice ? "px-0.5 text-haku-secondary" : "sr-only"}>{notice}</p>
-        {sessions.isPending ? <p role="status" className="text-haku-secondary">Loading sessions…</p> :
+        {sessions.isPending ? <SessionsSkeleton /> :
           sessions.isError ? <Alert variant="error">{problemMessage(sessions.error)}</Alert> :
           sessions.data.length ? <ul aria-label="Browser sessions" className="divide-y divide-haku-divider-subtle rounded-xl border border-haku-divider-subtle bg-card">
             {sessions.data.map(session => <li key={session.id}>

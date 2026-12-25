@@ -14,9 +14,10 @@ import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Combobox, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxPopup, ComboboxStatus } from "@/components/ui/combobox"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
-import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { TextSkeleton } from "@/components/haku/loading"
+import { ReplaceBody, ReplaceSkeleton } from "@/features/skeletons/integrations"
 import { PageName } from "@/features/studio-shell"
 import { StatusBadge } from "@/shell/status-badge"
 import { useMediaQuery } from "@/shell/use-media-query"
@@ -50,7 +51,7 @@ function Load({ id }: { id: string }) {
   return <>
     {error ? <EmptyState icon={<StudioIcon icon={Plug01Icon} />} title="Couldn’t load this integration" description={problemMessage(error)}
       action={<Button variant="outline" onClick={() => { void integration.refetch(); void others.refetch() }}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
-      : <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading integration…</p>}
+      : <ReplaceSkeleton title={integration.data?.name} />}
   </>
 }
 
@@ -82,6 +83,7 @@ function Replace({ integration, others }: { integration: Integration; others: In
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h1 ref={heading} tabIndex={-1} className="wrap-anywhere text-2xl leading-8 font-normal outline-none">Replace {integration.name}</h1>
+          {!plan.data && !plan.isError && <TextSkeleton line="mt-2 text-sm" className="w-44" />}
           {summary && <p className="mt-2 text-sm text-haku-secondary">Used by {summary.toLowerCase()}</p>}
         </div>
         {!phone && !unused && others.length > 0 && <div className="flex gap-2">{actions}</div>}
@@ -89,7 +91,7 @@ function Replace({ integration, others }: { integration: Integration; others: In
     </header>
     {plan.isError ? <EmptyState icon={<StudioIcon icon={Plug01Icon} />} title="Couldn’t compare the integrations" description={problemMessage(plan.error)}
       action={<Button variant="outline" onClick={() => void plan.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
-    : !plan.data ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Finding what uses it…</p>
+    : !plan.data ? <ReplaceBody />
     : unused ? <EmptyState icon={<StudioIcon icon={Plug01Icon} />} title="Nothing uses this integration" description="There’s nothing to replace. You can retire it."
       action={<Button variant="outline" render={<Link to={back} />}>Back to {integration.name}</Button>} />
     : !others.length ? <EmptyState icon={<StudioIcon icon={Plug01Icon} />} title="Add the new integration first" description="Then come back to move widgets to it."

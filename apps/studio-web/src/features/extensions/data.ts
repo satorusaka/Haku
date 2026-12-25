@@ -48,6 +48,10 @@ export const useSources = () => useQuery({ queryKey: extensionKeys.sources, quer
 export const useInstalledExtensions = (enabled = true) => useQuery({
   queryKey: extensionKeys.installed, enabled, queryFn: ({ signal }) => extensionsV1.installed(signal).then(page => page.items),
 })
+/** An extension's name as the installed list or the catalog has it. */
+export const listedExtensionTitle = (client: QueryClient, repository: string) =>
+  client.getQueryData<InstalledExtension[]>(extensionKeys.installed)?.find(item => item.repository === repository)?.manifest.title
+  ?? client.getQueryData<{ items: CatalogItem[] }>(extensionKeys.catalog)?.items.find(item => item.repository === repository)?.title
 export const useExtensionDetail = (id: string | undefined) => useQuery({
   queryKey: extensionKeys.detail(id ?? ""), enabled: Boolean(id), queryFn: ({ signal }) => extensionsV1.detail(id!, signal),
 })

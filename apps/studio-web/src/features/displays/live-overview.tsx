@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useParams } from "react-router"
 import {
@@ -22,12 +22,13 @@ import {
   AlertDialogPopup, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
 import { OTPField, OTPFieldInput, OTPFieldSeparator } from "@/components/ui/otp-field"
 import { Spinner } from "@/components/ui/spinner"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { publicationChanges } from "@/features/editor/publish-review"
+import { ActivityRows, DisplaySkeleton, PageStripSkeleton, pageWidth, ScreenRows } from "@/features/skeletons/displays"
+import { Loading, TextSkeleton } from "@/components/haku/loading"
 import { PageName } from "@/features/studio-shell"
 import { actionLabels } from "@/features/operations/activity"
 import { describeConfiguration, isOnline } from "@/lib/display-profile"
@@ -36,6 +37,7 @@ import { StatusBadge } from "@/shell/status-badge"
 import { useIsOwner } from "@/session/session"
 import { AddDisplayDialog } from "./add-display-dialog"
 import { DisplayActions } from "./display-actions"
+import { DisplaySection, factLabel } from "./display-section"
 import { PublicationHistory } from "./display-publications"
 import { appearanceSummary } from "./display-settings"
 import { DisplaySettingsSheet } from "./display-settings-sheet"
@@ -44,7 +46,6 @@ import { PageMiniature } from "./page-miniature"
 import { ago, clientLabel, duration, screenSize } from "./screen-labels"
 
 type ScreenState = "online" | "offline" | "none"
-const label = "font-mono text-[11px] tracking-[0.1em] text-haku-tertiary uppercase"
 
 export function LiveDisplayOverview() {
   const { displayId = "" } = useParams()
@@ -80,7 +81,7 @@ function DisplayOverview({ displayId }: { displayId: string }) {
 
   if (!display.data) {
     return <>
-      {display.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6"><Spinner />Loading display…</p> :
+      {display.isPending ? <DisplaySkeleton /> :
         <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title={isNotFound(display.error) ? "Display unavailable" : "Couldn’t load this display"}
           description={problemMessage(display.error)}
           action={isNotFound(display.error) ? <Button variant="outline" render={<Link to="/displays" />}>Back to Displays<StudioIcon icon={ArrowLeft02Icon} /></Button> :
@@ -109,7 +110,7 @@ function DisplayOverview({ displayId }: { displayId: string }) {
               <h1 tabIndex={-1} ref={heading} className="wrap-anywhere text-2xl leading-8 font-normal outline-none">{current.name}</h1>
               {state && <ScreenStatus state={state} lastSeen={screen.data?.lastSeenAt ?? current.lastSeenAt} />}
             </div>
-            {summary && <p className="m-0 text-sm text-haku-secondary">{summary}</p>}
+            {summary ? <p className="m-0 text-sm text-haku-secondary">{summary}</p> : (fleet.pending || config.isPending) && <TextSkeleton line="text-sm" className="w-64" />}
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
             <Button variant="outline" onClick={() => setSettingsOpen(true)}><StudioIcon icon={Settings02Icon} />Settings</Button>
@@ -123,7 +124,7 @@ function DisplayOverview({ displayId }: { displayId: string }) {
             <NowShowing display={current} state={state} screen={screen.data ?? null} snapshot={live.data?.snapshot ?? null}
               loading={live.isPending && live.fetchStatus !== "idle"} owner={isOwner} />
             <Publication display={current} configuration={config.data?.source === "published" ? config.data.configuration : undefined}
-              publishedAt={config.data?.publishedAt ?? null} screen={screen.data ?? null} />
+              publishedAt={config.data?.publishedAt ?? null} screen={screen.data ?? null} checking={isOwner && screen.isPending} />
           </div>
           {isOwner && <div className="grid min-w-0 gap-5">
             <ScreenCard display={current} screen={screen} onPair={pair} />
@@ -145,15 +146,6 @@ function ScreenStatus({ state, lastSeen }: { state: ScreenState; lastSeen: strin
   return <StatusBadge role="status" size="lg" tone="warning" detail={seen ? `last seen ${seen}` : undefined}>Offline</StatusBadge>
 }
 
-function Section({ title, aside, children, className }: { title: string; aside?: ReactNode; children: ReactNode; className?: string }) {
-  return <Card render={<section aria-label={title} />} className={cn("gap-0 overflow-hidden py-0", className)}>
-    <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-haku-divider-subtle px-4 py-2.5">
-      <h2 className="text-[15px] font-medium">{title}</h2>{aside}
-    </div>
-    {children}
-  </Card>
-}
-
 /** The page on the screen in a frame, with every page below it to preview. */
 function NowShowing({ display, state, screen, snapshot, loading, owner }: {
   display: Display; state?: ScreenState; screen: DisplayScreen; snapshot: V1RuntimeSnapshot | null; loading: boolean; owner: boolean
@@ -170,7 +162,7 @@ function NowShowing({ display, state, screen, snapshot, loading, owner }: {
   const current = (configuration ? orderedPages(configuration) : []).find(page => page.id === shown) ?? list[0]
   const since = screen?.showing?.since
   const previewing = Boolean(selected && selected !== onScreen)
-  const caption = previewing ? "Preview · not on the screen"
+  const caption = !state ? "" : previewing ? "Preview · not on the screen"
     : state === "online" ? `On screen now${since ? ` · since ${time(since)}` : ""}`
       : state === "offline" ? `Last thing it showed${since ? ` · ${time(since)}` : ""}`
         : "Preview of the Home page · not on a screen yet"
@@ -178,15 +170,15 @@ function NowShowing({ display, state, screen, snapshot, loading, owner }: {
   const profile = configuration?.profiles[configuration.defaultOrientation] ?? display.profile
   const ratio = profile ? profile.widthCssPx / profile.heightCssPx : 5 / 3
 
-  if (!display.activeRevisionId) return <Section title="Preview">
+  if (!display.activeRevisionId) return <DisplaySection title="Preview">
     <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="Not published yet"
       description="Design its pages in the editor, then publish them to show them on the screen."
       action={<Button variant="outline" render={<Link to={`/displays/${display.id}/editor`} />}>Open editor<StudioIcon icon={ArrowRight02Icon} /></Button>} />
-  </Section>
+  </DisplaySection>
   if (!owner) return null
 
-  return <Section title={state === "none" || previewing ? "Preview" : "Now showing"} aside={<span className="text-xs text-haku-tertiary">{caption}</span>}>
-    <div className={cn("grid justify-items-center gap-6 px-4 pt-7", still && list.length > 1 ? "pb-4" : "pb-7")}>
+  return <DisplaySection title={state === "none" || previewing ? "Preview" : "Now showing"} aside={<span className="text-xs text-haku-tertiary">{caption}</span>}>
+    <div className={cn("grid justify-items-center gap-6 px-4 pt-7", (still ? list.length > 1 : loading) ? "pb-4" : "pb-7")}>
       {/* As wide as the card allows, up to a height that keeps a portrait screen and its pages in view together. */}
       <DisplayBezel size={bezel} style={{ width: `min(100% - ${2 * bezel}px, 40rem, 28rem * ${ratio})` }}>
         <div className="bg-[#0b0c0e]" style={{ aspectRatio: ratio }}>
@@ -196,6 +188,7 @@ function NowShowing({ display, state, screen, snapshot, loading, owner }: {
         </div>
         {snapshot && current && state === "offline" && !selected && <span className="absolute right-3 bottom-3 rounded-full bg-black/70 px-2.5 py-1 text-xs text-white backdrop-blur">Last known</span>}
       </DisplayBezel>
+      {!still && loading && <PageStripSkeleton ratio={ratio} />}
       {still && list.length > 1 && <ul aria-label="Pages" className="m-0 flex w-full list-none flex-wrap justify-center gap-1 p-0">
         {list.map(page => {
           const active = current?.id === page.id
@@ -215,13 +208,10 @@ function NowShowing({ display, state, screen, snapshot, loading, owner }: {
         })}
       </ul>}
     </div>
-  </Section>
+  </DisplaySection>
 }
 
 const bezel = 10
-
-/** Small pages of about the same area whatever the screen's shape: two or more across on a phone, three when portrait. */
-const pageWidth = (ratio: number) => `min(${(11.5 * Math.sqrt(ratio / 1.6)).toFixed(2)}rem, ${ratio < 1 ? "(100% - 0.5rem) / 3" : "(100% - 0.25rem) / 2"})`
 
 const stillMs = 60_000
 
@@ -242,8 +232,8 @@ function useStillSnapshot(snapshot: V1RuntimeSnapshot | null) {
 }
 
 /** What the screen has beside what the draft holds. */
-function Publication({ display, configuration, publishedAt, screen }: {
-  display: Display; configuration?: Configuration; publishedAt: string | null; screen: DisplayScreen
+function Publication({ display, configuration, publishedAt, screen, checking }: {
+  display: Display; configuration?: Configuration; publishedAt: string | null; screen: DisplayScreen; /** Whether the screen is still being asked. */ checking: boolean
 }) {
   const { day } = useClock()
   const draft = useQuery({ queryKey: keys.draft(display.id), queryFn: ({ signal }) => studioApi.draft(display.id, signal) })
@@ -252,7 +242,7 @@ function Publication({ display, configuration, publishedAt, screen }: {
   const [history, setHistory] = useState(false)
   const historyButton = useRef<HTMLButtonElement>(null)
   const phone = useMediaQuery("(width < 768px)")
-  return <Section title="Publication" aside={<>
+  return <DisplaySection title="Publication" aside={<>
     <Button ref={historyButton} variant="ghost" size="xs" className="text-haku-secondary" disabled={!display.activeRevisionId}
       onClick={() => setHistory(true)}><StudioIcon icon={HistoryIcon} />History</Button>
     <ResponsiveOverlay phone={phone} open={history} onOpenChange={setHistory} onOpenChangeComplete={() => {}} finalFocus={historyButton}
@@ -263,20 +253,21 @@ function Publication({ display, configuration, publishedAt, screen }: {
   </>}>
     <div className="grid sm:grid-cols-2">
       <div className="grid content-start gap-1 border-b border-haku-divider-subtle px-4 py-3.5 sm:border-e sm:border-b-0">
-        <span className={label}>{screen ? "On the screen" : "Published"}</span>
+        <span className={factLabel}>{screen || checking ? "On the screen" : "Published"}</span>
         <span className="text-sm">{display.activeRevisionId ? `r·${display.activeRevisionId.slice(0, 7)}${publishedAt ? ` · ${day(publishedAt)}` : ""}` : "Not published"}</span>
+        {display.activeRevisionId && checking && <TextSkeleton line="text-xs" className="w-32" />}
         {display.activeRevisionId && screen && <span className="text-xs text-haku-secondary">{delivered ? "Delivered to the screen" : "Not delivered yet"}</span>}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
         <div className="grid gap-1">
-          <span className={label}>Draft</span>
-          <span className="text-sm">{changes === undefined ? draft.isError ? "Draft unavailable" : "Checking…"
+          <span className={factLabel}>Draft</span>
+          <span className="text-sm">{changes === undefined ? draft.isError ? "Draft unavailable" : <TextSkeleton className="w-40" />
             : changes === 0 ? "No unpublished changes" : `${changes} unpublished ${changes === 1 ? "change" : "changes"}`}</span>
         </div>
         {Boolean(changes) && <Button variant="outline" size="sm" render={<Link to={`/displays/${display.id}/editor`} />}><StudioIcon icon={CloudUploadIcon} />Review & publish</Button>}
       </div>
     </div>
-  </Section>
+  </DisplaySection>
 }
 
 /** The browser paired with the display, or the code entry that pairs one (replaces the Pairing card and launch URL). */
@@ -310,18 +301,18 @@ function ScreenCard({ display, screen, onPair }: { display: Display; screen: Ret
     <span role="status" className={copied ? "text-xs text-haku-secondary" : "sr-only"}>{copied}</span>
   </div>
 
-  if (screen.isPending) return <Section title="Screen"><p role="status" className="flex items-center gap-2 px-4 py-4 text-sm text-haku-secondary"><Spinner />Checking the screen…</p></Section>
-  if (screen.isError) return <Section title="Screen">
+  if (screen.isPending) return <DisplaySection title="Screen"><Loading label="screen"><ScreenRows /></Loading></DisplaySection>
+  if (screen.isError) return <DisplaySection title="Screen">
     <div className="grid gap-2 p-4">
       <Alert variant="error">{problemMessage(screen.error)}</Alert>
       <Button variant="outline" className="justify-self-start" onClick={() => void screen.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>
     </div>
-  </Section>
+  </DisplaySection>
 
   const paired = screen.data
   if (!paired) {
     const complete = code.length === displayRequestCodeLength
-    return <Section title="Screen">
+    return <DisplaySection title="Screen">
       <form className="grid gap-4 p-4" onSubmit={event => { event.preventDefault(); if (complete) onPair(code) }}>
         <div className="flex items-start gap-3">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-dashed border-haku-divider text-haku-tertiary"><StudioIcon icon={DisplayIcon} strokeWidth={1.5} /></span>
@@ -335,7 +326,7 @@ function ScreenCard({ display, screen, onPair }: { display: Display; screen: Ret
         </OTPField>
         <Button type="submit" variant="jade" disabled={!complete} className="justify-self-start">Pair screen</Button>
       </form>
-    </Section>
+    </DisplaySection>
   }
 
   const online = paired.online
@@ -346,7 +337,7 @@ function ScreenCard({ display, screen, onPair }: { display: Display; screen: Ret
     ["App version", paired.appVersion ?? "Not reported yet"],
   ]
   return <AlertDialog open={unpairOpen} onOpenChange={next => { if (!unpair.isPending) setUnpairing(next ? screen.data?.pairingId ?? null : null) }}>
-    <Section title="Screen">
+    <DisplaySection title="Screen">
       <div className="flex items-center gap-3 px-4 py-3.5">
         <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg border",
           online ? "border-haku-positive/40 bg-haku-positive/10 text-haku-positive" : "border-warning/40 bg-warning/10 text-warning")}>
@@ -378,7 +369,7 @@ function ScreenCard({ display, screen, onPair }: { display: Display; screen: Ret
       {(reload.isSuccess || reload.isError) && <p role="status" className={cn("m-0 px-4 pb-3 text-xs", reload.isError ? "text-destructive-foreground" : "text-haku-secondary")}>
         {reload.isError ? problemMessage(reload.error) : reload.data.delivered ? "The screen is reloading." : "The screen is offline, so nothing was sent."}
       </p>}
-    </Section>
+    </DisplaySection>
     <AlertDialogPopup>
       <AlertDialogHeader>
         <AlertDialogTitle>Unpair this screen?</AlertDialogTitle>
@@ -408,9 +399,9 @@ function Activity({ displayId }: { displayId: string }) {
     queryFn: ({ signal }) => studioApi.displayActivity(displayId, null, signal, 6),
   })
   const events = activity.data?.items ?? []
-  return <Section title="Activity" aside={<Button variant="ghost" size="xs" className="text-haku-secondary" render={<Link to={`/activity?target=${displayId}`} />}>See all<StudioIcon icon={ArrowRight02Icon} /></Button>}>
+  return <DisplaySection title="Activity" aside={<Button variant="ghost" size="xs" className="text-haku-secondary" render={<Link to={`/activity?target=${displayId}`} />}>See all<StudioIcon icon={ArrowRight02Icon} /></Button>}>
     {activity.isError ? <p className="m-0 p-4 text-xs text-haku-secondary">{problemMessage(activity.error)}</p>
-      : activity.isPending ? <p role="status" className="m-0 p-4 text-xs text-haku-secondary">Loading activity…</p>
+      : activity.isPending ? <Loading label="activity"><ActivityRows /></Loading>
         : events.length ? <ul aria-label="Activity" className="m-0 grid list-none gap-3 p-4 text-xs">
           {events.map(event => {
             const tone = activityTones[event.action] ?? "neutral"
@@ -421,5 +412,5 @@ function Activity({ displayId }: { displayId: string }) {
             </li>
           })}
         </ul> : <p className="m-0 p-4 text-xs text-haku-secondary">Nothing in the last 30 days.</p>}
-  </Section>
+  </DisplaySection>
 }

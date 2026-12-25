@@ -9,6 +9,7 @@ import { useSpaces } from "@/api/queries"
 import { EmptyState } from "@/components/haku/empty-state"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
+import { SpaceSkeleton } from "@/features/skeletons/lists"
 import { PageName } from "@/features/studio-shell"
 import { useIsOwner } from "@/session/session"
 import { ManageSpace } from "./space-actions"
@@ -28,7 +29,7 @@ function SpaceDetailContent({ id }: { id: string }) {
   const space = spaces.data?.find(item => item.id === id && !item.archived)
 
   if (!space) return <>
-    {spaces.isPending ? <p role="status" className="px-4 py-6 sm:px-6 lg:px-10">Loading Space…</p> :
+    {spaces.isPending ? <SpaceSkeleton /> :
       spaces.isError ? <EmptyState icon={<StudioIcon icon={HomeIcon} />} title="Couldn’t load this Space" description={problemMessage(spaces.error)}
         action={<Button variant="outline" onClick={() => void spaces.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} /> :
       <EmptyState icon={<StudioIcon icon={HomeIcon} />} title="Space unavailable" description="Choose a Space you have access to."
@@ -79,5 +80,6 @@ function PresentSpace({ space }: { space: Space }) {
 }
 
 function tabLabel(label: string, count: number | undefined) {
-  return count === undefined ? label : `${label} · ${count}`
+  // Keeps room for the count, so the next tab stays put when it arrives.
+  return count === undefined ? <>{label}<span aria-hidden className="invisible"> · 0</span></> : `${label} · ${count}`
 }

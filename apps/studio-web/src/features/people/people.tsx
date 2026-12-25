@@ -24,6 +24,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/c
 import { useMediaQuery } from "@/shell/use-media-query"
 import { peopleKeys, useAccounts, usePendingInvitations } from "./data"
 import { PeopleRoster, type Person } from "./people-roster"
+import { PeopleTableSkeleton } from "@/features/skeletons/lists"
 
 type Action = { kind: "invite" } | { kind: "disable" | "enable"; account: HouseholdAccount } |
   { kind: "revoke"; invitation: PendingInvitation; spaces: string }
@@ -111,15 +112,15 @@ export default function People() {
         action={inviteButton("ms-auto")} />}
       <p role="status" className={notice ? "mt-3 text-sm text-haku-secondary" : "sr-only"}>{notice}</p>
     </PageHeader>
-    {loading ? <p role="status" className="px-4 py-4 sm:px-6 lg:px-10">Loading people…</p> :
+    {loading ? <PeopleTableSkeleton /> :
       accounts.isError ? <EmptyState icon={<StudioIcon icon={UsersIcon} />} title="Couldn’t load people" description={problemMessage(accounts.error)}
         action={<Button variant="outline" onClick={refresh}><StudioIcon icon={ReloadIcon} />Try again</Button>} /> :
       ownerOnly ? <EmptyState icon={<StudioIcon icon={UsersIcon} />} title="Just you so far"
         description="Invite Editors to arrange displays in the Spaces you choose." action={inviteButton()} /> : <>
-        {invitations.isError && <Alert variant="error" className="mx-4 mb-4 sm:mx-6 lg:mx-10">
+        {invitations.isError && <Alert variant="error" className="mx-4 mb-4 w-auto sm:mx-6 lg:mx-10">
           Couldn’t load pending invitations. Use Refresh people to try again.
         </Alert>}
-        {spaces.isError && <Alert variant="error" className="mx-4 mb-4 sm:mx-6 lg:mx-10">
+        {spaces.isError && <Alert variant="error" className="mx-4 mb-4 w-auto sm:mx-6 lg:mx-10">
           Couldn’t load Space names. Use Refresh people to try again.
         </Alert>}
         {visible.length ? <PeopleRoster people={visible} sort={sort} onSort={toggleSort} onAction={chooseAction} /> :

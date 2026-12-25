@@ -10,7 +10,7 @@ import { StudioIcon } from "@/components/haku/icon"
 import { PageHeader } from "@/components/haku/page-header"
 import { Button } from "@/components/ui/button"
 import { Menu, MenuItem, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu"
-import { Spinner } from "@/components/ui/spinner"
+import { ConnectedTableSkeleton } from "@/features/skeletons/integrations"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { IconTile } from "@/features/extensions/extension-icon"
 import { cn } from "@/lib/utils"
@@ -54,7 +54,7 @@ export default function IntegrationList() {
   const add = <Button variant="jade" render={<Link to={addPath} />}><StudioIcon icon={Add01Icon} />Add integration</Button>
 
   return <>
-    <PageHeader title="Connected" actions={items.length > 0 && add}>
+    <PageHeader title="Connected" actions={(items.length > 0 || integrations.isPending) && add}>
       {(items.length > 0 || !integrations.isSuccess) && <IntegrationToolbar label="Search integrations" search={search} onSearch={value => setFilter("q", value)}
         refreshing={integrations.isFetching} onRefresh={refresh}
         filter={<Menu>
@@ -70,22 +70,22 @@ export default function IntegrationList() {
         </Menu>} />}
       {notice && <p role="status" className="mt-3 text-sm text-haku-secondary">{notice}</p>}
     </PageHeader>
-    {integrations.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading integrations…</p>
+    {integrations.isPending ? <ConnectedTableSkeleton />
       : integrations.isError ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load integrations" description={problemMessage(integrations.error)}
         action={<Button variant="outline" onClick={refresh}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
       : !items.length ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="No integrations yet"
         description="Add a connection to bring resources into Haku." action={add} />
       : !visible.length ? <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No integrations match your filters"
         action={<Button variant="outline" onClick={() => setParams({}, { replace: true })}>Clear filters</Button>} />
-      : <div className="pb-10"><Table aria-label="Integrations" className={tableClasses}>
+      : <div className="pb-10"><Table aria-label="Integrations" className={cn(tableClasses, "table-fixed")}>
         <TableHeader className={tableHeadClasses}>
           <TableRow>
             <TableHead scope="col" className={cn("ps-4 sm:w-[27%] sm:ps-6 lg:ps-10", columnLabel)}>Name</TableHead>
             <TableHead scope="col" className={cn("hidden sm:table-cell", columnLabel)}>Status</TableHead>
-            <TableHead scope="col" className={cn("hidden md:table-cell", columnLabel)}>Resources</TableHead>
+            <TableHead scope="col" className={cn("hidden md:table-cell xl:w-[20%]", columnLabel)}>Resources</TableHead>
             <TableHead scope="col" className={cn("hidden lg:table-cell", columnLabel)}>Used by</TableHead>
             <TableHead scope="col" className={cn("hidden xl:table-cell", columnLabel)}>Last contact</TableHead>
-            <TableHead scope="col" className="pe-4 sm:pe-6 lg:pe-10"><span className="sr-only">Actions</span></TableHead>
+            <TableHead scope="col" className="w-20 pe-4 sm:w-48 sm:pe-6 lg:pe-10"><span className="sr-only">Actions</span></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody className={cn(tableBodyClasses, "[&_td]:h-[4.5rem]!")}>
@@ -123,7 +123,7 @@ function Row({ integration, resources, onNotice }: {
     <TableCell className="hidden sm:table-cell">{status}</TableCell>
     <TableCell className="hidden md:table-cell">
       <span className="font-mono text-xs tabular-nums">{count ?? "—"}</span>
-      {kinds && kinds.length > 0 && <span className="block text-xs text-haku-secondary">{kindSummary(kinds)}</span>}
+      {kinds && kinds.length > 0 && <span className="block truncate text-xs text-haku-secondary">{kindSummary(kinds)}</span>}
     </TableCell>
     <TableCell className="hidden max-w-56 truncate text-haku-secondary lg:table-cell"><UsedBy id={id} /></TableCell>
     <TableCell className="hidden text-haku-secondary tabular-nums xl:table-cell">{sinceContact(integration.lastGoodAt)}</TableCell>

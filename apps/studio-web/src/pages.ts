@@ -1,5 +1,14 @@
+import type { ComponentType } from "react"
 import { matchRoutes, type RouteObject } from "react-router"
 import { lazyPage, type LazyPage } from "@/lib/lazy-page"
+// In the first download, unlike the pages, so they can stand in while a page's code loads.
+import { AboutSkeleton } from "@/features/skeletons/about"
+import { DisplaySkeleton, DisplaysSkeleton } from "@/features/skeletons/displays"
+import { DiscoverSkeleton, ExtensionSkeleton, InstalledSkeleton, SourcesSkeleton, UpdatesSkeleton } from "@/features/skeletons/extensions"
+import { AddIntegrationSkeleton, ConnectedSkeleton, IntegrationSkeleton, ReplaceSkeleton } from "@/features/skeletons/integrations"
+import { ActivitySkeleton, PeopleSkeleton, SpaceSkeleton, SpacesSkeleton } from "@/features/skeletons/lists"
+import { OverviewSkeleton } from "@/features/skeletons/overview"
+import { AccountSkeleton, CalendarsSkeleton, SettingsSkeleton } from "@/features/skeletons/settings"
 
 export const sectionLabels = {
   displays: "Displays", integrations: "Integrations", spaces: "Spaces", people: "People", account: "Account settings",
@@ -24,6 +33,8 @@ export type StudioPage = PagePlace & {
   /** Owner-only pages send Editors to Overview. */
   ownerOnly?: boolean
   component: LazyPage
+  /** The page while its code loads, under the name of what it opens when a list already knows it. */
+  skeleton: ComponentType<{ title?: string }>
 }
 
 const extensions = () => import("@/features/extensions/extensions")
@@ -34,45 +45,45 @@ const connectedParent = { label: "Connected", to: "/integrations" }
 /** Every page drawn inside Studio's shell. The editor, setup and sign-in take the whole window (app.tsx). */
 export const studioPages: StudioPage[] = [
   { id: "overview", paths: ["/overview"], section: "overview", title: "Overview",
-    component: lazyPage(() => import("@/features/overview/overview").then(module => module.default)) },
+    skeleton: OverviewSkeleton, component: lazyPage(() => import("@/features/overview/overview").then(module => module.default)) },
   // Add display opens over the same page.
   { id: "displays", paths: ["/displays", "/displays/add"], section: "displays", title: "Displays",
-    component: lazyPage(() => import("@/features/displays/display-fleet").then(module => module.DisplayFleet)) },
+    skeleton: DisplaysSkeleton, component: lazyPage(() => import("@/features/displays/display-fleet").then(module => module.DisplayFleet)) },
   { id: "display", paths: ["/displays/:displayId"], section: "displays", title: "Display", detail: true,
-    component: lazyPage(() => import("@/features/displays/live-overview").then(module => module.LiveDisplayOverview)) },
-  { id: "spaces", paths: ["/spaces"], section: "spaces", title: "Spaces", component: lazyPage(() => spaces().then(module => module.Spaces)) },
+    skeleton: DisplaySkeleton, component: lazyPage(() => import("@/features/displays/live-overview").then(module => module.LiveDisplayOverview)) },
+  { id: "spaces", paths: ["/spaces"], section: "spaces", title: "Spaces", skeleton: SpacesSkeleton, component: lazyPage(() => spaces().then(module => module.Spaces)) },
   { id: "space", paths: ["/spaces/:spaceId"], section: "spaces", title: "Space", detail: true,
-    component: lazyPage(() => spaces().then(module => module.SpaceDetail)) },
+    skeleton: SpaceSkeleton, component: lazyPage(() => spaces().then(module => module.SpaceDetail)) },
   { id: "integrations", paths: ["/integrations"], section: "integrations", page: "connected", title: "Connected", detail: true,
-    parent: integrationsParent, ownerOnly: true, component: lazyPage(() => import("@/features/integrations/integration-list").then(module => module.default)) },
+    parent: integrationsParent, ownerOnly: true, skeleton: ConnectedSkeleton, component: lazyPage(() => import("@/features/integrations/integration-list").then(module => module.default)) },
   { id: "add-integration", paths: ["/integrations/new"], section: "integrations", page: "new", title: "Add integration", detail: true,
-    parent: integrationsParent, ownerOnly: true, component: lazyPage(() => import("@/features/integrations/add-integration").then(module => module.default)) },
+    parent: integrationsParent, ownerOnly: true, skeleton: AddIntegrationSkeleton, component: lazyPage(() => import("@/features/integrations/add-integration").then(module => module.default)) },
   { id: "integration", paths: ["/integrations/:integrationId"], section: "integrations", page: "connected", title: "Integration", detail: true,
-    parent: connectedParent, ownerOnly: true, component: lazyPage(() => import("@/features/integrations/integration-detail").then(module => module.default)) },
+    parent: connectedParent, ownerOnly: true, skeleton: IntegrationSkeleton, component: lazyPage(() => import("@/features/integrations/integration-detail").then(module => module.default)) },
   { id: "replace-integration", paths: ["/integrations/:integrationId/replace"], section: "integrations", page: "connected", title: "Replace", detail: true,
-    parent: connectedParent, ownerOnly: true, component: lazyPage(() => import("@/features/integrations/replace-integration").then(module => module.default)) },
+    parent: connectedParent, ownerOnly: true, skeleton: ReplaceSkeleton, component: lazyPage(() => import("@/features/integrations/replace-integration").then(module => module.default)) },
   { id: "discover", paths: ["/extensions"], section: "extensions", page: "discover", title: "Discover", detail: true, ownerOnly: true,
-    component: lazyPage(() => extensions().then(module => module.DiscoverExtensions)) },
+    skeleton: DiscoverSkeleton, component: lazyPage(() => extensions().then(module => module.DiscoverExtensions)) },
   { id: "installed", paths: ["/extensions/installed"], section: "extensions", page: "installed", title: "Installed", detail: true, ownerOnly: true,
-    component: lazyPage(() => extensions().then(module => module.InstalledExtensions)) },
+    skeleton: InstalledSkeleton, component: lazyPage(() => extensions().then(module => module.InstalledExtensions)) },
   { id: "updates", paths: ["/extensions/updates"], section: "extensions", page: "updates", title: "Updates", detail: true, ownerOnly: true,
-    component: lazyPage(() => extensions().then(module => module.ExtensionUpdatesPage)) },
+    skeleton: UpdatesSkeleton, component: lazyPage(() => extensions().then(module => module.ExtensionUpdatesPage)) },
   { id: "sources", paths: ["/extensions/sources"], section: "extensions", page: "sources", title: "Sources", detail: true, ownerOnly: true,
-    component: lazyPage(() => extensions().then(module => module.ExtensionSources)) },
+    skeleton: SourcesSkeleton, component: lazyPage(() => extensions().then(module => module.ExtensionSources)) },
   { id: "extension", paths: ["/extensions/:owner/:repo"], section: "extensions", page: "discover", title: "Extension", detail: true,
-    parent: { label: "Discover", to: "/extensions" }, ownerOnly: true, component: lazyPage(() => import("@/features/extensions/extension-detail").then(module => module.default)) },
+    parent: { label: "Discover", to: "/extensions" }, ownerOnly: true, skeleton: ExtensionSkeleton, component: lazyPage(() => import("@/features/extensions/extension-detail").then(module => module.default)) },
   { id: "people", paths: ["/people"], section: "people", title: "People", ownerOnly: true,
-    component: lazyPage(() => import("@/features/people/people").then(module => module.default)) },
+    skeleton: PeopleSkeleton, component: lazyPage(() => import("@/features/people/people").then(module => module.default)) },
   { id: "activity", paths: ["/activity"], section: "activity", title: "Activity", ownerOnly: true,
-    component: lazyPage(() => import("@/features/operations/activity").then(module => module.default)) },
+    skeleton: ActivitySkeleton, component: lazyPage(() => import("@/features/operations/activity").then(module => module.default)) },
   { id: "settings", paths: ["/settings"], section: "settings", title: "Settings", ownerOnly: true,
-    component: lazyPage(() => import("@/features/settings/household-settings").then(module => module.default)) },
+    skeleton: SettingsSkeleton, component: lazyPage(() => import("@/features/settings/household-settings").then(module => module.default)) },
   { id: "calendars", paths: ["/settings/calendars"], section: "settings", title: "Calendars", detail: true, ownerOnly: true,
-    component: lazyPage(() => import("@/features/settings/household-calendars").then(module => module.default)) },
+    skeleton: CalendarsSkeleton, component: lazyPage(() => import("@/features/settings/household-calendars").then(module => module.default)) },
   { id: "account", paths: ["/account"], section: "account", title: "Account settings",
-    component: lazyPage(() => import("@/features/account/account-settings").then(module => module.default)) },
+    skeleton: AccountSkeleton, component: lazyPage(() => import("@/features/account/account-settings").then(module => module.default)) },
   { id: "about", paths: ["/about"], section: "about", title: "About",
-    component: lazyPage(() => import("@/features/about/about").then(module => module.default)) },
+    skeleton: AboutSkeleton, component: lazyPage(() => import("@/features/about/about").then(module => module.default)) },
 ]
 
 export const LiveEditor = lazyPage(() => import("@/features/editor/live-editor").then(module => module.default))
