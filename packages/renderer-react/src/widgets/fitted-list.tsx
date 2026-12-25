@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { calendarColors, type WidgetNode } from '@haku/contracts/widgets'
-import { entries, fitPrefix, localDay, read, type Scope, type WidgetEnvironment } from './model.ts'
+import { entries, fitPrefix, localDay, motionLevel, read, type Scope, type WidgetEnvironment } from './model.ts'
 import { itemTone } from './tones.ts'
 import { usePrefersReducedMotion } from './media.tsx'
 import { useMotionHost } from './motion.tsx'
@@ -121,7 +121,7 @@ export function FittedList({node,scope,env,path,complete,until,render,live}:Prop
       {heading && node.heading && (!node.leading || key !== today) && <div className="hw-heading">{render(node.heading,row,path+'/heading')}</div>}
       {render(node.row,row,path+'/row')}
     </>}/>
-  if (node.overflow === 'page') return <PagedList path={path} rows={keyed} more={rows.length > limit || !complete} live={!!live} locale={env.locale}
+  if (node.overflow === 'page') return <PagedList path={path} rows={keyed} more={rows.length > limit || !complete} live={!!live} moves={motionLevel(env) === 'full'} locale={env.locale}
     empty={empty ? node.empty ? render(node.empty,listScope,path+'/empty') : null : undefined}
     entry={row => render(node.row,row,path+'/row')}/>
   return <div className="hw-list" ref={root} data-path={path} data-visible={empty ? 0 : count} data-total={rows.length}

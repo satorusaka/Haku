@@ -1,6 +1,6 @@
 /**
  * The host motion tokens in style.css, copied for motion computed in JavaScript: scene glides and the timers that clear
- * chart motion once its CSS animation is done. test/motion-tokens.test.mjs fails if a copy drifts from its token, so
+ * chart motion and page turns once their CSS animation is done. test/motion-tokens.test.mjs fails if a copy drifts from its token, so
  * change both together.
  */
 
@@ -8,6 +8,8 @@
 export const moveDuration = 280
 /** --hw-dur-travel: a travelling device (a moving blind) glides this long between reports (HAK-350). */
 export const travelDuration = 1000
+/** --hw-dur-turn: a list's page turn (HAK-674) */
+export const turnDuration = 420
 /** --hw-dur-reveal */
 export const revealDuration = 600
 /** --hw-ease-in-out */
