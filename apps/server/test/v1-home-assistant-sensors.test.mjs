@@ -84,8 +84,8 @@ test('sensor icons use the Haku icon set and reflect low battery', () => {
   assert.equal(sensorIcon(entity('sensor.words', 'idle'), sensorState), 'monitoring')
 })
 
-async function waitFor(check) {
-  for (let attempt = 0; attempt < 350; attempt++) {
+async function waitFor(check, attempts = 350) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     const found = check()
     if (found) return found
     await sleep(10)
@@ -100,7 +100,8 @@ async function open(t, fixture, receive = async () => {}) {
     await receive(update)
   })
   t.after(() => session.close())
-  await waitFor(() => updates.some(update => update.type === 'baseline.end'))
+  // A list of 10,000 takes a few seconds on a busy machine.
+  await waitFor(() => updates.some(update => update.type === 'baseline.end'), 1500)
   return {
     session, updates,
     catalog: updates.find(update => update.type === 'catalog.complete'),
