@@ -13,7 +13,6 @@ import { Menu, MenuItem, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger }
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { IconTile } from "@/features/extensions/extension-icon"
-import { LiveShell } from "@/features/live-shell"
 import { cn } from "@/lib/utils"
 import { resourcesQuery, useIntegrationReplacement, useIntegrations, useProvider, useReconnectIntegration } from "./data"
 import {
@@ -54,7 +53,7 @@ export default function IntegrationList() {
 
   const add = <Button variant="jade" render={<Link to={addPath} />}><StudioIcon icon={Add01Icon} />Add integration</Button>
 
-  return <LiveShell section="integrations" page="connected" title="Connected" detail>
+  return <>
     <PageHeader title="Connected" actions={items.length > 0 && add}>
       {(items.length > 0 || !integrations.isSuccess) && <IntegrationToolbar label="Search integrations" search={search} onSearch={value => setFilter("q", value)}
         refreshing={integrations.isFetching} onRefresh={refresh}
@@ -93,7 +92,7 @@ export default function IntegrationList() {
           {visible.map(({ item, resources: own }) => <Row key={item.id} integration={item} resources={own} onNotice={setNotice} />)}
         </TableBody>
       </Table></div>}
-  </LiveShell>
+  </>
 }
 
 function Row({ integration, resources, onNotice }: {

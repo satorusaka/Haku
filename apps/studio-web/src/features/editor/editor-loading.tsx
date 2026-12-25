@@ -4,7 +4,7 @@ import { DisplayBezel } from "@/components/haku/display-bezel"
 import { ParentCrumb } from "@/components/haku/parent-crumb"
 import { Skeleton } from "@/components/ui/skeleton"
 import { orderedPages } from "@/features/displays/page-order"
-import { LiveShell } from "@/features/live-shell"
+import { StudioFrame } from "@/features/studio-shell"
 import { LiveNotificationTray } from "@/features/notifications/notification-tray"
 import { cn } from "@/lib/utils"
 import { useSession } from "@/session/session"
@@ -45,12 +45,12 @@ export function EditorLoading({ displayId, name, configuration, appearance = "da
   const screen = screenOf(configuration, wide ? appearance : "dark")
   const status = !error && <p role="status" className="sr-only">Loading editor…</p>
 
-  if (!wide) return <LiveShell title={name ?? "Display"} tabTitle={editorTabTitle(name)} detail>
+  if (!wide) return <StudioFrame section="displays" title={name ?? "Display"} tabTitle={editorTabTitle(name)} detail>
     <div data-frame-only={frameOnly || undefined} className="mx-auto grid w-full max-w-xl content-start gap-4 px-4 pt-4 pb-10">
       {status}
       {error ?? <PhonePlaceholders displayId={displayId} name={name} screen={screen} />}
     </div>
-  </LiveShell>
+  </StudioFrame>
 
   return <main aria-busy={!error} data-frame-only={frameOnly || undefined} className="editor-workspace studio-shell-type flex min-h-dvh flex-col bg-haku-canvas text-haku-primary">
     <EditorHeader name={name ?? (error ? "Display" : undefined)} pagesLink={pagesLink} pagesLabel={pagesLabel}>

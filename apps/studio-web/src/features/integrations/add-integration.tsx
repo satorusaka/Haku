@@ -22,7 +22,6 @@ import { extensionPath, useCatalog, useInstalledExtensions, type CatalogItem } f
 import { Thumbnail, useEntries } from "@/features/extensions/discover"
 import { ExtensionIcon, IconTile } from "@/features/extensions/extension-icon"
 import { inset } from "@/features/extensions/updates"
-import { LiveShell } from "@/features/live-shell"
 import { useHousehold } from "@/api/queries"
 import { cn } from "@/lib/utils"
 import { useMediaQuery } from "@/shell/use-media-query"
@@ -91,7 +90,7 @@ export default function AddIntegration() {
   const worst = (item: IntegrationProvider) => integrations?.filter(each => each.kind === item.kind && (each.extensionId ?? null) === item.extensionId)
     .sort(byUrgency)[0]
 
-  return <LiveShell section="integrations" page="new" title="Add integration" detail>
+  return <>
     <PageHeader title="Add integration">
       {providers.isSuccess && <div className="mt-4 flex flex-wrap items-center gap-2">
         <SearchField label="Search integrations" value={search} onSearch={setSearch} className="w-full md:w-80" />
@@ -134,7 +133,7 @@ export default function AddIntegration() {
         setReturned(null)
         if (params.has("extension")) setParams({}, { replace: true })
       }} />}
-  </LiveShell>
+  </>
 }
 
 const columns = "grid sm:grid-cols-2 xl:grid-cols-3"

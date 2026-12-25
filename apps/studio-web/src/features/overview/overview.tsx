@@ -10,7 +10,6 @@ import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { LiveShell } from "@/features/live-shell"
 import { useSession } from "@/session/session"
 import { isOnline } from "@/lib/display-profile"
 import { StatusBadge } from "@/shell/status-badge"
@@ -51,7 +50,7 @@ export default function Overview() {
 
   if (setupOpen) return <Navigate to="/setup" replace />
 
-  return <LiveShell section="overview" title="Overview">
+  return <>
     <div className="flex min-h-full flex-col">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-4 px-4 pt-4 pb-4 sm:px-6 sm:pb-6 lg:px-10 lg:pt-7">
         <div className="me-auto min-w-0">
@@ -81,7 +80,7 @@ export default function Overview() {
           </>}
       </div>
     </div>
-  </LiveShell>
+  </>
 }
 
 /** The displays an Editor can open. Previews are Owner-only, so these are rows. */

@@ -19,7 +19,6 @@ import { SearchToolbar } from "@/components/haku/search-toolbar"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { LiveShell } from "@/features/live-shell"
 import { useAccounts, usePendingInvitations } from "@/features/people/data"
 import { useIsOwner } from "@/session/session"
 import { StatusBadge } from "@/shell/status-badge"
@@ -86,7 +85,7 @@ export function Spaces() {
   }
 
   const toggleSort = () => setSort(value => value === "ascending" ? "descending" : "ascending")
-  return <LiveShell title="Spaces" section="spaces">
+  return <>
     <PageHeader title="Spaces" headingRef={heading}>
       {!onlyDefault && (active.length > 0 || !spaces.isSuccess) &&
         <SearchToolbar searchLabel="Search Spaces" refreshLabel="Refresh Spaces" sortLabel="Sort Spaces"
@@ -155,7 +154,7 @@ export function Spaces() {
         </> : <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No Spaces match your search"
           action={<Button variant="outline" onClick={() => { setSearch(""); searchInput.current?.focus() }}>Clear search</Button>} />}
       </>}
-  </LiveShell>
+  </>
 }
 
 function spaceHref(space: Space) {

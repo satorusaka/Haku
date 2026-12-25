@@ -17,7 +17,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { LiveShell } from "@/features/live-shell"
+import { PageName } from "@/features/studio-shell"
 import { StatusBadge } from "@/shell/status-badge"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { useIntegration, useIntegrationReplacement, useIntegrations } from "./data"
@@ -36,11 +36,10 @@ export default function ReplaceIntegration() {
   return <Load key={integrationId} id={integrationId} />
 }
 
-const connectedParent = { label: "Connected", to: "/integrations" }
-const Unavailable = () => <LiveShell section="integrations" page="connected" parent={connectedParent} title="Replace" detail>
+const Unavailable = () => <>
   <EmptyState icon={<StudioIcon icon={Plug01Icon} />} title="Integration unavailable" description="This connection may have been retired."
     action={<Button variant="outline" render={<Link to="/integrations" />}>Back to Connected</Button>} />
-</LiveShell>
+</>
 
 function Load({ id }: { id: string }) {
   const integration = useIntegration(id)
@@ -48,11 +47,11 @@ function Load({ id }: { id: string }) {
   const error = integration.error ?? others.error
   if (isNotFound(integration.error)) return <Unavailable />
   if (integration.data && others.data) return <Replace integration={integration.data} others={others.data.filter(item => item.id !== id)} />
-  return <LiveShell section="integrations" page="connected" parent={connectedParent} title="Replace" detail>
+  return <>
     {error ? <EmptyState icon={<StudioIcon icon={Plug01Icon} />} title="Couldn’t load this integration" description={problemMessage(error)}
       action={<Button variant="outline" onClick={() => { void integration.refetch(); void others.refetch() }}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
       : <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading integration…</p>}
-  </LiveShell>
+  </>
 }
 
 function Replace({ integration, others }: { integration: Integration; others: Integration[] }) {
@@ -76,7 +75,8 @@ function Replace({ integration, others }: { integration: Integration; others: In
   const unused = plan.data && !plan.data.resources.length
   const summary = plan.data && usedBy(plan.data)
 
-  return <LiveShell section="integrations" page="connected" parent={connectedParent} title={`Replace ${integration.name}`} detail>
+  return <>
+    <PageName title={`Replace ${integration.name}`} />
     <header className="px-4 pt-4 pb-6 sm:px-6 lg:px-10 lg:pt-7">
       {!desktop && <ParentCrumb to={back} label={integration.name} />}
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -112,7 +112,7 @@ function Replace({ integration, others }: { integration: Integration; others: In
       {target && ready && <Confirm integration={integration} target={target} plan={plan.data} picks={picks} phone={phone} open={open} onOpenChange={setOpen}
         finalFocus={() => review.current} />}
     </>}
-  </LiveShell>
+  </>
 }
 
 const badges: Record<Standing["state"], React.ReactNode> = {

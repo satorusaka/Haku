@@ -8,7 +8,6 @@ import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { LiveShell } from "@/features/live-shell"
 import { Band } from "@/features/overview/band"
 import { Wall } from "@/features/setup/wall"
 import { cn } from "@/lib/utils"
@@ -49,7 +48,7 @@ export default function About() {
   const about = useAbout()
   const releases = useReleases()
   const version = about.data?.version.replace(/^v(?=\d)/, "")
-  return <LiveShell section="about" title="About">
+  return <>
     <section aria-label="Version" className={cn("grid border-b md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[26rem_minmax(0,1fr)]", line)}>
       <div className={cn("flex min-w-0 flex-col px-4 py-8 sm:px-6 md:border-e lg:px-10 lg:py-10", line)}>
         <h1 className="text-2xl leading-8 font-normal">Haku</h1>
@@ -83,7 +82,7 @@ export default function About() {
         </li>)}
       </ul>
     </nav>
-  </LiveShell>
+  </>
 }
 
 function ReleaseStatus({ releases, failed }: { releases?: V1AboutReleases; failed: boolean }) {

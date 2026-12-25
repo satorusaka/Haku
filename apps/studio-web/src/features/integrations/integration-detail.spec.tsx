@@ -1,13 +1,12 @@
 // The Settings tab waits for the provider list, so what the Owner opens there isn't replaced when the list arrives.
 import { fireEvent, render, screen } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import type { ReactNode } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { studioApi, type Integration, type IntegrationProvider, type IntegrationResource } from "@/api/client"
 import IntegrationDetail from "./integration-detail"
 
-vi.mock("@/features/live-shell", () => ({ LiveShell: ({ children }: { children: ReactNode }) => children }))
+vi.mock("@/features/studio-shell", () => ({ PageName: () => null }))
 Element.prototype.getAnimations ??= () => []
 beforeEach(() => { vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} })) })
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })

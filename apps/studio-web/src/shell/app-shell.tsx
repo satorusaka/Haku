@@ -263,7 +263,7 @@ function Shell({ children, groups, role = "editor", preview = false, title, work
           </SidebarMenuItem></SidebarMenu></SidebarFooter>}
         </Sidebar>
       </TooltipProvider>
-      <main id="main" tabIndex={-1} className="min-w-0 flex-1 bg-haku-canvas">{children}</main>
+      <main id="main" tabIndex={-1} className="min-w-0 flex-1 bg-haku-canvas outline-none">{children}</main>
     </div>
   </>
 }

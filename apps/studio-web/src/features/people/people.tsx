@@ -21,7 +21,6 @@ import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { LiveShell } from "@/features/live-shell"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { peopleKeys, useAccounts, usePendingInvitations } from "./data"
 import { PeopleRoster, type Person } from "./people-roster"
@@ -105,7 +104,7 @@ export default function People() {
   const inviteButton = (className?: string) => <Button ref={invite} className={className} variant="jade"
     onClick={event => show({ kind: "invite" }, event.currentTarget)}><StudioIcon icon={UserPlusIcon} aria-hidden />Invite Editor</Button>
 
-  return <LiveShell title="People" section="people">
+  return <>
     <PageHeader title="People">
       {!ownerOnly && <SearchToolbar searchLabel="Search people" refreshLabel="Refresh people" sortLabel="Sort names" search={search} onSearch={setSearch} sort={sort} onSort={toggleSort}
         isRefreshing={accounts.isFetching || invitations.isFetching || spaces.isFetching} onRefresh={refresh}
@@ -134,7 +133,7 @@ export default function People() {
       <EditorAccessDialog account={action.account} enable={action.kind === "enable"}
         open={open} setOpen={setOpen} onDismissed={closeOverlay} finalFocus={finalFocus}
         onDone={() => finish(`${action.account.username} was ${action.kind === "enable" ? "re-enabled" : "disabled"}.`)} />}
-  </LiveShell>
+  </>
 }
 
 type OverlayState = {

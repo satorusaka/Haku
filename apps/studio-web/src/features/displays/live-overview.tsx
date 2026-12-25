@@ -28,7 +28,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { publicationChanges } from "@/features/editor/publish-review"
-import { LiveShell } from "@/features/live-shell"
+import { PageName } from "@/features/studio-shell"
 import { actionLabels } from "@/features/operations/activity"
 import { describeConfiguration, isOnline } from "@/lib/display-profile"
 import { cn } from "@/lib/utils"
@@ -79,13 +79,13 @@ function DisplayOverview({ displayId }: { displayId: string }) {
   useEffect(() => { if (ready) heading.current?.focus() }, [ready])
 
   if (!display.data) {
-    return <LiveShell title="Display" detail>
+    return <>
       {display.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6"><Spinner />Loading display…</p> :
         <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title={isNotFound(display.error) ? "Display unavailable" : "Couldn’t load this display"}
           description={problemMessage(display.error)}
           action={isNotFound(display.error) ? <Button variant="outline" render={<Link to="/displays" />}>Back to Displays<StudioIcon icon={ArrowLeft02Icon} /></Button> :
             <Button variant="outline" onClick={() => void display.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} />}
-    </LiveShell>
+    </>
   }
 
   const current = display.data
@@ -100,7 +100,8 @@ function DisplayOverview({ displayId }: { displayId: string }) {
   const pair = (code = "") => { setPairing({ code }); setPairingOpen(true) }
 
   return (
-    <LiveShell title={current.name} detail>
+    <>
+      <PageName title={current.name} />
       <div className="px-4 pt-4 pb-10 sm:px-6 lg:px-10 lg:pt-7">
         <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
           <div className="grid min-w-0 gap-2">
@@ -132,7 +133,7 @@ function DisplayOverview({ displayId }: { displayId: string }) {
       </div>
       {pairing && <AddDisplayDialog key={pairing.code} display={current} initialCode={pairing.code} spaces={fleet.spaces} displays={fleet.displays}
         open={pairingOpen} onOpenChange={setPairingOpen} onDismissed={() => setPairing(null)} />}
-    </LiveShell>
+    </>
   )
 }
 

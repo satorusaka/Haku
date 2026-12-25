@@ -14,7 +14,6 @@ import { EmptyState } from "@/components/haku/empty-state"
 import { PageHeader } from "@/components/haku/page-header"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { LiveShell } from "@/features/live-shell"
 import { lastSeenLabel } from "@/lib/display-profile"
 
 const key = ["owner", "activity"] as const
@@ -122,7 +121,7 @@ export default function OwnerActivity() {
   })
   const events = query.data?.pages.flatMap(page => page.items) ?? []
   const error = query.isError && !query.isFetchNextPageError
-  return <LiveShell title="Activity" section="activity">
+  return <>
     <PageHeader title="Activity" description={target
       ? <p>{targetName ?? "This display"}, last 30 days. <Link to="/activity" className="text-haku-primary underline underline-offset-2">Show all activity</Link></p>
       : "Last 30 days"}>
@@ -147,7 +146,7 @@ export default function OwnerActivity() {
             onClick={() => void query.fetchNextPage()}>{query.isFetchNextPageError ? "Retry older activity" : "Load older activity"}</Button>
         </div>}
       </>}
-  </LiveShell>
+  </>
 }
 
 function ActivityEntry({ event }: { event: Event }) {

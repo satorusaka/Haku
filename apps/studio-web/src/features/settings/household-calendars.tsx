@@ -18,7 +18,6 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { CalendarSwatch } from "@/features/integrations/calendar-color"
-import { LiveShell } from "@/features/live-shell"
 import { useMediaQuery } from "@/shell/use-media-query"
 
 // Settings › Calendars (P-HAK-17): the household's calendars, in the order widgets that follow the household list them.
@@ -26,7 +25,7 @@ import { useMediaQuery } from "@/shell/use-media-query"
 export default function HouseholdCalendars() {
   const defaults = useHouseholdDefaults()
   const desktop = useMediaQuery("(width >= 1024px)")
-  return <LiveShell title="Calendars" section="settings" detail>
+  return <>
     <header className="px-4 pt-4 pb-3 sm:px-6 lg:px-10 lg:pt-7 lg:pb-6">
       {!desktop && <ParentCrumb to="/settings" label="Settings" />}
       <h1 className="text-2xl leading-8 font-normal">Calendars</h1>
@@ -36,7 +35,7 @@ export default function HouseholdCalendars() {
         : defaults.isError ? <Alert variant="error">{problemMessage(defaults.error)}</Alert>
         : <CalendarList defaults={defaults.data} />}
     </div>
-  </LiveShell>
+  </>
 }
 
 function CalendarList({ defaults }: { defaults: V1HouseholdDefaultsDocument }) {
