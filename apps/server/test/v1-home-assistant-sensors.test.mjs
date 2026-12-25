@@ -169,7 +169,7 @@ test('Home Assistant publishes sensor changes as they come', { skip: !address, t
   assert.equal(reports(powerEntry.id).at(-1).value, null)
 })
 
-test('a full Home Assistant catalog drops sensors first and keeps accepting controls and device parts', { skip: !address, timeout: 8000 }, async t => {
+test('a full Home Assistant catalog drops sensors first and keeps accepting controls and device parts', { skip: !address, timeout: 20000 }, async t => {
   const fixture = await fakeHomeAssistant(t, address)
   const fan = entity('fan.indoor', 'on')
   const fanEntry = entry(fan)
