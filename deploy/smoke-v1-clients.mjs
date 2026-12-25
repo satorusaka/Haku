@@ -10,6 +10,7 @@ import { createServer } from 'node:tls'
 import pg from 'pg'
 import { createV1App } from '../apps/server/src/v1/app.ts'
 import { acquireV1Database } from '../apps/server/src/v1/database.ts'
+import { syncBundledExtensions } from '../apps/server/src/v1/modules/extensions/bundled.ts'
 import { digestToken, opaqueToken } from '../apps/server/src/v1/modules/identity/sessions.ts'
 import { createIntegrationLifecycle } from '../apps/server/src/v1/modules/integrations/lifecycle.ts'
 import { createRuntimeCommands } from '../apps/server/src/v1/modules/runtime/commands.ts'
@@ -57,6 +58,7 @@ try {
   pool.on('error', () => {})
   // Display and Studio speak widget format 1 only (HAK-323, HAK-324), so this server is a fresh install.
   await seedBuiltins(pool)
+  await syncBundledExtensions(pool, (_id, error) => { throw error })
   const lanAddress = Object.values(networkInterfaces()).flat().find(address =>
     address?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(address.address))?.address
   assert.ok(lanAddress, 'A private IPv4 interface is required for the simulated provider.')
