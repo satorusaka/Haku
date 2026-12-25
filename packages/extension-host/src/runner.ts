@@ -201,7 +201,6 @@ function installHost() {
     const id = nextRequest++
     const deferred = vm.newPromise()
     pendingHost.set(id, { deferred, callId })
-    void deferred.settled.then(() => { if (calls.has(callId)) pump(callId) })
     send({ type: kind, id, payload: vm.getString(payload) })
     return deferred.handle
   }
@@ -411,6 +410,9 @@ process.on('message', (message: RunnerRequest) => {
         const value = vm.newString(message.payload)
         waiting.deferred.resolve(value)
         value.dispose()
+        // Before the next answer is read: what this one sets going belongs to its own call, or a request it makes
+        // would count as another call's and lose its answer when that call ends.
+        pump(waiting.callId)
       } else if (message.type === 'memory') send(memory())
     } catch (error) {
       send({ type: 'fatal', message: error instanceof Error ? error.message.slice(0, 500) : 'Runner error' })

@@ -569,3 +569,19 @@ test('the build preset refuses Node APIs with a message', async () => {
   await assert.rejects(build({ ...runtimeModuleBuildOptions(join(modules, 'uses-node.mjs'), join(directory, 'node.js')), logLevel: 'silent' }),
     error => /"node:fs" is a Node API/.test(error.message))
 })
+
+test('a call keeps going when another call’s answer arrives together with its own', async t => {
+  const runner = await startRunner({
+    code: `globalThis.__module = {
+      refresh: async ctx => { await ctx.store.get('a'); return 'short' },
+      invoke: async ctx => { await ctx.store.get('a'); await ctx.store.get('b'); return 'long' },
+      follow: () => { const end = Date.now() + 100; while (Date.now() < end); return 'busy' } }`,
+    runtime: runtimeDeclarationSchema.parse({}), values: {}, household: null, limits: { ...defaultRunnerLimits, wallMs: 1500 },
+  })
+  t.after(() => runner.stop())
+  // While the third call keeps the module busy, the answers for the first two wait, and are then read in one go.
+  for (let round = 0; round < 3; round++) {
+    const calls = await Promise.all(['refresh', 'invoke', 'follow'].map(handler => runner.call(handler, [])))
+    assert.deepEqual(calls.map(({ value, error }) => error ?? value), ['short', 'long', 'busy'])
+  }
+})
