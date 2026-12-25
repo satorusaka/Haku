@@ -7,6 +7,8 @@ import {
   InformationCircleIcon as InfoIcon,
   ReloadIcon,
 } from "@hugeicons/core-free-icons"
+import { dotted } from "@/components/haku/dotted"
+import { cn } from "@/lib/utils"
 import { StudioIcon } from "@/components/haku/icon"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Navigate, useLocation, useSearchParams } from "react-router"
@@ -88,7 +90,7 @@ export function SignInPage() {
   }
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-haku-canvas bg-[radial-gradient(var(--haku-studio-divider)_1px,transparent_1px)] bg-size-[20px_20px] px-4 py-8">
+    <main className={cn("grid min-h-dvh place-items-center px-4 py-8", dotted)}>
       <Card className="w-full max-w-[400px]">
         <CardHeader className="gap-4 px-6 pt-6 sm:px-8 sm:pt-8">
           <Brand label="Haku" />
