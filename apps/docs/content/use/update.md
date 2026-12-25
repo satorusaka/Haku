@@ -3,11 +3,11 @@ title: Update Haku
 description: Get fixes, move to a new version, and go back if you need to.
 ---
 
-Haku never updates itself. Studio's About page says when a new version is out and what is new in it.
+Haku never updates itself. Studio's About page says when a new version is out.
 
 ## Get fixes
 
-The `compose.yaml` of a release runs the newest fixes of its minor version. The one from 0.2.0 moves to 0.2.1, 0.2.2 and so on. Fixes never change the database.
+This moves 0.2.0 to 0.2.1, 0.2.2 and so on. Fixes never change the database.
 
 ```sh
 docker compose pull
@@ -28,9 +28,9 @@ A version such as 0.3.0 can have breaking changes, and can change the database.
    docker compose up -d --wait
    ```
 
-Your `.env`, `secrets` and `compose.override.yaml` stay as they are. You can skip versions. Displays keep showing their saved pages while Haku is away.
+You can skip versions.
 
-If the update of the database fails, nothing in it changes. Put the old version back to keep using Haku, and look at `docker compose logs migrate`.
+If the database update fails, your data is unchanged. [Put the old version back](#undo-an-update) without restoring a backup, and look at `docker compose logs migrate`.
 
 ## Choose another version
 
@@ -39,19 +39,19 @@ Set `HAKU_IMAGE` in `.env`, then pull and start as above.
 | Image | What a pull brings |
 | --- | --- |
 | `ghcr.io/satorusaka/haku:0.2` | Fixes only. This is the default. |
-| `ghcr.io/satorusaka/haku:0.2.0` | Nothing. It stays on that exact version. |
-| `ghcr.io/satorusaka/haku:latest` | Every release, with its breaking changes. Read the notes and back up before each pull. |
+| `ghcr.io/satorusaka/haku:0.2.0` | Nothing. |
+| `ghcr.io/satorusaka/haku:latest` | Every release, with its breaking changes. Back up first. |
 
-A pull doesn't change `compose.yaml` itself. The release notes say when a new version needs the new file.
+The release notes say when a version also needs the new `compose.yaml`.
 
 ## Undo an update
 
-**To an earlier fix:** set `HAKU_IMAGE` to its exact version, such as `ghcr.io/satorusaka/haku:0.2.0`, and start again. The database stays as it is.
+**To an earlier fix:** set `HAKU_IMAGE` to its exact version, such as `ghcr.io/satorusaka/haku:0.2.0`, and start again.
 
 **To an earlier minor version:** the older Haku can't use the newer database, so you also need the backup from before the update. You lose the changes made since.
 
 1. Put back the old `compose.yaml`, or set `HAKU_IMAGE` to the old version.
-2. Restore the backup, with the name of your file.
+2. Restore the backup.
 
    ```sh
    docker compose stop haku
@@ -59,4 +59,4 @@ A pull doesn't change `compose.yaml` itself. The release notes say when a new ve
    docker compose up -d --wait
    ```
 
-Sign-ins and paired displays keep working. A restore that fails changes nothing. One that works first saves the database it replaces in `backups`, as a file ending in `-before-restore.dump`.
+A restore that fails changes nothing. One that works saves the data it replaced in `backups`, as a file ending in `-before-restore.dump`.

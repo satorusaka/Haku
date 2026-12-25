@@ -1,0 +1,172 @@
+{
+  "alternatives": {
+    "digest": "6bbcd9141d83f054",
+    "width": 528,
+    "height": 200
+  },
+  "bars": {
+    "digest": "6ad91c82b4ad83d5",
+    "width": 360,
+    "height": 200
+  },
+  "buttons": {
+    "digest": "da89400a9a59b399",
+    "width": 360,
+    "height": 200
+  },
+  "calendar": {
+    "digest": "15ba720c323d527c",
+    "width": 360,
+    "height": 360
+  },
+  "categories": {
+    "digest": "cba9cd5a2b57c351",
+    "width": 360,
+    "height": 200
+  },
+  "clock": {
+    "digest": "29f082e8c636df86",
+    "width": 528,
+    "height": 200
+  },
+  "columns": {
+    "digest": "0f8895074b20949d",
+    "width": 768,
+    "height": 368
+  },
+  "compare": {
+    "digest": "5e7aa1174abbff4e",
+    "width": 360,
+    "height": 280
+  },
+  "cover": {
+    "digest": "5f144c1602b48155",
+    "width": 768,
+    "height": 528
+  },
+  "drawer": {
+    "digest": "c224f65998919433",
+    "width": 200,
+    "height": 200
+  },
+  "entries": {
+    "digest": "fcad4f97b3a49766",
+    "width": 360,
+    "height": 200
+  },
+  "fit-list": {
+    "digest": "8a6abce28433c354",
+    "width": 688,
+    "height": 360
+  },
+  "full-page": {
+    "digest": "3a753e90f8f99515",
+    "width": 768,
+    "height": 528
+  },
+  "gauges": {
+    "digest": "10cb300fdecbb6a8",
+    "width": 528,
+    "height": 200
+  },
+  "grid": {
+    "digest": "e62af53962ed69f7",
+    "width": 360,
+    "height": 200
+  },
+  "icons": {
+    "digest": "207dff773c107e01",
+    "width": 360,
+    "height": 120
+  },
+  "line": {
+    "digest": "b21865ac61ecdde0",
+    "width": 528,
+    "height": 200
+  },
+  "modifiers": {
+    "digest": "c565edef5aba1b2f",
+    "width": 360,
+    "height": 120
+  },
+  "page-list": {
+    "digest": "bc3d061a3627cee5",
+    "width": 360,
+    "height": 280
+  },
+  "photos": {
+    "digest": "29b983258ada4aba",
+    "width": 360,
+    "height": 280
+  },
+  "picture": {
+    "digest": "b581cda97c7521bd",
+    "width": 360,
+    "height": 200
+  },
+  "repeat-list": {
+    "digest": "8bffcbef665badd1",
+    "width": 360,
+    "height": 360
+  },
+  "scene": {
+    "digest": "892c13ba2ddc3811",
+    "width": 528,
+    "height": 360
+  },
+  "scene-data": {
+    "digest": "d39d017a539de37c",
+    "width": 528,
+    "height": 200
+  },
+  "sensor": {
+    "digest": "04c0592941af47ba",
+    "width": 456,
+    "height": 200
+  },
+  "settings": {
+    "digest": "d2308c239563e9c3",
+    "width": 200,
+    "height": 200
+  },
+  "sliders": {
+    "digest": "8e7a689b88b784c1",
+    "width": 528,
+    "height": 200
+  },
+  "stack": {
+    "digest": "bd1baced3364d02b",
+    "width": 360,
+    "height": 200
+  },
+  "stepper": {
+    "digest": "19e0bffba67e0f0e",
+    "width": 688,
+    "height": 200
+  },
+  "text": {
+    "digest": "8a152af698b70463",
+    "width": 360,
+    "height": 280
+  },
+  "tiles": {
+    "digest": "59d36a51e61d146d",
+    "width": 456,
+    "height": 200
+  },
+  "toggle": {
+    "digest": "76be625eac283734",
+    "width": 368,
+    "height": 200
+  },
+  "values": {
+    "digest": "d6c1de0c4a3329f5",
+    "width": 360,
+    "height": 280
+  },
+  "weather": {
+    "digest": "223a862d251bd278",
+    "width": 200,
+    "height": 200
+  }
+}

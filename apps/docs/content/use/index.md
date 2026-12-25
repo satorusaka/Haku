@@ -3,18 +3,18 @@ title: Use Haku
 description: What Haku is, and where to start.
 ---
 
-Haku turns tablets, wall panels and other screens into displays for your home. It runs on a server of yours, with Docker.
+Haku is a self-hosted smart display for your home. It runs in Docker, and shows on tablets, wall panels and any other screen with a browser.
 
-- **Studio** is where you design pages, connect services and manage your displays. You open it in a browser.
-- **A display** is any screen with a browser. You pair it by the code it shows, and it keeps showing its pages when the server is away.
+- **Studio** is where you design pages, connect services and manage your displays.
+- **A display** is a screen you paired with Haku. It keeps showing its pages when the server is away.
 - **Integrations** bring in your data, such as Home Assistant, weather and calendars.
 
 ## Start here
 
-1. [Install Haku](install.md) on a Linux server.
-2. Put it behind your [reverse proxy](reverse-proxy.md), so it has an HTTPS address.
-3. Follow the setup link. Studio takes you from your account to a first page on a screen.
-4. [Back it up](back-up.md), and copy the encryption key somewhere safe.
+1. [Install Haku](install.md) with Docker.
+2. Put it behind your [reverse proxy](reverse-proxy.md).
+3. Open the setup link, and make your account and first page.
+4. [Back it up](back-up.md), with its encryption key.
 
 ## Get help
 

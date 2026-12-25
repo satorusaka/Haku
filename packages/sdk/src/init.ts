@@ -45,6 +45,16 @@ export function extensionId(repository: string) {
   return /^haku[.-]/.test(id) ? `my.${id}` : id
 }
 
+/** What a coding agent needs to know. The guide it points at is the one for the installed SDK. */
+const agents = (title: string) => `# ${title}
+
+An extension for Haku smart displays, made with haku-sdk.
+
+- The guide and the reference are in \`node_modules/haku-sdk/docs\`. Start at \`index.md\`.
+- \`npm run check\` checks the types and the extension, and \`npm test\` runs the module's tests.
+- \`npx haku build\` writes \`haku-extension.json\` and \`release/\`. Don't edit those by hand.
+`
+
 /** The new extension's files, by path. */
 export function starterFiles({ title, repository }: { title: string; repository: string }) {
   const { files, scripts, tools } = template()
@@ -65,6 +75,7 @@ export function starterFiles({ title, repository }: { title: string; repository:
       name: words(repository.split('/')[1]!) || 'haku-extension', private: true, type: 'module', scripts,
       devDependencies: { ...tools, 'haku-sdk': `^${sdkVersion}` },
     }, null, 2)}\n`,
+    'AGENTS.md': agents(title),
     '.gitignore': 'node_modules/\n*.haku\nsettings.json\n',
   }
 }
