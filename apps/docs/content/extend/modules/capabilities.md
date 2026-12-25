@@ -56,4 +56,4 @@ A widget can't calculate, so report what it shows: `total` beside the list, a `s
 
 ## Changing it
 
-A published capability never changes. For a new shape, add `demo.films.shelf.v2`, and report both while widgets move over.
+A new release may change a capability's shape, because your widgets and module switch together. Keep resource keys the same, so widgets keep the resource someone picked. Haku 0.1 refuses such a release.
