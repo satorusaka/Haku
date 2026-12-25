@@ -1,6 +1,6 @@
 import { createElement, type ComponentProps } from 'react'
 import {
-  ArrowDown01Icon, ArrowUp01Icon, Loading02Icon, Tick02Icon, UnfoldMoreIcon,
+  ArrowDown01Icon, ArrowUp01Icon, LoaderCircleIcon, Tick02Icon, UnfoldMoreIcon,
 } from '@hugeicons/core-free-icons'
 
 // The display's own shell draws Hugeicons Free in Stroke Rounded, like Studio (ADR-037, amended 6 December 2026).
@@ -29,4 +29,4 @@ export const ChevronDownIcon = glyph(ArrowDown01Icon)
 export const ChevronUpIcon = glyph(ArrowUp01Icon)
 export const ChevronsUpDownIcon = glyph(UnfoldMoreIcon)
 export const CheckIcon = glyph(Tick02Icon)
-export const SpinnerIcon = glyph(Loading02Icon)
+export const SpinnerIcon = glyph(LoaderCircleIcon)
