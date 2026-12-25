@@ -90,10 +90,10 @@ export const pageCaption = (field: Parameters<typeof text>[0], size: number) =>
 /**
  * A page's big numeral as scene text, so it isn't held to the 200 text cap. The box is the digits' height plus their
  * overshoot (Google Sans Flex figures stand .725 em tall, their middle .025 em under the em box's), so round tops and
- * bottoms aren't cut off and the digits centre in the box like trimmed text.
+ * bottoms aren't cut off and the digits centre in the box like trimmed text. `width` is the box's, in ems.
  */
-export function pageNumeral(field: Parameters<typeof sceneText>[1], size: number, font: Parameters<typeof sceneText>[4] = {}, anchor: 'start' | 'middle' = 'middle'): WidgetNode {
-  const w = Math.round(size * 1.4), h = Math.round(size * 0.78)
+export function pageNumeral(field: Parameters<typeof sceneText>[1], size: number, font: Parameters<typeof sceneText>[4] = {}, anchor: 'start' | 'middle' = 'middle', width = 1.4): WidgetNode {
+  const w = Math.round(size * width), h = Math.round(size * 0.78)
   return frameScene(scene([w, h], [sceneText([anchor === 'start' ? 0 : w / 2, h / 2 + size * 0.025], field, size, 'ink', { numerals: 'proportional', ...font, anchor })],
     { equivalent: field as Parameters<typeof scene>[2]['equivalent'] }), w, h)
 }

@@ -66,7 +66,7 @@ Validation measures each text form with the widest value every part can take: a 
 
 The host resolves a complication with its own grants and hands the face only the result, from `resolveComplication()`: `shape`, `icon`, `text`, `label`, `spoken`, `short` and `unavailable`. A face never sees a complication's inputs.
 
-The reference face that takes complications is the [watch face](../../../examples/widgets/watch-face.ts), with a `top` slot (text, one line) and a `bottom` slot (inline or text, one line). No built-in Full Page takes slots: the Clock and Date designs and the weather pages fill the page themselves.
+The reference face that takes complications is the [watch face](../../../examples/widgets/watch-face.ts), with a `top` slot (text, one line) and a `bottom` slot (inline or text, one line). [Agenda](../../../examples/widgets/agenda.ts) is the first built-in Full Page with slots: two optional ones, each drawn as one quiet line by [`complicationLine`](../../../examples/widgets/complication-line.ts). Haku ships two complications to fill them, [Outside temperature](../../../examples/widgets/outside-temperature.ts) and Sunset. The Clock and Date designs and the weather pages take none.
 
 ## Page backgrounds
 

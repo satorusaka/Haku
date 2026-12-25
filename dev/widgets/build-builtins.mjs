@@ -87,6 +87,10 @@ export const builtinSources = {
   'haku.weather-2': 'examples/widgets/weather-2.ts',
   'haku.weather-3': 'examples/widgets/weather-3.ts',
   'haku.now-playing': 'examples/widgets/now-playing.ts',
+  // The day as a page, and the complications Haku ships to fill its places (HAK-692).
+  'haku.agenda': 'examples/widgets/agenda.ts',
+  'haku.outside-temperature': 'examples/widgets/outside-temperature.ts',
+  'haku.sunset': 'examples/widgets/sunset.ts',
 }
 
 export async function buildBuiltins() {
@@ -119,7 +123,8 @@ export const fitFindingId = finding => [finding.key, finding.footprint === 'page
  */
 export async function checkBuiltinsFit(file = builtinsFile) {
   const { checkFits, describeFinding } = await import('../../packages/sdk/src/widgets/fit/fit.ts')
-  const findings = await checkFits(JSON.parse(readFileSync(file, 'utf8')))
+  // A complication has no layouts of its own to measure.
+  const findings = await checkFits(JSON.parse(readFileSync(file, 'utf8')).filter(item => item.kind === 'widget'))
   const baseline = new Set(existsSync(fitBaselineFile) ? JSON.parse(readFileSync(fitBaselineFile, 'utf8')) : [])
   const ids = new Set(findings.map(fitFindingId))
   const fresh = findings.filter(finding => !baseline.has(fitFindingId(finding)))

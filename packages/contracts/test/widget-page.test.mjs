@@ -19,6 +19,19 @@ test('the watch face publishes as a page in both orientations with two slots', (
   assert.deepEqual(Object.keys(watchFace.slots), ['top', 'bottom'])
 })
 
+test('Agenda fills a page at each size with two optional places, and the built-in complications fit both', async () => {
+  const { default: agenda } = await import('../../../examples/widgets/agenda.ts')
+  const pages = agenda.layouts.filter(layout => layout.footprint === 'page')
+  assert.equal(pages.length, 6)
+  assert.equal(pages.length, agenda.layouts.length)
+  assert.deepEqual(Object.values(agenda.slots).map(slot => [slot.accepts, Boolean(slot.required)]), [[['inline', 'text'], false], [['inline', 'text'], false]])
+  for (const name of ['outside-temperature', 'sunset']) {
+    const { default: complication } = await import(`../../../examples/widgets/${name}.ts`)
+    assert.deepEqual(validateManifest(complication), [], name)
+    assert.equal(complication.shape, 'inline', name)
+  }
+})
+
 test('the Clock and Date designs fill a page at each size class and orientation, numerals as scene text', async () => {
   for (const name of ['stacked', 'words', 'day-dial', 'big-date', 'date-page', 'this-week', 'serif-date', 'year']) {
     const { default: widget } = await import(`../../../examples/widgets/${name}.ts`)
