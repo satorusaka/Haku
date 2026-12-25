@@ -1012,8 +1012,10 @@ export function createIntegrationLifecycle(
       for (const worker of workers.values()) worker.wake?.abort()
       await Promise.all([...probes, ...[...workers.values()].map(worker => worker.done)])
     },
-    refreshExtension(integrationIds: string[]) {
+    /** `forgetReports` when the new release reads them differently: what the old one reported would no longer fit. */
+    refreshExtension(integrationIds: string[], forgetReports = false) {
       for (const id of integrationIds) {
+        if (forgetReports) observations.forget(id)
         changed(id)
         wake(id)
       }

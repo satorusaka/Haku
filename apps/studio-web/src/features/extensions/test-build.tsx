@@ -85,8 +85,6 @@ export function fileProblem(error: Error) {
       return error instanceof RequestError && error.problem.needsHaku ? `It needs Haku ${error.problem.needsHaku} or newer.` : "It needs a newer version of Haku."
     case "EXTENSION_ARTIFACT_MISMATCH":
       return "A file doesn’t match its manifest. Pack the extension again."
-    case "EXTENSION_CAPABILITY_CHANGED":
-      return "It changes a capability that a published version defined. Give the changed one a new name, such as .v2."
     case "EXTENSION_SECRET_REDEFINED":
       return "It would send a secret you entered somewhere new. Ask for a new setting instead."
     case "EXTENSION_RELEASE_CHANGED":

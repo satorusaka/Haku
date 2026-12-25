@@ -91,8 +91,8 @@ test('a test build changes freely under one version, until that version is publi
   assert.equal((await call('GET', '/widgets?limit=100')).items[0].title, 'Published')
   assert.deepEqual(await rows('SELECT version FROM haku_v1.extension_releases'), [{ version: '1.0.0' }])
 
-  // A published schema is final, for test builds too.
-  assert.equal((await check(release({ version: '1.1.0', capabilities: [arrivals(21)] }), 409)).code, 'EXTENSION_CAPABILITY_CHANGED')
+  // A test build may change a published schema too.
+  await check(release({ version: '1.1.0', capabilities: [arrivals(21)] }))
   // A test build identical to the published widget and one that isn't share its version number.
   await upload(release({ widgets: [widget({ label: 'Published' })], capabilities: [arrivals(20)] }))
   await upload(release({ widgets: [widget({ label: 'Changed' })], capabilities: [arrivals(20)] }))
