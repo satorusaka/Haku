@@ -192,7 +192,7 @@ test('resources carry their device class to Studio, and a widget keeps the prese
   await inV1Transaction(pool, db => replaceResourceCatalog(db, source.id, connection.generation, 1, [
     { key: 'calendar.family', label: 'Family', capabilities: ['calendar.range.v1'] },
     { key: 'sensor.phone_battery', label: 'Phone battery', capabilities: ['sensor.number.v1'], deviceClass: 'battery' },
-    { key: 'sensor.hall', label: 'Hall', capabilities: ['sensor.number.v1'] },
+    { key: 'sensor.hall', label: 'Hall', capabilities: ['sensor.number.v1'], default: true },
   ]))
   for (const identity of await inV1Transaction(pool, db => activeCatalogIdentities(db, source.id)))
     await inV1Transaction(pool, db => setResourceEnabled(db, source.id, identity.id, true))
@@ -204,6 +204,8 @@ test('resources carry their device class to Studio, and a widget keeps the prese
   await call('GET', '/spaces/' + spaceId + '/displays?limit=1000', undefined, 400)
   assert.equal(listed.find(item => item.label === 'Phone battery').deviceClass, 'battery')
   assert.equal('deviceClass' in listed.find(item => item.label === 'Hall'), false, 'no class, no field')
+  assert.equal(listed.find(item => item.label === 'Hall').default, true, 'the one new widgets start with (HAK-665)')
+  assert.equal('default' in listed.find(item => item.label === 'Phone battery'), false)
 
   const path = '/displays/' + display.id
   const draft = await body('GET', path + '/draft')

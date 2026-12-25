@@ -1,7 +1,7 @@
 import "@haku/renderer-react/widgets.css"
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentProps } from "react"
 import { boundIds, calendarRangeFor, policiesFor, readAgainMs, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, spacePaths, unboundCalendar, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/widget-runtime"
-import { gridPitch, gridRect, hakuCapabilities, referenceProfile, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1HouseholdBindingFor, v1HouseholdFollows, type GridProfile, type Orientation, type V1Configuration, type V1ResolvedHouseholdDefaults } from "@haku/contracts"
+import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1HouseholdBindingFor, v1HouseholdFollows, type GridProfile, type Orientation, type V1Configuration, type V1ResolvedHouseholdDefaults } from "@haku/contracts"
 import { alignListUnits, calendarRangeCapability, chosenPhotos, findPreset, presetManifest, civilDateOf, isListInput, listAvailability, listReport, widgetFootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, widgetGridScale, widgetPageSize, type ComplicationManifest, type WidgetManifest, type WidgetPackage, type WidgetPreset, type WidgetRegistry } from "@haku/contracts/widgets"
 import { useSelectionPhoto } from "@/features/backgrounds/photo-data"
 import { DisplayGrid, displayFirstWeekday, useDisplayStyle, usePagePhoto } from "@haku/renderer-react"
@@ -171,7 +171,7 @@ export function placementSizes(entry?: CatalogEntry): Footprint[] {
 
 /**
  * A fresh instance of a catalog widget with its declared setting defaults (a preset's, from a preset's entry). Calendars, weather and media inputs follow
- * the household's defaults (P-HAK-17); every other input starts unbound.
+ * the household's defaults (P-HAK-17); every other input starts unbound, for `withStartingResources` to fill (HAK-665).
  */
 export function newWidget(entry: CatalogEntry, id: string = crypto.randomUUID()): DraftWidget {
   const settings: DraftWidget["settings"] = Object.fromEntries(Object.entries(entry.manifest.settings).map(([name, setting]) => [name, setting.default]))
@@ -183,19 +183,6 @@ export function newWidget(entry: CatalogEntry, id: string = crypto.randomUUID())
     bindings: Object.fromEntries(Object.entries(entry.manifest.inputs).map(([key, input]) =>
       [key, v1HouseholdFollows(input.capability) ? v1HouseholdBinding : null])),
   }
-}
-
-/**
- * Binds the inputs only Haku itself can fill (HAK-607), such as a display's Haku status, to its one resource for them:
- * there is nothing to choose. Without the resource, such as one still loading, the input stays unbound.
- */
-export function withHakuResources(widget: DraftWidget, entry: CatalogEntry, resources: readonly BindableLight[]): DraftWidget {
-  const found = Object.entries(entry.manifest.inputs).flatMap(([key, { capability }]) => {
-    const source = hakuCapabilities.has(capability) && !widget.bindings[key]
-      ? resources.find(item => item.capabilities.includes(capability) && item.availability !== "retired") : undefined
-    return source ? [[key, source.id]] : []
-  })
-  return found.length ? { ...widget, bindings: { ...widget.bindings, ...Object.fromEntries(found) } } : widget
 }
 
 /**

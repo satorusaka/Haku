@@ -1,7 +1,8 @@
 // The widgets about Haku itself (HAK-607) have one source each, so a new one starts bound to it.
 import { expect, it } from "vitest"
-import { newWidget, withHakuResources } from "./catalog"
+import { newWidget } from "./catalog"
 import { sampleCatalog } from "./sample"
+import { withStartingResources } from "./starting-resources"
 import type { BindableLight } from "./widget-inspector"
 import { categoryOf } from "./widget-picker"
 
@@ -11,13 +12,12 @@ const resource = (id: string, capability: string, availability: BindableLight["a
 const resources = [resource("lamp", "control.power.v1"), resource("status", "haku.status.v1"), resource("displays", "haku.displays.v1", "stale")]
 
 it("binds a new Haku widget to its only source", () => {
-  expect(withHakuResources(newWidget(entry("haku.server-status")), entry("haku.server-status"), resources).bindings).toEqual({ status: "status" })
-  expect(withHakuResources(newWidget(entry("haku.displays")), entry("haku.displays"), resources).bindings).toEqual({ health: "displays" })
+  expect(withStartingResources(newWidget(entry("haku.server-status")), entry("haku.server-status"), resources).bindings).toEqual({ status: "status" })
+  expect(withStartingResources(newWidget(entry("haku.displays")), entry("haku.displays"), resources).bindings).toEqual({ health: "displays" })
 })
 
-it("leaves other widgets, and one whose source hasn't loaded, to be set up", () => {
-  expect(withHakuResources(newWidget(entry("haku.switch")), entry("haku.switch"), resources).bindings).toEqual({ control: null })
-  expect(withHakuResources(newWidget(entry("haku.updates")), entry("haku.updates"), resources).bindings).toEqual({ updates: null })
+it("leaves one whose source hasn't loaded to be set up", () => {
+  expect(withStartingResources(newWidget(entry("haku.updates")), entry("haku.updates"), resources).bindings).toEqual({ updates: null })
 })
 
 it("lists them under Haku, and the sensor Status under Sensors", () => {

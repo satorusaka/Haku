@@ -30,6 +30,19 @@ export const { catalog, refresh } = defineRuntimeModule<{ address: string }>({
 
 A resource names its [capabilities](../reference/capabilities.md), and each report must match one. Keep a resource's `key` the same between runs, because widgets are bound to it. The [reference](../reference/modules.md) has the other fields, such as `order` for pickers and `partOf` for a part of a device.
 
+### The resource a new widget starts with
+
+A widget added in Studio takes its resource by itself when only one matches. When several do, mark the one most people want with `default: true`:
+
+```ts
+return [
+  { key: 'all', label: 'All services', capabilities: ['acme.status.overview.v1'], default: true },
+  ...groups.map(({ id, name }) => ({ key: id, label: name, capabilities: ['acme.status.overview.v1'] })),
+]
+```
+
+It works for capabilities your extension defines, not for standard ones such as `sensor.number.v1`. Mark one resource for each capability. With two defaults, such as two connections to the same service, Studio leaves the choice open. Widgets already on a page keep their resource.
+
 ## Handlers
 
 Export only the ones you need. Most need a line in `runtime` too.

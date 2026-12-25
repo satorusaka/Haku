@@ -47,6 +47,11 @@ export const providerResourceSchema = z.strictObject({
    * nearest first. Resources without one follow, by label.
    */
   order: z.int().min(0).max(providerMaxResources - 1).optional(),
+  /**
+   * The one new widgets start with (HAK-665), for the capabilities the provider's own extension defines: Uptime Kuma's
+   * whole server rather than one of its groups. It says nothing about a standard capability, which any integration can offer.
+   */
+  default: z.boolean().optional(),
 }).refine(resource => resource.partOf !== resource.key, { path: ['partOf'], message: 'A resource is not a part of itself.' })
 const resourceBatch = z.array(providerResourceSchema).max(providerBatchSize)
 
