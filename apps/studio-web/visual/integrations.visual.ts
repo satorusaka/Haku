@@ -1,9 +1,11 @@
+import { readFileSync } from "node:fs"
 import { expect, test, type Page, type TestInfo } from "@playwright/test"
-import homeAssistantManifest from "../../../extensions/home-assistant/haku-extension.json" with { type: "json" }
 import { homeAssistantId, integrationProviders } from "./integration-providers"
 
 /** What the Owner can choose. Its address and token are asked for when connecting. */
-const homeAssistantSettings = homeAssistantManifest.connection.settings.filter(({ key }) => key !== "url" && key !== "token")
+const homeAssistantSettings = (JSON.parse(readFileSync(new URL("../../../extensions/home-assistant/haku-extension.json", import.meta.url), "utf8")) as {
+  connection: { settings: { key: string }[] }
+}).connection.settings.filter(({ key }) => key !== "url" && key !== "token")
 
 const owner = { id: "00000000-0000-4000-8000-00000000000a", username: "kai", role: "owner", active: true, oidcLinked: false }
 const home = { id: "5b0c6a8e-1f2d-4c3b-9a7e-000000000001", name: "Home", archived: false }
