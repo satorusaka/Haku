@@ -5,6 +5,7 @@ import {
 import { keep } from './calendar-chip.ts'
 import { pageInset, pageLayouts, palette } from './clock-date.ts'
 import { complicationLines, places } from './complication-line.ts'
+import { upcoming } from './programme.ts'
 import { calendarRange, fullDay, moment } from './samples.ts'
 import { column, row, scaler } from './weather-pages.ts'
 
@@ -30,14 +31,15 @@ const chip = (r: Scale) => (item: Item) => modify(row({ align: 'stretch', justif
   padding({ horizontal: r(7), vertical: r(4) }), background('accentWash'), clip(r(7)), tone(item.color!, keep))
 const day = (r: Scale) => modify(dayTimeline(calendar.events, { item: block(r, true), brief: block(r, false), tall: r(50), chip: chip(r), size: r(12) }), frame('fill'))
 
+const begun = (item: Item) => ({ field: item.start!, after: clock.now, not: true })
 /** What is on now, then what comes next. */
 const upNext = (r: Scale, size: number) => modify(column({ align: 'stretch', justify: 'start' }, fitList(calendar.events, {
-  limit: 2, remainder: false, key: item => item.id, end: item => item.end, sortBy: item => item.start,
-  filter: (item, { phase }) => [{ field: item.allDay!, equals: false }, { field: phase, equals: 'later', not: true }],
+  limit: 2, remainder: false, key: item => item.id, end: item => item.end, sortBy: item => item.start, mark: upcoming,
+  filter: (item, { marked }) => [{ field: item.allDay!, equals: false }, { any: [begun(item), { field: marked, equals: true }] }],
   empty: level(text('Nothing coming up', 'label', { size: r(16) }), 'secondary'),
-  row: (item, { phase }) => column({ align: 'stretch' }, modify(row({ align: 'stretch', justify: 'start', gap: r(12) }, strip(item.color!, keep), column({ align: 'start', gap: r(3), fill: true },
-    when(row({ gap: r(4), justify: 'start' }, paint(text('Now, until', 'label', small(r)), 'accent'), paint(value(item.end!, { format: 'time', typography: small(r) }), 'accent')), { field: phase, equals: 'now' }),
-    when(row({ gap: r(4), justify: 'start' }, paint(text('Next, in', 'label', small(r)), 'accentSecondary'), paint(value(item.start!, { format: 'until', typography: small(r) }), 'accentSecondary')), { field: phase, equals: 'next' }),
+  row: (item, { marked }) => column({ align: 'stretch' }, modify(row({ align: 'stretch', justify: 'start', gap: r(12) }, strip(item.color!, keep), column({ align: 'start', gap: r(3), fill: true },
+    when(row({ gap: r(4), justify: 'start' }, paint(text('Now, until', 'label', small(r)), 'accent'), paint(value(item.end!, { format: 'time', typography: small(r) }), 'accent')), begun(item)),
+    when(row({ gap: r(4), justify: 'start' }, paint(text('Next, in', 'label', small(r)), 'accentSecondary'), paint(value(item.start!, { format: 'until', typography: small(r) }), 'accentSecondary')), { field: marked, equals: true }),
     name(item.title!, r(size)), optional(level(text(item.location!, 'label', { size: r(14), lines: 1 }), 'secondary')))), padding({ horizontal: 0, vertical: r(8) }))),
 })), frame({ height: r(size > 20 ? 172 : 158) }))
 
@@ -58,7 +60,7 @@ const portrait = (k: number) => {
     upNext(r, 20), day(r)) }
 }
 
-const timeline = widget('haku.day-timeline', '1.0.0', 'Day timeline', [calendar], pageLayouts(landscape, portrait), { label: textSetting('Name', 'Day timeline') }, palette, undefined, places(2))
+const timeline = widget('haku.day-timeline', '1.0.1', 'Day timeline', [calendar], pageLayouts(landscape, portrait), { label: textSetting('Name', 'Day timeline') }, palette, undefined, places(2))
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30).
 export default preview(timeline, { ...moment, reports: { calendar: calendarRange(fullDay) } })

@@ -43,6 +43,7 @@ export default widget('demo.tasks', '1.0.0', 'Tasks', [calendar], {
 | `sortBy`, `end` | Orders the rows, and drops those that are over |
 | `groupBy`, `heading` | Groups rows, usually by day, under a heading |
 | `filter`, `pin` | Keeps only some rows, or moves some to the top |
+| `mark` | Finds the first row that matches, such as what starts next |
 | `days` | Only the next few days |
 | `empty` | Shown when there are no rows |
 | `remainderNoun` | Names what is left: "3 more tasks". `remainder: false` leaves the line out |
@@ -51,10 +52,10 @@ export default widget('demo.tasks', '1.0.0', 'Tasks', [calendar], {
 
 ## Now and next
 
-With `end` and `sortBy` or `groupBy`, a list knows where each row is in time. `row`, `filter` and `pin` get it as a second argument: `phase` is `now` while the row is under way, `next` for what starts next, and otherwise `later`.
+Compare a row's times with `clock.now` to tell what is on. `mark` finds the first row that matches, in the list's order, and any at the same time. `row`, `filter` and `pin` get that as `marked` in their second argument.
 
 ```ts example="now-next" sizes="4x2"
-import { calendarInput, fitList, paint, stack, text, value, when, widget } from 'haku-sdk/widgets'
+import { calendarInput, clock, fitList, paint, stack, text, value, when, widget } from 'haku-sdk/widgets'
 
 const calendar = calendarInput('calendar', { span: 'upcoming', maxItems: 40 })
 
@@ -64,11 +65,12 @@ export default widget('demo.next', '1.0.0', 'Now and next', [calendar], {
     remainder: false,
     sortBy: item => item.start,
     end: item => item.end,
-    filter: (item, { phase }) => [{ field: phase, equals: 'later', not: true }],
+    mark: item => [{ field: item.allDay, equals: false }, { field: item.start, after: clock.now }],
+    filter: (item, { marked }) => [{ any: [{ field: item.start, after: clock.now, not: true }, { field: marked, equals: true }] }],
     empty: text('Nothing coming up', 'label'),
-    row: (item, { phase }) => stack({ axis: 'vertical', align: 'start', gap: 2 },
-      when(paint(text('Now', 'caption'), 'accent'), { field: phase, equals: 'now' }),
-      when(value(item.start, { format: 'until', level: 'secondary' }), { field: phase, equals: 'next' }),
+    row: (item, { marked }) => stack({ axis: 'vertical', align: 'start', gap: 2 },
+      when(paint(text('Now', 'caption'), 'accent'), { field: item.start, after: clock.now, not: true }),
+      when(value(item.start, { format: 'until', level: 'secondary' }), { field: marked, equals: true }),
       text(item.title, 'name', { lines: 1 })),
   }),
 })

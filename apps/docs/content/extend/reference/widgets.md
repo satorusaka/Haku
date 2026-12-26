@@ -250,6 +250,7 @@ The time and date where the household is, in its language and clock.
 | `minute` | The minutes as a number |
 | `minuteAngle` | The angle of the minute hand |
 | `secondAngle` | For the angle of a group with `sweep: 'second'` |
+| `now` | Now, to compare a time with in a condition |
 | `shortTime` | The time, such as 10:42 or 3:42 pm |
 | `hours` | The hour, such as 09 on a 24-hour clock or 9 on a 12-hour one |
 | `minutes` | The minutes, 00 to 59 |

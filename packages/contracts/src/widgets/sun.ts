@@ -44,7 +44,7 @@ export type WidgetHostSun = { nextRising: string | null; nextSetting: string | n
 /** One local day of a household's sun table: its sunrise and sunset instants, null where the sun doesn't rise or set. */
 export type WidgetSunDay = { date: string; rising: string | null; setting: string | null }
 
-const localDate = (at: number, timeZone: string) => {
+export const localDate = (at: number, timeZone: string) => {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(at)
   const part = (type: string) => parts.find(item => item.type === type)?.value ?? ''
   return part('year') + '-' + part('month') + '-' + part('day')

@@ -132,7 +132,7 @@ test('the clock scope has every clock and date field in the household zone, loca
   const at=Date.parse('2026-12-15T07:42:00Z')
   const gb=deriveSceneClock(at,'Asia/Singapore','en-GB','h23',1)
   assert.deepEqual({...gb,hourAngle:undefined,minuteAngle:undefined,secondAngle:undefined,week:undefined},{
-    hourAngle:undefined,minuteAngle:undefined,secondAngle:undefined,shortTime:'15:42',hour:15,pm:true,hours:'15',minutes:'42',
+    now:'2026-12-15T07:42:00.000Z',hourAngle:undefined,minuteAngle:undefined,secondAngle:undefined,shortTime:'15:42',hour:15,pm:true,hours:'15',minutes:'42',
     dayPeriod:'pm',h12:false,weekday:'Tue',weekdayLong:'Tuesday',weekdayIndex:1,day:15,month:12,monthShort:'Dec',
     monthLong:'December',year:2026,weekNumber:51,weeksInYear:53,dayOfYear:349,daysInYear:365,
     minute:42,minuteOfDay:942,words:'Just after twenty to four',wordsSentence:'It’s just after twenty to four',dateWords:'Tuesday, the fifteenth of December',daysInMonth:31,week:undefined,

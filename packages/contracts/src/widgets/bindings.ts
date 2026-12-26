@@ -1,4 +1,5 @@
-import type { WidgetExpr, WidgetNode, WidgetFieldPredicate, WidgetPredicate } from './types.ts'
+import type { WidgetExpr, WidgetNode, WidgetFieldPredicate, WidgetPredicate, WidgetRef } from './types.ts'
+import { localDate } from './sun.ts'
 
 export function readBinding(expr: WidgetExpr | undefined, scope: Record<string, unknown>): unknown {
   if (typeof expr !== 'object') return expr
@@ -24,7 +25,36 @@ function fieldMatches(condition: WidgetFieldPredicate, scope: Record<string, unk
     const holds = typeof actual === 'number' && typeof limit === 'number' && ('above' in condition ? actual > limit : actual < limit)
     return condition.not ? !holds : holds
   }
+  if ('after' in condition || 'before' in condition) {
+    const other = 'after' in condition ? condition.after : condition.before
+    const order = compareTimes(actual, readBinding(other, scope), zoneOf(condition.field, scope) ?? zoneOf(other, scope))
+    const holds = order !== undefined && ('after' in condition ? order > 0 : order < 0)
+    return condition.not ? !holds : holds
+  }
   return condition.not ? actual !== condition.equals : actual === condition.equals
+}
+
+const wholeDay = /^\d{4}-\d{2}-\d{2}$/
+
+/** The time zone a field's whole days are in: its report's own, such as a calendar's, or else the household's. */
+function zoneOf(field: WidgetRef, scope: Record<string, unknown>): string | undefined {
+  const alias = field.ref.split('.')[0]!
+  if (alias.startsWith('$') && alias !== '$item') return
+  const zoneIn = (value: unknown) => {
+    const zone = (value as { timeZone?: unknown } | null | undefined)?.timeZone
+    return typeof zone === 'string' ? zone : undefined
+  }
+  return (alias === '$item' ? zoneIn({ timeZone: scope.$zone }) : zoneIn(scope[alias])) ?? zoneIn(scope.$env)
+}
+
+/** Below 0 when `a` is earlier than `b`, above 0 when later, undefined when either is no time. A whole day is its midnight in `timeZone`. */
+function compareTimes(a: unknown, b: unknown, timeZone = 'UTC'): number | undefined {
+  if (typeof a !== 'string' || typeof b !== 'string') return
+  const from = Date.parse(a), to = Date.parse(b)
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return
+  if (wholeDay.test(a) === wholeDay.test(b)) return from - to
+  // A day has begun once the other time falls on it, so days compare without working out when midnight was.
+  try { return wholeDay.test(a) ? (a > localDate(to, timeZone) ? 1 : -1) : (b > localDate(from, timeZone) ? -1 : 1) } catch { return }
 }
 
 /**

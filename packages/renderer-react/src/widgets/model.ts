@@ -420,19 +420,20 @@ export function columnCount(width:number, minimum:number, gap:number, limit:numb
   return Math.max(1, Math.min(limit, Math.floor((width + gap) / (minimum + gap))))
 }
 
-/**
- * Where each row is in time (HAK-693): `now` while under way, `next` for whatever starts next (every row that starts then),
- * otherwise `later`. A row of whole days is `now` on its days and never `next`.
- */
-export function rowPhases(rows: [start: unknown, end: unknown][], env: WidgetEnvironment): ('now' | 'next' | 'later')[] {
-  const today = localDay(env.now,env)!
-  const starts = rows.map(([start]) => typeof start === 'string' && !civilDate.test(start) ? Date.parse(start) : NaN)
-  const next = Math.min(...starts.filter(start => start > env.now))
-  return rows.map(([start, end], i) => {
-    if (typeof start !== 'string' || typeof end !== 'string') return 'later'
-    if (civilDate.test(start)) return start <= today && today < end ? 'now' : 'later'
-    return starts[i]! <= env.now ? 'now' : starts[i] === next ? 'next' : 'later'
+type Timed = { sortDay: string | undefined; time: number }
+const byTime = (a: Timed, b: Timed) => (a.sortDay ?? '').localeCompare(b.sortDay ?? '') || a.time-b.time
+
+/** Gives each row `$list.marked` (HAK-705): true for the first one, in the list's order, that `mark` matches and any at the same time. */
+function marked(rows: Scope[], node: Extract<WidgetNode,{type:'fitList'}>, env: WidgetEnvironment): Scope[] {
+  const matching = rows.filter(row => conditionMatches(node.mark, row)).map(row => {
+    const stamp = read(node.sortBy ?? node.groupBy,row)
+    return { row, whole: typeof stamp === 'string' && civilDate.test(stamp),
+      sortDay: typeof stamp === 'string' ? localDay(stamp,env) : undefined, time: typeof stamp === 'string' ? Date.parse(stamp) : NaN }
   })
+  if (matching.every(item => Number.isFinite(item.time))) matching.sort(byTime)
+  const first = matching[0]
+  const chosen = new Set(matching.filter(item => item === first || item.time === first!.time && item.whole === first!.whole).map(item => item.row))
+  return rows.map(row => ({ ...row, $list: { ...(row.$list as Scope | undefined), marked: chosen.has(row) } }))
 }
 
 export function entries(node: Extract<WidgetNode,{type:'fitList'}>, scope: Scope, env: WidgetEnvironment) {
@@ -443,20 +444,20 @@ export function entries(node: Extract<WidgetNode,{type:'fitList'}>, scope: Scope
   const days = typeof node.days === 'number' ? node.days : read(node.days,scope)
   const until = typeof days === 'number' && Number.isInteger(days) && days > 0 ? addDays(today,days) : undefined
   const candidates = values.map(($item, $index): Scope => ({ ...scope, $item, $index })).filter(row => !node.where || read(node.where, row) === true)
-  const phases = node.end && (node.sortBy ?? node.groupBy) ? rowPhases(candidates.map(row => [read(node.sortBy ?? node.groupBy,row),read(node.end,row)]),env) : undefined
-  const rows = candidates.map((row, i): Scope => phases ? { ...row, $list: { ...(row.$list as Scope | undefined), phase: phases[i] } } : row)
+  const kept = candidates
     .filter(row => {
       if (!until) return true
       const stamp = read(node.sortBy ?? node.groupBy,row)
       const day = typeof stamp === 'string' ? localDay(stamp,env) : undefined
       return !day || day < until
     })
-    .filter(row => !node.filter || conditionMatches(node.filter, row))
     .filter(row => {
       if (!node.end) return true
       const end = String(read(node.end,row))
       return civilDate.test(end) ? end>today : Date.parse(end)>env.now
     })
+  const rows = (node.mark ? marked(kept,node,env) : kept)
+    .filter(row => !node.filter || conditionMatches(node.filter, row))
     .map(row => {
       const group = read(node.groupBy,row)
       const stamp = read(node.sortBy ?? node.groupBy,row)
@@ -469,9 +470,7 @@ export function entries(node: Extract<WidgetNode,{type:'fitList'}>, scope: Scope
         time:typeof stamp === 'string' ? Date.parse(stamp) : NaN,
       }
     })
-  if (rows.every(item => Number.isFinite(item.time))) {
-    rows.sort((a,b)=>(a.sortDay ?? '').localeCompare(b.sortDay ?? '') || a.time-b.time)
-  }
+  if (rows.every(item => Number.isFinite(item.time))) rows.sort(byTime)
   // Pinned rows (HAK-346) come first, each part keeping its order.
   // Pinned by an `among` list, they follow the list's order (HAK-388).
   const pinned = node.pin ? rows.filter(item => conditionMatches(node.pin, item.row))

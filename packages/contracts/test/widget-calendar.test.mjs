@@ -357,7 +357,7 @@ test('a day timeline covers its hours, lays overlaps side by side and clips to t
   assert.deepEqual(planDayTimeline([timed('noon', '2026-03-08T12:00:00-04:00', '2026-03-08T13:00:00-04:00')], Date.parse('2026-03-08T14:00:00Z'), ny).blocks[0].start, 720)
 })
 
-test('a day timeline needs a calendar range, and a row phase a start and an end (HAK-693)', () => {
+test('a day timeline needs a calendar range, and a marked row a list that marks (HAK-693, HAK-705)', () => {
   const ref = ref => ({ ref })
   const manifest = root => ({
     formatVersion: 1, kind: 'widget', key: 'test.day', release: '1.0.0', title: 'Day', settings: {},
@@ -369,7 +369,7 @@ test('a day timeline needs a calendar range, and a row phase a start and an end 
   assert.deepEqual(codes({ type: 'dayTimeline', source, item, brief: item, chip: item, hours: [7, 22] }), [])
   assert.notDeepEqual(codes({ type: 'dayTimeline', source, item, hours: [22, 7] }), [])
   assert.deepEqual(codes({ type: 'dayTimeline', source, item: { type: 'text', text: ref('$item.nothing') } }), ['FIELD_MISSING'])
-  const row = { type: 'text', text: ref('$list.phase') }, list = { type: 'fitList', source, limit: 4, row }
-  assert.deepEqual(codes({ ...list, end: ref('$item.end'), sortBy: ref('$item.start') }), [])
+  const row = { ...item, when: [{ field: ref('$list.marked'), equals: true }] }, list = { type: 'fitList', source, limit: 4, row }
+  assert.deepEqual(codes({ ...list, mark: [{ field: ref('$item.start'), after: ref('$clock.now') }] }), [])
   assert.notDeepEqual(codes({ ...list, sortBy: ref('$item.start') }), [])
 })

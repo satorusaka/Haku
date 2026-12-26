@@ -48,10 +48,16 @@ A widget without inputs is fine too, such as a clock.
 
 Anything else belongs in the module. Have it report the finished value.
 
-A condition is one of `equals`, `present`, `above`, `below`, `includes` or `among`. Add `not: true` to turn `equals`, `above`, `below` or `among` around. Several conditions must all hold, and `{ any: [...] }` holds when one does.
+A condition is one of `equals`, `present`, `above`, `below`, `after`, `before`, `includes` or `among`. Add `not: true` to turn any but `present` and `includes` around. Several conditions must all hold, and `{ any: [...] }` holds when one does.
 
 ```ts
 when(text('Low battery'), { field: battery.field('value'), below: 20 })
+```
+
+`after` and `before` compare two times, often with [`clock.now`](../reference/widgets.md), which moves on every minute. A whole day, such as `2026-12-26`, starts at midnight.
+
+```ts
+when(text('Overdue'), { field: task.field('due'), before: clock.now })
 ```
 
 ## Sizes

@@ -69,6 +69,8 @@ const fieldCondition = z.union([
   z.strictObject({field:ref,above:z.union([z.number(),ref]),not:z.boolean().optional()}),
   z.strictObject({field:ref,below:z.union([z.number(),ref]),not:z.boolean().optional()}),
   z.strictObject({field:ref,among:ref,not:z.boolean().optional()}),
+  z.strictObject({field:ref,after:ref,not:z.boolean().optional()}),
+  z.strictObject({field:ref,before:ref,not:z.boolean().optional()}),
 ])
 const conditions = z.array(z.union([fieldCondition, z.strictObject({any:z.array(fieldCondition).min(2).max(8)})])).max(8)
 const common = { when:conditions.optional(), modifiers:modifiers.optional(), priority: z.enum(['required', 'preferred', 'optional']).optional(), accent: z.boolean().optional(), redact: z.literal(false).optional() }
@@ -165,7 +167,7 @@ const node: z.ZodType<WidgetNode> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({
     ...common, type: z.literal('fitList'), source: ref, key: ref.optional(), limit: z.int().min(1).max(developmentEnvelope.items),
     row: node, groupBy: ref.optional(), where: ref.optional(), end: ref.optional(), heading: node.optional(), empty: node.optional(),
-    sortBy:ref.optional(), leading:node.optional(), emptyDay:node.optional(), remainderBy:ref.optional(), remainderTinted:z.literal('keep').optional(), remainderNoun:z.strictObject({one:title,other:title}).optional(), remainderSize:z.number().min(6).max(60).optional(), remainder:z.literal(false).optional(), pin:conditions.optional(), filter:conditions.optional(), overflow:z.enum(['scroll','page']).optional(),
+    sortBy:ref.optional(), leading:node.optional(), emptyDay:node.optional(), remainderBy:ref.optional(), remainderTinted:z.literal('keep').optional(), remainderNoun:z.strictObject({one:title,other:title}).optional(), remainderSize:z.number().min(6).max(60).optional(), remainder:z.literal(false).optional(), mark:conditions.optional(), pin:conditions.optional(), filter:conditions.optional(), overflow:z.enum(['scroll','page']).optional(),
     days:z.union([z.int().min(1).max(31),ref]).optional(),
   }),
 ]))

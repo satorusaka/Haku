@@ -255,7 +255,7 @@ true
 { accent, command, label, modifiers, priority, redact, style, type, when }
 { accent, content, lit, modifiers, priority, redact, ring, type, when }
 { accent, count, modifiers, priority, redact, type, when }
-{ accent, days, empty, emptyDay, end, filter, groupBy, heading, key, leading, limit, modifiers, overflow, pin, priority, redact, remainder, remainderBy, remainderNoun, remainderSize, remainderTinted, row, sortBy, source, type, when, where }
+{ accent, days, empty, emptyDay, end, filter, groupBy, heading, key, leading, limit, mark, modifiers, overflow, pin, priority, redact, remainder, remainderBy, remainderNoun, remainderSize, remainderTinted, row, sortBy, source, type, when, where }
 { accent, filled, label, level, modifiers, name, paint, priority, redact, size, spin, transition, type, when }
 { accent, from, max, min, modifiers, priority, redact, to, type, when }
 { accent, index, modifiers, priority, redact, tinted, type, when }
@@ -271,6 +271,7 @@ true
 { action, arg, icon, kind, label, policy, value, when }
 { action, arg, value }
 { action, arg, when }
+{ after, field, not }
 { align, fill, gap, justify }
 { align, max, min, op, vertical }
 { all, horizontal, op, vertical }
@@ -285,6 +286,7 @@ true
 { axis, label, labelAlign, paint, type, value }
 { baseline, cornerRadius, currentDot, dividers, emphasis, future, paint, source, squareBase, track, type, width, x, x2, y, y2 }
 { baseline, curve, gaps, paint, source, type, x, y }
+{ before, field, not }
 { below, field, not }
 { blur, children, clip, opacity, rotate, shadow, sweep, transforms, transition, type }
 { body, count, max, type }

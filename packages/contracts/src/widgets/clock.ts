@@ -4,7 +4,7 @@
  * change: a widget that reads only `midnight` fields is re-rendered once a day, at local midnight.
  * `scene` fields only make sense inside a scene (hand angles); every other field also works in text, values and `when`.
  */
-export type WidgetClockFieldType = 'string' | 'integer' | 'number' | 'boolean'
+export type WidgetClockFieldType = 'string' | 'integer' | 'number' | 'boolean' | 'instant'
 type Scalar = { type: WidgetClockFieldType; minimum?: number; maximum?: number }
 export type WidgetClockField = (Scalar | { type: 'array'; items: Readonly<Record<string, Scalar>>; length: number }) & { cadence: 'minute' | 'midnight'; scene?: true }
 
@@ -37,6 +37,8 @@ export const widgetClockFields = {
   minuteAngle: { type: 'number', cadence: 'minute', scene: true },
   /** Second hand angle; only as the pivot angle of a group with `sweep: 'second'`. */
   secondAngle: { type: 'number', cadence: 'minute', scene: true },
+  /** Now as an instant, to compare a time with in a condition (HAK-705). */
+  now: { type: 'instant', cadence: 'minute' },
   /** The time as the household shows it, such as 10:42 or 3:42 pm. */
   shortTime: { type: 'string', cadence: 'minute' },
   /** The hour as the household shows it: two digits on a 24-hour clock (09), no leading zero on a 12-hour clock (9). */

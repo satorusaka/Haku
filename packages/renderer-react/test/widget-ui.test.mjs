@@ -232,7 +232,7 @@ test('a fitted list with days keeps only rows in the next N days, ongoing ones a
   assert.deepEqual(shown(undefined), [0,1,2,3,4])
 })
 
-test('rows know what is on now and what comes next, also under a filter (HAK-693)', () => {
+test('rows know what has begun and which one comes next, also under a filter (HAK-705)', () => {
   // Midnight on Sunday 13 December in Singapore.
   const at = (time, day = '13') => `2026-12-${day}T${time}:00+08:00`
   const items = [
@@ -240,10 +240,20 @@ test('rows know what is on now and what comes next, also under a filter (HAK-693
     { start:at('09:00'), end:at('10:00') }, { start:at('09:00'), end:at('09:30') }, { start:at('11:00'), end:at('12:00') },
   ]
   const list = { source:ref('items'), end:ref('$item.end'), sortBy:ref('$item.start') }
-  const phases = node => Object.fromEntries(entries(node,{items},env).map(({row}) => [row.$index,row.$list?.phase]))
-  assert.deepEqual(phases(list), { 0:'now', 1:'now', 2:'later', 3:'next', 4:'next', 5:'later' })
-  assert.deepEqual(phases({ ...list, filter:[{ field:ref('$list.phase'), equals:'next' }] }), { 3:'next', 4:'next' })
-  assert.deepEqual(phases({ source:ref('items'), sortBy:ref('$item.start') })[3], undefined)
+  const now = { now:new Date(env.now).toISOString() }
+  const begun = { field:ref('$item.start'), after:ref('$clock.now'), not:true }
+  const next = [{ field:ref('$item.start'), after:ref('$clock.now') }]
+  const at0 = { items, $clock:now, $env:env }
+  const shown = node => entries(node,at0,env).map(({row}) => row.$index)
+  assert.deepEqual(shown({ ...list, filter:[begun] }), [0,1])
+  const marks = node => Object.fromEntries(entries(node,at0,env).map(({row}) => [row.$index,row.$list?.marked]))
+  // Every row that starts with the first one is marked, and a whole day counts as its midnight.
+  assert.deepEqual(marks({ ...list, mark:next }), { 0:false, 1:false, 2:false, 3:true, 4:true, 5:false })
+  assert.deepEqual(marks({ ...list, mark:next, filter:[{ field:ref('$list.marked'), equals:true }] }), { 3:true, 4:true })
+  // Without an order the list's first match is the one, and a list that marks nothing says nothing.
+  assert.deepEqual(marks({ source:ref('items'), mark:next }), { 0:false, 1:false, 2:true, 3:false, 4:false, 5:false })
+  assert.equal(marks(list)[3], undefined)
+  assert.deepEqual(entries({ ...list, mark:[{ field:ref('$item.start'), before:ref('$item.start') }] },at0,env).map(({row}) => row.$list.marked), Array(6).fill(false))
 })
 
 test('a wait in words counts hours and minutes, then days (HAK-693)', () => {
