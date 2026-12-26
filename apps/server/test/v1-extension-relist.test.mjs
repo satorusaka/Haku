@@ -147,7 +147,7 @@ test('a list can sit under a name with dots in it', () => {
   assert.equal(read({ result: {} }, 'result.sensor.power').total, 0)
 })
 
-test('a service can take a sign-in or a key, so the key may be left out', () => {
+test('a key may be left out, beside a sign-in or for an extension that also works without one', () => {
   const manifest = (required, oauth) => v1ExtensionManifestSchema.safeParse({
     formatVersion: 1, id: 'example.home', title: 'Home', repository: 'example/home', version: '1.0.0', compatibility: { serverMajor: 1 }, widgets: [],
     connection: { settings: [{ key: 'url', label: 'Address' }, { key: 'token', label: 'Token', secret: true, required }], apiKey: { setting: 'token' } },
@@ -158,7 +158,7 @@ test('a service can take a sign-in or a key, so the key may be left out', () => 
   })
   assert.equal(manifest(false, true).success, true, JSON.stringify(manifest(false, true).error?.issues))
   assert.equal(manifest(true, false).success, true)
-  assert.match(manifest(false, false).error.issues[0].message, /required secret/)
+  assert.equal(manifest(false, false).success, true)
 })
 
 test('an extension can see whether the Owner filled in a secret, without reading it', async t => {

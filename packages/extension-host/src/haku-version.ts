@@ -35,6 +35,8 @@ export const hakuFeatures: HakuFeature[] = [
     used: ({ widgets }) => widgets.some(widget => Object.values(widget.inputs).some(input => input.settings)) },
   { since: '0.2.1', name: 'More than 8 widgets or capabilities',
     used: ({ manifest }) => Math.max(manifest.widgets.length, manifest.capabilities?.length ?? 0) > 8 },
+  { since: '0.2.1', name: 'An API key that can be left out',
+    used: ({ manifest }) => !manifest.runtime?.oauth && !!manifest.connection?.settings?.some(setting => setting.key === manifest.connection!.apiKey?.setting && !setting.required) },
   { since: '0.2.1', name: 'A connection setting longer than 512 characters',
     used: ({ manifest }) => !!manifest.connection?.settings?.some(setting => setting.maxLength > 512) },
 ]

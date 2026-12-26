@@ -30,11 +30,13 @@ export function CreateKeyLink({ provider, values }: { provider: Provider; values
 }
 
 /** Asks for a new key and saves it at once: Haku tries it first and keeps the old one when it is refused. */
-export function ApiKeyDialog({ integration, provider, values, changes = {}, phone, open, onOpenChange, onSaved, finalFocus }: {
+export function ApiKeyDialog({ integration, provider, values, isSet = true, changes = {}, phone, open, onOpenChange, onSaved, finalFocus }: {
   integration: Integration
   provider: IntegrationProvider
   /** The plain settings as the Owner has them on screen, for the page that creates a key. */
   values: Record<string, string>
+  /** Whether there is a key to replace. An optional one may not be filled in yet. */
+  isSet?: boolean
   /** Unsaved addresses to save with the key, so it is tried where it will be used. */
   changes?: Record<string, string>
   phone: boolean
@@ -62,11 +64,11 @@ export function ApiKeyDialog({ integration, provider, values, changes = {}, phon
   }
 
   return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!save.isPending) onOpenChange(next) }}
-    onOpenChangeComplete={next => { if (!next) { setTyped(""); save.reset() } }} title="Replace key" description={setting.help ?? ""}
+    onOpenChangeComplete={next => { if (!next) { setTyped(""); save.reset() } }} title={isSet ? "Replace key" : "Add key"} description={setting.help ?? ""}
     initialFocus={input} finalFocus={finalFocus}
     footer={<>
       <Button variant="ghost" disabled={save.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
-      <Button type="submit" form={formId} disabled={!key} loading={save.isPending}>Replace key</Button>
+      <Button type="submit" form={formId} disabled={!key} loading={save.isPending}>{isSet ? "Replace key" : "Add key"}</Button>
     </>}>
     <form id={formId} onSubmit={submit} noValidate>
       <Field invalid={Boolean(problem)}>

@@ -181,7 +181,7 @@ For a service that signs apps in with a key the Owner creates, such as Immich (H
 }
 ```
 
-- `setting` is a secret setting with a `sendTo`. It is required, unless the extension also has a sign-in. The module still gets only a handle, `ctx.secret('apiKey')`.
+- `setting` is a secret setting with a `sendTo`. It may be optional (`required: false`) when the extension also has a sign-in, or works without the key: Studio then offers to add one on the Settings tab. The module still gets only a handle, `ctx.secret('apiKey')`.
 - `create` is optional: the page where the Owner creates a key. Studio links to it as **Create a key in** your extension's title. Give `{ "url": "https://…" }` for a page on the web, or the address setting and a `path` for a page on the Owner's own server. That link shows once the address is filled in. An address typed without a scheme takes the first of `http` and `https` in that device's `protocols`, as the module's requests do.
 
 In the module, check the key in `catalog`, and throw `ctx.keyRejected(reason)` when the service refuses it:

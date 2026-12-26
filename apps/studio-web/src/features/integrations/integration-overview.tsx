@@ -92,7 +92,7 @@ function UsedOn({ id }: { id: string }) {
 function Connection({ integration, provider }: { integration: Integration; provider: IntegrationProvider | undefined }) {
   const connection = useIntegrationConnection(integration)
   const { data } = connection
-  const signIn = data?.signedIn !== undefined ? data.signedIn ? `Signed in with ${provider?.title}` : provider?.token?.label ?? "Token" : provider?.apiKey ? "API key" : null
+  const signIn = data?.signedIn !== undefined ? data.signedIn ? `Signed in with ${provider?.title}` : provider?.token?.label ?? "Token" : provider?.settings.some(setting => setting.key === provider.apiKey?.setting && setting.required) ? "API key" : null
   return <SideSection title="Connection"><Facts>
     {/* A provider that runs on the Haku server has no address of its own. */}
     {provider?.address && <Fact label="Address" mono>{data ? data.endpoint || "Not set" : connection.isError ? "Unavailable" : <TextSkeleton className="w-40" />}</Fact>}

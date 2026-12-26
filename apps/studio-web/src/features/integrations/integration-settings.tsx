@@ -132,6 +132,7 @@ export function IntegrationSettings({ integration, declared, title, provider, sa
       const on = shown.filter(setting => currentValue(setting, draft, saved) === "true").length
       return <RuledSection key={block.title} title={block.title} columns={toggles} detail={toggles ? on === shown.length ? "All on" : `${on} of ${shown.length} on` : undefined}>
         {shown.map(setting => setting.key === provider.apiKey?.setting ? <ApiKeyRow key={setting.key} integration={integration} setting={setting}
+          isSet={isSet(saved?.[setting.key]) || setting.required}
           provider={provider} phone={phone} values={Object.fromEntries(declared.filter(item => !item.secret).map(item => [item.key, currentValue(item, draft, saved)]))}
           changes={Object.fromEntries(addresses.filter(key => key in draft).map(key => [key, draft[key]!.trim()]))}
           onSaved={() => setDraft(current => Object.fromEntries(Object.entries(current).filter(([key]) => !addresses.includes(key))))} />
@@ -154,6 +155,9 @@ export function IntegrationSettings({ integration, declared, title, provider, sa
   </div>
 }
 
+/** Whether a secret is filled in, the only thing Studio hears about it. */
+const isSet = (stored: SavedConnectionSettings[string] | undefined) => Boolean(stored && "set" in stored && stored.set)
+
 function SettingRow({ setting, value, edited, stored, provider, phone, onChange }: {
   setting: ConnectionSetting
   value: string
@@ -164,7 +168,7 @@ function SettingRow({ setting, value, edited, stored, provider, phone, onChange 
   onChange: (value: string) => void
 }) {
   const type = connectionSettingType(setting)
-  if (setting.secret) return <SecretRow setting={setting} isSet={Boolean(stored && "set" in stored && stored.set)} replaced={edited}
+  if (setting.secret) return <SecretRow setting={setting} isSet={isSet(stored)} replaced={edited}
     phone={phone} onChange={onChange} />
   if (type === "location") return <LocationRow setting={setting} value={value} phone={phone} onChange={onChange} />
   if (type === "toggle") return <SettingsRow icon={setting.icon ?? ToggleOnIcon} label={setting.label} note={setting.help}>
@@ -181,8 +185,8 @@ function SettingRow({ setting, value, edited, stored, provider, phone, onChange 
 }
 
 /** The API key the connection signs in with: a new one is tried and saved from its dialog. */
-function ApiKeyRow({ integration, setting, provider, values, changes, phone, onSaved }: {
-  integration: Integration; setting: ConnectionSetting; provider: IntegrationProvider; values: Record<string, string>; changes: Record<string, string>
+function ApiKeyRow({ integration, setting, isSet, provider, values, changes, phone, onSaved }: {
+  integration: Integration; setting: ConnectionSetting; isSet: boolean; provider: IntegrationProvider; values: Record<string, string>; changes: Record<string, string>
   phone: boolean; onSaved: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -190,10 +194,10 @@ function ApiKeyRow({ integration, setting, provider, values, changes, phone, onS
   const refused = integration.status === "invalidCredentials"
   return <SettingsRow icon={setting.icon ?? Key01Icon} label={setting.label} note={setting.help}>
     <div className="flex items-center gap-2">
-      <StatusBadge tone={refused ? "danger" : "positive"}>{refused ? "Not working" : "Set"}</StatusBadge>
-      <Button ref={button} variant="outline" size="sm" onClick={() => setOpen(true)}>Replace…</Button>
+      <StatusBadge tone={refused ? "danger" : isSet ? "positive" : "neutral"}>{refused ? "Not working" : isSet ? "Set" : "Not set"}</StatusBadge>
+      <Button ref={button} variant="outline" size="sm" onClick={() => setOpen(true)}>{isSet ? "Replace…" : "Add…"}</Button>
     </div>
-    <ApiKeyDialog integration={integration} provider={provider} values={values} changes={changes} phone={phone} open={open} onOpenChange={setOpen}
+    <ApiKeyDialog integration={integration} provider={provider} values={values} isSet={isSet} changes={changes} phone={phone} open={open} onOpenChange={setOpen}
       onSaved={onSaved} finalFocus={() => button.current} />
   </SettingsRow>
 }
