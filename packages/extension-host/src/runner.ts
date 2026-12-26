@@ -171,7 +171,7 @@ globalThis.__ctx = ctx;
 globalThis.__call = async (name, args, data) => {
   callData = JSON.parse(data);
   const module = globalThis.__module;
-  const handler = module && module[name];
+  const handler = name.split('.').reduce((at, key) => at == null ? undefined : at[key], module);
   if (typeof handler !== 'function') throw new Error('The module has no ' + name + ' handler');
   let parsed = JSON.parse(args);
   if (name === 'message') parsed = [parsed[0].map(event => {

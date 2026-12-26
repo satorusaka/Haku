@@ -121,7 +121,7 @@ function DeviceSignIn({ phone, integration, provider, started, open, onOpenChang
   const current = status.data?.device?.userCode === started.userCode ? status.data.device : started
   const signedIn = current.status === "signed-in"
   const ended = current.status === "denied" || current.status === "expired" || current.status === "failed"
-  const site = current.verificationUri.replace(/^https:\/\//, "")
+  const site = current.verificationUri.replace(/^https?:\/\//, "")
   async function copy() {
     try {
       await navigator.clipboard.writeText(current.userCode)
@@ -155,7 +155,7 @@ function DeviceSignIn({ phone, integration, provider, started, open, onOpenChang
     {ended && <Alert variant="warning"><StudioIcon icon={AlertCircleIcon} aria-hidden />
       <AlertTitle>{current.status === "denied" ? `${provider} sign-in was cancelled` : current.status === "expired" ? "The code expired"
         : `${provider} refused the sign-in${current.problem ? ` (${current.problem})` : ""}`}</AlertTitle>
-      <AlertDescription>{current.status === "failed" ? "Check the client ID and secret in Settings, then get a new code." : "Get a new code to try again."}</AlertDescription>
+      <AlertDescription>{current.problem?.includes("client") ? "Check the client ID and secret in Settings, then get a new code." : "Get a new code to try again."}</AlertDescription>
     </Alert>}
   </ResponsiveOverlay>
 }

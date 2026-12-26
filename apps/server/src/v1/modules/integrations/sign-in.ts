@@ -25,6 +25,8 @@ export type DeviceStrategy<T> = {
   start(): Promise<{ deviceCode: string; userCode: string; verificationUri: string; verificationUriComplete: string | null; expiresAt: number; intervalMs: number }>
   poll(deviceCode: string): Promise<T | 'pending' | 'slow-down'>
   keep(result: T): Promise<void>
+  /** Called once, when the sign-in is over however it ended. */
+  close?(): void
 }
 
 type Waiting = PendingSignIn & { ownerId: string; verifier: string; expiresAt: number }
@@ -83,7 +85,12 @@ export function createSignInCoordinator({ now = Date.now, ttlMs = 10 * 60_000, l
       const active = [...devices.values()].filter(entry => entry.status === 'waiting').length
       if (!devices.has(integrationId) && active >= limit) throw new V1Problem(429, 'TOO_MANY_SIGN_INS', 'Too Many Requests')
       devices.get(integrationId)?.stop.abort()
-      const started = await strategy.start()
+      let started
+      try { started = await strategy.start() }
+      catch (error) {
+        strategy.close?.()
+        throw error
+      }
       const stop = new AbortController()
       const entry: Device = {
         userCode: started.userCode, verificationUri: started.verificationUri, verificationUriComplete: started.verificationUriComplete,
@@ -113,7 +120,7 @@ export function createSignInCoordinator({ now = Date.now, ttlMs = 10 * 60_000, l
             return
           }
         }
-      })()
+      })().finally(() => strategy.close?.())
       return present(entry)
     },
     /** The device sign-in waiting for this connection's Owner, or the last one's outcome. */

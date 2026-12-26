@@ -26,6 +26,8 @@ jobs:
         run: |
           test "$GITHUB_REF_NAME" = "haku-sdk-v$(node -p "require('./packages/sdk/package.json').version")"
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Take the version's notes from packages/sdk/CHANGELOG.md
+        run: node packages/sdk/scripts/release-notes.mjs "${GITHUB_REF_NAME#haku-sdk-v}" > "$RUNNER_TEMP/notes.md"
       - run: npm ci
       - run: node packages/sdk/scripts/pack.mjs "$RUNNER_TEMP/haku-sdk"
       - run: node packages/sdk/scripts/try-package.mjs "$RUNNER_TEMP"/haku-sdk/*.tgz
@@ -37,6 +39,6 @@ jobs:
             exit 0
           fi
           npm publish "$RUNNER_TEMP"/haku-sdk/*.tgz
-      - run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --latest=false --verify-tag --generate-notes
+      - run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --latest=false --verify-tag --notes-file "$RUNNER_TEMP/notes.md"
         env:
           GH_TOKEN: ${{ github.token }}

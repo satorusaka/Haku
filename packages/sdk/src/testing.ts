@@ -5,12 +5,13 @@ import { readAddresses } from '@haku/contracts'
 import type { PhotoImage, PhotoPick, V2CapabilityContract } from '@haku/contracts'
 import { standardRegistry } from '@haku/contracts/widgets'
 import type { CalendarRangeReport, HistoryReport, HistoryRequest } from '@haku/contracts/widgets'
-import { askAddressCheck, askCalendar, askHistory, checkCatalog, checkReports } from '@haku/extension-host/check'
+import { askAddressCheck, askCalendar, askHistory, askSignInCode, askSignInToken, checkCatalog, checkReports } from '@haku/extension-host/check'
 import type { Checked } from '@haku/extension-host/check'
 import { eventsForCall } from '@haku/extension-host/connections'
 import type { ConnectionEvent } from '@haku/extension-host/connections'
 import type { RaisedEvent } from '@haku/extension-host/events'
 import { startRunner } from '@haku/extension-host/host'
+import type { Runner } from '@haku/extension-host/host'
 import { defaultRunnerLimits, keysPerCall } from '@haku/extension-host/protocol'
 import type { RunnerHandler, RunnerLimits } from '@haku/extension-host/protocol'
 import { PhotoSourceError, householdDate, readPhotoPage, resolvePhotos } from '@haku/extension-host/photos'
@@ -124,7 +125,8 @@ export async function startModule(options: StartModuleOptions = {}) {
     code: release.module, runtime, values, household: options.household ?? null, timeZone, store,
     limits: { ...defaultRunnerLimits, ...options.limits }, now: () => time,
     oauth: { state: options.signedIn === undefined ? null
-      : { accessToken: options.signedIn, refreshToken: 'test', expiresAt: Number.MAX_SAFE_INTEGER, signedInAt: new Date(time).toISOString(), clientId: 'https://haku.test/' }, save: async () => {} },
+      : { accessToken: options.signedIn, signedInAt: new Date(time).toISOString(), clientId: 'https://haku.test/',
+        ...runtime.oauth?.flow === 'module' ? {} : { refreshToken: 'test', expiresAt: Number.MAX_SAFE_INTEGER } }, save: async () => {} },
     onLog: (level, message) => { logs.push({ level, message }) },
     events: { raise: event => { events.set(event.id, event); return undefined }, resolve: id => { events.delete(id) } },
     // Names resolve to a made-up address that passes the checks: public for a declared host or an https link, local for the rest.
@@ -160,6 +162,13 @@ export async function startModule(options: StartModuleOptions = {}) {
   function whole<T extends { problems: string[] }>(handler: string, read: T) {
     if (read.problems.length) throw new ModuleError(read.problems.map(problem => `${handler}: Haku would leave out ${problem}`).join('\n'))
     return read
+  }
+  async function signInStep<T>(handler: RunnerHandler, ask: (runner: Pick<Runner, 'call'>) => Promise<{ answer?: T; error?: string; cpuMs: number; wallMs: number }>) {
+    if (runtime!.oauth?.flow !== 'module') throw new ModuleError(`${handler}: declare oauth.flow 'module' for Haku to call it.`)
+    const { answer, error, cpuMs, wallMs } = await ask(runner)
+    calls.push({ handler, cpuMs, wallMs })
+    if (answer === undefined) throw new ModuleError(`${handler}: ${error}`)
+    return answer
   }
   const today = () => householdDate(timeZone, time)
   async function photoPage(handler: 'browse' | 'search', args: Record<string, unknown>) {
@@ -227,6 +236,15 @@ export async function startModule(options: StartModuleOptions = {}) {
       } }, { key: setting, id })
       if ('problem' in answer) throw new ModuleError(`check: ${answer.problem}`)
       return answer
+    },
+    /** The steps of a sign-in with `oauth.flow: 'module'`. Throws when Haku would refuse an answer. */
+    signIn: {
+      /** Asks for a code, as when the Owner signs in. */
+      start: () => signInStep('signIn.start', askSignInCode),
+      /** Asks once whether they approved it, with the `state` that `start` returned. */
+      poll: (state: unknown) => signInStep('signIn.poll', runner => askSignInToken(runner, state)),
+      /** Signs out. Start the module with `signedIn`. */
+      async end() { await call('signIn.end', []) },
     },
     /** The photos the module offers with `runtime.photos`, read as Haku reads them. */
     photos: {

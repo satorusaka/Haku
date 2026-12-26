@@ -13,7 +13,7 @@ Widgets say **what kind** of change happens, and the host decides **how** it mov
 
 In the SDK:
 
-* `snap(node)` sets `transition: 'none'` on a value, icon or text. Use it for content that changes every second, such as a running timer.
+* `snap(node)` sets `transition: 'none'` on a value, icon or text. Use it for content that shouldn't draw the eye as it changes, such as a running timer.
 * `glide(mark)` sets `transition: 'move'` on a scene mark, or on a repeat's body.
 * `value(...)` and `chart(...)` take `transition` and `reveal` as options.
 
@@ -33,7 +33,7 @@ Tokens on `.hw` are the only source of timing:
 * `--hw-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)` for things moving on screen;
 * `--hw-dur-quick` (150 ms), `--hw-dur-base` (220 ms), `--hw-dur-move` (280 ms) and `--hw-dur-turn` (420 ms, for a list's page).
 
-Scene glides, page turns, and the timers that clear chart motion once it ends, run in JavaScript, so `motion-tokens.ts` copies `--hw-dur-move`, `--hw-dur-reveal`, `--hw-dur-turn`, `--hw-ease-out` and `--hw-ease-in-out`. `test/motion-tokens.test.mjs` fails if a token and its copy drift apart, so change both together.
+Rolling digits, scene glides, page turns, and the timers that clear chart motion once it ends, run in JavaScript, so `motion-tokens.ts` copies `--hw-dur-quick`, `--hw-dur-base`, `--hw-dur-move`, `--hw-dur-reveal`, `--hw-dur-turn`, `--hw-ease-out` and `--hw-ease-in-out`. `test/motion-tokens.test.mjs` fails if a token and its copy drift apart, so change both together.
 
 Nothing uses ease-in. Only `transform` and `opacity` animate, plus `stroke-dashoffset` in SVG. Motion only ever bridges a change: the first render is static, so pinned previews and visual baselines stay deterministic.
 
@@ -47,11 +47,12 @@ Nothing uses ease-in. Only `transform` and `opacity` animate, plus `stroke-dasho
 
 * The outgoing digit is drawn from a `data-char` attribute by CSS. The element's text content is always just the new value, and assistive technology never reads the old one.
 * After an animation ends, the node renders as plain content again. A change in a hidden element ends itself after 1 s.
-* A change that lands while the node is still animating, or within **1.5 s** of its previous change, snaps. Content that changes about once a second or faster never moves, and nothing restarts from the old glyph. `snap()` is still the explicit way to opt out.
+* A **number** follows every change, however quick (HAK-702). A change mid-roll carries on from where each digit is, passes the values between and settles on the last one; a change the other way turns round. Taps on a stepper and a live reading flip the same way, and so do the stepper numbers in the More drawer. Under reduced motion a number that changes again within 1.5 s snaps.
+* An **icon** or **text** that changes while it is still animating, or within **1.5 s** of its previous change, snaps, so nothing restarts from the old glyph. `snap()` is the explicit way to opt out, for numbers too.
 * A node removed mid-change gives its budget slot back.
 * A swapping icon sits in one wrapper that stays the same element before, during and after a swap and carries its `data-path` and `data-priority`. Fitting sees one element per icon, and an optional icon hidden to fit stays hidden after a swap.
 * At most **24 elements** animate at once in one tile. Any change past that snaps.
-* `packages/renderer-react/visual/widget-motion.mjs`, run by `dev/widgets/verify.mjs`, checks each level, that the width holds, the direction, settling back to plain content, interrupted and frequent changes snapping, and the budget, including its release on unmount, and that an icon hidden by fitting stays hidden through a swap.
+* `packages/renderer-react/visual/widget-motion.mjs`, run by `dev/widgets/verify.mjs`, checks each level, that the width holds, the direction, settling back to plain content, numbers flipping through quick changes, interrupted icons and text snapping, and the budget, including its release on unmount, and that an icon hidden by fitting stays hidden through a swap.
 
 
 ## Page turns (HAK-674)
@@ -71,7 +72,7 @@ A scene mark with `transition: 'move'` (use `glide(mark)`) eases the **numbers i
 
 * Glides happen in number space, not in drawn output. A ring whose sweep is `mapClamp(value, …)` glides along the arc, and a group rotated by a value turns instead of shearing through a matrix blend. Everything inside a gliding group glides with it, once.
 * A change mid-glide retargets from the current position at the speed the mark is moving, then settles on the new value, so nothing jumps or stops dead. It never passes the values it was heading between.
-* A change to a mark at rest within **1.5 s** of its previous change snaps, as values and charts do, so a live reading doesn't keep the tile moving.
+* A mark follows every report, however soon after the last, as numbers do.
 * Clock angles (`$clock.*Angle`) take the short way round: 354° to 0° is a 6° step forward, never a turn backwards.
 * `$index` and `$scene.*` never glide, so resizing a tile does not animate.
 * A live sweeping hand keeps its CSS sweep; `move` only matters when its time is pinned, such as in Studio.
@@ -97,7 +98,7 @@ In the examples:
 
 * A reveal plays once per mount and never on a data update. It survives the relayouts that follow mounting, such as fonts loading.
 * A resize redraws without motion. Bars that only shifted along a sliding window don't animate; only bars whose value changed do.
-* Updates inside the 1.5 s quiet gap snap, as with values.
+* Updates inside the 1.5 s quiet gap snap, as with icons and text.
 * A chart in motion holds one slot of the tile's 24-element budget.
 * Legend text is SVG, so it fades rather than rolling its digits.
 

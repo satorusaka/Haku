@@ -118,14 +118,14 @@ Keys marked * are needed. [Settings and secrets](../modules/settings.md) and [Re
 | Key | Type | |
 | --- | --- | --- |
 | `provider` * | `string` | Its name, such as `Spotify` |
-| `flow` | `'code' \| 'device' \| 'plex'` | `code` sends the Owner to the service and back. `device` shows a code to enter there, and `plex` does the same with Plex. `code` unless you say |
+| `flow` | `'code' \| 'module' \| 'device'` | `code` sends the Owner to the service and back. `device` shows a code to enter there, and `module` a code your module asks for. `code` unless you say |
 | `address` | `string` | For a service the Owner runs: the setting with its address. The URLs are then paths on it |
 | `authorizeUrl` | `string` | Where the Owner signs in, for `code` |
-| `deviceUrl` | `string` | Where Haku gets the code, for `device` and `plex` |
-| `tokenUrl` * | `string` | Where Haku gets tokens. Its host must be in `network` |
+| `deviceUrl` | `string` | Where Haku gets the code, for `device` |
+| `tokenUrl` | `string` | Where Haku gets tokens. Its host must be in `network`. Not for `module` |
 | `revokeUrl` | `string` | Where Haku ends a sign-in |
 | `scopes` | `string[]` | What to ask for |
-| `clientId` * | `string` | The setting with the client ID, or `haku:address` for a service that knows apps by their address |
+| `clientId` | `string` | The setting with the client ID, or `haku:address` for a service that knows apps by their address. Not for `module` |
 | `clientSecret` | `string` | The secret setting with the client secret |
 | `clientAuth` | `'body' \| 'basic'` | How the token URL takes them. `basic` unless you say |
 | `authorizeParams` | `Record<string, string>` | More to send when signing in |

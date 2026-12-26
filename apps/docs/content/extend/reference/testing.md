@@ -36,6 +36,7 @@ Builds the module and starts it in the sandbox Haku uses, with the same checks a
 | `invoke(request: { key: string; capability: string; action: string; args?: Record<string, unknown> })` |  | Sends an action, as when someone taps a control |
 | `search(setting: string, query?: string)` |  | Searches a `choices` setting, as the Owner types |
 | `check(setting: string, id: string)` |  | Asks the module what a link in an `addresses` setting is, as when the Owner pastes it |
+| `signIn` | `{ start: () => Promise<SignInCode>; poll: (state: unknown) => Promise<{ token: string } \| 'waiting' \| 'denied' \| 'expired'>; end(): Promise<void> }` | The steps of a sign-in with `flow: 'module'`: `start`, `poll` and `end` |
 | `photos` |  | What the module offers with `runtime.photos`: `browse`, `search`, `resolve` and `fetch` |
 | `calendar(key: string, start: string, end: string, maxItems?: number)` |  | Asks for a calendar's events between two dates, the end exclusive. Throws when Haku would refuse the answer |
 | `history(key: string, request: HistoryRequest)` |  | Asks for a resource's history. Null when it has none; throws when Haku would refuse the report |

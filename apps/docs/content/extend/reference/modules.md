@@ -103,6 +103,14 @@ resolve(ctx: RuntimeContext, request: { picks: RuntimePhotoPick[]; cursor: strin
 
 The photos these picks hold now, a page at a time. `missing` lists picks that no longer exist, such as a deleted album.
 
+### signIn
+
+The steps of a code sign-in the module writes itself, with `oauth.flow: 'module'`.
+
+```ts
+signIn?: RuntimeSignIn<Settings>
+```
+
 ## ctx
 
 Every handler gets `ctx` first.
@@ -173,7 +181,7 @@ The household location, rounded when the Owner chose approximate, or null withou
 
 ### ctx.oauth
 
-The Owner's sign-in, or null for an extension without one. `renew` gets a new access token now, for when the service refuses the current one before it expires. It throws when the sign-in is over: the connection then stops until the Owner signs in again.
+The Owner's sign-in, or null for an extension without one. `renew` gets a new access token now, for when the service refuses the current one before it expires. It throws when the sign-in is over, as it is at once for a service that gives a single lasting token: the connection then stops until the Owner signs in again.
 
 ```ts
 oauth: { signedIn: boolean; renew(): Promise<void> } | null
@@ -578,4 +586,45 @@ One page of `resolve`. Haku keeps up to 5,000 photos in all.
 
 ```ts
 type RuntimeResolvedPhotos = { photos: RuntimePhoto[]; missing?: RuntimePhotoPick[]; next?: string | null }
+```
+
+### RuntimeSignInCode
+
+What `signIn.start` returns: the code to show the Owner, and where they enter it.
+
+```ts
+type RuntimeSignInCode = {
+  code: string
+  /** The page to open, such as `https://plex.tv/link`. */
+  url: string
+  /** The same page with the code filled in, when the service has one. */
+  completeUrl?: string
+  /** How long the code works, up to 1,800. 600 unless you say. */
+  expiresSeconds?: number
+  /** How often to call `poll`, from 1 to 60. 5 unless you say. */
+  pollSeconds?: number
+  /** Anything `poll` needs, such as the code's ID. */
+  state?: unknown
+}
+```
+
+### RuntimeSignIn
+
+A code sign-in with steps of the service's own, for `oauth.flow: 'module'`. Haku shows the code, asks until the Owner approved it, and keeps the token: the module sees it once, in `poll`. These run apart from the other handlers, and share only `ctx.settings` and `ctx.store` with them.
+
+```ts
+type RuntimeSignIn<Settings extends Record<string, RuntimeSettingValue> = Record<string, RuntimeSettingValue>> = {
+  /** Gets a code. */
+  start(ctx: RuntimeContext<Settings>): RuntimeSignInCode | Promise<RuntimeSignInCode>
+  /** Asks whether the Owner approved it. `state` is what `start` returned. */
+  poll(ctx: RuntimeContext<Settings>, state: any): RuntimeSignInAnswer | Promise<RuntimeSignInAnswer>
+  /** Signs out at the service. `ctx.secret('oauth')` still stands for the token here. */
+  end?(ctx: RuntimeContext<Settings>): void | Promise<void>
+}
+```
+
+### RuntimeSignInAnswer
+
+```ts
+type RuntimeSignInAnswer = 'waiting' | 'denied' | 'expired' | { token: string }
 ```

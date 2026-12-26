@@ -103,13 +103,17 @@ test('an OAuth sign-in names declared hosts and the client settings, and adding 
     ['runtime/oauth/deviceUrl: Declare login.example.com in network: Haku calls it for the sign-in code.'])
   assert.ok(issues(withClient({ network, oauth: { ...device, authorizeUrl: oauth.authorizeUrl } })).length, 'one flow at a time')
   assert.ok(issues(withClient({ network, oauth: { ...oauth, flow: 'device' } })).length, 'the device flow needs deviceUrl')
-  // Plex's own kind of device sign-in (HAK-680).
-  const pins = 'https://plex.tv/api/v2/pins'
-  const plex = { provider: 'Plex', flow: 'plex', deviceUrl: pins, tokenUrl: pins, clientId: 'haku:address', sendTo: ['plex.tv'], purpose: 'Your Plex' }
+  // Steps the module writes itself (HAK-703).
+  const plex = { provider: 'Plex', flow: 'module', sendTo: ['plex.tv'], purpose: 'Your Plex' }
   const plexHost = [{ host: 'plex.tv', purpose: 'Signs you in to Plex' }]
   assert.deepEqual(issues(withClient({ network: plexHost, oauth: plex })), [])
-  assert.ok(issues(withClient({ network: plexHost, oauth: { ...plex, deviceUrl: undefined } })).length, 'the plex flow needs deviceUrl')
-  assert.ok(issues(withClient({ network: plexHost, oauth: { ...plex, scopes: ['all'] } })).length, 'Plex has no scopes')
+  for (const extra of [{ tokenUrl: 'https://plex.tv/token' }, { clientId: 'clientId' }, { address: 'url' }, { scopes: ['all'] }]) {
+    assert.ok(issues(withClient({ network: plexHost, oauth: { ...plex, ...extra } })).length, `${Object.keys(extra)} is the module's to do`)
+  }
+  for (const key of ['tokenUrl', 'clientId']) assert.ok(issues(withClient({ network, oauth: { ...device, [key]: undefined } })).length, `the device flow needs ${key}`)
   const onDevice = v1ExtensionRuntimeSchema.parse({ module: { path: 'm.js', sha256: digest }, network, oauth: device })
   assert.deepEqual(runtimeWidening(after, onDevice), [{ kind: 'signin', text: 'Signs in to Spotify at accounts.spotify.com' }])
+  // The module gets the token there, so an update that moves to its own steps asks the Owner.
+  const inModule = v1ExtensionRuntimeSchema.parse({ module: { path: 'm.js', sha256: digest }, network, oauth: { provider: 'Spotify', flow: 'module', sendTo: device.sendTo, purpose: device.purpose } })
+  assert.deepEqual(runtimeWidening(onDevice, inModule).filter(({ kind }) => kind === 'signin'), [{ kind: 'signin', text: 'Signs in to Spotify with steps of its own' }])
 })
