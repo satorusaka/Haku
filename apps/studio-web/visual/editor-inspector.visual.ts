@@ -11,6 +11,23 @@ async function expectNoHorizontalOverflow(container: Locator) {
   expect(await container.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
 }
 
+// Two layouts give the longest rows: the default one has its name, a badge and a Remove button (HAK-716).
+test("the Screen settings fit the Display inspector", async ({ page }, info) => {
+  test.skip(info.project.name === "phone-390", "Editing starts at 1024 CSS pixels.")
+  if (info.project.name === "tablet-768") await page.setViewportSize({ width: 1024, height: 768 })
+  await page.goto("__editor?settings")
+
+  const display = page.getByRole("complementary", { name: "Display inspector" })
+  const layouts = display.getByRole("list", { name: "Layouts" })
+  await expect(layouts.getByRole("listitem")).toHaveCount(2)
+  await expect(layouts.getByText("Default", { exact: true })).toBeVisible()
+  await display.screenshot({ path: info.outputPath("display-inspector.png") })
+  const right = async (locator: Locator) => { const box = (await locator.boundingBox())!; return box.x + box.width }
+  const edge = await right(display.getByRole("region", { name: "Screen" }))
+  for (const control of [display.getByRole("combobox", { name: "Size" }), display.getByRole("combobox", { name: "Zoom" }), layouts,
+    ...await layouts.getByRole("button").all()]) expect(await right(control)).toBeLessThanOrEqual(edge + 0.5)
+})
+
 test("long names fit the Display, Page and Widget inspectors", async ({ page }, info) => {
   test.skip(info.project.name === "phone-390", "Editing starts at 1024 CSS pixels.")
   if (info.project.name === "tablet-768") await page.setViewportSize({ width: 1024, height: 768 })
