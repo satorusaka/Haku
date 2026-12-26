@@ -46,6 +46,7 @@ import {
 import type { Status } from './lifecycle-store.ts'
 import { createObservationCache } from './observations.ts'
 import { createResourceUse } from './resource-use.ts'
+import type { CalendarRangeOutcome } from '../runtime/calendar-range.ts'
 import { calendarEvents, rangeFromEvents, withCalendarRange } from './calendar-events-range.ts'
 import { setIntegrationWritePolicy } from './write-policy.ts'
 import type { CatalogResourceIdentity } from './observations.ts'
@@ -71,6 +72,8 @@ type Session = {
   /** Bounded provider history from an extension runtime module (HAK-211). */
   /** `at`: read the window as it stood at that instant, for the previous period (HAK-485); now when left out. */
   history?: (key: string, request: HistoryRequest, zone: string, at?: number) => Promise<RuntimeHistoryOutcome>
+  /** A calendar's events for exact civil dates, past ones too, from an extension runtime module (HAK-553). */
+  calendarRange?: (key: string, range: CivilRange, maxItems: number, zone: string) => Promise<CalendarRangeOutcome>
   /** Photos an extension runtime module offers (HAK-542). */
   photos?: PhotoSourceSession
   /** An extension runtime module's own words for why it stopped (HAK-363). */
@@ -599,7 +602,8 @@ export function createIntegrationLifecycle(
     async calendarRange(id: string, generation: string, key: string, range: CivilRange, maxItems: number, zone: string) {
       const connection = connected.get(id)
       if (!connection || connection.generation !== generation || closing.signal.aborted) return undefined
-      // The calendar's latest events report, by date.
+      if (connection.session.calendarRange) return connection.session.calendarRange(key, range, maxItems, zone)
+      // A module that doesn't answer for dates: its calendar's latest events report, by date.
       const events = observations.latest(id, generation, key, calendarEvents)
       if (events === undefined) return { issue: { code: 'CALENDAR_UNAVAILABLE', path: '', message: 'The calendar is not connected.' } }
       const { rows: [resource] } = await pool.query<{ label: string }>(
