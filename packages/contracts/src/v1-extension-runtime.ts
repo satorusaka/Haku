@@ -67,7 +67,8 @@ export const runtimeOAuthReservedParams = ['response_type', 'client_id', 'redire
  *
  * `flow` picks how the Owner signs in: `code` sends them to the provider's page and back (authorization code with
  * PKCE, needs `authorizeUrl`); `device` shows a short code they enter on the provider's site from any device (RFC 8628,
- * needs `deviceUrl`), for providers that can't send them back to a local address.
+ * needs `deviceUrl`), for providers that can't send them back to a local address; `plex` is `device` the way Plex does it
+ * (HAK-680), with PINs in place of RFC 8628 and one token that lasts until the Owner ends it.
  *
  * A service the Owner runs, such as Home Assistant, has no address the extension could know (HAK-565): `address` names
  * the `local` setting where they type it, and every URL is a path on it.
@@ -75,11 +76,11 @@ export const runtimeOAuthReservedParams = ['response_type', 'client_id', 'redire
 export const runtimeOAuthSchema = z.strictObject({
   /** Who the Owner signs in with, as Studio names it: "Spotify". */
   provider: z.string().min(1).max(40),
-  flow: z.enum(['code', 'device']).default('code'),
+  flow: z.enum(['code', 'device', 'plex']).default('code'),
   /** The `local` setting with the service's address, for one the Owner runs. The URLs below are then paths on it. */
   address: runtimeSettingKeySchema.optional(),
   authorizeUrl: z.string().max(500).optional(),
-  /** The device authorization endpoint, for the device flow. Haku calls it, so its host must be a declared host. */
+  /** The device authorization endpoint, for the device and plex flows. Haku calls it, so its host must be a declared host. */
   deviceUrl: z.string().max(500).optional(),
   /** Haku itself calls this, so its host must be a declared `network` host. */
   tokenUrl: z.string().max(500),
@@ -107,7 +108,8 @@ export const runtimeOAuthSchema = z.strictObject({
   }
   if (oauth.clientId === runtimeOAuthHakuAddress && oauth.clientSecret) context.addIssue({ code: 'custom', path: ['clientSecret'], message: 'Haku’s address is a public client ID, so it has no client secret.' })
 }).refine(oauth => oauth.flow === 'code' ? Boolean(oauth.authorizeUrl) && !oauth.deviceUrl : Boolean(oauth.deviceUrl) && !oauth.authorizeUrl,
-  'The code flow needs authorizeUrl and the device flow needs deviceUrl, not both.')
+  'The code flow needs authorizeUrl, and the device and plex flows need deviceUrl, not both.')
+  .refine(oauth => oauth.flow !== 'plex' || (!oauth.address && !oauth.clientSecret && !oauth.scopes.length), 'Plex’s sign-in has no address, client secret or scopes.')
 export type RuntimeOAuth = z.infer<typeof runtimeOAuthSchema>
 
 /**

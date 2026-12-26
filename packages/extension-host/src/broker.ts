@@ -1,5 +1,6 @@
 // The request checker for runtime modules (ADR-041, HAK-206). Every request a module makes comes here as a message.
 // Secret values, cookies, DNS and sockets stay in the server; the module only ever sees responses.
+import { createHash } from 'node:crypto'
 import { request as httpRequest } from 'node:http'
 import type { IncomingMessage, RequestOptions } from 'node:http'
 import { request as httpsRequest } from 'node:https'
@@ -86,6 +87,8 @@ const refusedMs = 15 * 60_000
 
 /** Haku refreshes an access token this long before the provider says it expires. */
 const refreshEarlyMs = 60_000
+/** Plex's token has no end, so nothing depends on plex.tv until the Owner's own server refuses it. */
+const plexLasts = Number.MAX_SAFE_INTEGER
 
 export function createBroker(options: BrokerOptions) {
   const { runtime, values, nonce, limits } = options
@@ -395,6 +398,29 @@ export function createBroker(options: BrokerOptions) {
     }
   }
 
+  /**
+   * Asks plex.tv, which signs apps in its own way (HAK-680). It knows an app by an ID the app makes up, so it gets one
+   * made from Haku's address and not the address itself.
+   */
+  async function plexRequest(method: 'GET' | 'POST' | 'DELETE', at: string, state: OAuthState | null = null) {
+    const url = signInUrl(at)
+    const headers: Record<string, string> = {
+      accept: 'application/json', 'x-plex-product': 'Haku', 'x-plex-client-identifier': 'haku-' + createHash('sha256').update(clientIdOf(state)).digest('hex').slice(0, 32),
+      ...state?.accessToken ? { 'x-plex-token': state.accessToken } : {},
+    }
+    const response = await send(url, await devices.check(url), method, url.pathname, headers)
+    let body: Record<string, unknown> = {}
+    try { body = JSON.parse(response.body.toString('utf8')) as Record<string, unknown> } catch { /* reported by the caller */ }
+    if (response.status >= 200 && response.status < 300) return body
+    const error = response.status === 404 ? 'expired_token' : response.status === 401 ? 'invalid_grant' : `status ${response.status}`
+    throw Object.assign(new Refused(`${signIn!.provider} refused the sign-in (${error}).`), { oauthError: error })
+  }
+  /** Plex has no refresh token: its one token works until the Owner ends it, so Haku can only ask whether it still does. */
+  async function plexTokens(state: OAuthState) {
+    await plexRequest('GET', new URL('/api/v2/user', signIn!.tokenUrl).href, state)
+    return { accessToken: state.accessToken!, expiresAt: plexLasts, refreshToken: undefined, scope: undefined }
+  }
+
   const keptSignIn = (tokens: Awaited<ReturnType<typeof tokenRequest>>): OAuthState => {
     if (!tokens.refreshToken) throw new Refused(`${signIn!.provider} gave no refresh token, so Haku couldn't stay signed in.`)
     return { refreshToken: tokens.refreshToken, accessToken: tokens.accessToken, expiresAt: tokens.expiresAt, scope: tokens.scope, signedInAt: new Date().toISOString(),
@@ -407,7 +433,7 @@ export function createBroker(options: BrokerOptions) {
     if (!renew && oauthState.accessToken && (oauthState.expiresAt ?? 0) - refreshEarlyMs > clock()) return oauthState.accessToken
     refreshing ??= (async () => {
       try {
-        const tokens = await tokenRequest({ grant_type: 'refresh_token', refresh_token: oauthState!.refreshToken }, oauthState)
+        const tokens = signIn!.flow === 'plex' ? await plexTokens(oauthState!) : await tokenRequest({ grant_type: 'refresh_token', refresh_token: oauthState!.refreshToken }, oauthState)
         // Some providers rotate the refresh token; keep the new one, or the next refresh fails.
         oauthState = { ...oauthState!, accessToken: tokens.accessToken, expiresAt: tokens.expiresAt, refreshToken: tokens.refreshToken ?? oauthState!.refreshToken, scope: tokens.scope ?? oauthState!.scope }
         oauthProblem = null
@@ -476,6 +502,7 @@ export function createBroker(options: BrokerOptions) {
     /** Tells the provider a sign-in is over, where the extension says how. */
     async revokeSignIn(state: OAuthState) {
       if (!signIn?.revokeUrl || !state.refreshToken) return
+      if (signIn.flow === 'plex') { await plexRequest('DELETE', signIn.revokeUrl, state); return }
       await signInRequest(signIn.revokeUrl, { token: state.refreshToken, token_type_hint: 'refresh_token' }, state)
     },
     /** The host the Owner signs in at. */
@@ -499,6 +526,14 @@ export function createBroker(options: BrokerOptions) {
     },
     /** Asks the provider for a device sign-in (RFC 8628): the code the Owner enters, and the one Haku polls with. */
     async startDevice() {
+      if (signIn!.flow === 'plex') {
+        const { id, code, expiresIn } = await plexRequest('POST', signIn!.deviceUrl!)
+        if (typeof id !== 'number' || typeof code !== 'string' || !/^\w{4,16}$/.test(code)) throw new Refused(`${signIn!.provider} gave no code.`)
+        return {
+          deviceCode: String(id), userCode: code, verificationUri: 'https://plex.tv/link', verificationUriComplete: `https://www.plex.tv/link/?pin=${code}`,
+          expiresAt: Date.now() + (typeof expiresIn === 'number' && expiresIn > 0 ? Math.min(expiresIn, 1800) : 600) * 1000, intervalMs: 3000,
+        }
+      }
       const { status, body } = await signInRequest(signIn!.deviceUrl!, signIn!.scopes.length ? { scope: signIn!.scopes.join(' ') } : {})
       const text = (value: unknown, max: number) => typeof value === 'string' && value.length > 0 && value.length <= max ? value : undefined
       const deviceCode = text(body.device_code, 2000)
@@ -522,6 +557,10 @@ export function createBroker(options: BrokerOptions) {
      * haven't. Anything else the provider says, such as access_denied or expired_token, is thrown with its code.
      */
     async pollDevice(deviceCode: string): Promise<OAuthState | 'pending' | 'slow-down'> {
+      if (signIn!.flow === 'plex') {
+        const { authToken } = await plexRequest('GET', `${signIn!.tokenUrl}/${deviceCode}`)
+        return typeof authToken === 'string' && authToken ? keptSignIn({ accessToken: authToken, refreshToken: authToken, expiresAt: plexLasts, scope: undefined }) : 'pending'
+      }
       try { return keptSignIn(await tokenRequest({ grant_type: 'urn:ietf:params:oauth:grant-type:device_code', device_code: deviceCode })) }
       catch (error) {
         const code = (error as { oauthError?: string }).oauthError
