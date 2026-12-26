@@ -8,6 +8,7 @@
 
 ### Fixes
 
+- **Displays:** long titles and lists that scroll by themselves now start from the beginning when you change to their page, instead of part of the way through.
 - **Editor:** Size, Zoom and Layouts are no longer cut off in the side panel of a display with two layouts.
 
 ## 0.2.0
