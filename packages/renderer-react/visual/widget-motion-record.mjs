@@ -49,13 +49,16 @@ const indoorOf = value => ({ indoor: { ...withLast(byId['indoor-history'], 'samp
 const cover = (top, bottom) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient></defs><rect width="256" height="256" fill="url(#g)"/><circle cx="128" cy="128" r="60" fill="#fff" fill-opacity=".25"/></svg>`)
 
 /**
- * The scenes. Each mounts one tile per motion level, then changes it at the given virtual times (ms); a change waits out
- * the 1.5 s quiet gap after the last, or it would rightly snap.
+ * The scenes. Each mounts one tile per motion level, then changes it at the given virtual times (ms). A change to an icon,
+ * text or chart waits out the 1.5 s quiet gap after the last, or it would rightly snap.
  */
 const scenes = {
   'number-swap': { title: 'Number swap · Readout: 22.8 → 23.4 → 22.9 °C (rises roll up, falls roll down)', time: '2026-12-12T02:09:30Z', length: 2700,
     tile: { manifest: builtin('haku.readout'), footprint: '2x2', settings: { label: 'Living room' }, resources: resources(builtin('haku.readout')) },
     changes: [[300, { resources: resources(builtin('haku.readout'), { sensor: { value: 23.4 } }) }], [1900, { resources: resources(builtin('haku.readout'), { sensor: { value: 22.9 } }) }]] },
+  'number-quick': { title: 'Quick changes · Climate target: 23.0 → 25.5° in five taps 150 ms apart, then back to 24.0°', time: '2026-12-12T02:09:30Z', length: 2200,
+    tile: { manifest: builtin('haku.climate'), footprint: '4x2', settings: { label: 'HeatPump' }, resources: resources(builtin('haku.climate'), { zone: { target: 23 } }) },
+    changes: [23.5, 24, 24.5, 25, 25.5, 25, 24.5, 24].map((target, i) => [300 + i * 150, { resources: resources(builtin('haku.climate'), { zone: { target } }) }]) },
   'icon-replace': { title: 'Icon replace · Media: pause → play glyph, title text', time: '2026-12-12T02:09:30Z', length: 2700,
     tile: { manifest: builtin('haku.media'), footprint: '2x2', settings: { label: 'Kitchen speaker' }, resources: resources(builtin('haku.media')) },
     changes: [[300, { resources: resources(builtin('haku.media'), { player: { state: 'paused', position: 160, positionAt: '2026-12-12T02:09:30Z' } }) }], [1900, { resources: resources(builtin('haku.media'), { player: { state: 'playing', title: 'Low Tide', artist: 'Harbour Lights', position: 0, positionAt: '2026-12-12T02:09:31Z' } }) }]] },

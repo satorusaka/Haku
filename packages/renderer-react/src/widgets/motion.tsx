@@ -1,5 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useReducer, useRef, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useReducer, useRef, type ReactNode } from 'react'
+import { restColumns, rollFrames, rolling, rollTo, type RollColumn } from './digit-roll.ts'
 import type { WidgetMotionLevel } from './model.ts'
+import { baseDuration, easeOutCurve, quickDuration } from './motion-tokens.ts'
 
 /**
  * Catalogue motion for changed values, icons and text (doc 28, HAK-252). Motion only bridges a change: the first render
@@ -44,9 +46,9 @@ export const useMotionHost = () => useContext(MotionContext)
 export const AppearContext = createContext<{ current: boolean }>({ current: false })
 
 /**
- * A change that follows the previous one on the same node within this many milliseconds snaps. Content that changes
- * about once a second or faster (a running counter, a live sensor) would otherwise move all the time, and a change
- * that lands mid-animation would restart it from the old glyph.
+ * A change to text, an icon or a chart that follows the previous one on the same node within this many milliseconds
+ * snaps: a change that lands mid-animation would restart it from the old glyph. Numbers and scene marks have no such
+ * gap (HAK-702), because they carry on from where they are.
  */
 export const motionQuietGap = 1500
 
@@ -103,38 +105,87 @@ function useChange<T>(value: T, same: (a: T, b: T) => boolean = Object.is): [Cha
   return [change.current, finish]
 }
 
+type Roll = { level: WidgetMotionLevel; columns: RollColumn[] }
+
 /**
  * A formatted value whose changed characters roll: in from below and out through the top when the number rises,
- * the other way when it falls. Characters are compared from the right so units and decimals stay aligned.
+ * the other way when it falls. Characters are compared from the right so units and decimals stay aligned. A change
+ * mid-roll carries on from where each character is, past the values between, to the last one (HAK-702), so quick taps
+ * and live readings flip through. Reduced motion only fades, and there a change on the heels of another snaps.
  * While it rolls, the new text is laid out whole and unseen (CSS draws it from data-text) and the rolling parts sit on
  * top without width of their own. Splitting the run into boxes would round each box to the layout unit, which moved
  * the width by up to 1/64 px even with tabular figures.
  */
 export function RollingText({ text, numeric }: { text: string; numeric?: number }) {
-  const [change, finish] = useChange<{ text: string; numeric?: number }>({ text, numeric }, (a, b) => a.text === b.text)
+  const { level, active } = useContext(MotionContext)
   // A gliding control's reading counts frame by frame (HAK-350): rolling each step would stutter.
   const counting = useContext(CountingContext)
-  if (!change || counting) return <>{text}</>
-  const previous = change.previous
-  const rising = numeric !== undefined && previous.numeric !== undefined ? numeric >= previous.numeric : true
-  const width = Math.max(text.length, previous.text.length)
-  const next = text.padStart(width, '\u0000'), old = previous.text.padStart(width, '\u0000')
+  const layer = useRef<HTMLSpanElement>(null)
+  const last = useRef({ text, numeric, at: -Infinity })
+  const roll = useRef<Roll | undefined>(undefined)
+  const playing = useRef<Animation[]>([])
+  // Whether this number holds one of the tile's budget slots: from its first roll until it rests.
+  const counted = useRef(false)
+  const [, rerender] = useReducer((n: number) => n + 1, 0)
+  const rest = useCallback(() => {
+    roll.current = undefined
+    if (counted.current) { counted.current = false; active.count = Math.max(0, active.count - 1) }
+  }, [active])
+  if (last.current.text !== text) {
+    const previous = last.current, now = performance.now()
+    last.current = { text, numeric, at: now }
+    const allowed = !counting && (level === 'full' || (level === 'reduced' && now - previous.at >= motionQuietGap))
+    if (allowed && (counted.current || active.count < motionBudget)) {
+      const rising = numeric !== undefined && previous.numeric !== undefined ? numeric >= previous.numeric : true
+      const progress = playing.current[0]?.effect?.getComputedTiming().progress ?? (roll.current ? 0 : 1)
+      const columns = rollTo(roll.current?.columns ?? restColumns(previous.text), text, rising, progress)
+      // Dropping a leading digit moves nothing.
+      if (columns.some(rolling)) {
+        if (!counted.current) { counted.current = true; active.count++ }
+        roll.current = { level, columns }
+      } else rest()
+    } else rest()
+  }
+  // Low power, reduced motion or a control's glide that starts mid-roll lands the number at once.
+  if (roll.current && (counting || roll.current.level !== level)) rest()
+  const current = roll.current
+  useLayoutEffect(() => {
+    if (!current) return
+    const finish = () => { if (roll.current === current) { rest(); rerender() } }
+    const options = { duration: current.level === 'full' ? baseDuration : quickDuration, easing: `cubic-bezier(${easeOutCurve.join()})`, fill: 'both' as const }
+    const started = Array.from(layer.current?.querySelectorAll<HTMLElement>('[data-place]') ?? []).flatMap(element => {
+      const column = current.columns[Number(element.parentElement!.dataset.column)]!
+      return element.animate ? [element.animate(rollFrames(column, Number(element.dataset.place), current.level === 'full'), { ...options, id: element.className })] : []
+    })
+    playing.current = started
+    if (started[0]) started[0].onfinish = finish
+    // A hidden or paused element never finishes: end the roll anyway so the budget cannot leak.
+    const timer = setTimeout(finish, 1000)
+    return () => {
+      clearTimeout(timer)
+      playing.current = []
+      for (const animation of started) { animation.onfinish = null; animation.cancel() }
+    }
+  }, [current, rest])
+  // A number removed mid-roll gives its slot back.
+  useEffect(() => rest, [rest])
+  if (!current) return <>{text}</>
   const parts: ReactNode[] = []
   let run = ''
   const flush = () => { if (run) { parts.push(run); run = '' } }
-  for (let i = 0; i < width; i++) {
-    const a = old[i]!, b = next[i]!
-    if (b === '\u0000') continue
-    if (a === b) { run += b; continue }
+  for (let index = current.columns.length - 1; index >= 0; index--) {
+    const column = current.columns[index]!, char = column.strip.get(column.to)!
+    if (!rolling(column)) { run += char; continue }
     flush()
-    parts.push(<span key={`${change.id}-${i}`} className="hw-roll" data-direction={rising ? 'up' : 'down'}>
-      <span className="hw-roll-in" onAnimationEnd={finish}>{b}</span>
-      {/* The outgoing character is drawn by CSS from data-char, so text content and tests only ever read the new value. */}
-      {a !== '\u0000' && <span className="hw-roll-out" data-char={a} aria-hidden/>}
+    parts.push(<span key={index} className="hw-roll" data-column={index}>
+      <span className="hw-roll-in" data-place={column.to}>{char}</span>
+      {/* The characters it leaves and passes are drawn by CSS from data-char, so text content and tests only ever read the new value. */}
+      {[...column.strip].map(([place, passed]) => place !== column.to && passed &&
+        <span key={place} className="hw-roll-out" data-place={place} data-char={passed} aria-hidden/>)}
     </span>)
   }
   flush()
-  return <span className="hw-rolling" data-text={text}><span className="hw-rolling-layer">{parts}</span></span>
+  return <span className="hw-rolling" data-text={text}><span ref={layer} className="hw-rolling-layer">{parts}</span></span>
 }
 
 /** Text that fades in when it changes. The old text leaves at once, so a different length never overlaps. */

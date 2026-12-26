@@ -193,7 +193,7 @@ try {
     const state = () => page.evaluate(() => {
       const article = document.querySelector('[data-tile="proof"] article')
       return { motion: article.dataset.motion, text: article.querySelector('.hw-value').textContent,
-        running: document.getAnimations().filter(a => a.playState === 'running').map(a => a.animationName).sort(),
+        running: document.getAnimations().filter(a => a.playState === 'running').map(a => a.animationName ?? a.id).sort(),
         leftovers: [...article.querySelectorAll('.hw-roll-out, .hw-swap-out')].filter(x => Number(getComputedStyle(x).opacity) > 0.01).length,
         bar: Number(article.querySelector('line').getAttribute('x2')) }
     })

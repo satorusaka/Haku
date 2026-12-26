@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useReducer, useRef } from 'react'
-import { motionBudget, motionQuietGap, useMotionHost } from './motion.tsx'
+import { motionBudget, useMotionHost } from './motion.tsx'
 import type { SceneResolver } from './scene-geometry.ts'
 import { fixed, glideDuration, glideEnd, glideTarget, glideValue, retarget, type Glide } from './glide-math.ts'
 
@@ -8,8 +8,7 @@ import { fixed, glideDuration, glideEnd, glideTarget, glideValue, retarget, type
  * sweep is `mul(value, 3.6)` glides along the arc, and a group rotated by a value turns instead of shearing through a
  * matrix blend. Each changed number eases from where it is now to its new value over the move duration with the
  * host's ease-in-out. A change mid-glide retargets from where the mark is, at the speed it is moving, so it never stops
- * dead. A change to a mark at rest within `motionQuietGap` of its last change snaps, as values and charts do, so a
- * live reading doesn't keep the tile moving. Only a change glides: the first render, pinned previews and every still
+ * dead. Only a change glides: the first render, pinned previews and every still
  * render draw the reported values. Reduced motion and low power draw the new value at once, because a glide is
  * movement. All of a tile's glides advance on its one frame clock.
  */
@@ -21,8 +20,7 @@ export function useGlide(resolve: SceneResolver): SceneResolver {
   const next = useRef(new Map<string, number>())
   const glides = useRef(new Map<string, Glide>())
   const counted = useRef(false)
-  // When this mark last changed, and whether this render's changes may glide; decided once per render.
-  const changedAt = useRef(-Infinity)
+  // Whether this render's changes may glide; decided once per render.
   const decided = useRef<{ at: number; glide: boolean } | undefined>(undefined)
   const [, frame] = useReducer((n: number) => n + 1, 0)
   const now = performance.now()
@@ -40,13 +38,8 @@ export function useGlide(resolve: SceneResolver): SceneResolver {
     if (running && running.reported === value) return now >= glideEnd(running) ? value : current
     if (current === undefined || current === value) { glides.current.delete(ref); return value }
     // A new target. A moving mark always follows it from where it is, at its current speed: snapping a mark mid-glide
-    // would jump. A mark at rest glides only if it has been still for the quiet gap, motion allows and the tile has room.
-    if (decided.current?.at !== now) {
-      const moving = [...glides.current.values()].some(g => now < glideEnd(g))
-      const room = counted.current || active.count < motionBudget
-      decided.current = { at: now, glide: level === 'full' && room && (moving || now - changedAt.current >= motionQuietGap) }
-      changedAt.current = now
-    }
+    // would jump. A mark at rest glides if the tile has room.
+    if (decided.current?.at !== now) decided.current = { at: now, glide: counted.current || active.count < motionBudget }
     if (!decided.current.glide) { glides.current.delete(ref); return value }
     if (!counted.current) { counted.current = true; active.count++ }
     glides.current.set(ref, retarget(running && now < glideEnd(running) ? running : undefined, current, glideTarget(ref, current, value), value, now))

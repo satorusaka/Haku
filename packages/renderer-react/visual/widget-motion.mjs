@@ -34,7 +34,7 @@ const files = [result].flat().flatMap(x => x.output)
 // Set MOTION_SHOTS to a folder to keep a mid-roll capture.
 const out = process.env.MOTION_SHOTS
 if (out) mkdirSync(out, { recursive: true })
-const browser = await chromium.launch({ channel: 'chrome' })
+const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : { channel: 'chrome' })
 try {
   const page = await browser.newPage({ viewport: { width: 420, height: 420 }, deviceScaleFactor: 1 })
   const errors = []
@@ -46,18 +46,18 @@ try {
   const frozen = () => page.evaluate(() => {
     for (const a of document.getAnimations()) { a.pause(); a.currentTime = 60 }
     const value = document.querySelector('.hw-value')
-    return { animations: document.getAnimations().map(a => a.animationName).sort(), text: value.textContent, width: value.getBoundingClientRect().width,
+    return { animations: document.getAnimations().map(a => a.animationName ?? a.id).sort(), text: value.textContent, width: value.getBoundingClientRect().width,
       rolled: [...document.querySelectorAll('.hw-roll-in')].map(x => x.textContent), extent: value.scrollHeight - value.clientHeight, roll: getComputedStyle(document.querySelector('.hw-roll-in') ?? document.body).transform }
   })
   const settled = () => page.evaluate(async () => {
     await Promise.all(document.getAnimations().map(a => { a.play(); return a.finished }))
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
-    return { html: document.querySelector('.hw-value').innerHTML, extra: document.querySelectorAll('.hw-roll, .hw-swap-in, .hw-fade-in').length, animations: document.getAnimations().length }
+    return { text: document.querySelector('.hw-value').textContent, extra: document.querySelectorAll('.hw-roll, .hw-swap-in, .hw-fade-in').length, animations: document.getAnimations().length }
   })
   const first = { n: 21.4, on: false, word: 'Cooling' }, next = { n: 21.9, on: true, word: 'Idle' }
   const expected = {
     full: ['hw-fade-in', 'hw-roll-in', 'hw-roll-out', 'hw-swap-in', 'hw-swap-out'],
-    reduced: ['hw-fade-in', 'hw-fade-in', 'hw-fade-in', 'hw-fade-out', 'hw-fade-out'],
+    reduced: ['hw-fade-in', 'hw-fade-in', 'hw-fade-out', 'hw-roll-in', 'hw-roll-out'],
     off: [],
   }
   for (const level of ['full', 'reduced', 'off']) {
@@ -82,10 +82,9 @@ try {
     }
     if (level === 'reduced') assert.equal(mid.roll, 'none', 'reduced motion does not move')
     const end = await settled()
-    assert.deepEqual(end, { html: '21.9 °C', extra: 0, animations: 0 }, `${level}: settles back to plain content`)
-    // A falling value rolls down. Wait out the quiet gap first, or the change would snap.
+    assert.deepEqual(end, { text: '21.9 °C', extra: 0, animations: 0 }, `${level}: settles back to plain content`)
+    // A falling value rolls down.
     if (level === 'full') {
-      await page.waitForTimeout(1600)
       await show(manifest, '2x2', env, { ...next, n: 21.2 })
       assert.match((await frozen()).roll, /matrix\(1, 0, 0, 1, 0, -/)
       await settled()
@@ -96,45 +95,95 @@ try {
     await page.evaluate(() => window.reset())
     const env = { width: 220, height: 220, zoom: 100, timeZone: 'UTC', now: 0, theme: 'dark' }
     await show(manifest, '2x2', env, first)
-    await page.addStyleTag({ content: '.hw-roll-in, .hw-swap-in, .hw-fade-in { animation-play-state: paused !important; }' })
     await show(manifest, '2x2', env, next)
+    await page.evaluate(() => document.getAnimations().forEach(a => a.pause()))
     assert.equal(await page.evaluate(() => document.querySelectorAll('.hw-roll').length), 1)
     await page.waitForFunction(() => document.querySelectorAll('.hw-roll, .hw-swap-in, .hw-fade-in').length === 0, null, { timeout: 2500 })
-    await page.evaluate(() => document.querySelector('style:last-of-type').remove())
   }
-  // A change that lands mid-animation snaps instead of restarting from the old glyph, and so does one that follows
-  // a settled change within the quiet gap. Neither leaks a budget slot: after the gap, the next change rolls again.
+  // Icons and text that change again mid-animation, or within the quiet gap, snap: they would restart from the old glyph.
   {
     await page.evaluate(() => window.reset())
     const env = { width: 220, height: 220, zoom: 100, timeZone: 'UTC', now: 0, theme: 'dark' }
-    const playing = () => page.evaluate(() => document.querySelectorAll('.hw-roll, .hw-swap-in, .hw-fade-in').length)
+    const playing = () => page.evaluate(() => document.querySelectorAll('.hw-swap-in, .hw-fade-in').length)
     await show(manifest, '2x2', env, first)
-    const hold = await page.addStyleTag({ content: '.hw-roll-in, .hw-roll-out, .hw-swap-in, .hw-swap-out, .hw-fade-in { animation-play-state: paused !important; }' })
     await show(manifest, '2x2', env, next)
-    assert.ok(await playing() > 0, 'the first change animates')
+    assert.equal(await playing(), 2, 'the first change animates')
     await show(manifest, '2x2', env, { n: 22.3, on: false, word: 'Heating' })
     assert.equal(await playing(), 0, 'a change during an animation snaps')
-    assert.equal(await page.evaluate(() => document.querySelector('.hw-value').textContent), '22.3 °C')
     await show(manifest, '2x2', env, { n: 22.4, on: true, word: 'Idle' })
     assert.equal(await playing(), 0, 'a change inside the quiet gap snaps')
-    await hold.evaluate(x => x.remove())
     await page.waitForTimeout(1600)
     await show(manifest, '2x2', env, { n: 22.5, on: false, word: 'Cooling' })
-    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.hw-roll-in')].map(x => x.textContent)), ['5'], 'motion resumes after the quiet gap')
+    assert.equal(await playing(), 2, 'motion resumes after the quiet gap')
     await settled()
+  }
+  // Numbers flip through quick changes instead (HAK-702): each carries on from where the digits are.
+  {
+    await page.evaluate(() => window.reset())
+    const env = { width: 220, height: 220, zoom: 100, timeZone: 'UTC', now: 0, theme: 'dark' }
+    const at = (n, more = {}) => show(manifest, '2x2', { ...env, ...more }, { ...first, n })
+    // Stops the roll `ms` in and reads each moving column, last digit first: every character in sight and where it is, in line heights.
+    const look = ms => page.evaluate(ms => {
+      for (const a of document.getAnimations()) { a.pause(); a.currentTime = ms }
+      return [...document.querySelectorAll('.hw-roll')].reverse().map(column => [...column.children].map(part => ({ char: part.dataset.char ?? part.textContent,
+        y: new DOMMatrix(getComputedStyle(part).transform).f / part.getBoundingClientRect().height, opacity: Number(getComputedStyle(part).opacity) }))
+        .filter(part => part.opacity > 0.001).sort((a, b) => a.y - b.y))
+    }, ms)
+    const near = (a, b, what) => assert.ok(a.length === b.length && a.every((part, i) => part.char === b[i].char && Math.abs(part.y - b[i].y) < 0.02 && Math.abs(part.opacity - b[i].opacity) < 0.02), `${what}: ${JSON.stringify([a, b])}`)
+    const width = () => page.evaluate(() => document.querySelector('.hw-value').getBoundingClientRect().width)
+    await at(21)
+    await page.evaluate(() => document.fonts.ready)
+    const still = await width()
+    await at(21.5)
+    const [before] = await look(30)
+    assert.deepEqual(before.map(part => part.char), ['0', '5'], 'the old digit leaves upwards as the new one arrives')
+    await at(22)
+    const [tenths, units] = await look(0)
+    near(tenths, before, 'a second change starts from where the digit was')
+    assert.deepEqual(units.map(part => part.char), ['1'], 'a digit that has just begun to change starts at rest')
+    const passing = await look(25)
+    assert.ok(passing[0].some(part => part.char === '5'), 'and passes the value between')
+    assert.equal(await width(), still, 'the width holds while digits flip')
+    assert.equal(await page.evaluate(() => document.querySelector('.hw-value').textContent), '22.0 °C')
+    // Back the other way mid-roll: the digits turn round from where they are.
+    const turning = await look(40)
+    await at(21.5)
+    near((await look(0))[0], turning[0], 'a change the other way turns round in place')
+    assert.deepEqual(await settled(), { text: '21.5 °C', extra: 0, animations: 0 })
+    // Changes far faster than a roll never leave a digit blank, and settle on the last value.
+    const blank = await page.evaluate(async ({ manifest, env, first }) => {
+      let blank = 0, seen = 0, done = false
+      const watch = () => {
+        for (const column of document.querySelectorAll('.hw-roll')) {
+          seen++
+          if ([...column.children].reduce((sum, part) => sum + Number(getComputedStyle(part).opacity), 0) < 0.97) blank++
+        }
+        if (!done) requestAnimationFrame(watch)
+      }
+      requestAnimationFrame(watch)
+      for (let i = 1; i <= 30; i++) { window.show({ manifest, footprint: '2x2', env, settings: { ...first, n: 21.5 + i * 0.5 } }); await new Promise(r => setTimeout(r, 40)) }
+      done = true
+      return { blank, seen }
+    }, { manifest, env, first })
+    assert.ok(blank.seen > 20 && blank.blank === 0, `every rolling digit stays in sight: ${JSON.stringify(blank)}`)
+    assert.deepEqual(await settled(), { text: '36.5 °C', extra: 0, animations: 0 })
+    // Reduced motion doesn't move, so a change on the heels of another snaps there.
+    await page.waitForTimeout(1600)
+    await at(37, { reducedMotion: true })
+    assert.equal(await page.evaluate(() => document.querySelectorAll('.hw-roll').length), 2)
+    await at(37.5, { reducedMotion: true })
+    assert.equal(await page.evaluate(() => document.querySelectorAll('.hw-roll').length), 0, 'reduced motion snaps a quick change')
   }
   // Nodes removed mid-roll give their budget slots back: the tile animates fully again afterwards.
   {
     await page.evaluate(() => window.reset())
     const env = { width: 420, height: 420, zoom: 100, timeZone: 'UTC', now: 0, theme: 'dark' }
     await show(crowd, '4x4', env, { n: 1 })
-    const hold = await page.addStyleTag({ content: '.hw-roll-in, .hw-roll-out, .hw-swap-in, .hw-swap-out, .hw-fade-in { animation-play-state: paused !important; }' })
     await show(crowd, '4x4', env, { n: 2 })
     assert.equal(await page.evaluate(() => document.querySelectorAll('.hw-roll-in').length), 24)
     await show(crowd, '4x2', env, { n: 2 })
     await show(crowd, '4x2', env, { n: 3 })
     assert.equal(await page.evaluate(() => document.querySelectorAll('.hw-roll-in').length), 24, 'unmounted nodes released their slots')
-    await hold.evaluate(x => x.remove())
   }
   // Fitting decisions survive an icon swap: an optional icon hidden to fit stays hidden once the swap settles,
   // and fitting only ever sees one element per icon.
@@ -158,8 +207,8 @@ try {
   const moving = await page.evaluate(() => document.querySelectorAll('.hw-roll-in').length)
   assert.equal(moving, 24, 'at most 24 elements animate in one tile')
   assert.equal(await page.evaluate(() => [...document.querySelectorAll('.hw-value')].every(v => v.textContent === '2.0')), true)
-  // Scene glides (HAK-253): a gliding mark eases the numbers it reads and retargets from where it is; still marks snap,
-  // as does a change within the quiet gap. A tile's glides share one frame request.
+  // Scene glides (HAK-253): a gliding mark eases the numbers it reads and retargets from where it is; still marks snap.
+  // A tile's glides share one frame request.
   {
     const s = ref('$settings.n')
     const face = widget('proof.glide', '1.0.0', 'Glide', [], {
@@ -195,10 +244,11 @@ try {
       // The hand group lands on rotate(144°): its matrix starts cos(144°), sin(144°).
       const turned = await page.evaluate(() => [...document.querySelectorAll('g[transform]')].map(g => g.getAttribute('transform')))
       assert.ok(turned.some(t => /^matrix\(-0\.809\d* 0\.587/.test(t)), `the hand lands at 144°: ${turned}`)
-      // A mark at rest that changes again within the quiet gap snaps, like a value; after the gap it glides again.
+      // A mark that has just landed glides again: live marks follow every report (HAK-702).
       await show(face, '2x2', env, { n: 70 })
-      assert.equal((await x2())[0], 70, 'a change within 1.5 s of the last one snaps')
-      await page.waitForTimeout(1600)
+      const again = (await x2())[0]
+      assert.ok(again >= 40 && again < 65, `a change right after the last one glides from 40: ${again}`)
+      await page.waitForTimeout(400)
       // All of a tile's glides share one frame request: count requests per frame while three marks glide.
       await page.evaluate(() => {
         const raf = window.requestAnimationFrame
@@ -207,7 +257,7 @@ try {
       })
       await show(face, '2x2', env, { n: 20 })
       const glideStart = (await x2())[0]
-      assert.ok(glideStart > 65 && glideStart <= 70, `after the quiet gap, a change glides again from 70: ${glideStart}`)
+      assert.ok(glideStart > 65 && glideStart <= 70, `the next change glides from 70: ${glideStart}`)
       await page.waitForTimeout(400)
       const requests = await page.evaluate(() => { const f = window.__frames; window.requestAnimationFrame = Object.getPrototypeOf(window).requestAnimationFrame ?? window.requestAnimationFrame; return f })
       const perFrame = requests.length / new Set(requests).size
@@ -351,7 +401,7 @@ try {
     }
   }
   assert.deepEqual(errors, [])
-  console.log('Motion proof: full, reduced and off levels, width held, interrupted and frequent changes snap, budget of 24 holds and is released on unmount')
+  console.log('Motion proof: full, reduced and off levels, width held, numbers flip through quick changes, interrupted icons and text snap, budget of 24 holds and is released on unmount')
 } finally {
   await browser.close()
 }
