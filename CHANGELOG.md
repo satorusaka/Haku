@@ -2,6 +2,10 @@
 
 ## 0.2.1
 
+### What’s new
+
+- **Photos widget:** turn on **Widget label** to show the widget’s label on the photo.
+
 ### Fixes
 
 - **Editor:** Size, Zoom and Layouts are no longer cut off in the side panel of a display with two layouts.
