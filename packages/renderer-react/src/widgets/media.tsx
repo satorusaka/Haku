@@ -7,7 +7,7 @@ import { useImageColor } from '../display/image-color.ts'
 import { read, type Scope, type WidgetIntent, type WidgetResource } from './model.ts'
 import { marqueeCycle, marqueeFade, marqueeGap, marqueeKeyframes, marqueeOverflows, marqueePause, marqueeTravelTime, type MarqueeTrip } from './marquee-math.ts'
 import { useMotionHost } from './motion.tsx'
-import { useStill } from './still.tsx'
+import { useTitlesHeld } from './still.tsx'
 import { layoutRect, screenScale } from './measure.ts'
 
 /**
@@ -112,7 +112,7 @@ export function Marquee({ text }: { text: string }) {
     return () => observer.disconnect()
   }, [text])
   const reduced = usePrefersReducedMotion()
-  const still = useStill()
+  const still = useTitlesHeld()
   const moving = !!trip && level === 'full' && !reduced && !still
   useEffect(() => {
     const fading = edge.current, line = track.current

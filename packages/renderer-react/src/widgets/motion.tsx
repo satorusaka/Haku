@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useReducer, useRef, type ReactNode } from 'react'
 import { restColumns, rollFrames, rolling, rollTo, type RollColumn } from './digit-roll.ts'
 import type { WidgetMotionLevel } from './model.ts'
+import { useStill } from './still.tsx'
 import { baseDuration, easeOutCurve, quickDuration } from './motion-tokens.ts'
 
 /**
@@ -120,6 +121,7 @@ export function RollingText({ text, numeric }: { text: string; numeric?: number 
   const { level, active } = useContext(MotionContext)
   // A gliding control's reading counts frame by frame (HAK-350): rolling each step would stutter.
   const counting = useContext(CountingContext)
+  const still = useStill()
   const layer = useRef<HTMLSpanElement>(null)
   const last = useRef({ text, numeric, at: -Infinity })
   const roll = useRef<Roll | undefined>(undefined)
@@ -134,7 +136,7 @@ export function RollingText({ text, numeric }: { text: string; numeric?: number 
   if (last.current.text !== text) {
     const previous = last.current, now = performance.now()
     last.current = { text, numeric, at: now }
-    const allowed = !counting && (level === 'full' || (level === 'reduced' && now - previous.at >= motionQuietGap))
+    const allowed = !counting && !still && (level === 'full' || (level === 'reduced' && now - previous.at >= motionQuietGap))
     if (allowed && (counted.current || active.count < motionBudget)) {
       const rising = numeric !== undefined && previous.numeric !== undefined ? numeric >= previous.numeric : true
       const progress = playing.current[0]?.effect?.getComputedTiming().progress ?? (roll.current ? 0 : 1)
@@ -146,8 +148,8 @@ export function RollingText({ text, numeric }: { text: string; numeric?: number 
       } else rest()
     } else rest()
   }
-  // Low power, reduced motion or a control's glide that starts mid-roll lands the number at once.
-  if (roll.current && (counting || roll.current.level !== level)) rest()
+  // Low power, reduced motion, a control's glide or a preview going still mid-roll lands the number at once.
+  if (roll.current && (counting || still || roll.current.level !== level)) rest()
   const current = roll.current
   useLayoutEffect(() => {
     if (!current) return
