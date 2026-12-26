@@ -4,6 +4,7 @@
 
 ### What’s new
 
+- **Discover:** Install now opens right there, so you can keep browsing. Clicking anywhere beside an extension’s widgets opens its page.
 - **Duet clock:** a 4×2 size, with the two dials side by side.
 - **Photos widget:** turn on **Widget label** to show the widget’s label on the photo.
 
