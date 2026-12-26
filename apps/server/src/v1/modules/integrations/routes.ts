@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
 import { providerMaxResources, shownAddressAccounts, shownAddresses } from '@haku/contracts'
+import { originOf } from '../../address.ts'
 import { createPaging, validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
 import { requireOwner } from '../identity/http.ts'
@@ -89,7 +90,7 @@ function withRuntimeCredential(body: unknown) {
 }
 
 export function registerIntegrationRoutes(
-  app: FastifyInstance, pool: Pool, cursorKey: Buffer, lifecycle: ReturnType<typeof createIntegrationLifecycle>, changes: RuntimeChanges, origin: string,
+  app: FastifyInstance, pool: Pool, cursorKey: Buffer, lifecycle: ReturnType<typeof createIntegrationLifecycle>, changes: RuntimeChanges,
 ) {
   const { readPage, pageOf } = createPaging(cursorKey)
   const replacements = createReplacements(pool, displayIds => { for (const id of displayIds) changes.emit('display', id) })
@@ -204,18 +205,18 @@ export function registerIntegrationRoutes(
   app.post('/api/v1/integrations/sign-in', { bodyLimit: 8192 }, async request => {
     const owner = await requireOwner(pool, request)
     const input = validate(newSignInInput, request.body)
-    return lifecycle.startAddressSignIn({ ...input, endpoint: input.endpoint.trim() }, owner.id, origin)
+    return lifecycle.startAddressSignIn({ ...input, endpoint: input.endpoint.trim() }, owner.id, originOf(request))
   })
   app.get('/api/v1/integrations/:integrationId/sign-in', async request => {
     await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
-    return { signIn: await lifecycle.signIn(integrationId, origin) }
+    return { signIn: await lifecycle.signIn(integrationId, originOf(request)) }
   })
   app.post('/api/v1/integrations/:integrationId/sign-in', { bodyLimit: 8192 }, async request => {
     const owner = await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
     const input = validate(signInAgainInput, request.body ?? {})
-    return lifecycle.startSignIn(integrationId, { ...input, endpoint: input.endpoint?.trim() }, owner.id, origin, humanAudit(owner, request.id))
+    return lifecycle.startSignIn(integrationId, { ...input, endpoint: input.endpoint?.trim() }, owner.id, originOf(request), humanAudit(owner, request.id))
   })
   app.delete('/api/v1/integrations/:integrationId/sign-in', async (request, reply) => {
     const owner = await requireOwner(pool, request)
@@ -229,7 +230,7 @@ export function registerIntegrationRoutes(
     try { owner = await requireOwner(pool, request) }
     catch { return reply.redirect('/studio/?signIn=signed-out', 303) }
     try {
-      const { id } = await lifecycle.finishSignIn(query.state, query.code ?? null, query.error ?? null, owner.id, origin, humanAudit(owner, request.id))
+      const { id } = await lifecycle.finishSignIn(query.state, query.code ?? null, query.error ?? null, owner.id, originOf(request), humanAudit(owner, request.id))
       return reply.redirect(`/studio/${await setupFinished(pool) ? `integrations/${id}` : 'setup'}?signIn=signed-in`, 303)
     } catch (error) {
       if (!(error instanceof V1Problem)) throw error

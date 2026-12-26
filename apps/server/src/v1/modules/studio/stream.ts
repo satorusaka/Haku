@@ -3,6 +3,7 @@ import type { V1StudioChange, V1StudioStreamFrame, V1StudioTopic } from '@haku/c
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Pool } from 'pg'
 import { WebSocket } from 'ws'
+import { originOf, readCookie } from '../../address.ts'
 import { V1Problem } from '../../problem.ts'
 import { sessionCookie } from '../identity/http.ts'
 import { currentSession } from '../identity/sessions.ts'
@@ -78,7 +79,7 @@ function sameAccess(a: Viewer, b: Viewer) {
   return true
 }
 
-export function registerStudioStream(app: FastifyInstance, pool: Pool, origin: string, changes: RuntimeChanges, observations?: ObservationCache, use?: ResourceUse) {
+export function registerStudioStream(app: FastifyInstance, pool: Pool, changes: RuntimeChanges, observations?: ObservationCache, use?: ResourceUse) {
   const sockets = new Set<WebSocket>()
   /** Open connections per session, oldest first. */
   const bySession = new Map<string, { close: (code: number) => void }[]>()
@@ -87,7 +88,7 @@ export function registerStudioStream(app: FastifyInstance, pool: Pool, origin: s
   app.get('/api/v1/studio/stream', {
     websocket: true,
     preValidation: async (request, reply) => {
-      if (request.headers.origin !== origin) throw new V1Problem(403, 'ORIGIN_DENIED', 'Forbidden')
+      if (request.headers.origin !== originOf(request)) throw new V1Problem(403, 'ORIGIN_DENIED', 'Forbidden')
       const protocols = request.headers['sec-websocket-protocol']
       const offered = typeof protocols === 'string' ? protocols.split(',').map(value => value.trim()) : []
       if (!offered.includes(v1StudioSubprotocol)) {
@@ -95,7 +96,7 @@ export function registerStudioStream(app: FastifyInstance, pool: Pool, origin: s
         reply.header('Sec-WebSocket-Protocol', v1StudioSubprotocol)
         throw new V1Problem(426, 'UNSUPPORTED_PROTOCOL', 'Upgrade Required')
       }
-      const session = await currentSession(pool, request.cookies[sessionCookie])
+      const session = await currentSession(pool, readCookie(request, sessionCookie))
       if (!session) throw new V1Problem(401, 'SESSION_REQUIRED', 'Unauthorized')
       const viewer = await readViewer(pool, session.sessionId)
       if (!viewer) throw new V1Problem(401, 'SESSION_REQUIRED', 'Unauthorized')

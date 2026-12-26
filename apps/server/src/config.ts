@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { isIP } from 'node:net'
 import type { PoolConfig } from 'pg'
+import { V1StartupError } from './v1/database.ts'
 
 export function secretValue(env: NodeJS.ProcessEnv, name: string) {
   const value = env[name]
@@ -43,28 +44,34 @@ export function databaseConnection(env: NodeJS.ProcessEnv): string | PoolConfig 
   }
 }
 
-export function serverOptions(env: NodeJS.ProcessEnv, production: boolean) {
-  if (!env.HAKU_ORIGIN) throw new Error('Set HAKU_ORIGIN before starting Haku.')
-  const origin = new URL(env.HAKU_ORIGIN)
-  const localHttp = !production && origin.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname)
-  if ((origin.protocol !== 'https:' && !localHttp) || origin.href !== origin.origin + '/') {
-    throw new Error('HAKU_ORIGIN must be an HTTPS origin, or a loopback HTTP origin for local development.')
+export function serverOptions(env: NodeJS.ProcessEnv) {
+  // Without an address, Haku runs over plain HTTP on the home network only (ADR-043).
+  const address = env.HAKU_ORIGIN?.trim()
+  const origin = address ? URL.parse(address) : null
+  if (address && origin?.protocol === 'http:') {
+    throw new V1StartupError('HAKU_ORIGIN must start with https://. To run Haku over plain HTTP on your home network, leave it empty.')
+  }
+  if (address && (origin?.protocol !== 'https:' || origin.href !== origin.origin + '/')) {
+    throw new V1StartupError('HAKU_ORIGIN must be an HTTPS address with nothing after it, such as https://haku.example.com.')
   }
   const issuer = env.HAKU_OIDC_ISSUER
   const clientId = env.HAKU_OIDC_CLIENT_ID
   const clientSecret = secretValue(env, 'HAKU_OIDC_CLIENT_SECRET')
   const oidc = issuer && clientId && clientSecret ? { issuer, clientId, clientSecret } : undefined
-  if (!oidc && (issuer || clientId || clientSecret)) throw new Error('Set all three OIDC settings to enable optional owner linking.')
+  if (!oidc && (issuer || clientId || clientSecret)) throw new V1StartupError('Set all three OIDC settings to enable optional owner linking.')
+  if (oidc && !origin) throw new V1StartupError('Single sign-on needs HTTPS. Set HAKU_ORIGIN to Haku’s HTTPS address, or remove the HAKU_OIDC settings.')
   const secretText = secretValue(env, 'HAKU_SECRET')
   const secret = secretText ? Buffer.from(secretText, 'base64') : undefined
-  if ((production || secret) && secret?.length !== 32) throw new Error('HAKU_SECRET must encode 32 bytes in base64.')
+  if (secret?.length !== 32) throw new V1StartupError('HAKU_SECRET must encode 32 bytes in base64.')
   const proxyList = env.HAKU_TRUSTED_PROXIES?.trim()
   const trustedProxies = proxyList ? proxyList.split(',').map((value) => value.trim()) : undefined
   if (trustedProxies?.some((value) => !proxyAddress(value))) {
-    throw new Error('HAKU_TRUSTED_PROXIES must contain IP addresses or CIDR ranges.')
+    throw new V1StartupError('HAKU_TRUSTED_PROXIES must contain IP addresses or CIDR ranges.')
   }
   return {
-    origin: origin.origin,
+    origin: origin?.origin ?? null,
+    /** The port Docker publishes, for the setup link in home network mode. */
+    hostPort: /^[1-9]\d{0,4}$/.test(env.HAKU_HOST_PORT ?? '') ? env.HAKU_HOST_PORT! : '3000',
     host: env.HAKU_HOST ?? '127.0.0.1',
     port: portNumber(env.HAKU_PORT ?? '3000', 'HAKU_PORT'),
     oidc,

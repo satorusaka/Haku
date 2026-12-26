@@ -1,3 +1,4 @@
+import { newId } from "@haku/browser"
 import type { DisplayStyle } from "@haku/renderer-react"
 import { ParentCrumb } from "@/components/haku/parent-crumb"
 import { ChoiceSegments } from "@/components/haku/choice-segments"
@@ -167,7 +168,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     let pageId = widgetTarget?.id
     if (!pageId) {
       if (configuration.pages.length >= 32) return
-      pageId = crypto.randomUUID()
+      pageId = newId()
       next = { ...draft, configuration: addPage(configuration, pageId, newPageName(), selected && !selected.cover ? selected.id : undefined) }
     }
     const target = pageId
@@ -191,7 +192,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
    */
   function addPageChoice(choice: PageChoice) {
     if (choice.type === "grid") return addPageNow()
-    const id = crypto.randomUUID()
+    const id = newId()
     const after = selected && !selected.cover ? selected.id : undefined
     // A cover's presenting input is filled by its event on the display (HAK-326).
     const presented = choice.type === "cover" ? choice.entry.manifest.presents?.find(item => item.event === choice.kind)?.input : undefined
@@ -213,7 +214,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
       const placement = page && findPlacement(page, direction, copy.id)
       return placement ? [[direction, { cols: placement.cols, rows: placement.rows }]] : []
     })) as Partial<Record<Orientation, Footprint>>
-    addWidgets([{ ...structuredClone(copy), id: crypto.randomUUID() }], pageId ?? page?.id, preferred)
+    addWidgets([{ ...structuredClone(copy), id: newId() }], pageId ?? page?.id, preferred)
   }
 
   /** Copies the widgets to the Studio's widget clipboard, at the size each has now. */
@@ -417,7 +418,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
 
   /** Moves every widget unplaced in this orientation onto a page, adding pages when the others have no room. One undo step. */
   function autoArrange() {
-    const result = arrangeUnplaced(draft, orientation, sizeOf, current => ({ id: crypto.randomUUID(), name: nextPageName(current) }))
+    const result = arrangeUnplaced(draft, orientation, sizeOf, current => ({ id: newId(), name: nextPageName(current) }))
     if (result.placed) commit(result.draft)
     if (result.addedPages[0]) revealPage(result.addedPages[0])
     const added = result.addedPages.length ? ` · added ${result.addedPages.length} ${result.addedPages.length === 1 ? "page" : "pages"}` : ""
@@ -446,7 +447,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
 
   /** Adds a page named "Page N" straight away and puts its name field in focus, so typing renames it. */
   function addPageNow() {
-    const id = crypto.randomUUID()
+    const id = newId()
     change(addPage(configuration, id, newPageName(), selected && !selected.cover ? selected.id : undefined))
     revealPage(id)
     setEditName({ id, token: Date.now() })

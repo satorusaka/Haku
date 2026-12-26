@@ -6,7 +6,7 @@ import {
 import { formatDisplayRequestCode, referenceProfile, type V1Configuration, type V1DisplayRequest } from "@haku/contracts"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Navigate, useNavigate, useParams, useSearchParams } from "react-router"
-import { kioskUrl, studioApi, type Display, type IntegrationProvider } from "@/api/client"
+import { kioskAddress, kioskUrl, studioApi, type Display, type IntegrationProvider } from "@/api/client"
 import { fieldIssues, problemMessage } from "@/api/errors"
 import { fallbackPollMs, keys, useAuthState, useDisplayRequests, useDisplaySettings, useFleet, useHousehold, useHouseholdDefaults } from "@/api/queries"
 import { spaceValuesKey, useWatchSpaceValues } from "@/api/studio-stream"
@@ -59,7 +59,7 @@ export function SetupEntry() {
     <p>{problemMessage(auth.error)}</p>
     <Button variant="outline" onClick={() => void auth.refetch()}>Try again</Button>
   </AuthMessage>
-  if (auth.data.bootstrapRequired) return <AccountStep oidcAvailable={auth.data.oidcAvailable} />
+  if (auth.data.bootstrapRequired) return <AccountStep oidcAvailable={auth.data.oidcAvailable} encrypted={auth.data.encrypted} />
   return <Navigate to={"/setup/resume" + window.location.search} replace />
 }
 
@@ -431,9 +431,9 @@ function DoneStep({ display: found, sources, leave, frame }: StepProps) {
   const tiles = homeTiles(configuration, sources)
   const paired = Boolean(display.lastSeenAt)
   const rows: { icon: StudioGlyph; title: string; note: string; action: string; to: string }[] = [
-    ...paired ? [] : [{ icon: Tv02Icon, title: "Pair a screen", note: `Open ${kioskUrl().replace(/^https?:\/\//, "")} on it`, action: "Pair", to: `/displays/${display.id}` }],
+    ...paired ? [] : [{ icon: Tv02Icon, title: "Pair a screen", note: `Open ${kioskAddress()} on it`, action: "Pair", to: `/displays/${display.id}` }],
     ...others ? [] : [{ icon: PlugSocketIcon, title: "Connect an integration", note: "You skipped this", action: "Connect", to: "/integrations/new" }],
-    ...paired ? [{ icon: Tv02Icon, title: "Add another screen", note: `Open ${kioskUrl().replace(/^https?:\/\//, "")} on it`, action: "Add", to: "/displays/add" }] : [],
+    ...paired ? [{ icon: Tv02Icon, title: "Add another screen", note: `Open ${kioskAddress()} on it`, action: "Add", to: "/displays/add" }] : [],
     { icon: UserAdd01Icon, title: "Invite someone", note: "They can edit pages too", action: "Invite", to: "/people" },
     { icon: PuzzleIcon, title: "Find more widgets", note: "In Extensions", action: "Browse", to: "/extensions" },
   ]

@@ -28,7 +28,7 @@ async function mockOverview(page: Page, { role = "owner", seen = {} as Record<st
     const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "")
     const ok = (json: unknown) => route.fulfill({ json })
     asked.push(path)
-    if (path === "/auth/state") return ok({ bootstrapRequired: false, setupOpen: false, account: owner, oidcAvailable: false })
+    if (path === "/auth/state") return ok({ bootstrapRequired: false, setupOpen: false, encrypted: true, account: owner, oidcAvailable: false })
     if (path === "/spaces") return ok(list([space]))
     if (path === `/spaces/${space.id}/displays`) return ok(list(displays))
     if (path === "/integrations") return ok(list([]))

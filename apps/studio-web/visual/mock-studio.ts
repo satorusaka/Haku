@@ -113,7 +113,7 @@ export async function mockStudio(page: Page, { role = "owner" } = {}) {
   await page.route("**/api/v1/**", async route => {
     const url = new URL(route.request().url())
     const path = url.pathname.replace(/^\/api\/v1/, "")
-    if (path === "/auth/state") return route.fulfill({ json: { bootstrapRequired: false, setupOpen: false, account: { ...owner, role }, oidcAvailable: true } })
+    if (path === "/auth/state") return route.fulfill({ json: { bootstrapRequired: false, setupOpen: false, encrypted: true, account: { ...owner, role }, oidcAvailable: true } })
     await gate
     if (path === "/extensions/icon") return route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192"><rect width="192" height="192" fill="#0b8f5a"/></svg>' })
     const repository = url.searchParams.get("repository") ?? ""

@@ -70,7 +70,9 @@ export const v1PendingInvitationPageSchema = z.object({
 export const v1AuthStateSchema = z.object({
   bootstrapRequired: z.boolean(),
   /** The signed-in Owner hasn't finished the guided first-time setup. */
-  setupOpen: z.boolean(), oidcAvailable: z.boolean(), account: v1AccountSchema.nullable(),
+  setupOpen: z.boolean(), oidcAvailable: z.boolean(),
+  /** False in home network mode (ADR-043): plain HTTP, and displays that can't reopen their pages without Haku. */
+  encrypted: z.boolean(), account: v1AccountSchema.nullable(),
 })
 
 export const v1OidcRedirectSchema = z.object({

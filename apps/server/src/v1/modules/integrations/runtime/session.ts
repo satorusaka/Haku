@@ -61,7 +61,7 @@ export type RuntimeOptions = {
   /** Development registry modules, by name. Installed extensions bring their own module with the connection. */
   runtimeModules?: RuntimeModuleRegistry
   /** Host names and addresses a module may never use as a local device, such as Haku's database. */
-  runtimeReservedHosts?: ReadonlySet<string>
+  runtimeReservedHosts?: Pick<ReadonlySet<string>, 'has'>
   /** Where connections keep their module's store. Without it, or for a connection test, the store lives in memory. */
   runtimeStore?: RuntimeStore
   /**

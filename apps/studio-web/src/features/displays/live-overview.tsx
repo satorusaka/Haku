@@ -10,11 +10,12 @@ import {
 } from "@haku/contracts"
 import { kioskUrl, studioApi, type Configuration, type Display, type DisplayScreen } from "@/api/client"
 import { isNotFound, problemMessage } from "@/api/errors"
-import { useDisplayLive, keys, useDisplay, useDisplayConfiguration, useDisplayScreen, useDisplaySettings, useFleet, useHouseholdFormats, studioHourCycle } from "@/api/queries"
+import { useAuthState, useDisplayLive, keys, useDisplay, useDisplayConfiguration, useDisplayScreen, useDisplaySettings, useFleet, useHouseholdFormats, studioHourCycle } from "@/api/queries"
 import { useWatchSpaceValues } from "@/api/studio-stream"
 import { CopyField, copyFieldValue } from "@/components/haku/copy-field"
 import { DisplayBezel } from "@/components/haku/display-bezel"
 import { EmptyState } from "@/components/haku/empty-state"
+import { HttpsGuide } from "@/components/haku/https-guide"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
@@ -293,12 +294,14 @@ function ScreenCard({ display, screen, onPair }: { display: Display; screen: Ret
     mutationFn: () => studioApi.reloadScreen(display.id),
     onSuccess: () => void client.invalidateQueries({ queryKey: ["owner", "activity"] }),
   })
+  const auth = useAuthState()
   const address = kioskUrl()
   const kiosk = <div className="grid gap-2 border-t border-haku-divider-subtle px-4 py-3">
     <span className="text-xs text-haku-secondary">Kiosk address, the same for every screen</span>
     <CopyField label="Kiosk address" value={address} input={input}
       onCopy={() => void copyFieldValue(address, input).then(ok => setCopied(ok ? "Kiosk address copied." : "Kiosk address selected. Press ⌘C or Ctrl+C to copy it."))} />
     <span role="status" className={copied ? "text-xs text-haku-secondary" : "sr-only"}>{copied}</span>
+    {auth.data?.encrypted === false && <p className="m-0 text-xs text-haku-secondary">Without HTTPS, a screen that restarts can’t show its pages until it reaches Haku. <HttpsGuide /></p>}
   </div>
 
   if (screen.isPending) return <DisplaySection title="Screen"><Loading label="screen"><ScreenRows /></Loading></DisplaySection>

@@ -1,6 +1,6 @@
 # ADR-043 · Plain HTTP on a home network
 
-**Status** · Proposed on 27 December 2026 for [HAK-683](https://linear.app/haku-displays/issue/HAK-683). Amends [ADR-010](ADR-010-mvp-platform.md). The project owner agreed on 27 December 2026 that the mode turns on by itself when no address is set.
+**Status** · Accepted by the project owner on 27 December 2026 ([HAK-683](https://linear.app/haku-displays/issue/HAK-683)). Amends [ADR-010](ADR-010-mvp-platform.md).
 
 ## Context
 

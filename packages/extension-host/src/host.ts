@@ -54,7 +54,7 @@ export async function startRunner(options: {
   /** The household's time zone, for the dates of calendar files. The household's place needs a permission; this doesn't. */
   timeZone?: string
   trustedCertificates?: Record<string, string>
-  reservedHosts?: ReadonlySet<string>
+  reservedHosts?: Pick<ReadonlySet<string>, 'has'>
   /** The module's stored entries, kept by the caller so they survive a restart of its runner. */
   store?: RunnerStore
   /** Saves an entry, or deletes it when the value is null, before the module hears it succeeded. */
