@@ -7,6 +7,7 @@ Extensions have a new look, and show what an update brings before you install it
 ### New or changed settings
 
 - `HAKU_EXTENSION_CATALOG` is Haku’s own catalog when you leave it out, so Discover has extensions from the start. Set it to `off` for no catalog.
+- `HAKU_GITHUB_CLIENT_ID` is Haku’s own GitHub app when you leave it out, so **Connect GitHub** works without any setup. Set it to `off` to hide it.
 
 ### Migration steps
 
