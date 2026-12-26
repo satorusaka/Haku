@@ -1,3 +1,4 @@
+import { newId } from "@haku/browser"
 import {
   displayZooms, generateGrid, referenceProfile, v1HouseholdFollows, type GridProfile, type Orientation, type V1Configuration, type V1ResolvedHouseholdDefaults,
 } from "@haku/contracts"
@@ -279,7 +280,7 @@ export function starterConfiguration(configuration: V1Configuration, starter: St
   const profile = sized.profiles[sized.defaultOrientation]!
   const orientation = orientationOf(profile)
   const page = (base: V1Configuration, tiles: { widget: DraftWidget }[] = [], places: Tile["at"][] = []): V1Configuration => {
-    const id = base.homePageId ?? base.pages[0]?.id ?? crypto.randomUUID()
+    const id = base.homePageId ?? base.pages[0]?.id ?? newId()
     return {
       ...base, homePageId: id, pageOrder: [id],
       // A second shape can't be there yet: a display gets one from its first screen.

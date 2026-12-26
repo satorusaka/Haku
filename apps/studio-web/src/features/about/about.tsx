@@ -1,9 +1,12 @@
 import type { V1About, V1AboutReleases } from "@haku/contracts"
 import { ArrowUpRight01Icon, BookOpen01Icon, Bug01Icon, Copy01Icon, GithubIcon, LegalDocument01Icon, SourceCodeIcon, Tick02Icon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { problemMessage } from "@/api/errors"
+import { useAuthState } from "@/api/queries"
 import { dotted } from "@/components/haku/dotted"
+import { copyText } from "@/components/haku/copy-field"
+import { HttpsGuide } from "@/components/haku/https-guide"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -50,6 +53,7 @@ function details(about: V1About) {
 export default function About() {
   const about = useAbout()
   const releases = useReleases()
+  const auth = useAuthState()
   const version = about.data?.version.replace(/^v(?=\d)/, "")
   return <>
     <section aria-label="Version" className={cn("grid border-b md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[26rem_minmax(0,1fr)]", line)}>
@@ -75,7 +79,7 @@ export default function About() {
     {about.isError && <div className={cn("border-b p-4 sm:px-6 lg:px-10", line)}><Alert variant="error">{problemMessage(about.error)}</Alert></div>}
     <News releases={releases.data} pending={releases.isPending} />
     {about.isPending && <Loading label="server"><ServerSkeleton /></Loading>}
-    {about.data?.server && <Band title="Server"><Facts facts={serverFacts(about.data.server)} /></Band>}
+    {about.data?.server && <Band title="Server"><Facts facts={serverFacts(about.data.server)} connection={auth.data?.encrypted === false && <>Not encrypted. <HttpsGuide /></>} /></Band>}
     <nav aria-label="More about Haku" className={cn("border-b", line)}>
       <ul className="grid overflow-hidden sm:grid-cols-2 xl:grid-cols-5 sm:max-xl:[&>li:last-child]:col-span-2 xl:[&>li:first-child>a]:ps-10">
         {links.map(link => <li key={link.label} className={cn("-mr-px -mb-px border-r border-b", line)}>
@@ -109,7 +113,7 @@ function CopyDetails({ about }: { about?: V1About }) {
   }, [result])
   return <>
     <Button variant="outline" disabled={!about} onClick={() => {
-      navigator.clipboard.writeText(details(about!)).then(() => setResult("copied"), () => setResult("failed"))
+      void copyText(details(about!)).then(ok => setResult(ok ? "copied" : "failed"))
     }}>
       <StudioIcon icon={result === "copied" ? Tick02Icon : Copy01Icon} aria-hidden />{result === "copied" ? "Copied" : result === "failed" ? "Couldn’t copy" : "Copy details"}
     </Button>
@@ -134,11 +138,15 @@ function News({ releases, pending }: { releases?: V1AboutReleases; pending: bool
   </Band>
 }
 
-function Facts({ facts }: { facts: [string, string][] }) {
+function Facts({ facts, connection }: { facts: [string, string][]; connection: ReactNode }) {
   return <dl className="grid grid-cols-2 overflow-hidden max-md:mt-4 max-md:border-t max-md:border-haku-divider-subtle xl:grid-cols-3">
     {facts.map(([label, value]) => <div key={label} className={cn("-mr-px -mb-px min-w-0 border-r border-b px-4 py-4 sm:px-6", line)}>
       <dt className="truncate font-mono text-xs tracking-[0.1em] text-haku-secondary uppercase">{label}</dt>
       <dd className="mt-1.5 text-sm wrap-anywhere md:truncate" title={value}>{value}</dd>
     </div>)}
+    {connection && <div className={cn("-mr-px -mb-px min-w-0 border-r border-b px-4 py-4 sm:px-6", line)}>
+      <dt className="truncate font-mono text-xs tracking-[0.1em] text-haku-secondary uppercase">Connection</dt>
+      <dd className="mt-1.5 text-sm">{connection}</dd>
+    </div>}
   </dl>
 }

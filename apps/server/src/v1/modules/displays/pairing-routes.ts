@@ -4,6 +4,7 @@ import { z } from 'zod'
 import {
   displayRequestSecretHeader, v1DisplayPresenceReportSchema, v1DisplayRequestApproveSchema, v1DisplayRequestCreateSchema,
 } from '@haku/contracts'
+import { dropCookie, keepCookie, readCookie } from '../../address.ts'
 import { inV1Transaction } from '../../database.ts'
 import { createPaging, validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
@@ -19,7 +20,7 @@ import {
   displayCookie, endOwnPairing, listPairings, readDisplayScreen, readDisplaySession, reportPresence, revokePairing,
 } from './pairings.ts'
 
-const cookieOptions = { path: '/', httpOnly: true, secure: true, sameSite: 'lax', maxAge: 365 * 86400 } as const
+const pairingAge = 365 * 86400
 const displayParams = z.strictObject({ displayId: z.uuid().toLowerCase() })
 const pairingParams = displayParams.extend({ pairingId: z.uuid().toLowerCase() })
 const requestParams = z.strictObject({ requestId: z.uuid().toLowerCase() })
@@ -63,7 +64,7 @@ export function registerPairingRoutes(app: FastifyInstance, pool: Pool, cursorKe
       return claimed
     })
     changes.emit('display', result.session.displayId)
-    return reply.code(201).setCookie(displayCookie, result.token, cookieOptions).send(result.session)
+    return keepCookie(reply.code(201), displayCookie, result.token, pairingAge).send(result.session)
   })
 
   // The Owner's side.
@@ -123,14 +124,14 @@ export function registerPairingRoutes(app: FastifyInstance, pool: Pool, cursorKe
   })
 
   app.get('/api/v1/runtime/session', async (request, reply) => {
-    const token = request.cookies[displayCookie]
+    const token = readCookie(request, displayCookie)
     const session = await readDisplaySession(pool, token)
-    return reply.setCookie(displayCookie, token!, cookieOptions).send(session)
+    return keepCookie(reply, displayCookie, token!, pairingAge).send(session)
   })
 
   // What the screen shows and what it is, for the display overview (HAK-412).
   app.post('/api/v1/runtime/presence', { bodyLimit: 2048 }, async (request, reply) => {
-    const session = await readDisplaySession(pool, request.cookies[displayCookie])
+    const session = await readDisplaySession(pool, readCookie(request, displayCookie))
     const report = validate(v1DisplayPresenceReportSchema, request.body)
     await reportPresence(pool, session.pairingId, report)
     return reply.code(204).send()
@@ -138,12 +139,12 @@ export function registerPairingRoutes(app: FastifyInstance, pool: Pool, cursorKe
 
   // Unpair from the display's settings page (ADR-029): the pairing revokes itself and the cookie is cleared.
   app.delete('/api/v1/runtime/session', async (request, reply) => {
-    const session = await readDisplaySession(pool, request.cookies[displayCookie])
+    const session = await readDisplaySession(pool, readCookie(request, displayCookie))
     await inV1Transaction(pool, async db => {
       await endOwnPairing(db, session.pairingId)
       await recordAudit(db, { actorType: 'pairing', actorId: session.pairingId, requestId: request.id }, 'pairing.unpair', [session.displayId, session.pairingId])
     })
     changes.emit('display', session.displayId)
-    return reply.clearCookie(displayCookie, { path: cookieOptions.path }).code(204).send()
+    return dropCookie(reply, displayCookie).code(204).send()
   })
 }

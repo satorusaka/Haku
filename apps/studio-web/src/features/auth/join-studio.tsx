@@ -36,10 +36,10 @@ export default function JoinStudio() {
   if (auth.data.bootstrapRequired) return <Navigate to="/setup" replace />
 
   return <JoinForm key={hash} initialCode={invitationCode ?? ""}
-    oidcAvailable={auth.data.oidcAvailable} />
+    oidcAvailable={auth.data.oidcAvailable} encrypted={auth.data.encrypted} />
 }
 
-function JoinForm({ initialCode, oidcAvailable }: { initialCode: string; oidcAvailable: boolean }) {
+function JoinForm({ initialCode, oidcAvailable, encrypted }: { initialCode: string; oidcAvailable: boolean; encrypted: boolean }) {
   usePageTitle("Join")
   const client = useQueryClient()
   const navigate = useNavigate()
@@ -63,7 +63,7 @@ function JoinForm({ initialCode, oidcAvailable }: { initialCode: string; oidcAva
     onSuccess: async account => {
       await client.cancelQueries()
       client.clear()
-      client.setQueryData(keys.auth, { bootstrapRequired: false, setupOpen: false, oidcAvailable, account })
+      client.setQueryData(keys.auth, { bootstrapRequired: false, setupOpen: false, oidcAvailable, encrypted, account })
       navigate("/spaces", { replace: true })
     },
     onSettled: () => { pending.current = false },

@@ -5,13 +5,13 @@ description: What goes in .env, and the files Haku keeps beside it.
 
 ## Settings
 
-Settings go in `.env`, beside `compose.yaml`. Run `docker compose up -d --wait` after you change one.
+Settings go in a file named `.env`, beside `compose.yaml`. All are optional. Each release has an `example.env` to start from. Run `docker compose up -d --wait` after you change one.
 
 | Setting | What it does |
 | --- | --- |
-| `HAKU_ORIGIN` | Required. The HTTPS address of Studio and your displays. |
+| `HAKU_ORIGIN` | The [HTTPS address](reverse-proxy.md) of Studio and your displays. Without one, Haku runs over plain HTTP, on your home network only. |
 | `HAKU_IMAGE` | Which Haku to run. [Choose another version](update.md#choose-another-version) lists the options. |
-| `HAKU_BIND_ADDRESS` | The address Haku listens on. The default is `127.0.0.1`. |
+| `HAKU_BIND_ADDRESS` | The address Haku listens on. The default is `127.0.0.1` with `HAKU_ORIGIN` set, and all of the server's addresses without it. |
 | `HAKU_HOST_PORT` | The [port](install.md#change-the-port) Haku listens on. The default is `3000`. |
 | `HAKU_TRUSTED_PROXIES` | Proxies whose forwarded headers Haku believes, as addresses or CIDRs separated by commas. The default is none. |
 | `HAKU_EXTENSION_AUTO_UPDATES` | `off` stops extensions from updating on their own, whatever Studio's update rule says. |

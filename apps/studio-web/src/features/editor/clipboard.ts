@@ -1,3 +1,4 @@
+import { newId as randomId } from "@haku/browser"
 import { useSyncExternalStore } from "react"
 import type { Orientation } from "@haku/contracts"
 import type { DraftWidget, EditorDraft } from "./model"
@@ -47,7 +48,7 @@ export function copyWidgets(draft: EditorDraft, ids: readonly string[]): CopiedW
  */
 export function pasteWidgets(draft: EditorDraft, pageId: string, widgets: readonly CopiedWidget[],
   sizes: (widget: DraftWidget) => Footprint[], sizeOf?: (widget: DraftWidget, orientation: Orientation) => Footprint,
-  newId: () => string = () => crypto.randomUUID()) {
+  newId: () => string = randomId) {
   let next = draft
   const ids: string[] = []
   for (const { widget, footprints } of widgets) {

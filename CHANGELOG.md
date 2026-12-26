@@ -1,9 +1,21 @@
 # Changelog
 
-## 0.2.1
+## 0.3.0
+
+### New or changed settings
+
+- `HAKU_ORIGIN` is optional. Without it, Haku runs over plain HTTP on your home network. With it, nothing changes.
+- `HAKU_BIND_ADDRESS` is still `127.0.0.1` when you leave it out and `HAKU_ORIGIN` is set. Without `HAKU_ORIGIN`, it is every address of the server.
+
+### Migration steps
+
+- Back up first. This version changes the database, so going back to 0.2 needs the backup.
+- Replace `compose.yaml` with the one from this release. The earlier file stays on 0.2. The new one needs Docker Compose 2.8 or later.
+- After the update, Full Pages look smaller at the same zoom on an iPad or a larger screen. Set the page’s Zoom to 125% on an iPad or 200% on a 1080p screen for about the size they had at 100%.
 
 ### What’s new
 
+- **Install without HTTPS:** download one file, start Haku, and open the setup link. Haku then answers only on your home network, and Studio says what waits for HTTPS. You can add an HTTPS address at any time and keep your pages.
 - **Work board:** widgets without a place on a page no longer block publishing. They stay beside the pages in the editor, and the display doesn’t show them. A second layout now starts from the first one instead of empty.
 - **New screen size:** calibrating a display refits its pages and shows them at once, without publishing. Pages rearrange to keep as many widgets as they can, and the Overview says when some need a place.
 - **Discover:** Install now opens right there, so you can keep browsing. Clicking anywhere beside an extension’s widgets opens its page.
@@ -22,7 +34,7 @@
 - **Editor:** always opens with the latest draft, such as the new size after you calibrate the display.
 - **Editor:** opens with the whole Home page in view, instead of the first page at 100%.
 - **Editor:** a widget with nothing to choose from yet links to the page that sets up its integration.
-- **Full Pages:** a higher zoom always makes a Full Page bigger. On some screens it used to make it smaller. At the same zoom, Full Pages now look smaller on an iPad or a larger screen: set the page’s Zoom to 125% on an iPad or 200% on a 1080p screen for about the size they had at 100%.
+- **Full Pages:** a higher zoom always makes a Full Page bigger. On some screens it used to make it smaller.
 
 ## 0.2.0
 

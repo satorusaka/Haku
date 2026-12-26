@@ -3,6 +3,7 @@ import type { V1DisplayStreamFrame } from '@haku/contracts'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Pool } from 'pg'
 import { WebSocket } from 'ws'
+import { originOf, readCookie } from '../../address.ts'
 import { V1Problem } from '../../problem.ts'
 import { displayCookie, readDisplaySession } from '../displays/pairings.ts'
 import { readSettingsVersions } from '../displays/settings.ts'
@@ -18,7 +19,7 @@ const noticeLimit = 16
 type Outgoing<T = V1DisplayStreamFrame> = T extends V1DisplayStreamFrame ? Omit<T, 'v' | 'seq'> : never
 
 export function registerDisplayStream(
-  app: FastifyInstance, pool: Pool, origin: string, projection: ReturnType<typeof createRuntimeProjection>, changes: RuntimeChanges,
+  app: FastifyInstance, pool: Pool, projection: ReturnType<typeof createRuntimeProjection>, changes: RuntimeChanges,
 ) {
   const sockets = new Set<WebSocket>()
   const authenticated = new WeakMap<FastifyRequest, Awaited<ReturnType<typeof readDisplaySession>>>()
@@ -26,7 +27,7 @@ export function registerDisplayStream(
   app.get('/api/v1/runtime/stream', {
     websocket: true,
     preValidation: async (request, reply) => {
-      if (request.headers.origin !== origin) throw new V1Problem(403, 'ORIGIN_DENIED', 'Forbidden')
+      if (request.headers.origin !== originOf(request)) throw new V1Problem(403, 'ORIGIN_DENIED', 'Forbidden')
       const protocols = request.headers['sec-websocket-protocol']
       const offered = typeof protocols === 'string' ? protocols.split(',').map(value => value.trim()) : []
       if (!offered.includes(v1DisplaySubprotocol) && !offered.includes(v1DisplaySettingsSubprotocol)) {
@@ -34,7 +35,7 @@ export function registerDisplayStream(
         reply.header('Sec-WebSocket-Protocol', v1DisplaySubprotocol)
         throw new V1Problem(426, 'UNSUPPORTED_PROTOCOL', 'Upgrade Required')
       }
-      authenticated.set(request, await readDisplaySession(pool, request.cookies[displayCookie]))
+      authenticated.set(request, await readDisplaySession(pool, readCookie(request, displayCookie)))
     },
   }, (socket, request) => {
     const actor = authenticated.get(request)
@@ -43,7 +44,7 @@ export function registerDisplayStream(
       return
     }
     sockets.add(socket)
-    const token = request.cookies[displayCookie]
+    const token = readCookie(request, displayCookie)
     const { displayId, pairingId } = actor
     const wantsSettings = socket.protocol === v1DisplaySettingsSubprotocol
     let seq = 0

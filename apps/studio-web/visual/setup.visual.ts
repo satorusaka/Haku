@@ -13,7 +13,7 @@ async function mockSetup(page: Page) {
   await page.route("**/api/v1/**", route => {
     const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "")
     const ok = (json: unknown) => route.fulfill({ json })
-    if (path === "/auth/state") return ok({ bootstrapRequired: false, setupOpen: true, account: owner, oidcAvailable: false })
+    if (path === "/auth/state") return ok({ bootstrapRequired: false, setupOpen: true, encrypted: true, account: owner, oidcAvailable: false })
     if (path === "/integration-providers") return ok(integrationProviders(extensions))
     if (path === "/spaces" || path === "/integrations") return ok({ items: [], nextCursor: null })
     return route.fulfill({ status: 404, contentType: "application/problem+json", body: JSON.stringify({ type: "about:blank", title: "Not found", status: 404, code: "NOT_FOUND" }) })

@@ -373,3 +373,5 @@ export const backgroundImageUrl = (imageId: string, size: { width: number; heigh
 
 /** The one kiosk address every screen opens; the pairing cookie, not the URL, says which display it is. */
 export const kioskUrl = () => new URL("/display", window.location.origin).href
+/** The kiosk address to type into a screen. Browsers try HTTPS first, so a plain HTTP one keeps its `http://`. */
+export const kioskAddress = () => kioskUrl().replace(/^https:\/\//, "")

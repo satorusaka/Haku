@@ -29,6 +29,16 @@ An Owner can page through consequential changes at `GET /api/v1/owner/audit`. Au
 - Encrypt integration credentials with a versioned AEAD envelope and scope associated data to integration ID and purpose. Mount the primary key separately. Keep provider secrets inside the server: a runtime module sees only opaque handles ([ADR-041](../../decisions/ADR-041-sandboxed-extension-code.md)). Reject insecure public provider or identity provider endpoints. Allow explicit LAN targets, guard redirects and repeat destination checks as appropriate for the route. Keep media and widgets on typed resource and asset boundaries.
 - Sign in with Home Assistant uses Home Assistant's own OAuth 2 sign-in (its auth API, IndieAuth style). Haku's configured origin is the client ID and the callback is on the same origin, so nothing is registered in Home Assistant. The sign-in has PKCE (S256), a single-use state bound to the Owner's session that expires in 10 minutes, and the address the Owner typed, checked under the extension's rules. Haku trades the code at that address only and seals the refresh token; the extension only ever sees access tokens. It renews 30-minute access tokens at the connection's own address and at least every 6 hours, so Home Assistant doesn't expire an unused sign-in after 90 days. A refused renewal reports invalid credentials. A replaced or retired sign-in is revoked in Home Assistant, best effort. The Owner's browser must reach the Home Assistant address to sign in; the long-lived access token remains for when it can't.
 
+## Home network mode
+
+With `HAKU_ORIGIN` empty, Haku runs over plain HTTP under [ADR-043](../../decisions/ADR-043-home-network-mode.md). The rules above hold with these differences:
+
+- The exact origin is the address each request was sent to, and it must be private: a private IP address, `localhost`, a one-word name, or a name ending in `.local`, `.lan`, `.home.arpa` or `.internal`. That check is what stops DNS rebinding, so it runs before every route.
+- The caller's own IP address must be private too. Docker can hide it, so this is a second barrier.
+- The session and display cookies are `haku_session_http` and `haku_display_http`, without `Secure`. Neither mode reads the other's.
+- OIDC settings stop Haku from starting.
+- A sniffed password, key or cookie is an accepted risk of the mode, shown in Studio and the docs.
+
 ## Threats and verification
 
 | Threat | Mitigation and release evidence |

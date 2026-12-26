@@ -9,6 +9,7 @@ import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { DetailRow } from "@/components/haku/detail-section"
 import { CopyField, copyFieldValue } from "@/components/haku/copy-field"
 import { AlertCircleIcon, ArrowUpRight01Icon, Copy01Icon, ReloadIcon } from "@hugeicons/core-free-icons"
+import { copyText } from "@/components/haku/copy-field"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Spinner } from "@/components/ui/spinner"
@@ -123,12 +124,7 @@ function DeviceSignIn({ phone, integration, provider, started, open, onOpenChang
   const ended = current.status === "denied" || current.status === "expired" || current.status === "failed"
   const site = current.verificationUri.replace(/^https?:\/\//, "")
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(current.userCode)
-      setCopied("Code copied.")
-    } catch {
-      setCopied("Select the code and copy it.")
-    }
+    setCopied(await copyText(current.userCode) ? "Code copied." : "Select the code and copy it.")
   }
   const close = <Button variant={signedIn ? "jade" : "ghost"} onClick={() => onOpenChange(false)}>{signedIn ? "Done" : "Cancel"}</Button>
   const footer = signedIn ? close : ended

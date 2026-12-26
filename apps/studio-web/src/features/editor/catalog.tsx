@@ -1,3 +1,4 @@
+import { newId } from "@haku/browser"
 import "@haku/renderer-react/widgets.css"
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentProps } from "react"
 import { boundIds, calendarRangeFor, policiesFor, readAgainMs, readCalendarRange, readHistory, readsOnRequest, readsWithSettings, readWithSettings, serverAsset, settingsReportMs, slotTexts, spacePaths, unboundCalendar, withSettings, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/widget-runtime"
@@ -173,7 +174,7 @@ export function placementSizes(entry?: CatalogEntry): Footprint[] {
  * A fresh instance of a catalog widget with its declared setting defaults (a preset's, from a preset's entry). Calendars, weather and media inputs follow
  * the household's defaults (P-HAK-17); every other input starts unbound, for `withStartingResources` to fill (HAK-665).
  */
-export function newWidget(entry: CatalogEntry, id: string = crypto.randomUUID()): DraftWidget {
+export function newWidget(entry: CatalogEntry, id: string = newId()): DraftWidget {
   const settings: DraftWidget["settings"] = Object.fromEntries(Object.entries(entry.manifest.settings).map(([name, setting]) => [name, setting.default]))
   if ("label" in settings) settings.label = typeof settings.label === "string" && settings.label ? settings.label : entry.title
   return {

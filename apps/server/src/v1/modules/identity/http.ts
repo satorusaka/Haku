@@ -1,12 +1,13 @@
 import type { FastifyRequest } from 'fastify'
 import type { Pool } from 'pg'
+import { readCookie } from '../../address.ts'
 import { V1Problem } from '../../problem.ts'
 import { currentSession } from './sessions.ts'
 
 export const sessionCookie = 'haku_session'
 
 export async function requireSession(pool: Pool, request: FastifyRequest) {
-  const actor = await currentSession(pool, request.cookies[sessionCookie])
+  const actor = await currentSession(pool, readCookie(request, sessionCookie))
   if (!actor) throw new V1Problem(401, 'SESSION_REQUIRED', 'Unauthorized')
   return actor
 }

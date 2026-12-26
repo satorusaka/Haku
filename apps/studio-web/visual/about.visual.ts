@@ -17,7 +17,7 @@ async function mockAbout(page: Page, { role = "owner", version = "v0.2.0", relea
   await page.route("**/api/v1/**", route => {
     const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "")
     const answers: Record<string, unknown> = {
-      "/auth/state": { bootstrapRequired: false, setupOpen: false, account, oidcAvailable: false },
+      "/auth/state": { bootstrapRequired: false, setupOpen: false, encrypted: true, account, oidcAvailable: false },
       "/about": { version, server: role === "owner" ? build : null }, "/about/releases": releases,
       "/spaces": list([]), "/integrations": list([]), "/accounts": list([account]), "/notifications": { items: [], unreadCount: 0, readThrough: null },
     }

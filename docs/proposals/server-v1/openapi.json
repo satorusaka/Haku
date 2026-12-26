@@ -13049,6 +13049,10 @@
           "oidcAvailable": {
             "type": "boolean"
           },
+          "encrypted": {
+            "type": "boolean",
+            "description": "False in home network mode (ADR-043), where Haku is served over plain HTTP."
+          },
           "account": {
             "anyOf": [
               {
@@ -13064,6 +13068,7 @@
           "bootstrapRequired",
           "setupOpen",
           "oidcAvailable",
+          "encrypted",
           "account"
         ]
       },
