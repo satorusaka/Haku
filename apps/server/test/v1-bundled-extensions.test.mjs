@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import { test } from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { sha256 } from '@haku/extension-host/release'
 import pg from 'pg'
@@ -77,7 +78,7 @@ async function setup(t) {
     SELECT extension.id, extension.active_version AS version, release.runtime_module AS module FROM haku_v1.extensions AS extension
     JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
   `)).rows
-  return { pool, body, call, active }
+  return { pool, body, call, active, integrations }
 }
 
 /** The bundled extension after an edit to its module, still at the same version. */
@@ -197,4 +198,32 @@ test('Automatic weather stays with the connection that came first', { skip: !dat
   const { resolved, sources } = await body('GET', '/household/defaults')
   assert.equal(resolved.weather, first)
   assert.deepEqual(sources.weather.map(item => item.id), [first, second])
+})
+
+test('a calendar widget’s dates are asked of the calendar, not read from its upcoming events', { skip: !database, timeout: 60_000 }, async t => {
+  const { pool, body, active, integrations } = await setup(t)
+  // Weather connects without settings; here its module is a calendar.
+  await syncBundledExtension(pool, edited(await readWeather(), `globalThis.__module = {
+    catalog: async () => [{ key: 'family', label: 'Family', capabilities: ['calendar.events.v1'], order: 0 }],
+    refresh: async (ctx, keys) => keys.map(key => ({ key, capability: 'calendar.events.v1', value: { events: [] } })),
+    calendar: async (ctx, { start, end }) => ({ events: [start, end].map((day, index) => {
+      const at = Date.parse(day + 'T12:00:00Z') - index * 24 * 3600_000
+      return { id: day, title: index ? 'Last day' : 'First day', start: new Date(at).toISOString(), end: new Date(at + 3600_000).toISOString(), allDay: false }
+    }) }),
+  }`, { calendar: true }))
+  const [{ id: extensionId }] = await active()
+  await integrations.start()
+  await body('POST', '/integrations', { kind: 'extension', endpoint: 'haku-runtime://haku.open-meteo', credential: 'none', extensionId, allowDeviceControl: false }, 201)
+  let resource
+  for (let tick = 0; tick < 400 && !resource; tick++) {
+    await sleep(25)
+    resource = (await pool.query("SELECT id FROM haku_v1.resources WHERE external_key = 'family' AND retired_at IS NULL")).rows[0]
+  }
+  assert.ok(resource, 'the calendar is listed')
+  // A month long over, and one past the days its upcoming events cover.
+  for (const [start, end] of [['2020-11-01', '2020-12-06'], ['2090-01-01', '2090-02-05']]) {
+    const report = await body('GET', `/owner/calendar-range/${resource.id}?start=${start}&end=${end}&maxItems=40`)
+    assert.deepEqual(report.events.map(({ title }) => title), ['First day', 'Last day'])
+    assert.deepEqual(report.coverage, [{ start, end }])
+  }
 })
