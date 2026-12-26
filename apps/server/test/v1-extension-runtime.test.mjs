@@ -159,6 +159,23 @@ test('the request checker allows declared hosts and puts secrets only where they
   assert.equal(api.seen.filter(entry => entry.url.startsWith('/redirect')).length, 1)
 })
 
+test('a secret in a form or JSON body arrives as the Owner typed it, whatever signs it has (HAK-697)', { skip: !hasOpenssl }, async () => {
+  const password = 'a&b=c%20+d "e\\f\u00e9'
+  const net = broker({ values: { ...values(), apiKey: password } })
+  const send = async (type, body) => {
+    const answer = await ask(net, { url: 'https://api.example.com/', method: 'POST', headers: { 'Content-Type': type }, body })
+    assert.equal(answer.error, undefined)
+    return api.seen.at(-1).body
+  }
+  const form = 'application/x-www-form-urlencoded;charset=UTF-8'
+  assert.deepEqual([...new URLSearchParams(await send(form, new URLSearchParams({ passwd: handle('apiKey'), next: '1' }).toString()))], [['passwd', password], ['next', '1']])
+  assert.equal(new URLSearchParams(await send(form, `passwd=${handle('apiKey')}`)).get('passwd'), password, 'a form written by hand')
+  assert.deepEqual(JSON.parse(await send('application/json', JSON.stringify({ password: handle('apiKey') }))), { password })
+  assert.equal(await send('text/plain', `PASS ${handle('apiKey')}`), `PASS ${password}`, 'other text stays as it is')
+  const elsewhere = await ask(net, { url: 'https://other.example.com/', method: 'POST', headers: { 'content-type': form }, body: new URLSearchParams({ k: handle('apiKey') }).toString() })
+  assert.match(elsewhere.error, /can't be sent/)
+})
+
 test('photos take turns instead of using up the module\u2019s own requests', async () => {
   let together = 0, most = 0
   const net = createBroker({
