@@ -278,18 +278,16 @@
    rolling parts lies over it out of flow, so neither box rounding nor the layer can move its width, height or baseline.
    Before, the layer shared the grid cell, and in some Chrome builds a clipped inline-block sat on its bottom edge: the
    line grew by the digits' descent for the length of the roll, and every row under it jumped (HAK-347 follow-up). */
-.hw .hw-rolling { display: inline-grid; position: relative; }
-.hw .hw-rolling::before { content: attr(data-text); grid-area: 1 / 1; visibility: hidden; }
-.hw .hw-rolling-layer { position: absolute; inset-block-start: 0; inset-inline-start: 0; white-space: nowrap; }
+:is(.hw, .hw-drawer) .hw-rolling { display: inline-grid; position: relative; }
+:is(.hw, .hw-drawer) .hw-rolling::before { content: attr(data-text); grid-area: 1 / 1; visibility: hidden; }
+:is(.hw, .hw-drawer) .hw-rolling-layer { position: absolute; inset-block-start: 0; inset-inline-start: 0; white-space: nowrap; }
 /* overflow: clip, not clip-path: a moving digit must not add scroll extent, which layout inspection reads as overflow.
    Top-aligned, so a browser that puts a clipped box's baseline on its bottom edge can't raise it off the line. */
-.hw .hw-roll { display: inline-block; position: relative; overflow: clip; vertical-align: top; --hw-roll-from: 60%; }
-.hw .hw-roll[data-direction="down"] { --hw-roll-from: -60%; }
-.hw .hw-roll-in { display: inline-block; animation: hw-roll-in var(--hw-dur-base) var(--hw-ease-out) both; }
-.hw .hw-roll-out { position: absolute; inset: 0 auto auto 0; animation: hw-roll-out var(--hw-dur-base) var(--hw-ease-out) forwards; }
-.hw .hw-roll-out::before { content: attr(data-char); }
-@keyframes hw-roll-in { from { transform: translateY(var(--hw-roll-from)); opacity: 0; } }
-@keyframes hw-roll-out { to { transform: translateY(calc(-1 * var(--hw-roll-from))); opacity: 0; } }
+:is(.hw, .hw-drawer) .hw-roll { display: inline-block; position: relative; overflow: clip; vertical-align: top; }
+/* motion.tsx moves them: a roll picks up from wherever the last one had got to (HAK-702). */
+:is(.hw, .hw-drawer) .hw-roll-in { display: inline-block; }
+:is(.hw, .hw-drawer) .hw-roll-out { position: absolute; inset: 0 auto auto 0; }
+:is(.hw, .hw-drawer) .hw-roll-out::before { content: attr(data-char); }
 .hw .hw-fade-in { animation: hw-fade-in var(--hw-dur-quick) var(--hw-ease-out) both; }
 @keyframes hw-fade-in { from { opacity: 0; } }
 @keyframes hw-fade-out { to { opacity: 0; } }
@@ -300,8 +298,8 @@
 .hw .hw-swap-out { animation: hw-swap-out var(--hw-dur-base) var(--hw-ease-out) forwards; pointer-events: none; }
 @keyframes hw-swap-in { from { transform: scale(0.9); opacity: 0; } }
 @keyframes hw-swap-out { to { transform: scale(0.9); opacity: 0; } }
-.hw[data-motion="reduced"] :is(.hw-roll-in, .hw-swap-in) { animation-name: hw-fade-in; animation-duration: var(--hw-dur-quick); }
-.hw[data-motion="reduced"] :is(.hw-roll-out, .hw-swap-out) { animation-name: hw-fade-out; animation-duration: var(--hw-dur-quick); }
+.hw[data-motion="reduced"] .hw-swap-in { animation-name: hw-fade-in; animation-duration: var(--hw-dur-quick); }
+.hw[data-motion="reduced"] .hw-swap-out { animation-name: hw-fade-out; animation-duration: var(--hw-dur-quick); }
 /* Chart motion (doc 28, HAK-254): bars grow from their baseline, old paths fade out beneath new ones, `reveal` sweeps paths in once. */
 .hw { --hw-dur-reveal: 600ms; }
 .hw[data-motion="off"] { --hw-dur-reveal: 0ms; }

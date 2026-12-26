@@ -10,8 +10,9 @@ import { NamedIconSvg } from '../display/haku-icon.tsx'
 import { namedIcons } from '../display/icons.ts'
 import { Control } from './control.tsx'
 import { findPage, onlyChoice, rowNumberText, type DrawerOption, type ToggleItem, type VisibleChoice, type VisibleRow, type VisibleSection, type VisibleToggles } from './drawer-model.ts'
-import { read, type Scope, type WidgetEnvironment, type WidgetIntent, type WidgetResource } from './model.ts'
+import { motionLevel, read, type Scope, type WidgetEnvironment, type WidgetIntent, type WidgetResource } from './model.ts'
 import { useCommand } from './command.ts'
+import { FrameClock, MotionProvider, RollingText, type MotionHost } from './motion.tsx'
 import { useThumbDrag } from './thumb-drag.ts'
 import { warmthGradient } from './warmth.ts'
 
@@ -157,6 +158,8 @@ function ControlRow({ item, context }: { item: Extract<VisibleRow, { kind: 'step
   const gradient = row.kind === 'level' && row.gradient === 'warmth' ? warmthGradient(row.min, row.max) : undefined
   // The row marks its own rejection, as the drawer's other rows do; the tile shows the host's words.
   const [failed, setFailed] = useState(false)
+  const level = motionLevel(context.env)
+  const motion = useMemo((): MotionHost => ({ level, active: { count: 0 }, clock: new FrameClock() }), [level])
   const sink = context.onIntent
   const onIntent = useMemo(() => sink && (async (intent: WidgetIntent) => {
     setFailed(false)
@@ -174,7 +177,9 @@ function ControlRow({ item, context }: { item: Extract<VisibleRow, { kind: 'step
         const text = rowNumberText(row, state.value, context.scope, context.env.locale)
         return row.kind === 'level'
           ? <span className="hw-drawer-level-value" aria-hidden>{text}</span>
-          : <span className="hw-drawer-stepper-value">{text}</span>
+          : <span className="hw-drawer-stepper-value"><MotionProvider value={motion}>
+            {typeof state.value === 'number' ? <RollingText text={text} numeric={state.value} /> : text}
+          </MotionProvider></span>
       }}
     </Control>
     <Rejected shown={failed} />
