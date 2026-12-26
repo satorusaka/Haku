@@ -5,6 +5,7 @@ import { v1DisplayFrameMaxBytes, v1DisplaySettingsSubprotocol, v1DisplaySubproto
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
+import { dropCookie, keepCookie, originOf, readCookie } from '../../address.ts'
 import { inV1Transaction } from '../../database.ts'
 import { createPaging, namedEntity, validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
@@ -49,7 +50,6 @@ import { accountPassword, changePassword } from './recovery.ts'
 import { bootstrapRequired, currentSession, digestToken, listSessions, loginCandidate, opaqueToken, replaceSession, revokeSession } from './sessions.ts'
 import type { Account } from './sessions.ts'
 
-const cookieOptions = { path: '/', httpOnly: true, secure: true, sameSite: 'lax' } as const
 const username = z.string().trim().min(1).max(64).refine(value => !/\p{Cc}/u.test(value))
 const credentials = z.strictObject({ username, password: z.string().min(1).max(256) })
 const bootstrap = credentials.extend({ password: z.string().min(12).max(256), code: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
@@ -66,7 +66,8 @@ type SetupCode = { digest: Buffer; expiresAt: number }
 
 export type LocalIdentityOptions = {
   pool: Pool
-  origin: string
+  /** Haku's HTTPS address, or null for home network mode (ADR-043). */
+  origin: string | null
   cursorKey: Buffer
   serveStudio?: boolean
   serverVersion?: string
@@ -90,7 +91,7 @@ export type LocalIdentityOptions = {
 }
 
 function setCookie(reply: FastifyReply, token: string) {
-  reply.setCookie(sessionCookie, token, { ...cookieOptions, maxAge: 7 * 86400 })
+  keepCookie(reply, sessionCookie, token, 7 * 86400)
 }
 
 function throttle() {
@@ -102,7 +103,7 @@ function presentAccount(id: string, name: string, role: Account['role'], oidcLin
 }
 
 export async function localIdentityRoutes(app: FastifyInstance, options: LocalIdentityOptions) {
-  const { pool, origin, cursorKey } = options
+  const { pool, cursorKey } = options
   let setup = options.setup
   const limits = createAuthLimits()
   const changes = createRuntimeChanges()
@@ -152,7 +153,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     },
   })
   app.addHook('onRequest', async request => {
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.headers.origin !== origin) {
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.headers.origin !== originOf(request)) {
       throw new V1Problem(403, 'ORIGIN_DENIED', 'Forbidden')
     }
   })
@@ -162,12 +163,12 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   app.get('/api/v1/auth/state', async request => {
     const [needed, signedIn, finished] = await Promise.all([
       bootstrapRequired(pool),
-      currentSession(pool, request.cookies[sessionCookie]),
+      currentSession(pool, readCookie(request, sessionCookie)),
       setupFinished(pool),
     ])
     let account: Account | null = null
     if (signedIn) account = presentAccount(signedIn.id, signedIn.username, signedIn.role, signedIn.oidcLinked)
-    return { bootstrapRequired: needed, setupOpen: account?.role === 'owner' && !finished, oidcAvailable: Boolean(options.oidc), account }
+    return { bootstrapRequired: needed, setupOpen: account?.role === 'owner' && !finished, oidcAvailable: Boolean(options.oidc), encrypted: options.origin !== null, account }
   })
 
   // Someone on the network can ask for a code but never sees it: it only goes to the server's log. A code that still
@@ -210,7 +211,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
           if (challenge.expiresAt <= Date.now()) throw new V1Problem(403, 'INVALID_SETUP', 'Forbidden')
           throw new V1Problem(409, 'OWNER_EXISTS', 'Conflict')
         }
-        const token = await replaceSession(connection, owner.ownerId, hash, request.cookies[sessionCookie])
+        const token = await replaceSession(connection, owner.ownerId, hash, readCookie(request, sessionCookie))
         if (!token) throw new Error('Initial account session could not be stored.')
         await recordAudit(connection, { actorType: 'owner', actorId: owner.ownerId, requestId: request.id },
           'owner.bootstrap', [owner.ownerId, owner.defaultSpaceId])
@@ -233,7 +234,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
       const matches = await verifyPassword(data.password, candidate?.password_hash)
       if (!candidate?.enabled || !matches) throw new V1Problem(401, 'INVALID_CREDENTIALS', 'Unauthorized')
       const token = await inV1Transaction(pool, connection => replaceSession(
-        connection, candidate.id, candidate.password_hash, request.cookies[sessionCookie],
+        connection, candidate.id, candidate.password_hash, readCookie(request, sessionCookie),
       ))
       if (!token) throw new V1Problem(401, 'INVALID_CREDENTIALS', 'Unauthorized')
       setCookie(reply, token)
@@ -245,7 +246,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     const actor = await requireSession(pool, request)
     await revokeSession(pool, actor, actor.sessionId)
     recheckStudioAccess(null)
-    return reply.clearCookie(sessionCookie, cookieOptions).code(204).send()
+    return dropCookie(reply, sessionCookie).code(204).send()
   })
 
   app.get('/api/v1/invitations', async request => {
@@ -282,7 +283,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     try {
       const passwordHash = await hashPassword(password)
       const result = await inV1Transaction(pool, async db => {
-        const redeemed = await redeemEditorInvitation(db, code, name, passwordHash, request.cookies[sessionCookie])
+        const redeemed = await redeemEditorInvitation(db, code, name, passwordHash, readCookie(request, sessionCookie))
         await recordAudit(db, { actorType: 'editor', actorId: redeemed.accountId, requestId: request.id },
           'invitation.redeem', [redeemed.accountId])
         return redeemed
@@ -309,7 +310,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
       await auditedChange(pool, humanAudit(actor, request.id), 'account.password', [actor.id], async db => {
         if (!await changePassword(db, actor.id, nextHash, previousHash)) throw new V1Problem(409, 'CREDENTIALS_CHANGED', 'Conflict')
       })
-      return reply.clearCookie(sessionCookie, cookieOptions).code(204).send()
+      return dropCookie(reply, sessionCookie).code(204).send()
     } finally { release() }
   })
 
@@ -318,7 +319,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     const { sessionId } = validate(sessionParams, request.params)
     if (!await revokeSession(pool, actor, sessionId)) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     recheckStudioAccess(null)
-    if (actor.sessionId === sessionId) reply.clearCookie(sessionCookie, cookieOptions)
+    if (actor.sessionId === sessionId) dropCookie(reply, sessionCookie)
     return reply.code(204).send()
   })
 
@@ -413,25 +414,25 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   const { waitingBuilds } = registerExtensionRoutes(app, pool, changes, cursorKey, { serverVersion: options.serverVersion, ...options.extensions }, options.integrations)
   registerNotificationRoutes(app, pool, waitingBuilds)
   registerOwnerAudit(app, pool, cursorKey)
-  registerStudioStream(app, pool, origin, changes, options.integrations?.observations, options.integrations?.use)
+  registerStudioStream(app, pool, changes, options.integrations?.observations, options.integrations?.use)
   const integrations = options.integrations
-  const socketCount = registerRuntimeRoutes(app, pool, origin, changes, integrations?.observations, options.commands,
+  const socketCount = registerRuntimeRoutes(app, pool, changes, integrations?.observations, options.commands,
     integrations ? (...args) => integrations.picture(...args) : undefined, options.displayEvents,
     integrations ? (...args) => integrations.history(...args) : undefined,
     integrations ? (...args) => integrations.calendarRange(...args) : undefined,
     integrations ? (...args) => integrations.report(...args) : undefined)
   registerOwnerDiagnostics(app, pool, options.serverVersion ?? 'dev', socketCount, options.integrations?.rejectedReports,
     () => options.displayEvents?.rotating ?? 0)
-  registerAbout(app, pool, origin, { version: options.serverVersion ?? 'dev', commit: null, builtAt: null, ...options.serverBuild }, options.releaseCheck)
+  registerAbout(app, pool, { version: options.serverVersion ?? 'dev', commit: null, builtAt: null, ...options.serverBuild }, options.releaseCheck)
   registerOwnerOverview(app, pool, options.integrations?.observations)
   startOverviewSampler(app, pool, options.integrations?.observations, options.overviewSampleMs)
-  if (options.integrations) registerIntegrationRoutes(app, pool, cursorKey, options.integrations, changes, origin)
+  if (options.integrations) registerIntegrationRoutes(app, pool, cursorKey, options.integrations, changes)
 
   registerOidcRoutes(app, {
-    pool, origin, provider: options.oidc, providerFetch: options.oidcFetch, sessionCookie,
+    pool, provider: options.oidc, providerFetch: options.oidcFetch, sessionCookie,
     returnToStudio: options.serveStudio,
     passwordLimits: limits,
     setSession: setCookie,
-    clearSession: reply => { reply.clearCookie(sessionCookie, cookieOptions) },
+    clearSession: reply => { dropCookie(reply, sessionCookie) },
   })
 }

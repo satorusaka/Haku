@@ -1,3 +1,4 @@
+import { newId as randomId } from "@haku/browser"
 import { overlaps, pageProfile, pageZoomAvailable, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
 import { displayEventKinds, type DisplayEventKind } from "@haku/contracts/widgets"
 import { orderedPages, rotationPages } from "@/features/displays/page-order"
@@ -172,7 +173,7 @@ export function reorderPage(configuration: V1Configuration, id: string, offset: 
  * free spot on the copy at the same size, in reading order. A widget with no room left goes to the
  * destination's work board. `unplaced` counts those widgets.
  */
-export function copyPageInto(destination: V1Configuration, page: EditorPage, newId: () => string = () => crypto.randomUUID()): {
+export function copyPageInto(destination: V1Configuration, page: EditorPage, newId: () => string = randomId): {
   configuration: V1Configuration; pageId: string; unplaced: number
 } {
   const pageId = newId()

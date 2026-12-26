@@ -2,6 +2,7 @@ import { v1CommandRequestSchema, v1ManualNavigationSchema, v2StandardCapabilitie
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
+import { readCookie } from '../../address.ts'
 import { validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
 import { inV1Transaction } from '../../database.ts'
@@ -42,7 +43,7 @@ const pictureQuery = z.strictObject({ v: z.string().regex(/^[0-9a-f]{16}$/) })
 export type PictureSource = (integrationId: string, generation: string, key: string, reference: string, signal: AbortSignal) => Promise<Buffer | undefined>
 
 export function registerRuntimeRoutes(
-  app: FastifyInstance, pool: Pool, origin: string, changes: RuntimeChanges, observations?: ObservationCache,
+  app: FastifyInstance, pool: Pool, changes: RuntimeChanges, observations?: ObservationCache,
   commands?: ReturnType<typeof createRuntimeCommands>, pictures?: PictureSource, displayEvents?: DisplayEvents, history?: HistorySource,
   calendarRange?: CalendarRangeSource, reports?: ReportSource,
 ) {
@@ -51,15 +52,15 @@ export function registerRuntimeRoutes(
   const calendarCache = createCalendarRangeCache()
   const reportCache = createReportCache()
   const projection = createRuntimeProjection(pool, observations, displayEvents)
-  const socketCount = registerDisplayStream(app, pool, origin, projection, changes)
+  const socketCount = registerDisplayStream(app, pool, projection, changes)
 
   app.get('/api/v1/runtime/snapshot', async request => {
     const { revisionId } = validate(snapshotQuery, request.query)
-    return projection.snapshot(request.cookies[displayCookie], revisionId)
+    return projection.snapshot(readCookie(request, displayCookie), revisionId)
   })
   app.post('/api/v1/runtime/navigation', { bodyLimit: 2048 }, async (request, reply) => {
     const navigation = validate(v1ManualNavigationSchema, request.body)
-    const displayId = await checkManualNavigation(pool, request.cookies[displayCookie], navigation)
+    const displayId = await checkManualNavigation(pool, readCookie(request, displayCookie), navigation)
     displayEvents?.manual(displayId, navigation.revisionId, navigation.pageId)
     return reply.code(204).send()
   })
@@ -124,7 +125,7 @@ export function registerRuntimeRoutes(
 
   // A paired display may load the pictures of a resource its active revision binds, at the versions it was given.
   app.get('/api/v1/runtime/pictures/:resourceId', async (request, reply) => {
-    const session = await readDisplaySession(pool, request.cookies[displayCookie])
+    const session = await readDisplaySession(pool, readCookie(request, displayCookie))
     const { resourceId } = validate(resourceParams, request.params)
     const { v } = validate(pictureQuery, request.query)
     if (!session.activeRevisionId) throw notFound()
@@ -183,7 +184,7 @@ export function registerRuntimeRoutes(
   })
   // A paired display may read the history of a resource its active revision binds.
   app.get('/api/v1/runtime/resource-history/:resourceId', async request => {
-    const session = await readDisplaySession(pool, request.cookies[displayCookie])
+    const session = await readDisplaySession(pool, readCookie(request, displayCookie))
     const { resourceId } = validate(resourceParams, request.params)
     if (!session.activeRevisionId) throw notFound()
     const { rows: [source] } = await pool.query<HistoryResource>(`
@@ -227,7 +228,7 @@ export function registerRuntimeRoutes(
   })
   // A paired display may read the reports of a resource its active revision binds.
   app.get('/api/v1/runtime/resource-report/:resourceId', async request => {
-    const session = await readDisplaySession(pool, request.cookies[displayCookie])
+    const session = await readDisplaySession(pool, readCookie(request, displayCookie))
     const { resourceId } = validate(resourceParams, request.params)
     if (!session.activeRevisionId) throw notFound()
     const { rows: [source] } = await pool.query<ReportResource>(`
@@ -286,7 +287,7 @@ export function registerRuntimeRoutes(
   })
   // A paired display may read the ranges of resources its active revision binds.
   app.get('/api/v1/runtime/calendar-range/:resourceIds', async request => {
-    const session = await readDisplaySession(pool, request.cookies[displayCookie])
+    const session = await readDisplaySession(pool, readCookie(request, displayCookie))
     const { resourceIds } = validate(calendarParams, request.params)
     if (!session.activeRevisionId) throw notFound()
     const { rows } = await pool.query<CalendarResource>(`
@@ -299,12 +300,12 @@ export function registerRuntimeRoutes(
 
   if (commands) {
     app.post('/api/v1/runtime/commands', { bodyLimit: 2048 }, async (request, reply) => {
-      const command = await commands.submit(request.cookies[displayCookie], validate(v1CommandRequestSchema, request.body))
+      const command = await commands.submit(readCookie(request, displayCookie), validate(v1CommandRequestSchema, request.body))
       return reply.code(202).send(command)
     })
     app.get('/api/v1/runtime/commands/:commandId', async request => {
       const { commandId } = validate(commandParams, request.params)
-      return commands.get(request.cookies[displayCookie], commandId)
+      return commands.get(readCookie(request, displayCookie), commandId)
     })
   }
   return socketCount

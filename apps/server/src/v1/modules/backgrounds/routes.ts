@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
+import { readCookie } from '../../address.ts'
 import { inV1Transaction } from '../../database.ts'
 import { createPaging, validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
@@ -73,7 +74,7 @@ export function registerBackgroundRoutes(app: FastifyInstance, pool: Pool, curso
 
   // A paired display may load only the images its active revision shows.
   app.get('/api/v1/runtime/background-images/:imageId/renditions/:width', async (request, reply) => {
-    const session = await readDisplaySession(pool, request.cookies[displayCookie])
+    const session = await readDisplaySession(pool, readCookie(request, displayCookie))
     const { imageId, width } = validate(renditionParams, request.params)
     const { height, blur } = validate(renditionQuery, request.query)
     if (!await displayShowsImage(pool, session.displayId, imageId)) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')

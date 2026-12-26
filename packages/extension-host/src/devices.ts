@@ -59,7 +59,7 @@ export type DeviceOptions = {
   /** SHA-256 fingerprints the Owner trusted for local devices with self-signed certificates, by origin. */
   trustedCertificates?: Record<string, string>
   /** What a local device may never be, such as Haku's own database: a host name or address, or only one port there (`host:port`). */
-  reservedHosts?: ReadonlySet<string>
+  reservedHosts?: Pick<ReadonlySet<string>, 'has'>
   /**
    * Tests only: resolves host names instead of DNS, trusts the given certificate authorities, and connects sockets that
    * passed every check to a fixture server instead of the checked address.
@@ -91,7 +91,6 @@ export function readDevices(runtime: RuntimeDeclaration, values: Record<string, 
 export function createDevices(options: DeviceOptions) {
   const devices = readDevices(options.runtime, options.values)
   const publicHosts = new Set(options.runtime.network.map(entry => entry.host))
-  const reserved = new Set([...options.reservedHosts ?? []].map(bare))
   const resolveAll = options.resolve ?? (async (hostname: string) => (await lookup(hostname, { all: true })).map(entry => entry.address))
   const pins = Object.entries(options.trustedCertificates ?? {}).flatMap(([origin, fingerprint]) => {
     const url = URL.parse(origin)
@@ -114,7 +113,7 @@ export function createDevices(options: DeviceOptions) {
     const hostname = bare(url.hostname)
     const addresses = isIP(hostname) ? [hostname] : await resolveAll(hostname).catch(() => [])
     if (!addresses.length) throw new NotFound(`${url.host} could not be found.`)
-    const taken = (host: string) => reserved.has(host) || reserved.has(`${host}:${portOf(url)}`)
+    const taken = (host: string) => options.reservedHosts?.has(host) || options.reservedHosts?.has(`${host}:${portOf(url)}`)
     if (taken(hostname) || addresses.some(address => isNeverLocal(address) || taken(address))) {
       throw new Refused(`${url.host} is reserved for Haku and can't be used as ${used}.`)
     }

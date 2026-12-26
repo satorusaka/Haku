@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { formatDisplayRequestCode, gridPitch, referenceProfile, type GridProfile, type V1Background, type V1DisplayRequest } from "@haku/contracts"
 import { DisplayGrid, DisplaySurface, defaultDisplayStyle, type DisplayStyle } from "@haku/renderer-react"
 import "@haku/renderer-react/style.css"
-import { backgroundImageUrl, kioskUrl } from "@/api/client"
+import { backgroundImageUrl, kioskAddress } from "@/api/client"
 import { useBackgroundPhoto } from "@/features/backgrounds/photo-data"
 import { DisplayBezel } from "@/components/haku/display-bezel"
 import { WidgetPreview } from "@/features/editor/catalog"
@@ -93,7 +93,7 @@ export function WaitingScreen({ request }: { request: V1DisplayRequest | undefin
       <p className="text-[15px] text-white/60">{screenSize(request.screen)}</p>
     </> : <>
       <p className="text-[20px] text-white/75">On your screen, open</p>
-      <p className="font-mono text-[34px] break-all">{kioskUrl().replace(/^https?:\/\//, "")}</p>
+      <p className="font-mono text-[34px] break-all">{kioskAddress()}</p>
     </>}
   </div>
 }

@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 import Fastify from 'fastify'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { registerDisplayAssets, registerStudioAssets } from '../reference-assets.ts'
+import { guardHomeNetwork } from './address.ts'
+import type { OpenedAddresses } from './address.ts'
 import { localIdentityRoutes } from './modules/identity/routes.ts'
 import type { LocalIdentityOptions } from './modules/identity/routes.ts'
 import { V1Problem } from './problem.ts'
@@ -14,7 +16,7 @@ function problem(request: FastifyRequest, reply: FastifyReply, status: number, c
 }
 
 export function createV1App(
-  ready: () => boolean, logging = true, identity?: LocalIdentityOptions & { trustedProxies?: string[]; serveDisplay?: boolean },
+  ready: () => boolean, logging = true, identity?: LocalIdentityOptions & { trustedProxies?: string[]; serveDisplay?: boolean; openedAddresses?: OpenedAddresses },
 ) {
   const app = Fastify({
     logger: logging,
@@ -36,6 +38,10 @@ export function createV1App(
       return problem(request, reply, 503, 'UNAVAILABLE', 'Service Unavailable')
     }
   })
+  if (identity) {
+    app.decorate('hakuOrigin', identity.origin)
+    if (identity.origin === null) guardHomeNetwork(app, identity.openedAddresses)
+  }
   app.addHook('onResponse', async (request, reply) => {
     request.log.info({ method: request.method, status: reply.statusCode, durationMs: reply.elapsedTime }, 'Request completed')
   })

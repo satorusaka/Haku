@@ -45,6 +45,24 @@ export function useRowMotion(box: RefObject<HTMLElement | null>, enabled: boolea
   const { level } = useMotionHost()
   const last = useRef<Map<string, Place> | undefined>(undefined)
   const width = useRef(0)
+  // Rows also move without a redraw, such as when a font arrives and makes them wider. The next move starts from there.
+  const watched = useRef<{ observer: ResizeObserver; elements: Set<Element> } | undefined>(undefined)
+  useEffect(() => () => { watched.current?.observer.disconnect(); watched.current = undefined }, [])
+  const watch = (list: HTMLElement, rows: Iterable<Place>) => {
+    if (typeof ResizeObserver === 'undefined') return
+    watched.current ??= { elements: new Set(), observer: new ResizeObserver(() => {
+      if (!box.current || !last.current) return
+      width.current = box.current.offsetWidth
+      for (const place of last.current.values()) if (place.element.isConnected && !place.element.hidden) {
+        place.x = place.element.offsetLeft
+        place.y = place.element.offsetTop
+      }
+    }) }
+    const { observer, elements } = watched.current, now = new Set<Element>([list, ...Array.from(rows, ({ element }) => element)])
+    for (const element of elements) if (!now.has(element)) observer.unobserve(element)
+    for (const element of now) if (!elements.has(element)) observer.observe(element, { box: 'border-box' })
+    watched.current.elements = now
+  }
   useLayoutEffect(() => {
     const list = box.current
     if (!enabled || !list) { last.current = undefined; return }
@@ -54,6 +72,7 @@ export function useRowMotion(box: RefObject<HTMLElement | null>, enabled: boolea
       if (!element.hidden) places.set(element.dataset.row!, { x: element.offsetLeft, y: element.offsetTop, element })
     }
     last.current = places
+    watch(list, places.values())
     const resized = width.current !== list.offsetWidth
     width.current = list.offsetWidth
     // The first draw, and a tile that changed size, only place their rows.

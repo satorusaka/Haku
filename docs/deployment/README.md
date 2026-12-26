@@ -2,7 +2,7 @@
 
 Each [release](https://github.com/satorusaka/Haku/releases) is one image with the server and its matching Studio and Display Runtime, and a `compose.yaml` that runs it. The pages for people who run Haku are on the [documentation site](https://docs.hakudisplay.dev): [install](../../apps/docs/content/use/install.md), [settings](../../apps/docs/content/use/settings.md), [update](../../apps/docs/content/use/update.md) and [back up](../../apps/docs/content/use/back-up.md). This page is for people who work on Haku.
 
-[ADR-010](../decisions/ADR-010-mvp-platform.md) defines one Haku application service, a separate PostgreSQL service, and a stable HTTPS address through the owner's reverse proxy. The Compose reference publishes Haku's HTTP upstream on the Docker host. The default binding is loopback, and an off-host proxy can use a private host address.
+[ADR-010](../decisions/ADR-010-mvp-platform.md) defines one Haku application service, a separate PostgreSQL service, and a stable HTTPS address through the owner's reverse proxy. The Compose reference publishes Haku's HTTP upstream on the Docker host. With `HAKU_ORIGIN` set, the default binding is loopback, and an off-host proxy can use a private host address. Without it, Haku runs in [home network mode](../decisions/ADR-043-home-network-mode.md): plain HTTP, with the port open to the network.
 
 ```mermaid
 flowchart LR
@@ -45,7 +45,6 @@ From a checkout, build the image and use the repository’s `compose.yaml`, whic
 docker build -t haku:local \
   --build-arg HAKU_BUILD_COMMIT="$(git rev-parse HEAD)" \
   --build-arg HAKU_BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" .
-cp -n example.env .env
 ```
 
 The two build arguments are optional. Studio’s About page shows them.
@@ -54,12 +53,13 @@ To try main without building it, set `HAKU_IMAGE=ghcr.io/satorusaka/haku:edge` a
 
 ## Deployment acceptance
 
-Use Docker Compose, Node.js 24 and OpenSSL. The Compose check builds the reference image and tests fresh setup, the published HTTPS port, database restrictions, failed and successful migration, a stand-in Home Assistant reconnecting, Owner password recovery, and backup and restore. The client check uses an installed Chromium browser to verify Studio and the kiosk against disposable services.
+Use Docker Compose, Node.js 24 and OpenSSL. The Compose check builds the reference image and tests fresh setup, the published HTTPS port, database restrictions, failed and successful migration, a stand-in Home Assistant reconnecting, Owner password recovery, backup and restore, and an install over plain HTTP with no settings that then gets an HTTPS address. The client check uses an installed Chromium browser to verify Studio and the kiosk against disposable services, and `rehearse:http` takes a new Owner through setup, publishing, pairing and a control over plain HTTP.
 
 ```sh
 npm ci
 bash deploy/check-compose.sh
 bash deploy/check-v1-clients.sh
+npm run rehearse:http --workspace @haku/studio-web
 ```
 
 Record live Home Assistant and optional identity provider checks separately when authorized.

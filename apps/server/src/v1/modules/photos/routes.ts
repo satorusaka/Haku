@@ -2,6 +2,7 @@ import { photoCursorSchema, photoPathSchema, photoPreviewRequestSchema } from '@
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
+import { readCookie } from '../../address.ts'
 import { validate } from '../../http.ts'
 import { immutable, renditionQuery, screenPixels } from '../backgrounds/routes.ts'
 import { displayCookie, readDisplaySession } from '../displays/pairings.ts'
@@ -59,7 +60,7 @@ export function registerPhotoRoutes(app: FastifyInstance, pool: Pool, photos: Ph
   })
 
   app.get('/api/v1/runtime/photo-playlists/:playlistId', async request => {
-    const session = await readDisplaySession(pool, request.cookies[displayCookie])
+    const session = await readDisplaySession(pool, readCookie(request, displayCookie))
     const { playlistId } = validate(playlistParams, request.params)
     const { order, widget } = validate(playlistQuery, request.query)
     return readDisplayPlaylist(pool, session.displayId, playlistId, order, widget)
@@ -67,7 +68,7 @@ export function registerPhotoRoutes(app: FastifyInstance, pool: Pool, photos: Ph
 
   // A paired display may load only the photos in its own lists.
   app.get('/api/v1/runtime/photos/:photoId/renditions/:width', async (request, reply) => {
-    const session = await readDisplaySession(pool, request.cookies[displayCookie])
+    const session = await readDisplaySession(pool, readCookie(request, displayCookie))
     const { photoId, width } = validate(photoParams, request.params)
     const { height, blur } = validate(renditionQuery, request.query)
     const data = await photos.rendition(await readDisplayPhoto(pool, session.displayId, photoId), { width, height }, blur)

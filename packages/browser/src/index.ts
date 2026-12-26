@@ -26,6 +26,14 @@ export type RequestOptions = {
   headers?: Record<string, string>
 }
 
+/** A random UUID. Browsers leave their own out over plain HTTP, where Haku also runs (ADR-043). */
+export function newId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = bytes[6]! & 0x0f | 0x40
+  bytes[8] = bytes[8]! & 0x3f | 0x80
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-')
+}
+
 export class RequestError extends Error {
   status: number
   problem: Problem

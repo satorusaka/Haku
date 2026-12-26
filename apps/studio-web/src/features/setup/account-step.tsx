@@ -6,6 +6,7 @@ import { useNavigate } from "react-router"
 import { studioApi } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { keys } from "@/api/queries"
+import { HttpsGuide } from "@/components/haku/https-guide"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -34,7 +35,7 @@ export function browserHousehold() {
 }
 
 /** First step: the one-time code from the server log creates the household's Owner. */
-export function AccountStep({ oidcAvailable }: { oidcAvailable: boolean }) {
+export function AccountStep({ oidcAvailable, encrypted }: { oidcAvailable: boolean; encrypted: boolean }) {
   const client = useQueryClient()
   const navigate = useNavigate()
   const formId = useId()
@@ -70,7 +71,7 @@ export function AccountStep({ oidcAvailable }: { oidcAvailable: boolean }) {
     onSuccess: async account => {
       await client.cancelQueries()
       client.clear()
-      client.setQueryData(keys.auth, { bootstrapRequired: false, setupOpen: true, oidcAvailable, account })
+      client.setQueryData(keys.auth, { bootstrapRequired: false, setupOpen: true, oidcAvailable, encrypted, account })
       navigate("/setup/household", { replace: true })
     },
     onError: error => {
@@ -131,7 +132,7 @@ export function AccountStep({ oidcAvailable }: { oidcAvailable: boolean }) {
             </Button>
           </InputGroupAddon>
         </InputGroup>
-        {submitted && !passwordOk ? <FieldError match>Use at least 12 characters.</FieldError> : <FieldDescription>At least 12 characters.</FieldDescription>}
+        {submitted && !passwordOk ? <FieldError match>Use at least 12 characters.</FieldError> : <FieldDescription>At least 12 characters.{!encrypted && <> This connection isn’t encrypted, so use one you don’t use elsewhere. <HttpsGuide /></>}</FieldDescription>}
       </Field>
       {create.isError && !refused && <Alert variant="error">{problemMessage(create.error)}</Alert>}
     </form>

@@ -1,4 +1,4 @@
-import { errorMessage, RequestError } from '@haku/browser'
+import { errorMessage, RequestError, newId } from '@haku/browser'
 import { displayV1 } from '@haku/browser/v1'
 import { checkWidgetFormat, isFormatMismatch, readSnapshot } from '@haku/browser/widget-runtime'
 import { v1DisplaySettingsSubprotocol, v1DisplayStreamSchema, v1DisplaySubprotocol } from '@haku/contracts'
@@ -379,7 +379,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     if (!ready.value || !current?.allowedActions.get(instanceId)?.has(actionKey(intent.inputKey, intent.action, intent.resourceId))) {
       return Promise.reject(new CommandRefused('Not allowed', 'danger'))
     }
-    const id = crypto.randomUUID()
+    const id = newId()
     const revisionId = current.revisionId
     return new Promise<void>((resolve, reject) => {
       const settle = (result: Settled | CommandRefused) => {

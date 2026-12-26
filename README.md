@@ -6,12 +6,13 @@ An open-source, self-hosted platform for customizable smart displays and dashboa
 
 ## Install
 
-Haku runs with Docker Compose, on amd64 or arm64, behind an HTTPS reverse proxy of yours. Displays need trusted HTTPS to keep working offline.
+Haku runs with Docker Compose 2.8 or newer, on amd64 or arm64.
 
-1. Download `compose.yaml` and `example.env` from the [newest release](https://github.com/satorusaka/Haku/releases/latest) into an empty folder, and rename `example.env` to `.env`.
-2. In `.env`, set `HAKU_ORIGIN` to the HTTPS address your proxy serves Haku on.
-3. Start Haku with `docker compose up -d --wait`, and point your proxy at `http://127.0.0.1:3000`. It has to pass WebSockets on ([Caddy](apps/docs/content/use/reverse-proxy.md), [nginx](deploy/nginx.conf)).
-4. Open the setup link that `docker compose logs haku` prints.
+1. Download `compose.yaml` from the [newest release](https://github.com/satorusaka/Haku/releases/latest) into an empty folder.
+2. Start Haku with `docker compose up -d --wait`.
+3. Open the setup link that `docker compose logs haku` prints.
+
+Haku starts over plain HTTP, for your home network only. Next, [give it an HTTPS address](apps/docs/content/use/reverse-proxy.md), so that the connection is encrypted and displays can restart while the server is away. On a server with a public address, do that before you start Haku.
 
 Then copy `secrets/encryption/key` somewhere safe, away from the server. [Install Haku](apps/docs/content/use/install.md) has the details.
 
@@ -21,7 +22,7 @@ Report a security problem [privately](SECURITY.md).
 
 ## Run Haku locally
 
-Run the same Compose stack on your machine from a [source build](docs/deployment/README.md#build-from-source), with `HAKU_ORIGIN` set to a trusted HTTPS origin, such as a local reverse proxy. Studio and the display then share that origin. First-time setup offers [Weather and calendars](apps/docs/content/use/weather-and-calendars.md), Home Assistant and other integrations. Connect optional OpenID Connect from Studio.
+Run the same Compose stack on your machine from a [source build](docs/deployment/README.md#build-from-source), and open `http://localhost:3000`. First-time setup offers [Weather and calendars](apps/docs/content/use/weather-and-calendars.md), Home Assistant and other integrations. Connect optional OpenID Connect from Studio.
 
 To run the server outside Docker, start `npm start` (which runs `serve-v1`) against your own PostgreSQL after `migrate-v1`. [Server v1 delivery](docs/proposals/server-v1/delivery.md) lists the settings.
 

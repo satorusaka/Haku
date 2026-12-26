@@ -11,7 +11,7 @@ A new version may no longer show some widgets of an older extension. Haku then u
 
 ## Get fixes
 
-This moves 0.2.0 to 0.2.1, 0.2.2 and so on. Fixes never change the database.
+This moves 0.3.0 to 0.3.1, 0.3.2 and so on. Fixes never change the database.
 
 ```sh
 docker compose pull
@@ -20,7 +20,7 @@ docker compose up -d --wait
 
 ## Move to a new minor version
 
-A version such as 0.3.0 can have breaking changes, and can change the database.
+A version such as 0.4.0 can have breaking changes, and can change the database.
 
 1. Read the top of its [release notes](../../../../CHANGELOG.md).
 2. Back up, get the new `compose.yaml` and start it.
@@ -42,15 +42,15 @@ Set `HAKU_IMAGE` in `.env`, then pull and start as above.
 
 | Image | What a pull brings |
 | --- | --- |
-| `ghcr.io/satorusaka/haku:0.2` | Fixes only. This is the default. |
-| `ghcr.io/satorusaka/haku:0.2.0` | Nothing. |
+| `ghcr.io/satorusaka/haku:0.3` | Fixes only. This is the default. |
+| `ghcr.io/satorusaka/haku:0.3.0` | Nothing. |
 | `ghcr.io/satorusaka/haku:latest` | Every release, with its breaking changes. Back up first. |
 
 The release notes say when a version also needs the new `compose.yaml`.
 
 ## Undo an update
 
-**To an earlier fix:** set `HAKU_IMAGE` to its exact version, such as `ghcr.io/satorusaka/haku:0.2.0`, and start again.
+**To an earlier fix:** set `HAKU_IMAGE` to its exact version, such as `ghcr.io/satorusaka/haku:0.3.0`, and start again.
 
 **To an earlier minor version:** the older Haku can't use the newer database, so you also need the backup from before the update. You lose the changes made since.
 

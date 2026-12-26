@@ -4,7 +4,7 @@
 import { spawn } from 'node:child_process'
 import { createHash, X509Certificate, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
-import { request as httpRequest } from 'node:http'
+import { createServer as createHttpServer, request as httpRequest } from 'node:http'
 import { createServer } from 'node:https'
 import { connect } from 'node:net'
 import { networkInterfaces } from 'node:os'
@@ -31,6 +31,12 @@ import { createTemperatureFixture } from '../../../examples/sample-temperature/p
 const root = process.env.HAKU_REHEARSAL_DIR
 // A server nobody has set up yet, for guided setup (setup.e2e.ts) or to click through it yourself in serve mode.
 const empty = process.env.HAKU_REHEARSAL_EMPTY === '1'
+// Plain HTTP at a private address, the way Haku runs with no HAKU_ORIGIN (ADR-043).
+const http = process.env.HAKU_REHEARSAL_HTTP === '1'
+// The Home Assistant connector also permits cleartext only to private addresses.
+const fixtureAddress = Object.values(networkInterfaces()).flat().find(item =>
+  item?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(item.address))?.address
+if (http && !fixtureAddress) throw new Error('A rehearsal over plain HTTP needs a private IPv4 address.')
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' }
 const accounts = {
@@ -64,7 +70,7 @@ try {
   let outageUntil = 0
   const tunnels = new Set()
   const down = url => Date.now() < outageUntil && !url.pathname.startsWith('/studio') && !url.pathname.startsWith('/__rehearsal/')
-  front = createServer({ cert, key }, async (req, res) => {
+  front = (http ? createHttpServer : createServer)(http ? {} : { cert, key }, async (req, res) => {
     const url = new URL(req.url, 'https://rehearsal')
     if (url.pathname === '/__rehearsal/github' && req.method === 'PUT' && github) {
       // Lets the e2e suite take the fake GitHub offline to show the cached catalog.
@@ -147,8 +153,8 @@ try {
   // Serve mode uses a fixed port (HAKU_REHEARSAL_PORT, default 8443) so the address stays the same.
   const serve = process.env.HAKU_REHEARSAL_SERVE === '1'
   const port = serve ? Number(process.env.HAKU_REHEARSAL_PORT ?? 8443) : 0
-  await new Promise((resolve, reject) => { front.once('error', reject); front.listen(port, '127.0.0.1', resolve) })
-  const origin = 'https://127.0.0.1:' + front.address().port
+  await new Promise((resolve, reject) => { front.once('error', reject); front.listen(port, http ? fixtureAddress : '127.0.0.1', resolve) })
+  const origin = `${http ? `http://${fixtureAddress}` : 'https://127.0.0.1'}:${front.address().port}`
 
   let issuerCallback
   issuerServer = createServer({ cert, key }, (req, res) => issuerCallback(req, res))
@@ -195,9 +201,6 @@ try {
   ], { catalog: { repository: 'example-public/haku-catalog', entries: [
     { repository: 'example-public/haku-sample-temperature', title: 'Sample temperature readout', version: '1.0.0' },
   ] } })
-  // The Home Assistant connector permits cleartext only to private addresses.
-  const fixtureAddress = Object.values(networkInterfaces()).flat().find(item =>
-    item?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(item.address))?.address
   integrations = createIntegrationLifecycle(pool, randomBytes(32), {
     runtimeTesting: { ...fakeOpenMeteo, respond: async request => fakeCalendar(request) ?? fakeOpenMeteo.respond(request) },
   })
@@ -205,8 +208,8 @@ try {
   commands = createRuntimeCommands(pool, integrations)
   const code = opaqueToken()
   app = createV1App(() => true, false, {
-    pool, origin, cursorKey: randomBytes(32), serveDisplay: true, serveStudio: true, integrations, commands, displayEvents,
-    oidc: { issuer, clientId, clientSecret },
+    pool, origin: http ? null : origin, cursorKey: randomBytes(32), serveDisplay: true, serveStudio: true, integrations, commands, displayEvents,
+    ...http ? {} : { oidc: { issuer, clientId, clientSecret } },
     // Sample fleet health every five seconds, so the Overview's charts have data within a rehearsal.
     overviewSampleMs: 5000,
     // The sample temperature extension (examples/sample-temperature), served as if from GitHub and listed in a

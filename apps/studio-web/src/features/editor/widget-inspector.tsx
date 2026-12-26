@@ -1,3 +1,4 @@
+import { newId } from "@haku/browser"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { RadioGroup, RadioPrimitive } from "@/components/ui/radio-group"
@@ -307,7 +308,7 @@ function SlotsSection({ widget, slots, resources, onEdit }: {
       const found = startingResource(input, resources)
       return found ? [[key, found.id]] : []
     }))
-    const next = definitionId === "none" ? rest : { ...rest, [slot]: { id: crypto.randomUUID(), definitionId, settings: {}, bindings } }
+    const next = definitionId === "none" ? rest : { ...rest, [slot]: { id: newId(), definitionId, settings: {}, bindings } }
     const { complications: _all, ...base } = widget
     onEdit(Object.keys(next).length ? { ...base, complications: next } : base)
   }
