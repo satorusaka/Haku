@@ -47,6 +47,24 @@ test('a page\'s own photo is drawn behind it by the host, or it shades the wallp
   assert.doesNotMatch(draw(page, 'page', {}), /hw-artwork/)
 })
 
+test('Haku\'s Photos tile draws the widget\'s label over the photo when asked, with or without the date and place (HAK-727)', async () => {
+  const { default: photos } = await import('../../../examples/widgets/photos.ts')
+  const show = (settings, shown = photo) => draw(photos, '2x2', { photo: shown, settings: { label: 'On this day', photos: { source: 'x' }, ...settings } })
+  const plain = show({}), labelled = show({ showLabel: true }), both = show({ showLabel: true, caption: true })
+  const text = html => html.replace(/<[^>]+>/g, ' ')
+  assert.doesNotMatch(text(plain), /On this day/)
+  assert.match(plain, /data-scrim="none"/)
+  assert.match(text(labelled), /On this day/)
+  assert.doesNotMatch(text(labelled), /Hokkaido|2026/)
+  assert.match(labelled, /data-scrim="bottom"/)
+  assert.match(text(both), /On this day[^]*Hokkaido[^]*8 April 2026/)
+  assert.equal(text(both).match(/Hokkaido/g).length, 1)
+  assert.doesNotMatch(text(show({ caption: true })), /On this day/)
+  assert.match(show({ showLabel: true }, { src: photo.src }), /data-scrim="bottom"/, 'a photo with no date or place')
+  assert.match(show({ caption: true }, { src: photo.src }), /data-scrim="none"/)
+  assert.doesNotMatch(text(draw(photos, '2x2', { settings: { label: 'On this day', showLabel: true } })), /On this day/, 'nothing chosen')
+})
+
 test('a preview shows a sample photo', () => {
   assert.match(renderToStaticMarkup(createElement(WidgetPreview, { manifest: tile, footprint: '4x4' })), /<img[^>]+src="data:image\/svg/)
 })

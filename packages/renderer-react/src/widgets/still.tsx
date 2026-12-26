@@ -13,6 +13,17 @@ export function HeldTitles({ children }: { children: ReactNode }) {
   return <HeldTitlesContext.Provider value>{children}</HeldTitlesContext.Provider>
 }
 
+const ScrollingHeldContext = createContext(false)
+/** Whether long titles and scrolling lists here wait at their start. */
+export const useScrollingHeld = () => useContext(ScrollingHeldContext)
+/**
+ * Keeps long titles and scrolling lists at their start while `held`, for a page that isn't shown (HAK-721). They look
+ * as they do in the pause before they move, and letting go starts that pause. Everything else carries on.
+ */
+export function HoldScrolling({ held, children }: { held: boolean; children: ReactNode }) {
+  return <ScrollingHeldContext.Provider value={held}>{children}</ScrollingHeldContext.Provider>
+}
+
 /**
  * Widgets that stand still while `still`: long titles and scrolling lists hold their start, nothing turns, and a
  * changed number shows at once. For previews where many pages show at once, since a browser redraws every tile that
