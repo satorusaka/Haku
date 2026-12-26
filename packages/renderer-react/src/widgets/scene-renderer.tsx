@@ -5,7 +5,7 @@ export { sceneViewport } from './scene-geometry.ts'
 export { deriveSceneClock, deriveSweepAngles, sweepPeriods, type SweepAngles } from './scene-time.ts'
 import { sweepPeriods, type SweepAngles } from './scene-time.ts'
 import { AngularGradient } from './angular-gradient.tsx'
-import { useGlide } from './scene-glide.ts'
+import { useGlide, useMarkFade } from './scene-glide.ts'
 import { drawDuration } from './motion-tokens.ts'
 import { AppearContext } from './motion.tsx'
 import { SceneLineContext } from './scene-line.ts'
@@ -179,13 +179,17 @@ function GlidingMark(props:MarkProps) {
   useLayoutEffect(()=>{ if (!arrived) setArrived(true) },[arrived])
   const base:SceneResolver=ref=>ref==='$arrived' ? arrived?1:0 : props.resolve(ref)
   const resolve=useGlide(base,draws ? drawDuration : undefined)
+  const {before,after,run}=useMarkFade(base,resolve)
   const {mark}=props
+  let drawn=mark
   if (late&&draws&&(mark.type==='line'||mark.type==='arc'||mark.type==='path'&&mark.stroke!==undefined&&!mark.dash)) {
     const [from,to]=mark.trim??[0,1]
     const trim:[WidgetSceneNumber,WidgetSceneNumber]=[from,{op:'add',args:[from,{op:'mul',args:[{op:'sub',args:[to,from]},{ref:'$arrived'}]}]}]
-    return <SceneMarkView {...props} mark={{...mark,trim}} resolve={resolve} gliding/>
+    drawn={...mark,trim}
   }
-  return <SceneMarkView {...props} resolve={resolve} gliding/>
+  const view=(resolver:SceneResolver)=><SceneMarkView {...props} mark={drawn} resolve={resolver} gliding/>
+  // The two drawings add up to one, so what they share doesn't dim halfway.
+  return before ? <g key={run} className="hw-mark-fade"><g>{view(before)}</g><g>{view(after)}</g></g> : view(after)
 }
 
 function SceneMarkView(props:MarkProps):ReactNode {

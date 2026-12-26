@@ -26,17 +26,20 @@ export function useLinger(matching: readonly string[], known: readonly string[],
   return staying
 }
 
-type Place = { x: number; y: number; element: HTMLElement; move?: { x: number; y: number; animation: Animation } }
+type Place = { x: number; y: number; element: HTMLElement; move?: { x: number; y: number; animation: Animation }; fade?: Animation }
+const progress = (animation: Animation | undefined) => animation?.effect?.getComputedTiming().progress ?? undefined
 /** How far a row still is from its place, also once its element has left the page. */
 const away = ({ move }: Place) => {
-  const progress = move?.animation.effect?.getComputedTiming().progress
-  return move && typeof progress === 'number' ? { x: move.x * (1 - progress), y: move.y * (1 - progress) } : { x: 0, y: 0 }
+  const done = progress(move?.animation) ?? 1
+  return move ? { x: move.x * (1 - done), y: move.y * (1 - done) } : { x: 0, y: 0 }
 }
 const curve = (points: readonly number[]) => `cubic-bezier(${points.join()})`
 
 /**
  * Moves the rows of a keyed list from where they were to where they are now, fades new ones in and leaving ones out.
- * Reduced motion only fades, and Low power does neither. Call it after the effect that decides which rows fit.
+ * Under reduced motion nothing travels: the leaving row fades, then the old arrangement dissolves into the new one.
+ * The two add up to one (fitted-list.css), so what they share, such as rings and hairlines, stays as it is.
+ * Low power does neither. Call it after the effect that decides which rows fit.
  */
 export function useRowMotion(box: RefObject<HTMLElement | null>, enabled: boolean) {
   const { level } = useMotionHost()
@@ -55,36 +58,46 @@ export function useRowMotion(box: RefObject<HTMLElement | null>, enabled: boolea
     width.current = list.offsetWidth
     // The first draw, and a tile that changed size, only place their rows.
     if (!before || resized || level === 'off') return
+    const reduced = level === 'reduced'
     const moved = [...places].some(([key, place]) => { const from = before.get(key); return from && (from.x !== place.x || from.y !== place.y) })
-    for (const [key, place] of places) {
-      const from = before.get(key)
-      if (!from) {
-        place.element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: moveDuration, easing: curve(easeOutCurve),
-          // It waits for the rows that make room for it.
-          ...(moved && level === 'full' ? { delay: moveDuration * 0.75, fill: 'backwards' as const } : {}) })
-        continue
-      }
-      const x = from.x - place.x, y = from.y - place.y
-      if (level !== 'full') continue
-      if (!x && !y) { place.move = from.move; continue }
-      // A row already on its way carries on from where it is drawn.
-      const drawn = away(from), start = { x: x + drawn.x, y: y + drawn.y }
-      from.move?.animation.cancel()
-      place.move = { ...start, animation: place.element.animate([{ transform: `translate(${start.x}px, ${start.y}px)` }, { transform: 'none' }],
-        { duration: moveDuration * 1.5, easing: curve(easeInOutCurve) }) }
-    }
-    for (const [key, place] of before) {
-      if (places.has(key)) continue
-      const { element } = place, drawn = away(place), x = place.x + drawn.x, y = place.y + drawn.y
-      const ghost = element.cloneNode(true) as HTMLElement
+    const left = [...before.keys()].some(key => !places.has(key))
+    // New rows wait for the ones that make room for them.
+    const wait = reduced ? left ? quickDuration * 1.2 : 0 : moved ? moveDuration * 0.75 : 0
+    const arrive = (element: HTMLElement, delay: number) => element.animate([{ opacity: 0 }, { opacity: 1 }],
+      { duration: moveDuration, easing: reduced ? 'linear' : curve(easeOutCurve), delay, fill: 'backwards' })
+    // A copy where the row was, which carries on from as visible as the row is.
+    const leave = (place: Place, duration: number, delay: number) => {
+      const drawn = away(place), ghost = place.element.cloneNode(true) as HTMLElement
       ghost.hidden = false
       ghost.removeAttribute('id')
       ghost.dataset.leaving = ''
       ghost.inert = true
-      ghost.style.cssText += `;position:absolute;left:${x}px;top:${y}px;width:${element.offsetWidth ? element.offsetWidth + 'px' : list.dataset.flow ? 'max-content' : '100%'};margin:0;pointer-events:none`
+      ghost.style.cssText += `;position:absolute;left:${place.x + drawn.x}px;top:${place.y + drawn.y}px;width:${list.dataset.flow ? 'max-content' : '100%'};margin:0;pointer-events:none`
       list.append(ghost)
-      const leave = ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: quickDuration * 1.4, easing: 'ease-out', fill: 'forwards' })
-      leave.onfinish = leave.oncancel = () => ghost.remove()
+      const out = ghost.animate([{ opacity: progress(place.fade) ?? 1 }, { opacity: 0 }], { duration, delay, easing: reduced ? 'linear' : 'ease-out', fill: 'both' })
+      out.onfinish = out.oncancel = () => ghost.remove()
     }
+    for (const [key, place] of before) if (!places.has(key)) leave(place, quickDuration * 1.4, 0)
+    for (const [key, place] of places) {
+      const from = before.get(key)
+      if (!from) { place.fade = arrive(place.element, wait); continue }
+      const x = from.x - place.x, y = from.y - place.y
+      if (!x && !y) { place.move = from.move; place.fade = from.fade; continue }
+      if (reduced) {
+        leave({ ...from, element: place.element }, moveDuration, wait)
+        from.fade?.cancel()
+        place.fade = arrive(place.element, wait)
+        continue
+      }
+      // A row already on its way carries on from where it is drawn.
+      const drawn = away(from), start = { x: x + drawn.x, y: y + drawn.y }
+      from.move?.animation.cancel()
+      place.fade = from.fade
+      place.move = { ...start, animation: place.element.animate([{ transform: `translate(${start.x}px, ${start.y}px)` }, { transform: 'none' }],
+        { duration: moveDuration * 1.5, easing: curve(easeInOutCurve) }) }
+    }
+    // What a list shows once it has no rows comes in after the last one.
+    const empty = places.size || !before.size ? null : list.querySelector<HTMLElement>(':scope > .hw-list-empty')
+    if (empty) arrive(empty, quickDuration)
   })
 }

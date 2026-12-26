@@ -74,3 +74,9 @@
 .hw .hw-entry .hw-control[role="switch"][data-plain="true"] > :is(.hw-modifier,.hw-row,.hw-column) { width:100%; }
 .hw .hw-entry .hw-control[role="switch"][data-plain="true"] > .hw-modifier { align-items:stretch; }
 .hw .hw-entry .hw-control[role="switch"][data-plain="true"] > .hw-modifier > :is(.hw-row,.hw-column) { flex:1 1 auto; }
+/* Under reduced motion a row's old and new place dissolve into each other, adding up to one. */
+.hw[data-motion="reduced"] .hw-list:has(> .hw-entry[data-row]) { isolation:isolate; }
+.hw[data-motion="reduced"] .hw-list:has(> .hw-entry[data-leaving]) > .hw-entry[data-row] { mix-blend-mode:plus-lighter; }
+/* Words that change with their row's tick start from the colour they had. */
+.hw:not([data-motion="off"]) .hw-entry:not([data-leaving]) .hw-control[aria-checked="true"] .hw-text { animation:hw-ink-in var(--hw-dur-move) ease-out; }
+@keyframes hw-ink-in { from { color:var(--hw-primary); } }
