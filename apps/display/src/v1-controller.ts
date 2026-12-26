@@ -4,6 +4,7 @@ import { checkWidgetFormat, isFormatMismatch, readSnapshot } from '@haku/browser
 import { v1DisplaySettingsSubprotocol, v1DisplayStreamSchema, v1DisplaySubprotocol } from '@haku/contracts'
 import type { V1Command, V1Navigation, V1RuntimeSnapshot as V1RuntimeSnapshot } from '@haku/contracts'
 import { registerIcons } from '@haku/renderer-react'
+import { reloadForUpdate } from './app-update.ts'
 import { clearV1Display, identifyV1Display, loadV1Display, saveV1Display } from './v1Cache.ts'
 import { v1Sync } from './v1Sync.ts'
 import { actionKey, v1DisplayView } from './v1View.ts'
@@ -300,6 +301,9 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     const attempt = new AbortController()
     connection = attempt
     try {
+      // The server restarts to update, which drops the stream, so each connection may meet a newer app than this page's.
+      if (await reloadForUpdate()) { stop(); return }
+      if (attempt.signal.aborted || stopped) return
       // A server on another widget format can't feed this display: say so rather than draw nothing.
       await checkWidgetFormat()
       const current = await displayV1.session(AbortSignal.any([attempt.signal, AbortSignal.timeout(5000)]))

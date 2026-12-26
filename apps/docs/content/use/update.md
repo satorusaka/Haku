@@ -5,6 +5,8 @@ description: Get fixes, move to a new version, and go back if you need to.
 
 Haku never updates itself. Studio's About page says when a new version is out.
 
+Displays reload themselves once the new version is running. Reload Studio yourself if it was open.
+
 ## Get fixes
 
 This moves 0.2.0 to 0.2.1, 0.2.2 and so on. Fixes never change the database.
