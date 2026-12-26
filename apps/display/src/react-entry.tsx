@@ -1,7 +1,7 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DisplayBackground, DisplayGrid, DisplaySurface, WidgetBackgroundLayer, defaultDisplayStyle, displayFirstWeekday, householdFormats, referenceCellPitch, coverSize } from '@haku/renderer-react'
-import { complicationPackagesOf, packagesOf, registryOf, widgetResources, type SlotFill } from '@haku/browser/widget-runtime'
+import { complicationPackagesOf, packagesOf, registryOf, undrawnName, widgetResources, type SlotFill } from '@haku/browser/widget-runtime'
 import type { WidgetIntent } from '@haku/renderer-react/widgets'
 import { displayV1 } from '@haku/browser/v1'
 import { pageProfile, type GridProfile, type V1AppearanceSchedule, type V1DisplaySettings } from '@haku/contracts'
@@ -15,7 +15,7 @@ import { PairingScreen } from './pairing-screen.tsx'
 import { Calibration } from './calibration.tsx'
 import { useScreenBounds } from './screen-bounds.ts'
 import { clearV1Display } from './v1Cache.ts'
-import { fullPageBackground, DisplayTile, type TileHost } from './display-tile.tsx'
+import { fullPageBackground, DisplayTile, UndrawnTile, type TileHost } from './display-tile.tsx'
 import { useInUse, useResting } from './resting.ts'
 import { CoverLayer, CoverPill } from './cover-layer.tsx'
 import { EventCover, useEventCovers } from './event-covers.tsx'
@@ -411,8 +411,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
                 cols={cols} rows={rows} state={data} host={host} ambient={resting && shown.id === page?.id} live={state.ready}
                 slots={slotsFor(widget)} onIntent={state.ready ? intentFor(widget.id) : undefined} openCover={openCoverFor} />
             }
-            const title = widget.settings.label
-            return <article className="react-display-placeholder">{typeof title === 'string' && title ? title : 'Widget'}<small>Preview unavailable</small></article>
+            return <UndrawnTile name={undrawnName(state.snapshot!.definitions, widget)} profile={profileFor(shown)} cols={cols} rows={rows} host={host} />
           }} />
         </Viewport>
   }

@@ -25,6 +25,7 @@ import { PhotoLayers } from '../display/background.tsx'
 import { StyleContext, useDisplayStyle } from '../display/surface.tsx'
 import { photoFields } from './photo.ts'
 import { WidgetBackgroundLayer, widgetBackground } from './page-background.tsx'
+import { CannotShow, CannotShowTile } from './cannot-show.tsx'
 import { retryImage } from '../display/image-retry.ts'
 import { themedKey } from '../oklch.ts'
 import { AppearContext, FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon, useMotionHost } from './motion.tsx'
@@ -95,10 +96,10 @@ function uniqueMorphs(prefix: string) {
   }
 }
 
-class Boundary extends Component<{ children: ReactNode },{ failed:boolean }> {
+class Boundary extends Component<{ children: ReactNode; fallback: ReactNode },{ failed:boolean }> {
   state = { failed:false }
   static getDerivedStateFromError() { return { failed:true } }
-  render() { return this.state.failed ? <span className="hw-fallback" data-render-failed="true" role="status">Unavailable</span> : this.props.children }
+  render() { return this.state.failed ? this.props.fallback : this.props.children }
 }
 
 /**
@@ -480,16 +481,10 @@ function Tree({root,scope,context}:{root:WidgetNode;scope:Scope;context:Context}
   return render(root,scope,context,0,'/layouts/'+index+'/'+branch)
 }
 
-/**
- * Doc 27: when the widget cannot draw at all (unsupported size or incompatible binding) the host shows a plain tile in
- * the shared faded look with a short status, never a badge.
- */
-function Fallback({env,title,footprint,children}:{env:WidgetEnvironment;title:string;footprint:string;children:string}) {
-  return <article className="hw" aria-label={title} data-faded="true" data-fallback="true" data-footprint={footprint} data-theme={env.theme}
-    data-surface={env.surface ?? 'solid'} data-font={env.font} dir={env.direction} lang={env.locale}
-    style={{width:env.width,height:env.height,'--hw-unit':env.zoom/100+'px','--hw-corner-scale':env.cornerScale ?? 1} as CSSProperties}>
-    <span className="hw-fallback" role="status">{children}</span>
-  </article>
+/** The name the household gave a widget in its label setting, if it did. */
+function labelled(settings: unknown) {
+  const label = (settings as Record<string, unknown> | undefined)?.label
+  return typeof label === 'string' && label.trim() ? label.trim() : undefined
 }
 
 type Notice = { id: number; text: string; top: number; left: number; above: boolean; lasts: number }
@@ -683,7 +678,7 @@ function WidgetBody(props: WidgetProps & { morph?: string }) {
   const sampled = useArtworkColor(artworkUrl(layout, resources, props.resolveAsset))
   // HAK-342: the tile's marquee lines pause and start together.
   const [marquees] = useState(() => new MarqueeGroup())
-  if (!layout) return <Fallback env={env} title={manifest.title} footprint={footprint}>Unsupported size</Fallback>
+  if (!layout) return <CannotShowTile env={env} title={labelled(props.settings) ?? manifest.title} footprint={footprint}>Can’t be shown at this size</CannotShowTile>
   const needsSceneClock=sceneClockDemand(manifest,footprint,variant ?? 'interactive',env.orientation,env.pageSize)!==undefined
   const clock=needsSceneClock ? deriveSceneClock(env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle,env.firstWeekday) : undefined
   const hasClockCaption=sceneClockCaption(manifest,footprint,variant ?? 'interactive',env.orientation,env.pageSize)
@@ -701,7 +696,7 @@ function WidgetBody(props: WidgetProps & { morph?: string }) {
   for (const [alias,input] of Object.entries(manifest.inputs)) {
     const resource = resources[alias]
     if (resource && (resource.capability !== input.capability || !Object.hasOwn(registry,input.capability))) {
-      return <Fallback env={env} title={manifest.title} footprint={footprint}>Incompatible binding</Fallback>
+      return <CannotShowTile env={env} title={labelled(scope.$settings) ?? manifest.title} footprint={footprint} />
     }
     scope[alias] = resource?.availability === 'unavailable' ? undefined : resource?.report
     // History inputs also offer their latest, low, high and known total to text, from the checked report.
@@ -740,8 +735,7 @@ function WidgetBody(props: WidgetProps & { morph?: string }) {
   const sections = manifest.drawer ? visibleDrawer(manifest.drawer, scope, resources) : []
   const titles = drawerTitle(manifest, scope, resources)
   // The tile is named as the household named it (its label setting), else by its device, else by the widget, as in v2.
-  const label = (scope.$settings as Record<string, unknown> | undefined)?.label
-  const name = typeof label === 'string' && label.trim() ? label.trim() : drawerTitle({...manifest, drawer:undefined}, scope, resources).title
+  const name = labelled(scope.$settings) ?? drawerTitle({...manifest, drawer:undefined}, scope, resources).title
   canOpen.current = sections.length > 0 && !!env.active && variant !== 'ambient'
   const drawer = sections.length ? { title:titles.title, ...(canOpen.current ? { open:() => setDrawerOpen(true) } : {}) } : undefined
   const accent = manifest.palette?.accent
@@ -812,11 +806,11 @@ function WidgetBody(props: WidgetProps & { morph?: string }) {
     </div>}
     {nextPhoto && <button type="button" className="hw-next-photo" aria-label="Next photo" />}
     {layout.backdrop && !bare && <div className="hw-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
-      <Boundary key={'backdrop:'+[manifest.key,manifest.release,footprint].join(':')}>
+      <Boundary key={'backdrop:'+[manifest.key,manifest.release,footprint].join(':')} fallback={<span data-render-failed="true" hidden/>}>
         <Tree root={layout.backdrop} scope={scope} context={{...props,onIntent:onIntent.send,resources,env,hasClockCaption,scenePaints,sweep,drawer,redaction,reports,morph:undefined}} />
       </Boundary>
     </div>}
-    <Boundary key={[manifest.key,manifest.release,footprint,variant].join(':')}>
+    <Boundary key={[manifest.key,manifest.release,footprint,variant].join(':')} fallback={<CannotShow title={name} footprint={footprint} renderFailed/>}>
       <Tree root={root} scope={scope} context={{...props,onIntent:onIntent.send,resources,env,hasClockCaption,scenePaints,sweep,drawer,redaction,reports}} />
     </Boundary>
     {/* A layout with no state line for it marks the failure in the corner instead, as v2's status mark. */}
@@ -837,5 +831,6 @@ export { collapsedContent, inspectLayout } from './layout.ts'
 export { toneDark, toneLight } from './tones.ts'
 export { SceneRenderer, deriveSceneClock, deriveSweepAngles, sweepPeriods, type SceneRendererProps, type SweepAngles } from './scene-renderer.tsx'
 export { widgetBackground, type WidgetBackground } from './page-background.tsx'
+export { CannotShowTile } from './cannot-show.tsx'
 export { StillWidgets } from './still.tsx'
 export { WidgetPreview, previewResources, type WidgetPreviewProps } from './preview.tsx'

@@ -7,7 +7,7 @@ import { boundIds, calendarRangeFor, displayPaths, historyFreshUntil, readAgainM
 import { gridPitch, gridRect, type GridProfile, type V1RuntimeWidgetState } from '@haku/contracts'
 import { civilDateOf, sunAt, widgetGridScale, widgetPageSize, type WidgetManifest, type WidgetRegistry, type WidgetSunDay } from '@haku/contracts/widgets'
 import { useDisplayStyle, usePagePhoto, type DisplayWidget } from '@haku/renderer-react'
-import { Widget, sceneClockDemand, widgetBackground, type WidgetCoverContext, type WidgetEnvironment, type WidgetIntent, type WidgetPhoto } from '@haku/renderer-react/widgets'
+import { CannotShowTile, Widget, sceneClockDemand, widgetBackground, type WidgetCoverContext, type WidgetEnvironment, type WidgetIntent, type WidgetPhoto } from '@haku/renderer-react/widgets'
 
 /** What every tile on the display shares: the household's formats and sun table, the clock, and the display settings. */
 export type TileHost = {
@@ -141,6 +141,18 @@ export const DisplayTile = memo(function DisplayTile({ widget, manifest, registr
   return <Widget manifest={manifest} footprint={footprint} resources={resources} registry={registry} settings={widget.settings}
     resolveAsset={serverAsset} photo={photo} nextPhoto={nextPhoto} backgroundPhoto={pagePhoto} env={env} variant={variant} onIntent={onIntent} {...(complications ? { complications } : {})} {...(cover ? { cover } : {})} {...(opener ? { openCover: opener } : {})} />
 }, sameTile)
+
+/** The tile of a widget this display can't draw, such as one built for a newer Haku. Its name comes from `undrawnName`. */
+export function UndrawnTile({ name, profile, cols, rows, host }: { name: string; profile: GridProfile; cols: number; rows: number; host: TileHost }) {
+  const style = useDisplayStyle()
+  const page = cols === 0
+  const { width, height } = page ? { width: profile.widthCssPx, height: profile.heightCssPx } : gridRect(profile, { col: 0, row: 0, cols, rows })
+  return <CannotShowTile title={name} footprint={page ? 'page' : `${cols}x${rows}`} env={{
+    width, height, zoom: page ? profile.zoom ?? 100 : widgetGridScale(profile), locale: host.locale,
+    theme: style.appearance, backdrop: style.backdrop ?? style.appearance, tinted: style.rendering === 'tinted',
+    surface: style.surface, cornerScale: style.cornerScale, keyColor: style.keyColor, lowPower: style.lowPower, reducedMotion: host.reducedMotion,
+  }} />
+}
 
 /** The background a Full Page widget asks for (HAK-569), from the reports its tile draws; undefined shows the page's. */
 export function fullPageBackground(manifest: WidgetManifest, widget: DisplayWidget, state: V1RuntimeWidgetState | undefined, profile: GridProfile, photo?: WidgetPhoto) {

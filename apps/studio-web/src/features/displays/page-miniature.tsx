@@ -1,6 +1,6 @@
 import { gridPitch, pageProfile, type V1RuntimeSnapshot } from "@haku/contracts"
 import { chosenPhotos } from "@haku/contracts/widgets"
-import { packagesOf, serverAsset, widgetResources } from "@haku/browser/widget-runtime"
+import { packagesOf, serverAsset, undrawnName, widgetResources } from "@haku/browser/widget-runtime"
 import { DisplayGrid, DisplaySurface, displayFirstWeekday, registerIcons } from "@haku/renderer-react"
 import { StillWidgets, widgetBackground } from "@haku/renderer-react/widgets"
 import "@haku/renderer-react/style.css"
@@ -8,7 +8,7 @@ import { memo, useEffect } from "react"
 import { backgroundImageUrl } from "@/api/client"
 import { useDisplaySettings, useHousehold, useHouseholdFormats } from "@/api/queries"
 import { useBackgroundPhoto, useSelectionPhoto } from "@/features/backgrounds/photo-data"
-import { HouseholdTile, tileEnvironment } from "@/features/editor/catalog"
+import { HouseholdTile, tileEnvironment, UndrawnTile } from "@/features/editor/catalog"
 import { pageStyle } from "@/features/editor/model"
 import { editorStyle } from "./display-settings"
 
@@ -60,7 +60,7 @@ export const PageMiniature = memo(function PageMiniature({ displayId, snapshot, 
           const manifest = packages.get(widget.definitionId)
           return manifest ? <HouseholdTile manifest={manifest} settings={widget.settings} cols={cols} rows={rows} profile={grid}
             resources={widgetResources(manifest, states.get(widget.id), widget.bindings, {},
-              { settings: widget.settings, now: Date.now(), timeZone, firstWeekday })} /> : null
+              { settings: widget.settings, now: Date.now(), timeZone, firstWeekday })} /> : <UndrawnTile name={undrawnName(snapshot.definitions, widget)} cols={cols} rows={rows} profile={grid} />
         }} />
       </DisplaySurface></StillWidgets>
     </div>}

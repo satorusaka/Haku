@@ -41,8 +41,6 @@ body { margin: 0; background: #0b0c0e; }
 @supports not (backdrop-filter: blur(1px)) { .react-display-status { background: var(--hd-chassis); } }
 /* Screen size mismatch (R18): outline the calibrated area. */
 .react-display-viewport[data-mismatch] { outline: 1px dashed var(--hd-edge); outline-offset: 0; }
-.react-display-placeholder { box-sizing: border-box; display: grid; align-content: center; padding: 8px; width: 100%; height: 100%; border-radius: var(--hd2-corner, 16px); corner-shape: squircle; background: var(--hd-chassis); overflow: hidden; }
-.react-display-placeholder small { color: var(--hd-label); }
 
 /* Device settings (R13): a glass sheet that drops from the top edge. */
 .react-display-settings { box-sizing: border-box; width: min(380px, calc(100vw - 32px)); max-height: calc(100dvh - 24px); margin: 12px auto auto; overflow: auto;

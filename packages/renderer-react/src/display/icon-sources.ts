@@ -131,6 +131,7 @@ export const chromeIcons = [
   'blinds_closed',
   'check_small',
   'curtains_closed',
+  'extension_off',
   'progress_activity',
   'unfold_more',
 ] as const satisfies readonly IconName[]
