@@ -181,7 +181,7 @@ function CategoryChips({ categories, chip, onChip }: { categories: string[]; chi
   }, [])
   // A coss Toggle Group with one chip pressed at a time; pressing the pressed chip again keeps it.
   return <ToggleGroup ref={row} aria-label="Icon categories" value={[chip]} onValueChange={next => { const picked = next.at(-1); if (picked && picked !== chip) onChip(picked) }}
-    className="-mx-2 flex w-auto justify-start gap-1.5 overflow-x-auto px-2 [scrollbar-width:none]">
+    className="-mx-2 flex w-auto justify-start gap-1.5 overflow-x-auto overflow-y-hidden px-2 [scrollbar-width:none]">
     {[suggestedChip, ...[...categories].sort((a, b) => categoryRank(a) - categoryRank(b) || a.localeCompare(b))].map(name => <ToggleGroupItem key={name} value={name}
       className="h-auto min-w-0 shrink-0 rounded-full border-0 bg-accent px-2.5 py-0.5 text-xs font-normal text-muted-foreground before:hidden hover:bg-accent hover:text-foreground data-pressed:bg-foreground data-pressed:text-background sm:h-auto sm:min-w-0 sm:text-xs">
       {name}
