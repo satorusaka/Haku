@@ -40,6 +40,12 @@ export function generateGrid(screen: { widthCssPx: number; heightCssPx: number }
   }
 }
 
+/**
+ * The least room a Full Page widget is made for, in CSS px divided by the zoom, whichever way round: an iPad at 200% is
+ * 590 × 410 and a 7″ Pi at 125% is 688 × 384. The fit check draws every page here.
+ */
+export const fullPageRoom = { long: 590, short: 384 } as const
+
 /** The zoom steps that give a valid grid on this screen. */
 export function availableZooms(screen: { widthCssPx: number; heightCssPx: number }): DisplayZoom[] {
   return displayZooms.filter(zoom => generateGrid(screen, zoom) !== null)

@@ -110,14 +110,10 @@ const portrait = (title: number, control: number, gap: number, inset: Inset) => 
   stack({ axis: 'vertical', gap, align: 'stretch', fill: true },
     cover(Math.round(title / 4)), words(Math.round(title * 1.1)), position()))
 
-// Doc 32: the artwork and type step with the size class; type never shrinks below what reads across a room.
+// Type and controls are one size on every screen, scaled only by zoom (HAK-729); the artwork takes the room that is left.
 const base = widget('demo.now-playing', '1.0.0', 'Now playing', [player], {
-  'page/compact/landscape': landscape(44, 40, 28, { vertical: 24, start: 32, end: 32 }),
-  'page/compact/portrait': portrait(40, 40, 20, { vertical: 28, start: 28, end: 28 }),
-  'page/regular/landscape': landscape(64, 52, 40, { vertical: 40, start: 48, end: 48 }),
-  'page/regular/portrait': portrait(56, 56, 32, { vertical: 48, start: 44, end: 44 }),
-  'page/expanded/landscape': landscape(88, 72, 56, { vertical: 64, start: 72, end: 72 }),
-  'page/expanded/portrait': portrait(80, 72, 44, { vertical: 72, start: 64, end: 64 }),
+  'page/landscape': landscape(44, 40, 28, { vertical: 24, start: 32, end: 32 }),
+  'page/portrait': portrait(40, 40, 20, { vertical: 28, start: 28, end: 28 }),
 }, settings, { accent: { light: '#3f4b58', dark: '#3f4b58', tinted: 'key' } }, settingsDrawer, undefined, [presents('media.playing', player)])
 
 // As Media's preview, the player reports its app, volume and every command, so the preview shows the whole row.

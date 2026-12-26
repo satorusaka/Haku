@@ -7,6 +7,8 @@ description: Widgets that take the whole screen, and ones that appear for an eve
 
 A `page` layout fills the screen. Split it by orientation, and by size for very small or large screens: `page/portrait`, `page/compact`, `page/expanded/landscape`.
 
+Use sizes to show more or less, not to change type sizes. The page's zoom scales the type, and zooming in can move a page to a smaller size. If that size had smaller type, zooming in would make the page smaller.
+
 ```ts example="full-page" sizes="page"
 import { clock, level, setting, shader, stack, text, textSetting, widget } from 'haku-sdk/widgets'
 

@@ -24,12 +24,12 @@ const year = stack({ axis: 'horizontal', justify: 'start', gap: 0 }, modify(capt
 const page = (...children: WidgetNode[]) => stack({ axis: 'vertical', justify: 'between', gap: 0, fill: true }, year,
   stack({ axis: 'vertical', gap: 2 }, ...children))
 
-const letterhead = (k: number, vertical: number, side: number, size: number) => ({ padding: pageInset(k, vertical, side),
+const letterhead = (vertical: number, side: number, size: number) => ({ padding: pageInset(vertical, side),
   root: stack({ axis: 'vertical', justify: 'between', gap: 0, fill: true },
-    stack({ axis: 'horizontal', justify: 'between', align: 'start', gap: Math.round(20 * k) }, level(pageCaption(clock.year, 22 * k), 'tertiary'),
-      stack({ axis: 'vertical', align: 'end', gap: Math.round(4 * k) }, ...complicationLines(2, Math.round(16 * k)))),
-    stack({ axis: 'vertical', gap: Math.round(4 * k) }, serif(clock.dateWordsDay, Math.round(size * k), 380, 2),
-      paint(serif(clock.dateWordsMonth, Math.round(size * k), 300, 1), 'accentSecondary'))) })
+    stack({ axis: 'horizontal', justify: 'between', align: 'start', gap: 20 }, level(pageCaption(clock.year, 22), 'tertiary'),
+      stack({ axis: 'vertical', align: 'end', gap: 4 }, ...complicationLines(2, 16))),
+    stack({ axis: 'vertical', gap: 4 }, serif(clock.dateWordsDay, size, 380, 2),
+      paint(serif(clock.dateWordsMonth, size, 300, 1), 'accentSecondary'))) })
 
 export default widget('haku.serif-date', '1.0.0', 'Serif date', [], {
   '2x1': { padding: shallow, root: stack({ axis: 'vertical', justify: 'center', gap: 0, fill: true }, serif(clock.weekdayLong, 22, 420, 1), dayMonth(14, 320)) },
@@ -39,5 +39,5 @@ export default widget('haku.serif-date', '1.0.0', 'Serif date', [], {
   '4x2..8x4': { padding: shallow, root: pin(year, stack({ axis: 'vertical', gap: 2 },
     serif(clock.dateWordsDay, 30, 380, 1), paint(serif(clock.dateWordsMonth, 30, 300, 1), 'accentSecondary')), 3, 0.6) },
   // Full Page: the 4x2's letterhead large, the year in quiet mono at the top.
-  ...pageLayouts(k => letterhead(k, 40, 64, 84), k => letterhead(k, 56, 32, 56)),
+  ...pageLayouts(letterhead(36, 64, 84), letterhead(56, 32, 56)),
 }, { label: textSetting('Name', 'Serif date'), background: backgroundSetting() }, palette, undefined, places(2))

@@ -1,5 +1,5 @@
 import type { DisplayZoom, GridProfile } from './display.ts'
-import { generateGrid } from './grid-geometry.ts'
+import { fullPageRoom, generateGrid } from './grid-geometry.ts'
 import { remapPlacements } from './recalibration.ts'
 import type { V1Configuration } from './v1-publication.ts'
 
@@ -22,11 +22,18 @@ export function pageProfile(configuration: Pick<V1Configuration, 'profiles'>, pa
   return generateGrid(display, page.zoom) ?? display
 }
 
-/** Whether every grid the display has can be generated at the page's zoom. */
-export function pageZoomAvailable(configuration: Pick<V1Configuration, 'profiles'>, zoom: DisplayZoom) {
+/**
+ * Whether every grid the display has can be generated at the page's zoom. A Full Page also needs the room its widget is
+ * made for, though 100% and under are always there, so a very small screen has a choice.
+ */
+export function pageZoomAvailable(configuration: Pick<V1Configuration, 'profiles'>, zoom: DisplayZoom, fullPage = false) {
   return orientations.every(orientation => {
     const display = configuration.profiles[orientation]
-    return !display || generateGrid(display, zoom) !== null
+    if (!display) return true
+    if (generateGrid(display, zoom) === null) return false
+    if (!fullPage || zoom <= 100) return true
+    const { widthCssPx, heightCssPx } = display
+    return Math.max(widthCssPx, heightCssPx) * 100 / zoom >= fullPageRoom.long && Math.min(widthCssPx, heightCssPx) * 100 / zoom >= fullPageRoom.short
   })
 }
 

@@ -63,9 +63,9 @@ export function withProfile(configuration: V1Configuration, orientation: Orienta
     pages: configuration.pages.map(page => page.layouts[orientation] ? page
       : { ...page, layouts: { ...page.layouts, [orientation]: { type: 'grid' as const, placements: [] } } }),
   }
-  // A page zoom the new screen has no grid for is dropped, so the page follows the display.
+  // A page zoom the new screen has no grid for, or no room for on a Full Page, is dropped, so the page follows the display.
   next.pages = next.pages.map(page => {
-    if (page.zoom === undefined || pageZoomAvailable(next, page.zoom)) return page
+    if (page.zoom === undefined || pageZoomAvailable(next, page.zoom, Boolean(page.fullPage))) return page
     const { zoom: _, ...rest } = page
     return rest
   })

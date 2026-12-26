@@ -35,8 +35,8 @@ function strip(big: boolean | number): WidgetNode {
 const name = (field: typeof clock.weekday, size: number) => text(field, 'body', { size, weight: 550 })
 const fill = { axis: 'vertical', align: 'stretch', justify: 'between', fill: true } as const
 
-const weekLine = (k: number) => stack({ axis: 'horizontal', justify: 'start', gap: Math.round(8 * k) },
-  level(pageCaption('Week', 20 * k), 'tertiary'), level(pageCaption(clock.weekNumber, 20 * k), 'tertiary'))
+const weekLine = stack({ axis: 'horizontal', justify: 'start', gap: 8 },
+  level(pageCaption('Week', 20), 'tertiary'), level(pageCaption(clock.weekNumber, 20), 'tertiary'))
 
 export default widget('haku.this-week', '1.0.0', 'This week', [], {
   '2x1': stack({ axis: 'vertical', align: 'stretch', justify: 'center', fill: true }, strip(false)),
@@ -54,18 +54,18 @@ export default widget('haku.this-week', '1.0.0', 'This week', [], {
       stack({ axis: 'horizontal', gap: 4 }, level(caption('Week'), 'tertiary'), level(caption(clock.weekNumber), 'tertiary'))),
     strip(true)),
   // Full Page: the 4x2 large, the strip across the page; portrait adds the day as a large numeral (scene text, past the cap).
-  ...pageLayouts(k => ({ padding: pageInset(k, 44, 52), root: stack(fill,
+  ...pageLayouts({ padding: pageInset(44, 52), root: stack(fill,
     stack({ axis: 'horizontal', justify: 'between', align: 'start' },
-      stack({ axis: 'vertical', gap: Math.round(2 * k) },
-        stack({ axis: 'horizontal', gap: Math.round(14 * k) }, name(clock.weekdayLong, Math.round(56 * k)), name(clock.day, Math.round(56 * k))),
-        paint(name(clock.monthLong, Math.round(56 * k)), 'accentSecondary')),
-      stack({ axis: 'vertical', align: 'end', gap: Math.round(10 * k) }, weekLine(k), ...complicationLines(3, Math.round(17 * k)))),
-    strip(2.8 * k)) }),
-  k => ({ padding: pageInset(k, 56, 36), root: stack(fill,
-    stack({ axis: 'vertical', align: 'stretch', gap: Math.round(12 * k) }, weekLine(k),
-      stack({ axis: 'vertical', gap: Math.round(2 * k) }, name(clock.weekdayLong, Math.round(64 * k)), paint(name(clock.monthLong, Math.round(64 * k)), 'accentSecondary')),
+      stack({ axis: 'vertical', gap: 2 },
+        stack({ axis: 'horizontal', gap: 14 }, name(clock.weekdayLong, 56), name(clock.day, 56)),
+        paint(name(clock.monthLong, 56), 'accentSecondary')),
+      stack({ axis: 'vertical', align: 'end', gap: 10 }, weekLine, ...complicationLines(3, 17))),
+    strip(2.8)) },
+  { padding: pageInset(56, 36), root: stack(fill,
+    stack({ axis: 'vertical', align: 'stretch', gap: 12 }, weekLine,
+      stack({ axis: 'vertical', gap: 2 }, name(clock.weekdayLong, 64), paint(name(clock.monthLong, 64), 'accentSecondary')),
       // In a row of its own: a framed scene in a column centres across it.
-      stack({ axis: 'horizontal', justify: 'start' }, pageNumeral(clock.dayPadded, 200 * k, { weight: 430 }, 'start')),
-      modify(stack({ axis: 'vertical', align: 'start', gap: Math.round(10 * k) }, ...complicationLines(3, Math.round(17 * k))), padding({ horizontal: 0, vertical: Math.round(10 * k) }))),
-    strip(1.9 * k)) })),
+      stack({ axis: 'horizontal', justify: 'start' }, pageNumeral(clock.dayPadded, 200, { weight: 430 }, 'start')),
+      modify(stack({ axis: 'vertical', align: 'start', gap: 10 }, ...complicationLines(3, 17)), padding({ horizontal: 0, vertical: 10 }))),
+    strip(1.9)) }),
 }, { label: textSetting('Name', 'This week'), background: backgroundSetting() }, palette, undefined, places(3))
