@@ -8,6 +8,7 @@ import { requireSession } from '../identity/http.ts'
 import { listDisplayRequests } from '../displays/display-requests.ts'
 import { noticeStudio } from '../studio/changes.ts'
 import type { WaitingBuild } from '../extensions/computers.ts'
+import { outdatedSql } from '../extensions/outdated.ts'
 import { effectivePolicySql } from '../extensions/updates.ts'
 
 // Studio's notification tray (HAK-408, doc 01 in P-HAK-13). The server sends facts and Studio writes the words.
@@ -93,8 +94,20 @@ export async function readNotificationFeed(pool: Pool, account: { id: string; ro
     LEFT JOIN haku_v1.household_settings AS household ON household.singleton
     JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
     WHERE extension.candidate_version IS NOT NULL AND (extension.candidate_waiting IS NOT NULL
-      OR ${effectivePolicySql} = 'notify')
+      OR ${effectivePolicySql} = 'notify' AND NOT ${outdatedSql})
     ORDER BY extension.candidate_seen_at DESC LIMIT ${feedLimit}
+  `) : { rows: [] }
+
+  // Extensions a Haku update left with widgets it can't draw (HAK-713), unless one is about to update on its own.
+  const { rows: outdated } = owner ? await pool.query<{ extensionId: string; title: string; repository: string; version: string; since: Date }>(`
+    SELECT extension.id AS "extensionId", extension.repository, release.manifest ->> 'title' AS title, extension.active_version AS version,
+      extension.outdated_since AS since
+    FROM haku_v1.extensions AS extension
+    LEFT JOIN haku_v1.household_settings AS household ON household.singleton
+    JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
+    WHERE ${outdatedSql} AND (extension.active_version LIKE '%+%' OR ${effectivePolicySql} = 'notify' OR extension.candidate_waiting IS NOT NULL
+      OR extension.candidate_version IS NULL AND extension.next_check_at IS NOT NULL)
+    ORDER BY extension.outdated_since DESC LIMIT ${feedLimit}
   `) : { rows: [] }
 
   const builds = owner ? await waitingBuilds() : []
@@ -113,6 +126,10 @@ export async function readNotificationFeed(pool: Pool, account: { id: string; ro
       // A new id when the reason changes, so a release that moved under Haku is news even if the version was known.
       id: `extension-update:${row.extensionId}:${row.version}:${row.reason ?? 'notify'}`, at: row.seenAt.toISOString(), unread: unread(row.seenAt),
       kind: 'extensionUpdateAvailable' as const, extension: { id: row.extensionId, label: row.title, repository: row.repository }, version: row.version, reason: row.reason,
+    })),
+    ...outdated.map(row => ({
+      id: `extension-outdated:${row.extensionId}:${row.version}`, at: row.since.toISOString(), unread: unread(row.since), kind: 'extensionOutdated' as const,
+      extension: { id: row.extensionId, label: row.title, repository: row.repository }, version: row.version,
     })),
     ...held.map(row => ({
       id: `held:${row.id}:${row.definitionId}:${row.heldVersionId}`, at: row.at.toISOString(), unread: unread(row.at), kind: 'displayHeldBack' as const,

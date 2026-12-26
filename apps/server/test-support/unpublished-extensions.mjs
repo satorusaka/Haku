@@ -53,6 +53,8 @@ function githubFixture() {
   const table = new Map()
   const published = []
   return {
+    /** True while GitHub doesn't answer. */
+    fail: false,
     publish(version, about = {}) {
       const sha = randomBytes(20).toString('hex')
       table.set(`/repos/${repository}`, { id: 404, full_name: repository, private: false, default_branch: 'main' })
@@ -63,6 +65,7 @@ function githubFixture() {
       published.unshift({ tag_name: 'v' + version, draft: false, prerelease: false, published_at: null })
     },
     async read(path) {
+      if (this.fail) throw new HttpReadError('httpStatus', 502)
       if (path === `/repos/${repository}/releases?per_page=30` && published.length) return published
       if (!table.has(path)) throw new HttpReadError('httpStatus', 404)
       return table.get(path)
@@ -97,7 +100,7 @@ export async function server(t, { at: origin = 'https://haku.test' } = {}) {
   const code = opaqueToken()
   app = createV1App(() => true, false, {
     pool, origin, cursorKey: randomBytes(32), integrations: lifecycle, setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 },
-    serverVersion: '0.2.0', extensions: { ...githubExtensions(github.read), updates: { onReady: handle => { updates = handle } } },
+    serverVersion: '0.2.0', extensions: { ...githubExtensions(path => github.read(path)), updates: { onReady: handle => { updates = handle } } },
   })
   await lifecycle.start()
   let cookie
@@ -145,5 +148,11 @@ export async function server(t, { at: origin = 'https://haku.test' } = {}) {
     }
     assert.fail('The expected state was not reached.')
   }
-  return { app, github, send, call, check, upload, developer, list, installPublished, takePublished, rows, until, octets, updates, pool }
+  /** Changes stored data the way only a migration may. */
+  const migrate = async sql => {
+    const owner = new pg.Client({ connectionString: Object.assign(new URL(database), { pathname: '/' + name }).href })
+    await owner.connect()
+    try { await owner.query('SET session_replication_role = replica'); await owner.query(sql) } finally { await owner.end() }
+  }
+  return { migrate, app, github, send, call, check, upload, developer, list, installPublished, takePublished, rows, until, octets, updates, pool }
 }

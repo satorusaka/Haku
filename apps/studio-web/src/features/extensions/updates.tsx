@@ -59,6 +59,7 @@ const recent = (update: UpdateState, now = Date.now()) =>
 /** What an installed extension's updates are doing, under its name in the installed list. */
 export function updateStatus(update: UpdateState): { label: string; tone: "neutral" | "positive" | "warning" | "info" } {
   const { candidate } = update
+  if (update.outdated) return { label: "Needs an update", tone: "warning" }
   if (candidate?.waiting === "releaseRemoved") return { label: `${candidate.version} withdrawn`, tone: "warning" }
   if (candidate?.waiting) return { label: `${candidate.version} waits for you`, tone: "warning" }
   if (candidate) return { label: candidate.appliesAfter ? `Updates to ${candidate.version}` : `Update ${candidate.version}`, tone: "info" }
@@ -80,7 +81,7 @@ export function Status({ tone, children }: { tone: keyof typeof statusDots; chil
 export function UpdateStatus({ extension }: { extension: InstalledExtension }) {
   const live = useLiveComputer(extension)
   if (live) return <Status tone="positive">Live</Status>
-  if (extension.testBuild) return <Status tone="info">Test build</Status>
+  if (extension.testBuild && !extension.update.outdated) return <Status tone="info">Test build</Status>
   const status = updateStatus(extension.update)
   return <Status tone={status.tone}>{status.label}</Status>
 }
@@ -130,7 +131,7 @@ export function UpdatesPage({ query }: { query: ReturnType<typeof useInstalledEx
       : <div className="border-t border-haku-divider-subtle pb-10">
         {!installed.length ? <div className={cn("py-6", inset)}><EmptyState icon={<StudioIcon icon={PuzzleIcon} />} title="No extensions installed"
           action={<Button variant="jade" render={<Link to="/extensions" />}>Discover extensions</Button>} /></div>
-          : !available.length && <div className={cn("py-6", inset)}><EmptyState icon={<StudioIcon icon={CheckmarkCircle02Icon} />} title="Everything’s up to date" /></div>}
+          : !available.length && <div className={cn("py-6", inset)}><EmptyState icon={<StudioIcon icon={CheckmarkCircle02Icon} />} title={installed.some(item => item.update.outdated) ? "No updates found" : "Everything’s up to date"} /></div>}
         {available.map(item => <Fragment key={item.id}>
           <UpdateBlock extension={item} onDone={setNotice} />
           <DottedGap />

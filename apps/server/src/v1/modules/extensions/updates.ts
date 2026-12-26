@@ -10,6 +10,7 @@ import { noticeStudio } from '../studio/changes.ts'
 import { compareVersions, isNewerVersion } from '@haku/contracts'
 import type { createGitHubExtensions, StagedExtension } from './github.ts'
 import type { ExtensionRelease } from './icons.ts'
+import { outdatedSql } from './outdated.ts'
 import { getInstalledExtension, getExtensionRelease, lockExtensions, rollbackExtension, runsTestBuild, updateExtension } from './store.ts'
 
 // Automatic extension updates (HAK-393, doc 13 in P-HAK-8). The server checks each installed extension once a day.
@@ -19,12 +20,17 @@ import { getInstalledExtension, getExtensionRelease, lockExtensions, rollbackExt
 // hour afterwards Haku watches the extension's connections and rolls back if the update broke them.
 // Policy by source (HAK-514, decided 22 Dec 2026): catalog extensions follow the household's rule; extensions from the
 // Owner's own repositories default to Notify me. Unattended updates take patch releases only, for now.
+// An extension that a Haku update left with widgets Haku can't draw (HAK-713) doesn't wait for the day or the window: it is
+// already broken. Every other gate still holds.
 
 export type UpdatePolicy = 'automatic' | 'notify'
 export type UpdateWaiting = 'major' | 'minor' | 'permissions' | 'settings' | 'releaseChanged' | 'releaseRemoved' | 'refused'
 
 export const coolingOffMs = 24 * 60 * 60_000
 export const checkEveryMs = 24 * 60 * 60_000
+/** After a check that failed; sooner for an extension that doesn't work until it updates. */
+const retryMs = 6 * 60 * 60_000
+const outdatedRetryMs = 15 * 60_000
 /** How long after an automatic update Haku watches the extension's connections. */
 export const watchMs = 60 * 60_000
 /** Connections restart with the new release; give them this long before judging. */
@@ -40,7 +46,7 @@ type Github = ReturnType<typeof createGitHubExtensions>
 type UpdateRow = {
   id: string; activeVersion: string; policy: UpdatePolicy; skipped: string[]
   candidateVersion: string | null; candidateCommit: string | null; candidateDigest: string | null; candidateSeenAt: Date | null
-  candidateWaiting: UpdateWaiting | null; watchUntil: Date | null; watchFromVersion: string | null; watchHealthy: string[]
+  candidateWaiting: UpdateWaiting | null; outdated: boolean; watchUntil: Date | null; watchFromVersion: string | null; watchHealthy: string[]
 }
 
 /** SQL: an extension's own rule, else the household's for catalog extensions, else Notify me for the Owner's repositories. */
@@ -51,6 +57,7 @@ const updateFields = `extension.id, extension.active_version AS "activeVersion",
   extension.skipped_versions AS skipped, extension.candidate_version AS "candidateVersion",
   extension.candidate_commit AS "candidateCommit", extension.candidate_digest AS "candidateDigest",
   extension.candidate_seen_at AS "candidateSeenAt", extension.candidate_waiting AS "candidateWaiting",
+  ${outdatedSql} AS outdated,
   extension.watch_until AS "watchUntil", extension.watch_from_version AS "watchFromVersion", extension.watch_healthy AS "watchHealthy"`
 const updateFrom = `haku_v1.extensions AS extension LEFT JOIN haku_v1.household_settings AS household ON household.singleton`
 
@@ -260,7 +267,7 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
       if (!(error instanceof V1Problem)) throw error
       problem = error.code
       const retryAt = Date.parse(String((error.details as { retryAt?: string } | undefined)?.retryAt ?? ''))
-      next = error.code === 'GITHUB_RATE_LIMITED' && retryAt ? retryAt + 60_000 : at + 6 * 60 * 60_000
+      next = error.code === 'GITHUB_RATE_LIMITED' && retryAt ? retryAt + 60_000 : at + (state.outdated ? outdatedRetryMs : retryMs)
     }
     await pool.query('UPDATE haku_v1.extensions SET checked_at = $2, next_check_at = $3, check_problem = $4 WHERE id = $1',
       [id, new Date(at), new Date(next), problem])
@@ -295,7 +302,9 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
     if (staged.commit !== state.candidateCommit || staged.pin === 'mismatch') return wait('releaseChanged')
     const waiting = await gate(extension, staged)
     if (waiting) return wait(waiting)
-    const healthy = await healthyConnections(id)
+    // There is no going back to a release this Haku can't draw, so nothing to watch for.
+    const watched = !state.outdated
+    const healthy = watched ? await healthyConnections(id) : []
     for (const integrationId of healthy) rejectedAtUpdate.set(integrationId, (await health?.(integrationId))?.rejectedReports ?? 0)
     const from = extension.activeVersion!
     const audit = systemAudit()
@@ -307,7 +316,7 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
           UPDATE haku_v1.extensions SET candidate_version = NULL, candidate_commit = NULL, candidate_digest = NULL, candidate_seen_at = NULL,
             candidate_waiting = NULL, watch_until = $2, watch_from_version = $3, watch_healthy = $4
           WHERE id = $1
-        `, [id, new Date(now() + watchMs), from, healthy])
+        `, [id, watched ? new Date(now() + watchMs) : null, watched ? from : null, healthy])
         await db.query('INSERT INTO haku_v1.extension_update_events (extension_id, kind, from_version, to_version, at) VALUES ($1, $2, $3, $4, $5)',
           [id, 'updated', from, staged.manifest.version, new Date(now())])
         await recordAudit(db, audit, 'extension.update', [id])
@@ -383,11 +392,30 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
     changed(state.id)
   }
 
-  /** One pass: a due check, the watches, and at most one automatic update. Runs once a minute; never overlaps. */
+  /** Checks each extension that this Haku can't draw, and updates it at once when it may update on its own. */
+  async function updateOutdated(at: Date) {
+    const { rows } = await pool.query<{ id: string }>(`
+      SELECT extension.id FROM haku_v1.extensions AS extension
+      WHERE ${outdatedSql} AND NOT extension.bundled AND extension.active_version NOT LIKE '%+%'
+        AND (extension.next_check_at IS NULL OR extension.next_check_at <= $1) ORDER BY extension.id
+    `, [at])
+    for (const { id } of rows) await check(id)
+    if (!autoApply) return
+    const { rows: ready } = await pool.query<{ id: string }>(`
+      SELECT extension.id FROM ${updateFrom}
+      WHERE ${outdatedSql} AND extension.candidate_version IS NOT NULL AND extension.candidate_waiting IS NULL AND ${effectivePolicySql} = 'automatic'
+      ORDER BY extension.id
+    `)
+    // One that GitHub can't serve right now doesn't keep the others waiting; the next pass tries it again.
+    for (const { id } of ready) await apply(id).catch(error => { if (!(error instanceof V1Problem)) throw error })
+  }
+
+  /** One pass: outdated extensions, a due check, the watches, and at most one automatic update. Runs once a minute; never overlaps. */
   async function tick() {
     if (running) return running
     running = (async () => {
       const at = new Date(now())
+      await updateOutdated(at)
       const { rows: [due] } = await pool.query<{ id: string }>(`
         SELECT id FROM haku_v1.extensions WHERE active_version IS NOT NULL AND NOT bundled AND active_version NOT LIKE '%+%' AND (next_check_at IS NULL OR next_check_at <= $1)
         ORDER BY next_check_at NULLS FIRST LIMIT 1

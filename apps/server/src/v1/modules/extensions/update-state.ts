@@ -1,5 +1,6 @@
 import type { V1ExtensionUpdateState } from '@haku/contracts'
 import type { Pool } from 'pg'
+import { outdatedSql } from './outdated.ts'
 import { coolingOffMs, effectivePolicySql } from './updates.ts'
 import type { UpdatePolicy, UpdateWaiting } from './updates.ts'
 
@@ -7,13 +8,13 @@ import type { UpdatePolicy, UpdateWaiting } from './updates.ts'
 // skipped versions, and the last thing Haku did on its own.
 
 type Row = {
-  id: string; override: UpdatePolicy | null; policy: UpdatePolicy; checkedAt: Date | null; problem: string | null
+  id: string; outdated: boolean; override: UpdatePolicy | null; policy: UpdatePolicy; checkedAt: Date | null; problem: string | null
   skipped: string[]; candidateVersion: string | null; candidateSeenAt: Date | null; candidateWaiting: UpdateWaiting | null
   watchUntil: Date | null; eventKind: 'updated' | 'rolledBack' | null; eventFrom: string | null; eventTo: string | null; eventAt: Date | null
 }
 
 const query = `
-  SELECT extension.id, extension.update_policy AS override, ${effectivePolicySql} AS policy,
+  SELECT extension.id, ${outdatedSql} AS outdated, extension.update_policy AS override, ${effectivePolicySql} AS policy,
     extension.checked_at AS "checkedAt", extension.check_problem AS problem, extension.skipped_versions AS skipped,
     extension.candidate_version AS "candidateVersion", extension.candidate_seen_at AS "candidateSeenAt",
     extension.candidate_waiting AS "candidateWaiting", extension.watch_until AS "watchUntil",
@@ -29,12 +30,13 @@ const query = `
 function present(row: Row): V1ExtensionUpdateState {
   const { policy } = row
   return {
-    policy, override: row.override,
+    policy, override: row.override, outdated: row.outdated,
     checkedAt: row.checkedAt?.toISOString() ?? null, problem: row.problem, skipped: row.skipped,
     candidate: row.candidateVersion && row.candidateSeenAt ? {
       version: row.candidateVersion, seenAt: row.candidateSeenAt.toISOString(), waiting: row.candidateWaiting,
-      // When it may apply on its own: after the cooling-off period, in the next quiet window.
-      appliesAfter: policy === 'automatic' && !row.candidateWaiting ? new Date(row.candidateSeenAt.getTime() + coolingOffMs).toISOString() : null,
+      // When it may apply on its own: after the cooling-off period, in the next quiet window. An outdated extension
+      // doesn't wait for either.
+      appliesAfter: policy === 'automatic' && !row.candidateWaiting && !row.outdated ? new Date(row.candidateSeenAt.getTime() + coolingOffMs).toISOString() : null,
     } : null,
     watchUntil: row.watchUntil?.toISOString() ?? null,
     lastEvent: row.eventKind ? { kind: row.eventKind, from: row.eventFrom!, to: row.eventTo!, at: row.eventAt!.toISOString() } : null,

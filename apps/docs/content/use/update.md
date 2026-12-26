@@ -7,6 +7,8 @@ Haku never updates itself. Studio's About page says when a new version is out.
 
 Displays reload themselves once the new version is running. Reload Studio yourself if it was open.
 
+A new version may no longer show some widgets of an older extension. Haku then updates that extension within a few minutes, if its updates are automatic. If it can't, Studio's notifications say which extension needs an update.
+
 ## Get fixes
 
 This moves 0.2.0 to 0.2.1, 0.2.2 and so on. Fixes never change the database.

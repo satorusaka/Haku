@@ -457,7 +457,7 @@ test("a connection that runs extension code shows its status and recent log (HAK
 const busExtension = {
   id: "61e0b3a2-5c1d-4f7e-8a90-000000000061", packageKey: "example.bus", repository: "example-public/haku-bus-arrivals", curated: false,
   githubId: "9002", activeVersion: "1.0.1", previousVersion: null, commit: "a".repeat(40), manifestDigest: "9".repeat(64),
-  update: { policy: "automatic", override: null, checkedAt: lastGoodAt, problem: null, skipped: [], candidate: null, watchUntil: null, lastEvent: null },
+  update: { policy: "automatic", override: null, outdated: false, checkedAt: lastGoodAt, problem: null, skipped: [], candidate: null, watchUntil: null, lastEvent: null },
   manifest: {
     formatVersion: 1, id: "example.bus", title: "Bus arrivals", description: "Next buses at the stops you choose, from LTA DataMall.", icon: "directions_bus", repository: "example-public/haku-bus-arrivals", version: "1.0.1",
     compatibility: { serverMajor: 1 }, widgets: [{ path: "arrivals.widget.json", sha256: "c".repeat(64) }],

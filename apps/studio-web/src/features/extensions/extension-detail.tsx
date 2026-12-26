@@ -204,6 +204,7 @@ export default function ExtensionDetail() {
           <div className="mt-8 flex flex-wrap items-baseline gap-x-3 gap-y-1 font-mono tabular-nums lg:mt-auto lg:pt-8">
             <div className="text-3xl leading-none">{view?.version ?? version ?? installed?.activeVersion ?? (loading ? <TextSkeleton className="w-28" /> : "—")}</div>
             {testBuild && !inspecting && <StatusBadge tone={live ? "positive" : "info"}>{live ? "Live" : "Test build"}</StatusBadge>}
+            {installed?.update.outdated && !inspecting && <StatusBadge tone="warning">Needs an update</StatusBadge>}
             {installed && inspecting ? <span className="text-sm text-haku-secondary">{testBuild ? "Test build" : installed.activeVersion} installed</span>
               : candidate && candidate.waiting !== "releaseRemoved" ? <span className="text-sm text-haku-secondary">→ {candidate.version} available</span> : null}
           </div>

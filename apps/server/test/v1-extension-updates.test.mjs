@@ -171,7 +171,7 @@ test('extensions update on their own when it is safe, wait for the Owner when no
   const state = async () => (await owner('GET', '/extensions/installed')).items[0]
   const tray = async () => (await owner('GET', '/notifications')).items.filter(item => item.kind.startsWith('extension'))
   // From the Owner's own repository, so it notifies by default whatever the household's rule (HAK-514).
-  assert.deepEqual((await state()).update, { policy: 'notify', override: null, checkedAt: null, problem: null, skipped: [], candidate: null, watchUntil: null, lastEvent: null })
+  assert.deepEqual((await state()).update, { policy: 'notify', override: null, outdated: false, checkedAt: null, problem: null, skipped: [], candidate: null, watchUntil: null, lastEvent: null })
   assert.deepEqual(await owner('GET', '/extensions/update-policy'), { policy: 'automatic' })
   assert.deepEqual(Object.values(await owner('PUT', path + '/update-policy', { policy: 'automatic' })).slice(0, 2), ['automatic', 'automatic'])
 

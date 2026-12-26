@@ -30,7 +30,7 @@ const preview = (version: string, extra: Record<string, unknown> = {}) => ({
   widgets: [{ key: widget.key, title: widget.title, release: version, package: { ...widget, release: version, ...extra } }],
 })
 // Update state (HAK-399): 1.1.0 found under "Notify me", so it waits for the Owner.
-const updateState = (extra: Record<string, unknown> = {}) => ({ policy: "notify", override: null, checkedAt: date, problem: null, skipped: [],
+const updateState = (extra: Record<string, unknown> = {}) => ({ policy: "notify", override: null, outdated: false, checkedAt: date, problem: null, skipped: [],
   candidate: { version: "1.1.0", seenAt: date, waiting: null, appliesAfter: null }, watchUntil: null, lastEvent: null, ...extra })
 const installed = {
   id: uuid("61"), packageKey: "example.temperature", repository, curated: true, githubId: pin.githubId,
@@ -675,6 +675,23 @@ test("an extension's page shows the memory and CPU its connections use (HAK-516)
   await expect(section.getByText("115 MB RAM · 0.6% CPU")).toBeVisible()
   await expect(section.getByRole("link", { name: "Office bus arrivals" })).toBeVisible()
   await capture(page, info, "K30-extension-usage")
+})
+
+test("an extension that a Haku update left behind says it needs an update (HAK-713)", async ({ page }, info) => {
+  const extensions = [
+    { ...installed, update: updateState({ outdated: true }) },
+    { ...installed, ...busTestBuild, id: uuid("65"), update: updateState({ outdated: true, candidate: null }) },
+  ]
+  const notifications = [{ id: "extension-outdated:1", at: new Date(Date.now() - 5 * 60_000).toISOString(), unread: true, kind: "extensionOutdated",
+    extension: { id: uuid("65"), label: "Bus arrivals", repository: busRepository }, version: "1.2.0+8ce35753796a" }]
+  await mockExtensions(page, { installed: true, extensions, notifications })
+  await page.goto("extensions/installed")
+  await expect(page.getByRole("table", { name: "Installed extensions" }).getByText("Needs an update", { exact: true })).toHaveCount(2)
+  await page.getByRole("button", { name: "Notifications, 1 unread" }).click()
+  const tray = page.getByRole("list", { name: "Notifications" })
+  await expect(tray).toContainText("Bus arrivals needs an update")
+  await expect(tray).toContainText("Some of its widgets in 1.2.0 don’t work with this version of Haku.")
+  await capture(page, info, "K29e-outdated")
 })
 
 test("the tray says what Haku did with updates, and why one waits (HAK-400)", async ({ page }, info) => {

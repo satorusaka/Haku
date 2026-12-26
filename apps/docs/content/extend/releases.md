@@ -46,6 +46,8 @@ By default Haku installs a patch release, such as 1.2.0 to 1.2.1, on its own: at
 - a new required setting, or one removed or of another type
 - an extension from outside the catalog, unless the Owner turns automatic updates on for it
 
+When a Haku update leaves an extension with widgets it can't draw, Haku installs a patch release that works right away, without waiting for the night. The rest of the list above still waits.
+
 If an automatic update breaks the connections, Haku goes back to the version before. What the module stored goes back too, unless both releases have the same `storageVersion` in `runtime`. Raise that number when older code can't read what you store.
 
 Keep the sizes and inputs people may have placed. Without them, a display stays on the old version, or Studio asks before the update removes those widgets.
