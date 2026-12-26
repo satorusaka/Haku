@@ -183,7 +183,7 @@ function NowShowing({ display, state, screen, snapshot, loading, owner }: {
       <DisplayBezel size={bezel} style={{ width: `min(100% - ${2 * bezel}px, 40rem, 28rem * ${ratio})` }}>
         <div className="bg-[#0b0c0e]" style={{ aspectRatio: ratio }}>
           {snapshot && current ? <div className={cn(state === "offline" && !selected && "opacity-60 saturate-50")}>
-            <PageMiniature displayId={display.id} snapshot={snapshot} pageId={current.id} />
+            <PageMiniature displayId={display.id} snapshot={snapshot} pageId={current.id} moving />
           </div> : <div className="grid size-full place-items-center text-xs text-white/60">{loading ? <Spinner /> : "Preview unavailable"}</div>}
         </div>
         {snapshot && current && state === "offline" && !selected && <span className="absolute right-3 bottom-3 rounded-full bg-black/70 px-2.5 py-1 text-xs text-white backdrop-blur">Last known</span>}

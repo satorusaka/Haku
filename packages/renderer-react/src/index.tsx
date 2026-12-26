@@ -20,7 +20,7 @@ export function DisplaySurface({ theme, style, children }: { theme?: 'dark' | 'l
   return <StyledSurface style={resolved}>{children}</StyledSurface>
 }
 
-export function DisplayGrid({ page, layout, profile, renderWidget, background: wallpaper = page.background, backdrop: seen = wallpaper, widgetBackground, imageUrl, photo, transparent, backgroundPaused, blurInBrowser }: {
+export function DisplayGrid({ page, layout, profile, renderWidget, background: wallpaper = page.background, backdrop: seen = wallpaper, widgetBackground, imageUrl, photo, transparent, backgroundPaused, backgroundStill, blurInBrowser }: {
   page: Page
   layout: Layout | undefined
   profile: GridProfile
@@ -45,6 +45,8 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background: w
   transparent?: boolean
   /** Holds a shader background on its frame while the page moves or is off screen. */
   backgroundPaused?: boolean
+  /** For previews: a shader background is a picture while true, and moves while false (see DisplayBackground). */
+  backgroundStill?: boolean
   /** Blurs an image background with CSS, for Studio's live preview, instead of loading the server's blurred copy. */
   blurInBrowser?: boolean
 }) {
@@ -66,8 +68,8 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background: w
     ...styleVariables(style) as CSSProperties,
     width: profile.widthCssPx, height: profile.heightCssPx,
   }}>
-    {widgetBackground && !transparent && <WidgetBackgroundLayer background={widgetBackground} paused={backgroundPaused} />}
-    <DisplayBackground background={background} screenCssPx={{ width: profile.widthCssPx, height: profile.heightCssPx }} imageUrl={imageUrl} photo={photo} paused={backgroundPaused} blurInBrowser={blurInBrowser} />
+    {widgetBackground && !transparent && <WidgetBackgroundLayer background={widgetBackground} paused={backgroundPaused} still={backgroundStill} />}
+    <DisplayBackground background={background} screenCssPx={{ width: profile.widthCssPx, height: profile.heightCssPx }} imageUrl={imageUrl} photo={photo} paused={backgroundPaused} still={backgroundStill} blurInBrowser={blurInBrowser} />
     {/* A Full Page page's one widget fills the screen (doc 29); renderWidget gets 0×0 for it. */}
     {page.fullPage && widgets.get(page.fullPage.instanceId) && <div className="hd-placement" style={{ left: 0, top: 0, width: profile.widthCssPx, height: profile.heightCssPx }}>
       {renderWidget(widgets.get(page.fullPage.instanceId)!, 0, 0)}

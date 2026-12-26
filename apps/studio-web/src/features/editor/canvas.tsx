@@ -21,7 +21,7 @@ import { DisplayBezel } from "@/components/haku/display-bezel"
 import { defaultViewport, PAGE_BEZEL_SIZE, pageLabelSpace, pageOrigins, pageStyle, pageTop, pageTopInset, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
 import { findPlacement, findWidget, parkedFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
-import { showsBackground } from "@haku/renderer-react/widgets"
+import { showsBackground, StillWidgets } from "@haku/renderer-react/widgets"
 import { defaultFootprint, footprintsFor, fullPageWidgetOf, needsSetup, PageGrid, presentedInput, unplacedSize, unplacedSpots, useOwnResources, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import "./editor.css"
 
@@ -218,7 +218,7 @@ function PageFrame({ data }: NodeProps<PageNode>) {
       <DisplaySurface style={data.style}><PageGrid page={page} fullPage={data.fullPage} resources={data.resources} layout={undefined} profile={profile} background={data.background}
         imageUrl={backgroundImageUrl} photo={photo} blurInBrowser renderWidget={() => null}
         // Only the page being worked on runs its shader: one moving full-screen shader per page is too much at once.
-        backgroundPaused={!data.selected} /></DisplaySurface>
+        backgroundStill={!data.selected} /></DisplaySurface>
       {data.showGrid && <GridGuides profile={profile} />}
       {data.empty && <div className="pointer-events-none absolute inset-0 grid place-content-center gap-2 text-center text-white [text-shadow:0_1px_4px_#000]">
         <p className="text-2xl font-medium">Empty page</p>
@@ -234,6 +234,8 @@ type WidgetNode = Node<{
   widget: DraftWidget; rows: number; cols: number; entry?: CatalogEntry; resources: readonly BindableLight[]
   /** The page's grid: tiles draw at its real cell size, pitch and zoom (as the display does). */
   profile: GridProfile
+  /** On a page that isn't being worked on: nothing in the tile loops. */
+  still: boolean
   parked?: boolean; ghost?: boolean; dragging?: boolean
   /** Fills its page: clipped to the screen's rounded corners, not a tile's. */
   fullPage?: boolean
@@ -394,7 +396,7 @@ function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<Widget
   return <NodeMenu label={`Actions for ${widgetName(data.widget, data.entry)}`} entries={data.ghost ? undefined : data.menu} onOpen={data.openMenu}
     trigger={<div className="editor-widget" data-full-page={data.fullPage || undefined} data-selected={showSelection} data-ghost={data.ghost} data-bare={bare || undefined} data-attention={data.attention && !data.ghost || undefined}
       style={{ "--editor-ring-offset": `${data.ringOffset ?? 4}px`, "--editor-widget-radius": `${corner.radius}px`, "--editor-corner-shape": corner.shape } as CSSProperties} />}>
-    <PagePhotoContext.Provider value={photo}><WidgetTile style={style} widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols} resources={own} profile={data.profile} /></PagePhotoContext.Provider>
+    <PagePhotoContext.Provider value={photo}><StillWidgets still={data.still}><WidgetTile style={style} widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols} resources={own} profile={data.profile} /></StillWidgets></PagePhotoContext.Provider>
     {data.resize && showSelection && <ResizeHandle resize={data.resize} offset={data.ringOffset ?? 4} corner={corner} />}
     {data.parked && !data.ghost && <div aria-hidden className="editor-parked-outline" style={{ borderRadius: corner.radius + 13, cornerShape: corner.shape } as CSSProperties} />}
   </NodeMenu>
@@ -578,7 +580,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
           zIndex: 2, selected: !readOnly && selectedWidgets.includes(widget.id), draggable: !readOnly && !fullPage, selectable: !readOnly,
           data: { widget, rows: size.rows, cols: size.cols, profile: grid,
             entry, resources, parked: !placement, fullPage, dragging: Boolean(transient[widget.id]), attention: !readOnly && needsSetup(widget, entry, resources, presentedInput(page, widget, entry)),
-            menu: readOnly || !widgetMenu ? undefined : () => widgetMenu(widget.id), ringOffset: grid.gapCssPx / 2, style: styleFor(page),
+            menu: readOnly || !widgetMenu ? undefined : () => widgetMenu(widget.id), still: page.id !== selected, ringOffset: grid.gapCssPx / 2, style: styleFor(page),
             backdrop: placement || fullPage ? page.background ?? displayBackground : null,
             openMenu: () => { if (!selectedWidgets.includes(widget.id)) onSelectWidgets([widget.id]) } },
         }

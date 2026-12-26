@@ -7,6 +7,7 @@ import { useImageColor } from '../display/image-color.ts'
 import { read, type Scope, type WidgetIntent, type WidgetResource } from './model.ts'
 import { marqueeCycle, marqueeFade, marqueeGap, marqueeKeyframes, marqueeOverflows, marqueePause, marqueeTravelTime, type MarqueeTrip } from './marquee-math.ts'
 import { useMotionHost } from './motion.tsx'
+import { useStill } from './still.tsx'
 import { layoutRect, screenScale } from './measure.ts'
 
 /**
@@ -56,9 +57,6 @@ const MarqueeContext = createContext<MarqueeGroup | undefined>(undefined)
 /** Give every marquee under it one shared cycle: one per tile. */
 export const MarqueeProvider = MarqueeContext.Provider
 export const useMarqueeGroup = () => useContext(MarqueeContext)
-const StillContext = createContext(false)
-/** Keep every marquee under it still, with an ellipsis: the rows of a scrolling list (HAK-347). */
-export const MarqueeStill = StillContext.Provider
 
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)'
 const prefersReducedMotion = () => typeof matchMedia === 'function' && matchMedia(reducedMotionQuery).matches
@@ -114,7 +112,7 @@ export function Marquee({ text }: { text: string }) {
     return () => observer.disconnect()
   }, [text])
   const reduced = usePrefersReducedMotion()
-  const still = useContext(StillContext)
+  const still = useStill()
   const moving = !!trip && level === 'full' && !reduced && !still
   useEffect(() => {
     const fading = edge.current, line = track.current
