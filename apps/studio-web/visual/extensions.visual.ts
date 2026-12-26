@@ -305,7 +305,7 @@ test("an added repository comes first in Discover until it's installed (HAK-657)
   await expect(page.getByRole("radio", { name: "All" })).toBeChecked()
   await capture(page, info, "HAK-657-just-added-rows")
   await page.getByRole("radio", { name: "Grid" }).click()
-  await expect(added.getByRole("link", { name: "Install Bus arrivals" })).toBeVisible()
+  await expect(added.getByRole("button", { name: "Install Bus arrivals" })).toBeVisible()
   await capture(page, info, "HAK-657-just-added-grid")
   // It's still first after looking at another page, and joins the others once it's installed.
   await page.getByRole("radio", { name: "Rows" }).click()
@@ -322,16 +322,61 @@ test("an added repository comes first in Discover until it's installed (HAK-657)
   await expect(added).toHaveCount(0)
 })
 
-test("Install in Discover opens the extension with its install dialog, once (HAK-594)", async ({ page }) => {
+test("Install in Discover installs without leaving it, and the text beside the widgets opens the extension (HAK-717)", async ({ page }, info) => {
   await mockExtensions(page)
+  let done = false, failing = true, checks = 0
+  const extras = { ...busPreview("1.1.0", true), repository: "kai-lab/haku-extras", manifest: { ...busManifest("1.1.0"), repository: "kai-lab/haku-extras" } }
+  const busExtras = { ...busInstalled, repository: extras.repository, activeVersion: "1.1.0", manifest: extras.manifest }
+  let release = () => {}
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route("**/api/v1/extensions/installed", route => {
+    if (route.request().method() === "POST") {
+      done = true
+      return route.fulfill({ status: 201, json: { extension: busExtras, affectedDisplayIds: [], heldDisplayIds: [], integrationIds: [],
+        release: { ...pin, githubId: undefined, version: "1.1.0", manifest: extras.manifest } } })
+    }
+    return done ? route.fulfill({ json: { items: [busExtras], nextCursor: null } }) : route.fallback()
+  })
+  await page.route("**/api/v1/extensions/catalog/release?*", async route => {
+    if (!route.request().url().includes("haku-extras")) return route.fallback()
+    checks++
+    if (failing) return route.fulfill({ status: 422, contentType: "application/problem+json",
+      body: JSON.stringify({ type: "about:blank", status: 422, title: "Unprocessable Content", code: "EXTENSION_ARTIFACT_MISMATCH", requestId: uuid("99") }) })
+    await held
+    return route.fulfill({ json: extras })
+  })
   await page.goto("extensions")
-  await page.getByRole("link", { name: "Install Sample temperature readout" }).click()
-  await expect(page).toHaveURL(new RegExp(`/extensions/${repository}$`))
-  const dialog = page.getByRole("dialog", { name: "Install Sample temperature readout 1.0.0?" })
+  const row = page.getByRole("list", { name: "Extensions" }).getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Bus arrivals", level: 2 }) })
+  const install = row.getByRole("button", { name: "Install Bus arrivals" })
+  // A release that fails its checks says so in its row, and can be tried again.
+  await install.click()
+  await expect(row.getByRole("alert")).toHaveText("This release failed Haku’s checks, so nothing was installed.")
+  failing = false
+  await install.click()
+  await expect(install).toHaveAttribute("aria-disabled", "true")
+  await expect(row.getByRole("alert")).toHaveCount(0)
+  // A second click while the release is checked doesn't open the page behind the button.
+  const box = (await install.boundingBox())!
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await expect(page).toHaveURL(/\/extensions$/)
+  release()
+  const dialog = page.getByRole("dialog", { name: "Install Bus arrivals 1.1.0?" })
+  await expect(dialog).toBeVisible()
+  expect(checks).toBe(2)
+  await capture(page, info, "HAK-717-install-in-discover")
   await dialog.getByRole("button", { name: "Cancel" }).click()
-  await page.reload()
-  await expect(page.getByRole("button", { name: "Install 1.0.0" })).toBeEnabled()
   await expect(dialog).toHaveCount(0)
+  await expect(install).toBeFocused()
+  await install.click()
+  await dialog.getByRole("button", { name: "Install and allow" }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page).toHaveURL(/\/extensions$/)
+  await expect(row.getByText("Installed", { exact: true })).toBeVisible()
+  await expect(row.getByRole("link", { name: "Set up connection" })).toHaveAttribute("href", new RegExp(`/integrations/new\\?extension=${busInstalled.id}$`))
+  await capture(page, info, "HAK-717-installed-in-discover")
+  // The link lies over the text, so the click is aimed at the text and lands on the link.
+  await row.getByText("Custom · ").click({ force: true })
+  await expect(page).toHaveURL(/\/extensions\/kai-lab\/haku-extras$/)
 })
 
 test("an extension's detail previews its widget and states what installing changes", async ({ page }, info) => {
