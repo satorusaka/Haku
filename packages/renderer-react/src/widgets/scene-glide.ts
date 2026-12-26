@@ -15,7 +15,7 @@ import { fixed, glideDuration, glideEnd, glideTarget, glideValue, retarget, type
  */
 
 /** Wrap a resolver so the numbers a mark reads glide between reported values. Returns the resolver to draw with. */
-export function useGlide(resolve: SceneResolver): SceneResolver {
+export function useGlide(resolve: SceneResolver, duration = glideDuration): SceneResolver {
   const { level, active, clock } = useMotionHost()
   const still = useStill()
   const last = useRef(new Map<string, number>())
@@ -31,20 +31,27 @@ export function useGlide(resolve: SceneResolver): SceneResolver {
 
   const glided: SceneResolver = ref => {
     const value = resolve(ref)
-    if (typeof value !== 'number' || !Number.isFinite(value) || fixed(ref)) return value
+    return typeof value !== 'number' || !Number.isFinite(value) || fixed(ref) ? value : follow(ref, value)
+  }
+  // A yes or no glides as 0 to 1, which a `select` on it mixes its two numbers by.
+  glided.mix = ref => {
+    const value = resolve(ref)
+    return typeof value === 'boolean' ? follow(ref + '?', value ? 1 : 0) : undefined
+  }
+  function follow(ref: string, value: number): number {
     next.current.set(ref, value)
     // Low power, reduced motion or a preview going still mid-glide lands the mark at once (HAK-256, HAK-700).
     if (level !== 'full' || still) { glides.current.delete(ref); return value }
     const running = glides.current.get(ref)
     const current = running ? glideValue(running, now) : last.current.get(ref)
-    if (running && running.reported === value) return now >= glideEnd(running) ? value : current
+    if (running && running.reported === value) return now >= glideEnd(running) ? value : glideValue(running, now)
     if (current === undefined || current === value) { glides.current.delete(ref); return value }
     // A new target. A moving mark always follows it from where it is, at its current speed: snapping a mark mid-glide
     // would jump. A mark at rest glides if the tile has room.
     if (decided.current?.at !== now) decided.current = { at: now, glide: counted.current || active.count < motionBudget }
     if (!decided.current.glide) { glides.current.delete(ref); return value }
     if (!counted.current) { counted.current = true; active.count++ }
-    glides.current.set(ref, retarget(running && now < glideEnd(running) ? running : undefined, current, glideTarget(ref, current, value), value, now))
+    glides.current.set(ref, retarget(running && now < glideEnd(running) ? running : undefined, current, glideTarget(ref, current, value), value, now, duration))
     // Draw the starting point now; the next frame moves it.
     return current
   }
@@ -61,7 +68,7 @@ export function useGlide(resolve: SceneResolver): SceneResolver {
     if (glides.current.size === 0) return
     const stop = clock.next(frame)
     // A hidden tile gets no frames: finish on a timer so the budget slot comes back.
-    const timer = setTimeout(frame, glideDuration + 50)
+    const timer = setTimeout(frame, duration + 50)
     return () => { stop(); clearTimeout(timer) }
   })
   useEffect(() => release, [active])

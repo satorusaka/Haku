@@ -465,7 +465,7 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
      */
     const misplaced = (scope: Scope, input: string, path: string, type: string) => {
       // HAK-616: a fitted list's row may hold buttons for the input the rows come from.
-      if (scope.rows && !scope.control && !scope.decoration && type === 'button') {
+      if (scope.rows && !scope.control && !scope.decoration && (type === 'button' || type === 'toggle')) {
         if (scope.rows.scrolls) fail('LIST_CONTROL',path,'a list that stays still','a scrolling list','Rows with buttons can\'t scroll by themselves. Use overflow: \'page\'.')
         else if (!scope.rows.keyed) fail('LIST_KEY',path,'a list with a key','no key','Give the list a key, the field that tells its rows apart, so a button\'s state follows its row.')
         else if (isListInput(own(manifest.inputs,input)) && scope.entries !== input) fail('ENTRY_CONTROL',path,'rows from '+input+'\'s resources',type,'A list input\'s controls act on one entry: list its entries, or a list it combines.')
@@ -483,18 +483,18 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
       }
       return false
     }
-    function action(control: {action: WidgetAction; value: WidgetRef; arg: string}, path: string, scope: Scope,
+    function action(control: {action: WidgetAction; value: WidgetRef; arg: string; args?: Record<string,unknown>}, path: string, scope: Scope,
                     range?: Extract<WidgetNode,{type:'range'}>) {
       const {input,name} = control.action
       const contract = capability(input)
       const args = contract && own(contract.actions,name)?.args
       const arg = args && own(args.properties,control.arg)
-      if (!args || !arg || args.required?.some(key => key !== control.arg) ||
+      if (!args || !arg || args.required?.some(key => key !== control.arg && !control.args?.[key]) ||
           !(range ? numeric : ['boolean']).includes(arg.type)) {
         fail('ACTION_ARGUMENT',path+'/arg',range ? 'single numeric argument' : 'single boolean argument',
           input+'.'+name+'.'+control.arg,'Check the declared action, argument and required fields.')
       }
-      if (ownerOf(control.value.ref,scope) !== input) fail('ACTION_INPUT',path+'/value',input,control.value.ref,'Bind report and action to the same input.')
+      if (ownerOf(control.value.ref,scope) !== input && !(scope.rows?.input === input && control.value.ref.startsWith('$item.'))) fail('ACTION_INPUT',path+'/value',input,control.value.ref,'Bind report and action to the same input.')
       if (range && arg && (arg.type === 'number' || arg.type === 'integer')) {
         if (!(range.max > range.min) || !isStep(range.max,range.min,range.step) ||
           (arg.type === 'integer' && ![range.min,range.max,range.step].every(Number.isSafeInteger)) ||
@@ -563,7 +563,7 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
       const read = (expr: WidgetExpr, key: string, expected: string[]) => resolve(expr,path+'/'+key,scope,expected)
       n.modifiers?.forEach((m,i) => {
         if (m.op === 'tone') resolvePaint(m.index,path+'/modifiers/'+i+'/index',scope)
-        if (m.op === 'overlay') visit(m.content,path+'/modifiers/'+i+'/content',{...scope,decoration:true},copies,depth+1)
+        if (m.op === 'overlay' || m.op === 'over') visit(m.content,path+'/modifiers/'+i+'/content',{...scope,decoration:true},copies * (m.op === 'over' && m.each ? 4 : 1),depth+1)
         if (m.op === 'opensCover') {
           const at = path+'/modifiers/'+i
           if (!isEventKind(m.event)) issues.push({...error('EVENT_UNKNOWN',at+'/event','a host event kind',m.event,'Name a host event kind, such as media.playing.'),phase:'presentation',footprint})

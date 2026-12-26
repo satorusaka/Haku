@@ -111,13 +111,14 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
     if (!control.arg || !ready || !resource?.actions.includes(control.action.name)) return
     setError(undefined)
     setTarget(value)
-    stream.current?.queue({input:control.action.input,action:control.action.name,args:{[control.arg]:value}})
+    const extra = node.type === 'toggle' && node.args ? Object.fromEntries(Object.entries(node.args).map(([name,arg]) => [name,read(arg,scope)])) as WidgetIntent['args'] : {}
+    stream.current?.queue({input:control.action.input,action:control.action.name,args:{...extra,[control.arg]:value},...(row ? {row:row.key} : {})})
   }
   // A dropped slider holds where it was let go until the device reports, whatever the feedback policy, so it never jumps
   // back to the old value first. Otherwise optimistic feedback shows the asked-for value and confirmed waits. A range with
   // no value yet (a light's warmth while it shows a colour) shows the value asked for too, as v2's.
   // Optimistic, the tile reads the asked-for value at the control's field too (its state line, its glyphs).
-  useHold(node.value?.ref, policy?.feedback === 'optimistic' && target !== undefined && typeof target === typeof actual ? target : undefined)
+  useHold(row ? undefined : node.value?.ref, policy?.feedback === 'optimistic' && target !== undefined && typeof target === typeof actual ? target : undefined)
   const held = range && typeof target === 'number'
   const shown = draft ?? (held ? target : policy?.feedback === 'optimistic' && typeof target === typeof actual ? target : actual)
   // A switch's thumb rests on the asked-for state until the device reports it, and can be dragged across (`thumb`).
@@ -163,7 +164,7 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
   if (node.type === 'toggle' || !range) {
     const action = switchAction
     const dragging = thumb && thumbDrag.x !== undefined
-    return <button className="hw-control" type="button" role="switch" aria-label={node.label}
+    return <button className="hw-control" type="button" role="switch" aria-label={node.label} aria-describedby={row?.id}
       {...(thumb && ready ? thumbDrag.handlers : {})} data-dragging={dragging || undefined} data-on={thumb ? switchOn || undefined : undefined}
       style={thumb ? {'--hw-thumb-index':switchOn ? 1 : 0,...(dragging ? {'--hw-thumb-x':`${thumbDrag.x}px`} : {})} as CSSProperties : undefined}
       data-input={node.action.input} data-action={action?.action.name} data-blocked={!ready || undefined}

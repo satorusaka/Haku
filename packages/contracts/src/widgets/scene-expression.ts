@@ -24,7 +24,8 @@ export const sceneDevelopmentEnvelope = {
   definitions: 64,
 } as const
 
-type ReadReference = (ref: string) => unknown
+/** `mix` answers how far a yes or no is on its way to yes, 0 to 1, while its change glides. */
+export type ReadReference = ((ref: string) => unknown) & { mix?: (ref: string) => number | undefined }
 type Condition = boolean | WidgetRef | WidgetSceneComparison
 
 export function sceneCondition(op: WidgetSceneComparison['op'], a: number, b: number): boolean {
@@ -82,7 +83,13 @@ export function evaluateSceneNumber(value: WidgetSceneNumber, read: ReadReferenc
   if (typeof value === 'number') result = value
   else if ('ref' in value) result = read(value.ref)
   else if (value.op === 'select') {
-    const selected = condition(value.args[0],read)
+    const test = value.args[0]
+    const mix = typeof test === 'object' && 'ref' in test ? read.mix?.(test.ref) : undefined
+    if (mix !== undefined && mix > 0 && mix < 1) {
+      const yes = evaluateSceneNumber(value.args[1],read), no = evaluateSceneNumber(value.args[2],read)
+      return yes === undefined || no === undefined ? undefined : no + (yes - no) * mix
+    }
+    const selected = mix !== undefined ? mix === 1 : condition(value.args[0],read)
     if (selected !== undefined) return evaluateSceneNumber(value.args[selected ? 1 : 2],read)
   } else if (value.op === 'coalesce') {
     return evaluateSceneNumber(value.args[0],read) ?? evaluateSceneNumber(value.args[1],read)

@@ -1,11 +1,14 @@
 import { createContext, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { fontWeight, sceneSystemPaints, sceneWithinBudget, type WidgetScene, type WidgetSceneClip, type WidgetSceneMark, type WidgetScenePaint, type WidgetSceneStopOpacity, type WidgetSceneText, type WidgetSceneTransform } from '@haku/contracts/widgets'
-import { arcPath, dashArray, pathData, point, repeatCount, sceneNumber, sceneViewport, transformMatrix, type SceneResolver } from './scene-geometry.ts'
+import { fontWeight, sceneSystemPaints, sceneWithinBudget, type WidgetScene, type WidgetSceneClip, type WidgetSceneMark, type WidgetScenePaint, type WidgetSceneStopOpacity, type WidgetSceneText, type WidgetSceneTransform, type WidgetSceneNumber } from '@haku/contracts/widgets'
+import { indexed, trimStroke, arcPath, dashArray, pathData, point, repeatCount, sceneNumber, sceneViewport, transformMatrix, type SceneResolver } from './scene-geometry.ts'
 export { sceneViewport } from './scene-geometry.ts'
 export { deriveSceneClock, deriveSweepAngles, sweepPeriods, type SweepAngles } from './scene-time.ts'
 import { sweepPeriods, type SweepAngles } from './scene-time.ts'
 import { AngularGradient } from './angular-gradient.tsx'
 import { useGlide } from './scene-glide.ts'
+import { drawDuration } from './motion-tokens.ts'
+import { AppearContext } from './motion.tsx'
+import { SceneLineContext } from './scene-line.ts'
 import { fontStyle, fontVariations } from './typography.ts'
 
 export type SceneRendererProps = {
@@ -72,6 +75,8 @@ function usesText(marks:WidgetSceneMark[]):boolean {
   return marks.some(mark=>mark.type==='text'||(mark.type==='group'?usesText(mark.children):mark.type==='repeat'?usesText([mark.body]):false))
 }
 /** CSS px per scene unit, so scene text can take its optical size from the drawn size. */
+/** Whether the scene came after its tile was drawn, so its pen strokes draw themselves. */
+const LateContext=createContext(false)
 const SceneTextScale=createContext<number|undefined>(undefined)
 
 /**
@@ -167,19 +172,31 @@ function Sweep({unit,angle,cx,cy,children}:{unit:keyof SweepAngles;angle:number;
 
 /** A `move` mark draws through a resolver whose numbers glide; everything inside it glides with it, once. */
 function GlidingMark(props:MarkProps) {
-  const resolve=useGlide(props.resolve)
+  const late=useContext(LateContext)
+  const draws='transition' in props.mark&&props.mark.transition==='draw'
+  // A pen stroke that comes after the tile was drawn starts from nothing, then draws up to its trim.
+  const [arrived,setArrived]=useState(()=>!(late&&draws))
+  useLayoutEffect(()=>{ if (!arrived) setArrived(true) },[arrived])
+  const base:SceneResolver=ref=>ref==='$arrived' ? arrived?1:0 : props.resolve(ref)
+  const resolve=useGlide(base,draws ? drawDuration : undefined)
+  const {mark}=props
+  if (late&&draws&&(mark.type==='line'||mark.type==='arc'||mark.type==='path'&&mark.stroke!==undefined&&!mark.dash)) {
+    const [from,to]=mark.trim??[0,1]
+    const trim:[WidgetSceneNumber,WidgetSceneNumber]=[from,{op:'add',args:[from,{op:'mul',args:[{op:'sub',args:[to,from]},{ref:'$arrived'}]}]}]
+    return <SceneMarkView {...props} mark={{...mark,trim}} resolve={resolve} gliding/>
+  }
   return <SceneMarkView {...props} resolve={resolve} gliding/>
 }
 
 function SceneMarkView(props:MarkProps):ReactNode {
   const {mark,resolve,paints,clipIds,path,sweep,gliding}=props
-  if (mark.type!=='repeat'&&mark.transition==='move'&&!gliding) return <GlidingMark {...props}/>
+  if (mark.type!=='repeat'&&(mark.transition==='move'||mark.transition==='draw')&&!gliding) return <GlidingMark {...props}/>
   const paint=(name:string)=>resolvedPaint(name,paints)
   if (mark.type==='repeat') {
     const count=repeatCount(mark,resolve)
     if (count===undefined) return null
     const nodes:ReactNode[]=[]
-    for (let i=0;i<count;i++) nodes.push(<SceneMarkView key={i} mark={mark.body} resolve={ref=>ref==='$index'?i:resolve(ref)} paints={paints} clipIds={clipIds} path={`${path}.${i}`} sweep={sweep} gliding={gliding}/> )
+    for (let i=0;i<count;i++) nodes.push(<SceneMarkView key={i} mark={mark.body} resolve={indexed(resolve,i)} paints={paints} clipIds={clipIds} path={`${path}.${i}`} sweep={sweep} gliding={gliding}/> )
     return nodes
   }
   if (mark.type==='group') {
@@ -212,14 +229,15 @@ function SceneMarkView(props:MarkProps):ReactNode {
   if (mark.type==='text') return <SceneTextView mark={mark} resolve={resolve} fill={paint(mark.paint)}/>
   if (mark.type==='line') {
     const stroke=sceneNumber(mark.stroke,resolve)
-    const from=point(mark.from,resolve),to=point(mark.to,resolve)
-    return !from||!to||stroke===undefined||stroke<=0?null:<line x1={from[0]} y1={from[1]} x2={to[0]} y2={to[1]} stroke={paint(mark.paint)} strokeWidth={stroke} strokeLinecap={mark.cap ?? 'round'} strokeDasharray={dashArray(mark.dash,resolve)} fill="none"/>
+    const from=point(mark.from,resolve),to=point(mark.to,resolve),trim=trimStroke(mark.trim,resolve)
+    return !from||!to||trim===null||stroke===undefined||stroke<=0?null:<line x1={from[0]} y1={from[1]} x2={to[0]} y2={to[1]} stroke={paint(mark.paint)} strokeWidth={stroke} strokeLinecap={mark.cap ?? 'round'} strokeDasharray={dashArray(mark.dash,resolve)} {...trim} fill="none"/>
   }
   if (mark.type==='arc') {
     const stroke=sceneNumber(mark.stroke,resolve)
     const [cx,cy]=point(mark.center,resolve) ?? [],r=sceneNumber(mark.radius,resolve),start=sceneNumber(mark.start,resolve),sweep=sceneNumber(mark.sweep,resolve)
     const d=cx===undefined||cy===undefined||r===undefined||start===undefined||sweep===undefined?undefined:arcPath(cx,cy,r,start,sweep)
-    return !d||stroke===undefined||stroke<=0?null:<path d={d} stroke={paint(mark.paint)} strokeWidth={stroke} strokeLinecap={mark.cap ?? 'round'} strokeDasharray={dashArray(mark.dash,resolve)} fill="none"/>
+    const trim=trimStroke(mark.trim,resolve)
+    return !d||trim===null||stroke===undefined||stroke<=0?null:<path d={d} stroke={paint(mark.paint)} strokeWidth={stroke} strokeLinecap={mark.cap ?? 'round'} strokeDasharray={dashArray(mark.dash,resolve)} {...trim} fill="none"/>
   }
   if (mark.type==='rect') {
     const x=sceneNumber(mark.x,resolve),y=sceneNumber(mark.y,resolve),width=sceneNumber(mark.width,resolve),height=sceneNumber(mark.height,resolve),radius=mark.radius===undefined?0:sceneNumber(mark.radius,resolve)
@@ -233,7 +251,9 @@ function SceneMarkView(props:MarkProps):ReactNode {
   if (d===undefined) return null
   const stroke=mark.stroke===undefined?undefined:sceneNumber(mark.stroke,resolve)
   if (mark.stroke!==undefined&&(stroke===undefined||stroke<=0)) return null
-  return <path d={d} fill={mark.fill?paint(mark.fill):'none'} stroke={mark.stroke===undefined?undefined:paint(mark.paint!)} strokeWidth={stroke} strokeLinecap={mark.cap} strokeDasharray={dashArray(mark.dash,resolve)} strokeLinejoin={mark.join} fillRule={mark.fillRule}/>
+  const trim=trimStroke(mark.trim,resolve)
+  if (trim===null&&!mark.fill) return null
+  return <path d={d} fill={mark.fill?paint(mark.fill):'none'} stroke={mark.stroke===undefined||trim===null?undefined:paint(mark.paint!)} strokeWidth={stroke} strokeLinecap={mark.cap} strokeDasharray={dashArray(mark.dash,resolve)} {...trim} strokeLinejoin={mark.join} fillRule={mark.fillRule}/>
 }
 
 /** A gradient stop's opacity for the display theme: a literal, or its light or dark value. */
@@ -278,6 +298,9 @@ export function useLayoutSize(enabled:boolean) {
 /** Declarative SVG backend. Clock refs are values in scope, normally derived by the host from its pinned env.now. */
 export function SceneRenderer({scene,width,height,scope={},paints:providedPaints={},className,decorative=true,unit=1,path,sweep}:SceneRendererProps) {
   const reactId=useId()
+  const line=useContext(SceneLineContext)
+  const appear=useContext(AppearContext)
+  const [late]=useState(()=>appear.current)
   const fill=scene.size==='fill'
   // Scenes with text are measured too, so the host can set optical size from the drawn size.
   const texts=useMemo(()=>usesText(scene.marks),[scene.marks])
@@ -308,7 +331,7 @@ export function SceneRenderer({scene,width,height,scope={},paints:providedPaints
   const textScale=fill ? zoom : measured&&measured.width>0&&measured.height>0 ? Math.min(measured.width/logicalWidth,measured.height/logicalHeight) : undefined
   const viewportId=`${prefix}-viewport`
   const paints={...defaultPaints,...providedPaints,...Object.fromEntries(Object.entries(paintIds).map(([name,id])=>[name,`url(#${id})`]))}
-  const sceneScope={...scope,$scene:{width:logicalWidth,height:logicalHeight}}
+  const sceneScope={...scope,$scene:{width:logicalWidth,height:logicalHeight,line:0,lines:1,...line}}
   const resolver:SceneResolver=(ref)=> {
     let value:unknown=sceneScope
     for (const key of ref.split('.')) {
@@ -341,9 +364,9 @@ export function SceneRenderer({scene,width,height,scope={},paints:providedPaints
   </defs>
   return <svg ref={svgRef} className={className} width="100%" height="100%" viewBox={`0 0 ${logicalWidth} ${logicalHeight}`} preserveAspectRatio={viewport.preserve} data-fit={fill?'fill':undefined} aria-hidden={decorative||undefined} role={decorative?undefined:'img'} aria-label={decorative?undefined:label} data-scene="true" data-path={path}>
     {defs}
-    <g clipPath={`url(#${viewportId})`}><SceneTextScale.Provider value={textScale}>
+    <g clipPath={`url(#${viewportId})`}><LateContext.Provider value={late}><SceneTextScale.Provider value={textScale}>
       {scene.marks.map((mark,index)=><SceneMarkView key={index} mark={mark} resolve={resolver} paints={paints} clipIds={clipIds} path={String(index)} sweep={sweep}/>) }
-    </SceneTextScale.Provider>
+    </SceneTextScale.Provider></LateContext.Provider>
     </g>
   </svg>
 }

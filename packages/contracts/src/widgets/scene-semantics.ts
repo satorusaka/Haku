@@ -67,7 +67,7 @@ export function checkScene(
         }
         kind = 'number'; break
       case '$scene.width': case '$scene.height': kind = 'number'; break
-      case '$index': kind = 'integer'; break
+      case '$index': case '$scene.line': case '$scene.lines': kind = 'integer'; break
     }
     if (!kind) fail('FIELD_MISSING',at,expected.join(' or '),ref.ref,'Select a supported clock field, scene size or repeat binding.')
     else if (!expected.includes(kind)) fail('FIELD_TYPE',at,expected.join(' or '),kind,'Select a compatible scene binding.')
@@ -140,6 +140,11 @@ export function checkScene(
       if (stroke === undefined) fail('INVALID_PAINT',at+'/dash','stroked mark','fill only','Dash a stroke, not a fill.')
       if (!charge('expandedSegments',dash.length,times,at+'/dash')) return
       dash.forEach((length,i) => field(length,'dash/'+i,0))
+    }
+    const trim = 'trim' in shape ? shape.trim : undefined
+    if (trim) {
+      if (stroke === undefined || dash) fail('INVALID_PAINT',at+'/trim','a stroke without dash',dash ? 'dash and trim' : 'fill only','Trim a plain stroke.')
+      trim.forEach((part,i) => field(part,'trim/'+i))
     }
     if (strokePaint) paint(strokePaint,'paint')
     switch (shape.type) {

@@ -10,6 +10,8 @@ export const quickDuration = 150
 export const baseDuration = 220
 /** --hw-dur-move */
 export const moveDuration = 280
+/** A stroke that draws itself (`transition: 'draw'`). */
+export const drawDuration = 480
 /** --hw-dur-travel: a travelling device (a moving blind) glides this long between reports (HAK-350). */
 export const travelDuration = 1000
 /** --hw-dur-turn: a list's page turn (HAK-674) */

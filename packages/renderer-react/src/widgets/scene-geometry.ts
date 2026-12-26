@@ -1,6 +1,8 @@
 import { evaluateSceneNumber, sceneCoordinateLimit, sceneDevelopmentEnvelope, type WidgetSceneCommand, type WidgetSceneNumber, type WidgetScenePoint, type WidgetSceneTransform, type WidgetScene } from '@haku/contracts/widgets'
 
-export type SceneResolver = (ref: string) => unknown
+export type SceneResolver = ((ref: string) => unknown) & { mix?: (ref: string) => number | undefined }
+/** The resolver inside a repeat, which adds the copy's number. */
+export const indexed = (resolve: SceneResolver, i: number): SceneResolver => Object.assign((ref: string) => ref === '$index' ? i : resolve(ref), { mix: resolve.mix })
 
 /** Evaluate a bounded scene expression. Missing or invalid operands suppress geometry. */
 export function sceneNumber(value: WidgetSceneNumber, resolve: SceneResolver): number | undefined {
@@ -101,4 +103,15 @@ export function dashArray(dash:WidgetSceneNumber[]|undefined,resolve:SceneResolv
   if (!dash?.length) return undefined
   const lengths=dash.map(v=>sceneNumber(v,resolve))
   return lengths.some(v=>v===undefined||v<0) ? undefined : (lengths as number[]).map(n).join(' ')
+}
+
+/**
+ * The SVG attributes that draw a stroke between two fractions of its length, `null` when nothing of it shows. The length
+ * is normalised to 1 with `pathLength`; the gap is longer than the stroke so it never repeats.
+ */
+export function trimStroke(trim:[WidgetSceneNumber,WidgetSceneNumber]|undefined,resolve:SceneResolver):{pathLength:number;strokeDasharray:string;strokeDashoffset:string}|undefined|null {
+  if (!trim) return undefined
+  const [from,to]=trim.map(v=>{ const at=sceneNumber(v,resolve); return at===undefined ? undefined : Math.min(1,Math.max(0,at)) })
+  if (from===undefined||to===undefined||to-from<=0.0005) return null
+  return from===0&&to===1 ? undefined : {pathLength:1,strokeDasharray:n(to-from)+' 2',strokeDashoffset:n(-from)}
 }
