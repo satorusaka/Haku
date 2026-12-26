@@ -6,6 +6,10 @@
 
 - **For extension developers:** a widget can pass its settings to its extension, for a list that is filtered or sorted as the widget asks. An extension can have 24 widgets, a longer secret, such as a long access token, and an API key that can be left out. What a tap changes in a list now shows at once, instead of up to 10 seconds later.
 
+### Fixes
+
+- **Editor:** Size, Zoom and Layouts are no longer cut off in the side panel of a display with two layouts.
+
 ## 0.2.0
 
 Extensions have a new look, and show what an update brings before you install it.
