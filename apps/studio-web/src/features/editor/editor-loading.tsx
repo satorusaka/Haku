@@ -10,9 +10,9 @@ import { cn } from "@/lib/utils"
 import { useSession } from "@/session/session"
 import { StudioPreferences } from "@/shell/app-shell"
 import { useMediaQuery } from "@/shell/use-media-query"
-import { EditorHeader, editorTabTitle, useEditorParent, useElementHeight } from "./editor-chrome"
+import { EditorHeader, editorTabTitle, useEditorParent, useElementHeight, useElementSize } from "./editor-chrome"
 import { InspectorSections } from "./inspector-sections"
-import { defaultViewport, PAGE_BEZEL_SIZE, pageLabelSpace, pageOrigins } from "./model"
+import { openingViewport, PAGE_BEZEL_SIZE, pageLabelSpace, pageOrigins } from "./model"
 import "./editor.css"
 import { WorkspaceDots } from "./workspace-dots"
 
@@ -40,7 +40,7 @@ export function EditorLoading({ displayId, name, configuration, appearance = "da
   frameOnly?: boolean
 }) {
   const session = useSession()
-  const { settingUp, pagesLink, pagesLabel } = useEditorParent(displayId)
+  const { pagesLink, pagesLabel } = useEditorParent(displayId)
   const wide = useMediaQuery("(min-width: 1024px)")
   // The phone preview draws every display dark.
   const screen = screenOf(configuration, wide ? appearance : "dark")
@@ -63,8 +63,7 @@ export function EditorLoading({ displayId, name, configuration, appearance = "da
       {error ? <section aria-label="Editor workspace" className="grid min-w-0 flex-1 place-items-center p-8">
         <div className="grid w-full max-w-md gap-3">{error}</div>
       </section> : <>
-        {/* From setup the editor opens fitted, so pages at 100% would jump. */}
-        <CanvasPlaceholders screen={settingUp ? undefined : screen} />
+        <CanvasPlaceholders screen={screen} />
         <InspectorPlaceholders name={name} screen={screen} />
       </>}
     </div>
@@ -73,8 +72,9 @@ export function EditorLoading({ displayId, name, configuration, appearance = "da
 
 function CanvasPlaceholders({ screen }: { screen?: LoadedScreen }) {
   const [chromeRef, chrome] = useElementHeight<HTMLDivElement>()
-  const view = defaultViewport(chrome)
-  return <div aria-hidden className="editor-canvas-column relative min-w-0 flex-1 overflow-hidden">
+  const [canvasRef, canvas] = useElementSize<HTMLDivElement>()
+  const view = screen && chrome > 0 && canvas.width > 0 ? openingViewport(screen.configuration, screen.profile, canvas, chrome) : undefined
+  return <div ref={canvasRef} aria-hidden className="editor-canvas-column relative min-w-0 flex-1 overflow-hidden">
     <WorkspaceDots viewport={view} />
     <div className="editor-loading-late">
       {/* The same rows as the editor's floating controls, so pages start at the same height. */}
@@ -85,23 +85,23 @@ function CanvasPlaceholders({ screen }: { screen?: LoadedScreen }) {
         </div>
         <div className="min-h-5" />
       </div>
-      {screen && chrome > 0 && <PagePlaceholders screen={screen} view={view} />}
+      {screen && view && <PagePlaceholders screen={screen} view={view} />}
       <Skeleton className="absolute bottom-[22px] left-1/2 h-12 w-125 max-w-[calc(100%-4rem)] -translate-x-1/2 rounded-xl" />
     </div>
   </div>
 }
 
-function PagePlaceholders({ screen, view }: { screen: LoadedScreen; view: { x: number; y: number } }) {
+function PagePlaceholders({ screen, view }: { screen: LoadedScreen; view: { x: number; y: number; zoom: number } }) {
   const { configuration, profile, pages } = screen
   const origins = pageOrigins(configuration, profile)
   return pages.map((page, index) => {
     const origin = origins.get(page.id)!
-    return <div key={page.id} className="absolute" style={{ left: view.x + origin.x, top: view.y + origin.y, width: profile.widthCssPx }}>
-      <div className="absolute flex h-7 items-center gap-1.5 text-sm" style={{ left: -PAGE_BEZEL_SIZE, top: -PAGE_BEZEL_SIZE - pageLabelSpace }}>
+    return <div key={page.id} className="absolute" style={{ left: view.x + origin.x * view.zoom, top: view.y + origin.y * view.zoom, width: profile.widthCssPx * view.zoom }}>
+      <div className="absolute flex h-7 items-center gap-1.5 text-sm" style={{ left: -PAGE_BEZEL_SIZE * view.zoom, top: -PAGE_BEZEL_SIZE * view.zoom - pageLabelSpace }}>
         {!page.cover && <span className="font-mono text-xs text-haku-secondary">{String(index + 1).padStart(2, "0")}</span>}
         <span className="max-w-60 truncate">{page.name}</span>
       </div>
-      <DisplayBezel size={PAGE_BEZEL_SIZE}><ScreenPlaceholder page={page} screen={screen} /></DisplayBezel>
+      <DisplayBezel size={PAGE_BEZEL_SIZE} style={{ width: profile.widthCssPx, transform: `scale(${view.zoom})`, transformOrigin: "top left" }}><ScreenPlaceholder page={page} screen={screen} /></DisplayBezel>
     </div>
   })
 }
