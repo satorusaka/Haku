@@ -247,10 +247,14 @@ export function LayoutsControl({ configuration, readOnly, labelClassName, onChan
       {enabled.map(item => {
         const grid = configuration.profiles[item]!
         return <li key={item} className="flex min-h-11 items-center gap-2 ps-3 pe-1.5">
-          <span className="text-sm">{layoutNames[item]}</span>
-          <span className="font-mono text-xs whitespace-nowrap text-haku-secondary">{grid.cols} × {grid.rows}</span>
-          {item === configuration.defaultOrientation && enabled.length > 1 &&
-            <LabelBadge>Default</LabelBadge>}
+          <div className="min-w-0 py-1.5">
+            <div className="flex items-center gap-2">
+              <span className="text-sm">{layoutNames[item]}</span>
+              {item === configuration.defaultOrientation && enabled.length > 1 &&
+                <LabelBadge>Default</LabelBadge>}
+            </div>
+            <span className="block font-mono text-xs whitespace-nowrap text-haku-secondary">{grid.cols} × {grid.rows}</span>
+          </div>
           {enabled.length > 1 && !readOnly &&
             <Button variant="ghost" size="sm" className="ms-auto text-haku-secondary" onClick={() => setRemoving(item)}
               aria-label={`Remove ${layoutNames[item].toLowerCase()} layout`}>Remove</Button>}
