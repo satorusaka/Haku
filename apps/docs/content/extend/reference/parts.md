@@ -268,6 +268,7 @@ A number, a time or a date, which rolls when it changes.
 | `unit` | `WidgetExpr` | Drawn after the number |
 | `digits` | `WidgetExpr` | How many decimals |
 | `level` | `WidgetTextLevel` | How strong its colour is |
+| `style` | `'minutes' \| 'words' \| 'largest'` | With `duration`: 2 hrs 21 mins, only the largest unit, or a number of minutes |
 | `scale` | `'s' \| 'm' \| 'l'` | A size: 24, 32 or 40 |
 | `typography` | `WidgetTypography` | Its type |
 | `transition` | `WidgetTransition` | `none` changes the text without moving |
@@ -277,8 +278,9 @@ A number, a time or a date, which rolls when it changes.
 | `fallback` | `string` | Shown when there is no value |
 | `fallbackDigits` | `WidgetExpr` | How many decimals when `digits` is -1 |
 | `magnitude` | `boolean` | Leaves out the minus sign |
-| `format` | `'number' \| 'weekday' \| 'day' \| 'minutes' \| 'hour' \| 'time' \| 'relativeDay' \| 'relativeTime' \| 'elapsed' \| 'hourOfDay' \| 'until'` | How to read the value. [Values](../widgets/text-and-icons.md#values) lists them |
+| `format` | `'number' \| 'weekday' \| 'day' \| 'hour' \| 'duration' \| 'time' \| 'relativeDay' \| 'relativeTime' \| 'hourOfDay'` | How to read the value. [Values](../widgets/text-and-icons.md#values) lists them |
 | `allDay` | `WidgetExpr` | With `relativeTime`: true shows "All day" for the time |
+| `direction` | `'until' \| 'since'` | With `duration`: counts down `until` an instant, or up `since` it. Without it the value is a number of seconds |
 | `pad` | `2` | `2` lines up one-digit numbers with two-digit ones |
 
 ### joined

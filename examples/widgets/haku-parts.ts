@@ -28,7 +28,7 @@ type NumberStyle = { size?: number; weight?: 'light' | 'regular' | 'medium'; pai
 export const count = (field: WidgetRef, { size = 13, weight = 'medium', ...look }: NumberStyle = {}) =>
   ({ ...value(field, { digits: 0, typography: { size, weight } }), ...look }) as WidgetNode
 /** How long ago, such as "14 mins". */
-export const ago = (field: WidgetRef) => ({ ...value(field, { format: 'elapsed', typography: { size: 12 } }), level: 'tertiary' }) as WidgetNode
+export const ago = (field: WidgetRef) => ({ ...value(field, { format: 'duration', direction: 'since', style: 'largest', typography: { size: 12 } }), level: 'tertiary' }) as WidgetNode
 
 /** The title row, with something at its end. The title keeps its width first. */
 export const heading = (glyph: Glyph, title: Text, ...end: WidgetNode[]) =>

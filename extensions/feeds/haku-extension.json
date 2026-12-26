@@ -14,15 +14,15 @@
   "widgets": [
     {
       "path": "release/haku.feeds.headlines.widget.json",
-      "sha256": "84284257907bb0d2f0df2822ebdb2258ccf15b0affe465b7f0c8507d69c21e4b"
+      "sha256": "cea282a06f003a68b53a74dd42e3ae2529734b3505f96b086d15c06bbd94070a"
     },
     {
       "path": "release/haku.feeds.latest.widget.json",
-      "sha256": "fbd1a5c798e2ec739660c049bca972cb1de43c4eea741a08176a14b494469690"
+      "sha256": "4d07cbf588422b38f7c98a227cfb0a1af4aef3ba8cea9c55de326eef18333dd2"
     },
     {
       "path": "release/haku.feeds.top.widget.json",
-      "sha256": "c4c97bc2a5cab9bbd74e3400b986d0124924b936f868e6c250bfc9d3d46e74e4"
+      "sha256": "2f4105c190cd3c4c2d137d01e9245445606ad5a95d0d70f2d9fc6e11a54184cc"
     }
   ],
   "capabilities": [

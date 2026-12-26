@@ -74,10 +74,19 @@ export default widget('demo.values', '1.0.0', 'Values', [power, weather], {
 | `time` | 19:00, or 7:00 pm |
 | `relativeDay` | Today, Tomorrow, then the date |
 | `relativeTime` | Today 15:00 |
-| `minutes` | Whole minutes from now, counting down |
-| `until` | The time left in words: 2 hrs 21 mins, or days from a day on |
-| `elapsed` | 12 min, 3 hr or 2 days since then |
 | `day`, `weekday`, `hour`, `hourOfDay` | One part of it |
+
+`format: 'duration'` shows a length of time. `direction: 'until'` counts down to an instant, and `'since'` counts up from one. Without a direction, the value is a number of seconds.
+
+```ts
+value(bus.field('next'), { format: 'duration', direction: 'until', style: 'minutes', unit: 'min', words: { zero: 'Arr' } })
+```
+
+| `style` | Shows |
+| --- | --- |
+| `words` | 2 hrs 21 mins, or days from a day on. The default |
+| `largest` | 2 hrs |
+| `minutes` | 141, a number that can take a `unit` |
 
 ## Icons
 

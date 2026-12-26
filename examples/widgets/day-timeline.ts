@@ -39,7 +39,7 @@ const upNext = (r: Scale, size: number) => modify(column({ align: 'stretch', jus
   empty: level(text('Nothing coming up', 'label', { size: r(16) }), 'secondary'),
   row: (item, { marked }) => column({ align: 'stretch' }, modify(row({ align: 'stretch', justify: 'start', gap: r(12) }, strip(item.color!, keep), column({ align: 'start', gap: r(3), fill: true },
     when(row({ gap: r(4), justify: 'start' }, paint(text('Now, until', 'label', small(r)), 'accent'), paint(value(item.end!, { format: 'time', typography: small(r) }), 'accent')), begun(item)),
-    when(row({ gap: r(4), justify: 'start' }, paint(text('Next, in', 'label', small(r)), 'accentSecondary'), paint(value(item.start!, { format: 'until', typography: small(r) }), 'accentSecondary')), { field: marked, equals: true }),
+    when(row({ gap: r(4), justify: 'start' }, paint(text('Next, in', 'label', small(r)), 'accentSecondary'), paint(value(item.start!, { format: 'duration', direction: 'until', typography: small(r) }), 'accentSecondary')), { field: marked, equals: true }),
     name(item.title!, r(size)), optional(level(text(item.location!, 'label', { size: r(14), lines: 1 }), 'secondary')))), padding({ horizontal: 0, vertical: r(8) }))),
 })), frame({ height: r(size > 20 ? 172 : 158) }))
 

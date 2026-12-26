@@ -757,11 +757,12 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
           break
         case 'strip': resolvePaint(n.index,path+'/index',scope); break
         case 'value': {
-          const time = n.format === 'day' || n.format === 'time' || n.format === 'relativeDay' || n.format === 'relativeTime' || n.format === 'elapsed'
-            || n.format === 'hour' || n.format === 'hourOfDay' || n.format === 'weekday' || n.format === 'minutes' || n.format === 'until'
+          const time = n.format === 'day' || n.format === 'time' || n.format === 'relativeDay' || n.format === 'relativeTime'
+            || n.format === 'hour' || n.format === 'hourOfDay' || n.format === 'weekday' || n.format === 'duration' && !!n.direction
+          if (n.format !== 'duration' && (n.direction || n.style)) fail('DURATION_FORMAT',path+'/'+(n.direction ? 'direction' : 'style'),"format: 'duration'",n.format ?? 'no format','Only a duration has a direction and a style.')
           if (n.typography) checkFont(n.typography,path+'/typography',fail)
           if (n.unitTypography) checkFont(n.unitTypography,path+'/unitTypography',fail)
-          read(n.value,'value',time ? ['string'] : n.format === 'number' || n.digits !== undefined ? numeric : scalar)
+          read(n.value,'value',time ? ['string'] : n.format === 'number' || n.format === 'duration' || n.digits !== undefined ? numeric : scalar)
           if (n.unit !== undefined) read(n.unit,'unit',['string'])
           if (n.allDay !== undefined) read(n.allDay,'allDay',['boolean'])
           if (n.fallbackDigits !== undefined) read(n.fallbackDigits,'fallbackDigits',['integer'])

@@ -191,7 +191,7 @@ export const optionDocs = {
   'value.unit': 'Drawn after the number', 'value.unitStyle': 'Draws the unit small', 'value.unitTypography': "The unit's type",
   'value.digits': 'How many decimals', 'value.fallback': 'Shown when there is no value', 'value.fallbackDigits': 'How many decimals when `digits` is -1',
   'value.level': 'How strong its colour is', level: 'How strong its colour is', 'value.paint': 'Its colour', paint: 'Its colour', typography: 'Its type', 'value.scale': 'A size: 24, 32 or 40',
-  'value.words': 'Words for true, false or 0', 'value.transition': '`none` changes the text without moving', 'value.magnitude': 'Leaves out the minus sign', 'value.format': 'How to read the value. [Values](../widgets/text-and-icons.md#values) lists them', 'value.allDay': 'With `relativeTime`: true shows "All day" for the time', 'value.pad': '`2` lines up one-digit numbers with two-digit ones',
+  'value.words': 'Words for true, false or 0', 'value.transition': '`none` changes the text without moving', 'value.magnitude': 'Leaves out the minus sign', 'value.format': 'How to read the value. [Values](../widgets/text-and-icons.md#values) lists them', 'value.direction': 'With `duration`: counts down `until` an instant, or up `since` it. Without it the value is a number of seconds', 'value.style': 'With `duration`: 2 hrs 21 mins, only the largest unit, or a number of minutes', 'value.allDay': 'With `relativeTime`: true shows "All day" for the time', 'value.pad': '`2` lines up one-digit numbers with two-digit ones',
   transition: '`none` changes it without moving',
 
   // Lists

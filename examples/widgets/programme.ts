@@ -34,7 +34,7 @@ const list = (r: Scale, look: Look, days: number) => {
       modify(strip(item.color!, keep), frame({ height: r(26) })),
       modify(row({ justify: 'start', fill: true }, when(paint(title, 'accent'), ...now), when(title, next), when(level(title, 'secondary'), ...quiet)), layoutPriority(1)),
       when(row({ gap: r(4) }, level(text('until', 'label', note), 'secondary'), value(item.end!, { format: 'time', level: 'secondary', typography: note })), ...now),
-      when(row({ gap: r(4) }, level(text('in', 'label', note), 'secondary'), value(item.start!, { format: 'until', level: 'secondary', typography: note })), next),
+      when(row({ gap: r(4) }, level(text('in', 'label', note), 'secondary'), value(item.start!, { format: 'duration', direction: 'until', level: 'secondary', typography: note })), next),
       ...(look.places ? [when(modify(row({ justify: 'end', fill: true }, level(text(item.location!, 'label', { ...note, lines: 1 }), 'tertiary')), frame({ width: r(look.places) })), { field: item.location!, present: true }, ...quiet)] : [])), frame({ height: r(look.line) })))
   }
   return modify(fitList(calendar.events, {
