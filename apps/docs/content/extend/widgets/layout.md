@@ -83,6 +83,7 @@ export default widget('demo.door', '1.0.0', 'Door', [door], {
 | `clip(8)` | Round corners. `clip('concentric')` follows the tile's own corner |
 | `bleed('all')` | Reaches past the padding to the tile's edge, for pictures, charts and controls |
 | `overlay(node, 'topEnd')` | Draws a node on top, without taking space |
+| `over(scene)` | Draws a [scene](drawing.md#over-other-things) over the whole node, or over each line of its text |
 | `tone(item.color)` | Paints the node and its accent text in a colour |
 | `scaleToFill()` | Grows the node, type included, until it fills its room |
 

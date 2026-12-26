@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { button, fitList, input, pager, repeatList, stack, text, widget } from '../../sdk/src/widgets/index.ts'
+import { button, fitList, input, pager, repeatList, stack, text, toggle, widget } from '../../sdk/src/widgets/index.ts'
 import { placedGrants, standardRegistry, validateManifest } from '../src/widgets/index.ts'
 
 const string = maxLength => ({ type: 'string', maxLength })
@@ -53,4 +53,40 @@ test('a paged list is plain, and a pager turns the one paged list of its layout 
   assert.deepEqual(codes(pager(), pager(), list(row)), ['PAGER_LIST'])
   assert.deepEqual(codes(list(() => pager())), ['NESTED_CONTROL'])
   assert.deepEqual(codes(list(row, { remainder: () => text('More') })), ['LIST_PAGE'])
+})
+
+// HAK-735: switches on rows, rows that linger, rows that wrap.
+const tasks = { ...registry, 'demo.tasks.v1': { report: { type: 'object', required: ['items', 'every'], properties: { every: { type: 'boolean' }, items: { type: 'array', maxItems: 40,
+  items: { type: 'object', required: ['id', 'done', 'rank'], properties: { id: string(64), done: { type: 'boolean' }, rank: { type: 'integer' } } } } } },
+actions: { setDone: { args: { type: 'object', required: ['item', 'done'], properties: { item: string(64), done: { type: 'boolean' }, quiet: { type: 'boolean' } } } } } } }
+const todo = input('updates', 'demo.tasks.v1')
+const done = (args, options = {}) => item => toggle(item.done, todo.action('setDone'), { label: 'Done', arg: 'done', ...(args ? { args: args(item) } : {}), style: () => text('Done'), ...options })
+const todos = (row, options = {}) => fitList(todo.field('items'), { limit: 40, key: item => item.id, row: item => stack({ axis: 'vertical' }, row(item)), ...options })
+const todoCodes = (...children) => validateManifest(widget('demo.todo', '1.0.0', 'To-do', [todo], { '4x4': stack({ axis: 'vertical', fill: true }, ...children) }), tasks).map(issue => issue.code)
+
+test('a row may hold a switch that says which row it is for (HAK-735)', () => {
+  const mine = done(item => ({ item: item.id }))
+  assert.deepEqual(todoCodes(todos(mine)), [])
+  assert.deepEqual(todoCodes(todos(done(item => ({ item: item.id, quiet: false })))), [])
+  assert.deepEqual(todoCodes(todos(mine, { key: undefined })), ['LIST_KEY'])
+  assert.deepEqual(todoCodes(todos(mine, { overflow: 'scroll' })), ['LIST_CONTROL'])
+  assert.deepEqual(todoCodes(todos(done())), ['ACTION_ARGUMENT'], 'the command needs its row')
+  assert.deepEqual(todoCodes(todos(done(item => ({ item: item.rank })))), ['FIELD_TYPE'])
+  assert.deepEqual(todoCodes(todos(done(item => ({ item: item.id, extra: 1 })))), ['ACTION_ARGUMENT'])
+  assert.deepEqual(todoCodes(todos(done(item => ({ item: item.id, done: true })))), ['ACTION_ARGUMENT'], 'the switch sends its own value')
+  // Outside a list, literals only.
+  const alone = args => toggle(todo.field('every'), todo.action('setDone'), { label: 'All', arg: 'done', args, style: () => text('All') })
+  assert.deepEqual(todoCodes(alone({ item: 'all' })), [])
+  assert.deepEqual(todoCodes(alone({ item: { ref: '$item.id' } })), ['ACTION_ARGUMENT'])
+})
+
+test('lingering needs a key and a filter, and rows that wrap take a plain list (HAK-735)', () => {
+  const row = item => text(item.id), open = item => [{ field: item.done, equals: false }]
+  assert.deepEqual(todoCodes(todos(row, { filter: open, linger: 2 })), [])
+  assert.deepEqual(todoCodes(todos(row, { linger: 2 })), ['LIST_LINGER'])
+  assert.deepEqual(todoCodes(todos(row, { filter: open, linger: 2, key: undefined })), ['LIST_LINGER'])
+  assert.deepEqual(todoCodes(todos(row, { filter: open, linger: 11 })), ['INVALID_SHAPE'])
+  assert.deepEqual(todoCodes(todos(row, { flow: 'wrap', gap: 8 })), [])
+  assert.deepEqual(todoCodes(todos(row, { flow: 'wrap', overflow: 'page' })), ['LIST_FLOW'])
+  assert.deepEqual(todoCodes({ ...todos(row), gap: 8 }), ['LIST_FLOW'])
 })

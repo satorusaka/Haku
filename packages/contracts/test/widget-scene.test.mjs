@@ -340,3 +340,33 @@ test('gradient geometry follows the scene, a value or the clock', () => {
   assert.equal(issues({type:'radial',center:[50,50],radius:0,stops})[0]?.code,'DOMAIN_MISMATCH')
   assert.equal(issues({type:'linear',from:[0,0],to:[0,ref('$clock.shortTime')],stops})[0]?.code,'FIELD_TYPE')
 })
+
+test('a stroke can be drawn in part, without a dash (HAK-735)', () => {
+  const produce = mark => validateManifest(manifest(oneMark(mark))).map(issue => [issue.code,issue.path])
+  const trimmed = {...line,transition:'draw',trim:[0,op('mapClamp',ref('$clock.minute'),0,59,0,1)]}
+  assert.deepEqual(produce(trimmed),[])
+  assert.deepEqual(produce({type:'path',commands:[['M',0,0],['L',5,5]],stroke:1,paint:'accent',trim:[0,0.5]}),[])
+  assert.deepEqual(produce({...trimmed,dash:[2]}),[['INVALID_PAINT',rootPath+'/marks/0/trim']])
+  assert.deepEqual(produce({type:'path',commands:[['M',0,0],['L',5,5]],fill:'accent',trim:[0,1]}),[['INVALID_PAINT',rootPath+'/marks/0/trim']])
+  assert.equal(produce({...trimmed,trim:[0]})[0][0],'INVALID_SHAPE')
+})
+
+test('a drawing over a node takes no controls, and only one over each line knows its line (HAK-735)', () => {
+  const over = (content,extra = {}) => manifest({type:'text',text:'Words',modifiers:[{op:'over',content,inset:-4,...extra}]})
+  const codes = value => validateManifest(value).map(issue => issue.code)
+  const lined = {...watch,marks:[{...line,trim:[0,op('div',ref('$scene.line'),ref('$scene.lines'))]}]}
+  assert.deepEqual(codes(over(lined,{each:'line'})),[])
+  assert.deepEqual(codes(over(watch,{behind:true})),[])
+  assert.deepEqual(codes(over(lined)),['SCOPE_INVALID','SCOPE_INVALID'])
+  assert.deepEqual(codes(manifest(lined)),['SCOPE_INVALID','SCOPE_INVALID'])
+})
+
+test('a select on a yes or no mixes its numbers while its change glides (HAK-735)', () => {
+  const pick = op('select',ref('task.done'),10,2)
+  const read = mix => Object.assign(() => true,{mix:() => mix})
+  assert.equal(evaluateSceneNumber(pick,() => true),10)
+  assert.equal(evaluateSceneNumber(pick,read(undefined)),10)
+  assert.equal(evaluateSceneNumber(pick,read(0)),2)
+  assert.equal(evaluateSceneNumber(pick,read(0.25)),4)
+  assert.equal(evaluateSceneNumber(pick,read(1)),10)
+})

@@ -59,6 +59,13 @@ export const tone = (index:WidgetExpr, options:{tinted?:'keep'} = {}):WidgetModi
 export const overlay = (content:WidgetNode,anchor:Extract<WidgetModifier,{op:'overlay'}>['anchor']='topEnd',inset=0):WidgetModifier =>
   ({op:'overlay',content,anchor,inset})
 /**
+ * Draws something over the whole node, at its size, or larger with a negative `inset`. `each: 'line'` draws it over each
+ * line of the node's text instead, such as a line through the words, and a scene reads which one as `sceneLine`.
+ * `behind` draws it behind the node.
+ */
+export const over = (content:WidgetNode, options:{inset?:number; each?:'line'; behind?:true} = {}):WidgetModifier =>
+  ({op:'over',content,inset:options.inset ?? 0,...(options.each ? {each:options.each} : {}),...(options.behind ? {behind:true as const} : {})})
+/**
  * Which part of a row gets shorter first: the lowest, from -3 to 3. Text is 0 and a unit 1. Numbers, icons and
  * controls never shrink.
  */

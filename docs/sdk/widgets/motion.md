@@ -7,7 +7,7 @@ Widgets say **what kind** of change happens, and the host decides **how** it mov
 | Where | Field | Values | Default |
 | --- | --- | --- | --- |
 | `value`, `icon`, `text` nodes | `transition` | `auto`: the host's motion for that role (a number rolls its changed digits, an icon swaps, text crossfades). `none`: snap. | `auto` |
-| Scene marks (line, arc, rect, circle, path, group) | `transition` | `move`: glide geometry, transform and opacity between reported values. `none`: snap. | `none` |
+| Scene marks (line, arc, rect, circle, path, group) | `transition` | `move`: glide geometry, transform and opacity between reported values. `draw`: the same over 480 ms, for a stroke whose `trim` changes. `none`: snap. | `none` |
 | Charts | `reveal` | `true`: lines and areas sweep in from the left once, when the page or cover first appears, never on data updates. | `false` |
 | Scene groups | `sweep` | Continuous clock hands; see [Sweeping hands](graphics.md#sweeping-hands). | none |
 
@@ -15,6 +15,7 @@ In the SDK:
 
 * `snap(node)` sets `transition: 'none'` on a value, icon or text. Use it for content that shouldn't draw the eye as it changes, such as a running timer.
 * `glide(mark)` sets `transition: 'move'` on a scene mark, or on a repeat's body.
+* `pen(mark)` sets `transition: 'draw'`.
 * `value(...)` and `chart(...)` take `transition` and `reveal` as options.
 
 ## Host policy
@@ -62,9 +63,22 @@ Nothing uses ease-in. Only `transform` and `opacity` animate, plus `stroke-dasho
 | A [paged list](fitted-lists.md#paged-lists) turns its page | The old page slides out towards the tile's edge and fades, and the new one slides in beside it from the other side: from the right for Next, from the left for Previous and for the return to the first page. The two travel together, turn timing with ease-out, so rows never overlap. | The new rows fade in | Instant |
 
 * A tap mid-turn carries on from where the pages are: several quick taps slide past the pages between and settle on the last one asked for. A tap the other way turns round from there. Leaving rows take no taps.
-* Only a turn moves: rows that come, go or refit with a new report don't slide.
+* Only a turn moves: rows of a paged list that come, go or refit with a new report don't slide.
 * The count fades in as text does.
 * `packages/renderer-react/visual/widget-list-rows.mjs` checks the direction, that the pages stay apart, both other levels, and that nothing is left behind.
+
+## Rows (HAK-735)
+
+Rows of a fitted list with a `key` that neither scrolls nor has pages:
+
+| Change | Full | Reduced | Off |
+| --- | --- | --- | --- |
+| A row leaves | It fades where it was, and the others move to their new places, ease-in-out | It fades, then the old arrangement dissolves into the new one | Instant |
+| A row comes | It fades in once the others have made room | It fades in with the new arrangement | Instant |
+| Rows change order | Each moves from where it is drawn, also mid-move | The old arrangement dissolves into the new one | Instant |
+
+* A leaving row is a copy that takes no taps and isn't read out.
+* The first draw and a tile that changes size only place their rows.
 
 ## Scene glides (HAK-253)
 
@@ -74,10 +88,12 @@ A scene mark with `transition: 'move'` (use `glide(mark)`) eases the **numbers i
 * A change mid-glide retargets from the current position at the speed the mark is moving, then settles on the new value, so nothing jumps or stops dead. It never passes the values it was heading between.
 * A mark follows every report, however soon after the last, as numbers do.
 * Clock angles (`$clock.*Angle`) take the short way round: 354° to 0° is a 6° step forward, never a turn backwards.
+* A `select` on a yes or no glides between its two numbers.
+* A `pen` stroke that arrives after its tile was drawn, such as the one in an empty list's message, draws itself from nothing.
 * `$index` and `$scene.*` never glide, so resizing a tile does not animate.
 * A live sweeping hand keeps its CSS sweep; `move` only matters when its time is pinned, such as in Studio.
 * Clips don't glide.
-* Only `full` motion glides. Reduced motion and low power draw the new value at once, because a glide is movement. Switching either on mid-glide lands the mark on its value at once; so do control glides.
+* Only `full` motion glides, because a glide is movement. Under reduced motion the old drawing fades into the new one over the move duration, unless the mark also changed within the last 1.5 s: then it snaps. Low power draws the new value at once. Switching either on mid-glide lands the mark on its value at once; so do control glides.
 * A gliding mark holds one slot of the tile's 24-element budget until it lands. A hidden tile finishes on a timer.
 * A tile requests one animation frame at a time for all of its glides, so they render together in one pass per frame.
 

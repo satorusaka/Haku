@@ -53,6 +53,7 @@ const modifiers = z.array(z.discriminatedUnion('op',[
   z.strictObject({op:z.literal('tone'),index:expr,tinted:z.literal('keep').optional()}),
   z.strictObject({op:z.literal('overlay'),content:z.lazy((): z.ZodType<WidgetNode> => node),
     anchor:z.enum(['topStart','topEnd','bottomStart','bottomEnd','trailingTop','trailingBottom']),inset:length}),
+  z.strictObject({op:z.literal('over'),content:z.lazy((): z.ZodType<WidgetNode> => node),inset:z.number().min(-40).max(40),each:z.literal('line').optional(),behind:z.literal(true).optional()}),
   z.strictObject({op:z.literal('bleed'),sides:z.enum(['all','horizontal','vertical','top','bottom','leading','trailing'])}),
   z.strictObject({op:z.literal('opensCover'),event:z.string().min(1).max(64),input:z.string().min(1).max(64)}),
   z.strictObject({op:z.literal('scaleToFill'),min:z.number().min(0.25).max(8).optional(),max:z.number().min(0.25).max(8).optional(),
@@ -130,7 +131,7 @@ const node: z.ZodType<WidgetNode> = z.lazy(() => z.discriminatedUnion('type', [
     domain:z.union([z.strictObject({choices:ref}),z.strictObject({
       min:z.union([z.number(),ref]),max:z.union([z.number(),ref]),step:z.union([z.number().positive(),ref]),
     })]) }),
-  z.strictObject({ ...control, ...buttonFace, type: z.literal('toggle') }),
+  z.strictObject({ ...control, ...buttonFace, type: z.literal('toggle'), args:z.record(name,z.union([ref,scalar])).optional() }),
   z.strictObject({ ...common, value: ref, action, arg: name, label: title, policy: control.policy, ...choiceOptions, type: z.literal('choice'),
     limit: z.int().min(1).max(widgetChoiceBudgets.maxOptions), arrangement: z.enum(['row','stack','balanced']).optional(),
     show: z.union([z.enum(['label','icon','both']), ref]).optional(), appearance: z.enum(['segments','chips']).optional(), selected: conditions.optional() }),
@@ -170,6 +171,7 @@ const node: z.ZodType<WidgetNode> = z.lazy(() => z.discriminatedUnion('type', [
     ...common, type: z.literal('fitList'), source: ref, key: ref.optional(), limit: z.int().min(1).max(developmentEnvelope.items),
     row: node, groupBy: ref.optional(), where: ref.optional(), end: ref.optional(), heading: node.optional(), empty: node.optional(),
     sortBy:ref.optional(), leading:node.optional(), emptyDay:node.optional(), remainder:z.union([z.literal(false),node]).optional(), mark:conditions.optional(), pin:conditions.optional(), filter:conditions.optional(), overflow:z.enum(['scroll','page']).optional(),
+    linger:z.number().min(0).max(10).optional(), flow:z.literal('wrap').optional(), gap:z.number().min(0).max(40).optional(),
     days:z.union([z.int().min(1).max(31),ref]).optional(),
   }),
 ]))
@@ -361,7 +363,7 @@ export function guardData(value: unknown): WidgetDiagnostic | undefined {
         (!Array.isArray(item) && ![Object.prototype,null].includes(Object.getPrototypeOf(item)))) {
       return error('INVALID_JSON', path, 'finite JSON data', typeof item, 'Use literals and acyclic plain records.')
     }
-    if (stack.size >= developmentEnvelope.depth * 2 + 4) {
+    if (stack.size >= developmentEnvelope.depth * 2 + 10) {
       return error('COST_LIMIT', path, 'bounded JSON depth', String(stack.size), 'Flatten nested structures.')
     }
     stack.add(item)

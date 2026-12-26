@@ -402,6 +402,11 @@ export function fitList(source: WidgetRef, options: {
   heading?: (key: WidgetRef) => WidgetNode
   /** Drawn when there are no rows at all. */
   empty?: WidgetNode
+  /** Keeps a row that stops matching `filter` this many seconds before it leaves. Needs `key`. */
+  linger?: number
+  /** Rows one after the other, on to a new line when they don't fit, `gap` apart. */
+  flow?: 'wrap'
+  gap?: number
 }): WidgetNode {
   const item = new Proxy<Fields>({}, { get: (_, name) => reference(`$item.${String(name)}`) })
   const about: Row = { marked: reference('$list.marked') }
@@ -422,6 +427,7 @@ export function fitList(source: WidgetRef, options: {
     ...(options.groupBy ? { groupBy: options.groupBy(item) } : {}),
     ...(options.heading ? { heading: options.heading(reference('$group.key')) } : {}),
     ...(options.empty ? { empty: options.empty } : {}),
+    ...(options.linger ? { linger: options.linger } : {}), ...(options.flow ? { flow: options.flow, gap: options.gap ?? 0 } : {}),
   })
 }
 /** Items side by side in equal columns, as many as fit at `minWidth`. The rest are left off. */

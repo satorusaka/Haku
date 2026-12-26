@@ -38,7 +38,7 @@ export const widgetPages = {
     title: 'Layout reference', description: 'Stacks, text, lists, controls and the drawer.',
     sections: [
       section('Layout', 'stack row column baseline grid cell fixed intrinsic flex rule'),
-      section('Modifiers', 'modify padding frame background clip bleed overlay tone scaleToFill opensCover'),
+      section('Modifiers', 'modify padding frame background clip bleed overlay over tone scaleToFill opensCover'),
       section('When space is short', 'alternatives optional preferred layoutPriority fixedSize'),
       section('Text and values', 'text label caption value joined marquee level paint snap unredacted'),
       section('Icons and pictures', 'icon weatherCondition disc image strip'),
@@ -56,8 +56,8 @@ export const widgetPages = {
   'reference/drawing.md': {
     title: 'Drawing reference', description: 'Scenes, their marks, and arithmetic on data.',
     sections: [
-      section('Scenes', 'scene sceneSize'), section('Marks', 'line rect circle arc path sceneText hand'),
-      section('Groups', 'group rotate repeat index glide transform rotation scale'),
+      section('Scenes', 'scene sceneSize sceneLine'), section('Marks', 'line rect circle arc path sceneText hand'),
+      section('Groups', 'group rotate repeat index glide pen transform rotation scale'),
       section('Numbers', 'add sub mul div min max clamp mapClamp sinDeg cosDeg coalesce select compare'),
     ],
   },
@@ -216,7 +216,7 @@ export const optionDocs = {
   // Controls and drawer rows
   arg: 'The argument of the action that takes the new value', label: 'Its name, for a screen reader', style: 'Draws it your way. `state` has the value and whether it is busy',
   policy: 'When to send, and whether to show the new value at once or wait for the device', plain: "Leaves out Haku's own look", emphasis: 'The colour of a plain one', outset: 'A small glyph that is still easy to tap',
-  'button.label': 'Its name, drawn when it has a `shape`', 'button.arg': 'With `sendValue`: the argument to send', 'button.args': "The action's arguments", 'button.sendValue': 'The value to send as `arg`',
+  'button.label': 'Its name, drawn when it has a `shape`', 'button.arg': 'With `sendValue`: the argument to send', 'button.args': "The action's arguments", 'toggle.args': 'Other arguments, such as the row it is on', 'button.sendValue': 'The value to send as `arg`',
   'button.shape': '`round` is a circle, `pill` fits its label, `wide` shares the row', 'button.look': '`accent` in the key colour, `regular` grey, `quiet` without a background, `danger` red', 'button.size': 'For rows of a list', 'button.color': "An `accent` button's colour",
   'button.icon': 'Its icon, or an icon setting', 'button.filled': 'Fills the icon', 'button.show': 'Its icon, its label or both. A round one shows its icon, the others both',
   'button.confirm': 'Needs a second tap within 4 seconds. A string says what it asks', 'button.busy': 'Shows it is working, and takes no taps, while these hold', 'button.disabled': 'Dimmed, and takes no taps, while these hold',
@@ -246,8 +246,10 @@ export const optionDocs = {
   // Drawing
   'scene.equivalent': 'What it says in words, or its value', 'scene.fallback': 'Said when there is no value', 'scene.unit': 'Said after the value', 'scene.cadence': 'Draws again every minute', 'scene.paints': 'Gradients, by a name of your own', 'scene.clips': 'Shapes to clip to, by a name of your own',
   'scene.align': 'Where it sits when its box has another shape',
+  'over.inset': 'How far in from the edges. Negative reaches past them', 'over.each': 'Over each line of the text', 'over.behind': 'Behind the node',
+  'sceneLine.index': 'Which line, from 0', 'sceneLine.count': 'How many lines there are',
   'sceneSize.width': 'How wide it is', 'sceneSize.height': 'How tall it is',
-  join: 'How corners meet', fill: 'Fills it with a paint', cap: 'How a line ends', stroke: 'How thick its line is', dash: 'The lengths of dashes and gaps, in turn', 'path.fillRule': '`evenodd` leaves holes where the path crosses itself', 'path.transition': '`move` glides to new values', 'group.transition': '`move` glides to new values',
+  join: 'How corners meet', fill: 'Fills it with a paint', cap: 'How a line ends', stroke: 'How thick its line is', dash: 'The lengths of dashes and gaps, in turn', 'path.fillRule': '`evenodd` leaves holes where the path crosses itself', 'path.transition': '`move` glides to new values, and `draw` is slower, for a `trim`', 'group.transition': '`move` glides to new values, and `draw` is slower',
   family: 'Its typeface', weight: 'A name, or a number from 1 to 1,000', width: 'A name, or a percentage from 25 to 151', roundness: 'A name, or a number from 0 to 100', numerals: '`tabular` digits are equally wide', italic: 'Slanted', caseForms: 'Centres a colon or a dash on the digits',
   'sceneText.anchor': 'Which part of the text is at the point', 'sceneText.digits': 'How many decimals', 'sceneText.suffix': 'Drawn after a number, such as °', 'sceneText.grouping': '`false` writes 2026, not 2,026', 'sceneText.case': 'Draws capitals', 'sceneText.maxWidth': 'Draws longer text smaller',
   'hand.sweep': 'Turns smoothly, as this hand', 'group.sweep': 'Turns smoothly, as this hand. `rotate` must use the same angle of `clock`',
