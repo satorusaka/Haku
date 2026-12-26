@@ -57,25 +57,3 @@
 .hw .hw-row > .hw-list { align-self:stretch; flex:1 1 0; min-height:0; max-height:100%; overflow:hidden; }
 .hw .hw-row > .hw-cal { flex:1 1 0; }
 .hw .hw-row:has(> .hw-list, > .hw-cal) { min-height:0; max-height:100%; }
-/* Today against the hours (day-timeline.tsx). Half a label of room above and below keeps the first and last hour whole. */
-.hw .hw-day { display:flex; flex-direction:column; flex:1; align-self:stretch; min-width:0; min-height:0; gap:calc(8 * var(--u)); --hw-day-type:max(8px, calc(var(--hw-day-label) * var(--u))); }
-.hw .hw-day-chips { display:flex; flex:none; gap:calc(6 * var(--u)); min-width:0; align-items:center; }
-.hw .hw-day-chip { flex:0 1 auto; min-width:0; display:flex; }
-.hw .hw-day-chip > * { min-width:0; max-width:100%; }
-.hw .hw-day-more { flex:none; font-size:var(--hw-day-type); color:var(--hw-secondary); }
-.hw .hw-day-body { flex:1; min-height:0; display:grid; grid-template-columns:auto minmax(0, 1fr); column-gap:calc(10 * var(--u)); margin-block:calc(var(--hw-day-type) * .6); }
-.hw .hw-day-hours { position:relative; font:500 var(--hw-day-type)/1 var(--hw-font-mono); color:var(--hw-secondary); white-space:nowrap; }
-.hw .hw-day-hours > span { position:absolute; inset-inline-end:0; translate:0 -50%; opacity:.75; }
-.hw .hw-day-hours > .hw-day-sizer { position:static; display:block; height:0; visibility:hidden; translate:none; }
-.hw .hw-day-hours > [data-now] { color:var(--hw-color); font-weight:600; opacity:1; }
-.hw .hw-day-field { position:relative; min-width:0; }
-.hw .hw-day-line, .hw .hw-day-now { position:absolute; height:max(1px, calc(1 * var(--u))); translate:0 -50%; background:color-mix(in srgb, currentColor 14%, transparent); }
-.hw .hw-day-now { height:max(1px, calc(1.5 * var(--u))); background:var(--hw-color); }
-.hw .hw-day-dot { position:absolute; z-index:1; inset-inline-start:0; width:calc(8 * var(--u)); height:calc(8 * var(--u)); border-radius:50%; translate:-50% -50%; background:var(--hw-color); }
-.hw .hw-day-block { position:absolute; box-sizing:border-box; padding:calc(1 * var(--u)) 0 calc(1 * var(--u)) calc(5 * var(--u)); }
-.hw .hw-day-block[data-past] { opacity:.45; }
-.hw .hw-day-event { position:relative; display:flex; height:100%; overflow:hidden; border-radius:calc(7 * var(--u)); }
-.hw .hw-day-event > :not(.hw-day-passed) { flex:1; min-width:0; }
-/* The author's outer modifiers (background, padding) and what they hold fill the block. */
-.hw .hw-day-event :is(.hw-modifier,.hw-row,.hw-column):not(.hw-day-event :is(.hw-row,.hw-column) *) { width:100%; height:100%; min-width:0; min-height:0; box-sizing:border-box; }
-.hw .hw-day-passed { position:absolute; inset:0 0 auto; background:color-mix(in srgb, currentColor 12%, transparent); pointer-events:none; }

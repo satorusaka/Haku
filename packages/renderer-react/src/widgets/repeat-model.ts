@@ -1,5 +1,5 @@
 import { conditionMatches, type WidgetNode } from '@haku/contracts/widgets'
-import { localDay, read, zoned, type Scope, type WidgetEnvironment } from './model.ts'
+import { itemScope, localDay, read, zoned, type Scope, type WidgetEnvironment } from './model.ts'
 
 type RepeatNode = Extract<WidgetNode,{type:'repeat'}>
 
@@ -9,8 +9,10 @@ type RepeatNode = Extract<WidgetNode,{type:'repeat'}>
  */
 export function repeatedItems(node: RepeatNode, scope: Scope, host: WidgetEnvironment, shown = node.limit) {
   const env = zoned(node.source, scope, host)
-  const values = read(node.source, scope)
-  if (!Array.isArray(values)) return undefined
+  const all = read(node.source, scope)
+  if (!Array.isArray(all)) return undefined
+  const inside = itemScope(node.source, scope)
+  const values = node.filter ? all.filter(($item, $index) => conditionMatches(node.filter, { ...inside, $item, $index })) : all
   const today = localDay(env.now, env)
   const ahead = node.ahead ? values.filter(item => {
     const time = (item as {time?:unknown} | null)?.time
@@ -19,16 +21,17 @@ export function repeatedItems(node: RepeatNode, scope: Scope, host: WidgetEnviro
   }) : values
   const ordered = sorted(node, ahead, scope)
   const seen = new Set<unknown>()
-  const items = (node.distinct === undefined ? ordered : ordered.filter(item => {
+  const offered = node.distinct === undefined ? ordered : ordered.filter(item => {
     const value = (item as Record<string,unknown> | null)?.[node.distinct!]
     return value !== null && value !== undefined && !seen.has(value) && !!seen.add(value)
-  })).slice(0, node.limit)
+  })
+  const items = offered.slice(0, node.limit)
   const numbers = (key: string | undefined) => key === undefined ? [] : items.slice(0, Math.max(1, shown)).map(item => (item as Record<string,unknown> | null)?.[key])
     .filter((value): value is number => typeof value === 'number' && Number.isFinite(value))
   const lows = numbers(node.scale?.low), highs = numbers(node.scale?.high)
   // Counts and sums read the whole list, not only the items shown (HAK-490).
   const summary = node.count || node.sum ? listSummary(node, ordered, scope) : {}
-  return { items, list: { today, low: lows.length ? Math.min(...lows) : undefined, high: highs.length ? Math.max(...highs) : undefined, ...summary } }
+  return { items, rest: offered.slice(node.limit), zone: inside.$zone, list: { today, low: lows.length ? Math.min(...lows) : undefined, high: highs.length ? Math.max(...highs) : undefined, ...summary } }
 }
 
 function listSummary(node: RepeatNode, items: unknown[], scope: Scope) {

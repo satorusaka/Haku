@@ -40,7 +40,7 @@ import { Control } from './control.tsx'
 import { ListPages, Pager, PagesContext } from './paged-list.tsx'
 import { FittedList } from './fitted-list.tsx'
 import { DateGrid, DayColumns } from './calendar-views.tsx'
-import { DayTimeline } from './day-timeline.tsx'
+import { Timeline } from './timeline.tsx'
 import { itemTone } from './tones.ts'
 import { Marquee, MarqueeGroup, MarqueeProvider, Progress, artworkSurface, artworkUrl, useArtworkColor } from './media.tsx'
 import { countdownText, environment, tilePaint, layoutFor, motionLevel, formatValue, read, valueOf, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, widgetHourCycle, type Scope, type WidgetEnvironment, type WidgetIntent, type WidgetProps } from './model.ts'
@@ -347,8 +347,8 @@ function render(node: WidgetNode, scope: Scope, context: Context, key: number|st
     case 'dayColumns':
       return <DayColumns key={key} {...{node,scope,path}} env={context.env}
         render={(item,itemScope,itemPath)=>render(item,itemScope,rows(node.source,context),itemPath,itemPath)}/>
-    case 'dayTimeline':
-      return <DayTimeline key={key} {...{node,scope,path}} env={context.env}
+    case 'timeline':
+      return <Timeline key={key} {...{node,scope,path}} env={context.env}
         render={(item,itemScope,itemPath)=>render(item,itemScope,rows(node.source,context),itemPath,itemPath)}/>
     case 'columns':
       return <Columns key={key} {...{node,scope,path}} env={context.env}

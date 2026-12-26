@@ -430,6 +430,8 @@ The first `limit` items of a list, down a column or across a row. `item` draws o
 | `empty` | `WidgetNode` | Drawn when there are none |
 | `sort` | `{ by: string; order: 'ascending' \| 'descending' \| WidgetRef }` | Sorts by a number, before `limit` |
 | `distinct` | `string` | A field. Only the first item for each of its values is shown |
+| `filter` | `(item) => WidgetPredicate[]` | Only items that match |
+| `remainder` | `(rest: Rest) => WidgetNode` | Drawn after the items when there are more than `limit`. It gets the same as `fitList`’s |
 | `count` | `(item) => WidgetPredicate[]` | Conditions. `list.count` is how many items meet them |
 | `sum` | `string` | A number field. `list.total` and `list.mean` are about it |
 | `columns` | `number` | Lays a list out in this many columns |
@@ -575,23 +577,28 @@ This week in columns, from the household's first weekday.
 | `slots` | `number` | The most events in a day |
 | `header` | `boolean` | Shows the names of the days |
 
-### dayTimeline
+### timeline
 
 ```ts
-dayTimeline(events: WidgetRef, options)
+timeline(source: WidgetRef, options)
 ```
 
-Today against the hours. Haku draws the hours, a line for now, and each event's place and length, side by side where they overlap. `item` draws an event, and `brief` one whose block is lower than `tall`. `chip` draws the events that take the whole day, in a line above.
+Any list whose items have a start and an end, against the hours. Haku places each item by its time and length, side by side where they overlap, and draws a line at every mark and at now. The widget draws the items and the labels.
 
 | Option | Type | |
 | --- | --- | --- |
-| `item` * | `(item) => WidgetNode` | Draws an event |
-| `brief` | `(item) => WidgetNode` | Draws an event whose block is lower than `tall` |
-| `chip` | `(item) => WidgetNode` | Draws an all-day event, in a line above |
-| `hours` | `[number, number]` | The first and last hour it always covers. `[8, 21]` if left out |
-| `size` | `number` | The size of the hour labels |
-| `slots` | `number` | The most all-day events to show |
+| `start` * | `(item) => WidgetRef` | When an item starts |
+| `end` * | `(item) => WidgetRef` | When it ends |
+| `item` * | `(item) => WidgetNode` | Draws an item |
+| `filter` | `(item) => WidgetPredicate[]` | Only items that match |
+| `brief` | `(item) => WidgetNode` | Draws an item whose block is lower than `tall` |
+| `mark` | `(time: WidgetRef) => WidgetNode` | Draws the label of a mark, from its time |
+| `now` | `WidgetNode` | The label beside the line for now |
+| `hours` | `[number, number]` | Today, with the first and last hour it always covers. `[8, 21]` if left out |
 | `tall` | `number` | The height that `item` needs. 44 if left out |
+| `least` | `number` | The lowest a block gets. 18 if left out |
+| `around` | `{ before: number; after: number }` | In place of `hours`: so many minutes before and after now |
+| `every` | `number` | The minutes between marks. 60 if left out |
 
 ## Controls
 

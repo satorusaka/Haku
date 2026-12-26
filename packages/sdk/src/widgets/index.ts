@@ -367,6 +367,7 @@ export const pager = (options: { count?: false } = {}): WidgetNode => record({ t
 type Row = { marked: WidgetRef }
 /** The rows that don't fit: `text` is "2 more" in the household's language, `count` how many, absent when Haku can't tell, and `items` the rows. */
 type Rest = { text: WidgetRef; count: WidgetRef; items: WidgetRef }
+const left: Rest = { text: reference('$list.text'), count: reference('$list.remaining'), items: reference('$list.rest') }
 /** Shows as many rows as fit, and "2 more" for the rest. */
 export function fitList(source: WidgetRef, options: {
   limit: number
@@ -411,8 +412,7 @@ export function fitList(source: WidgetRef, options: {
     ...(options.pin ? { pin: options.pin(item, about) } : {}),
     ...(options.filter ? { filter: options.filter(item, about) } : {}),
     ...(options.sortBy ? { sortBy: options.sortBy(item) } : {}),
-    ...(options.remainder === false ? { remainder:false as const } : options.remainder ? { remainder:options.remainder({
-      text: reference('$list.text'), count: reference('$list.remaining'), items: reference('$list.rest') }) } : {}),
+    ...(options.remainder === false ? { remainder:false as const } : options.remainder ? { remainder:options.remainder(left) } : {}),
     ...(options.overflow ? { overflow:options.overflow } : {}),
     ...(options.days !== undefined ? { days:options.days } : {}),
     ...(options.leading ? { leading: options.leading(reference('$list.today')) } : {}),
@@ -428,6 +428,29 @@ export function columns(source: WidgetRef, options: { limit: number; minWidth: n
   return record({ type: 'columns', source, limit: options.limit, minWidth: options.minWidth,
     ...(options.gap !== undefined ? { gap: options.gap } : {}), ...(options.ahead ? { ahead: true } : {}), item: options.item(item) })
 }
+type TimelineNode = NodeOf<'timeline'>
+/**
+ * Any list whose items have a start and an end, against the hours. Haku places each item by its time and length, side by
+ * side where they overlap, and draws a line at every mark and at now. The widget draws the items and the labels.
+ */
+export function timeline(source: WidgetRef, options: {
+  start: (item: Fields) => WidgetRef
+  end: (item: Fields) => WidgetRef
+  /** Only items that match. */
+  filter?: (item: Fields) => WidgetPredicate[]
+  item: (item: Fields) => WidgetNode
+  /** Draws an item whose block is lower than `tall`. */
+  brief?: (item: Fields) => WidgetNode
+  /** Draws the label of a mark, from its time. */
+  mark?: (time: WidgetRef) => WidgetNode
+  /** The label beside the line for now. */
+  now?: WidgetNode
+} & Pick<TimelineNode, 'tall' | 'least' | 'hours' | 'around' | 'every'>): WidgetNode {
+  const item = new Proxy<Fields>({}, { get: (_, name) => reference(`$item.${String(name)}`) })
+  const { start, end, filter, item: draw, brief, mark, ...rest } = options
+  return record({ type: 'timeline', source, ...rest, start: start(item), end: end(item), item: draw(item), ...(filter ? { filter: filter(item) } : {}),
+    ...(brief ? { brief: brief(item) } : {}), ...(mark ? { mark: mark(reference('$list.time')) } : {}) })
+}
 type ListSummary = { count: WidgetRef; total: WidgetRef; mean: WidgetRef }
 /**
  * The first `limit` items of a list, down a column or across a row. `item` draws one, and also gets the lowest and
@@ -435,14 +458,15 @@ type ListSummary = { count: WidgetRef; total: WidgetRef; mean: WidgetRef }
  */
 export function repeatList(source: WidgetRef, options: { limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; justify?: 'start' | 'end' | 'between'
   fill?: boolean; fit?: boolean; separator?: WidgetNode; ahead?: boolean; scale?: { low: string; high: string }; empty?: WidgetNode
-  sort?: { by: string; order: 'ascending' | 'descending' | WidgetRef }; distinct?: string; count?: (item: Fields) => WidgetPredicate[]; sum?: string; columns?: number
+  sort?: { by: string; order: 'ascending' | 'descending' | WidgetRef }; distinct?: string; filter?: (item: Fields) => WidgetPredicate[]; remainder?: (rest: Rest) => WidgetNode; count?: (item: Fields) => WidgetPredicate[]; sum?: string; columns?: number
   leading?: WidgetNode | ((list: ListSummary) => WidgetNode)
   item: (item: Fields, list: { low: WidgetRef; high: WidgetRef; today: WidgetRef } & ListSummary) => WidgetNode }): WidgetNode {
   const item = new Proxy<Fields>({}, { get: (_, name) => reference(`$item.${String(name)}`) })
-  const { item: draw, count, leading, ...rest } = options
+  const { item: draw, count, leading, filter, remainder, ...rest } = options
   const list = { low: reference('$list.low'), high: reference('$list.high'), today: reference('$list.today'),
     count: reference('$list.count'), total: reference('$list.total'), mean: reference('$list.mean') }
   return record({ type: 'repeat', source, ...rest, ...(count ? { count: count(item) } : {}),
+    ...(filter ? { filter: filter(item) } : {}), ...(remainder ? { remainder: remainder(left) } : {}),
     ...(leading ? { leading: typeof leading === 'function' ? leading(list) : leading } : {}), item: draw(item, list) })
 }
 /** A bar from one value to another on a track, such as a day's low to its high. */

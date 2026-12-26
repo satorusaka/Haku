@@ -82,6 +82,30 @@ export default widget('demo.month', '1.0.0', 'Month', [calendar], {
 | `week` | This week |
 | `month`, `twoMonths` | The month's grid, and the next one |
 
-`minical` is a small month with a mark under busy days. `dayColumns(events, 3, …)` and `weekColumns(events, …)` draw days side by side. `dayTimeline(events, …)` draws today against the hours, with a line for now. For an agenda, use `fitList` over `calendar.events`: with `end` and `sortBy`, its rows know [what is on now and next](lists.md#now-and-next).
+`minical` is a small month with a mark under busy days. `dayColumns(events, 3, …)` and `weekColumns(events, …)` draw days side by side. A [timeline](#timelines) draws events against the hours. For an agenda, use `fitList` over `calendar.events`: with `end` and `sortBy`, its rows know [what is on now and next](lists.md#now-and-next).
+
+### Timelines
+
+`timeline` draws any list whose items have a start and an end against the hours, with a line for now. Items that overlap sit side by side.
+
+```ts example="timeline" sizes="4x4"
+import { background, calendarInput, clock, modify, padding, paint, text, timeline, value, widget } from 'haku-sdk/widgets'
+
+const calendar = calendarInput('calendar', { span: 'upcoming', maxItems: 40 })
+
+export default widget('demo.timeline', '1.0.0', 'Timeline', [calendar], {
+  '4x4': timeline(calendar.events, {
+    start: item => item.start,
+    end: item => item.end,
+    filter: item => [{ field: item.allDay, equals: false }],
+    around: { before: 60, after: 360 },
+    mark: time => value(time, { format: 'hourOfDay', level: 'secondary', typography: { size: 11 } }),
+    now: paint(text(clock.shortTime, 'label', { size: 11 }), 'accent'),
+    item: item => modify(text(item.title, 'name', { size: 13, lines: 1 }), padding({ horizontal: 8, vertical: 4 }), background('accentWash')),
+  }),
+})
+```
+
+`around` covers so many minutes before and after now. `hours: [8, 21]` covers today instead, and grows for an item outside those hours that isn't over. `brief` draws an item whose block is lower than `tall`.
 
 Each event has its calendar's colour, which the Owner sets once for every widget. Use `item.color` with `tone` or `strip`, and `tinted: 'keep'` to hold on to it when the display's tiles are tinted.

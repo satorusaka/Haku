@@ -303,6 +303,12 @@ export function itemScope(source: WidgetExpr, scope: Scope): Scope {
   return alias === '$item' ? scope : { ...scope, $zone: (scope[alias] as { timeZone?: unknown } | null | undefined)?.timeZone }
 }
 
+/** "2 more" in the household's language. */
+export const moreText = (count: number, locale: string) => locale.startsWith('ja') ? 'ほか' + count + '件' : count + ' more'
+/** What the line for the items left out reads (HAK-706): the host's words, how many and the items themselves. */
+export const restOf = (items: unknown[], env: WidgetEnvironment, today: string | undefined, timeZone: unknown) =>
+  ({ today, timeZone, text: moreText(items.length, env.locale), remaining: items.length, rest: items })
+
 const civilDate = /^\d{4}-\d{2}-\d{2}$/
 export function localDay(value:number|string, env:WidgetEnvironment): string | undefined {
   if (typeof value === 'string' && civilDate.test(value)) return value

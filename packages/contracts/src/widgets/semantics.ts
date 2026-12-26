@@ -4,7 +4,7 @@ import { isIconName } from '../icons.ts'
 import type { WidgetAction, WidgetChoiceOptions, WidgetFieldPredicate, WidgetDiagnostic, WidgetExpr, WidgetManifest, WidgetNode, WidgetPredicate, WidgetRef, WidgetRegistry, WidgetScalar, WidgetSetting } from './types.ts'
 import { checkScene, sceneCost } from './scene-semantics.ts'
 import { checkFont } from './fonts.ts'
-import { widgetTimelineEvents } from './calendar.ts'
+import { widgetTimelineItems, widgetTimelineMarks } from './timeline.ts'
 import { widgetFootprintSpan, widgetFootprintsOverlap } from './footprints.ts'
 import { clockField } from './clock.ts'
 import { sunField } from './sun.ts'
@@ -118,7 +118,7 @@ export function validateListFields(source: Schema, expected: Record<string, Expe
   return issues
 }
 
-type Scope = { /** Inside a repeat over this list input's entries (HAK-482): `$item` is one entry, and controls act on it. */ entries?: string; dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema; complication?: boolean; /** A repeat's scale (HAK-313): `$list.low` and `$list.high`. */ scale?: Schema; /** A repeat that counts (HAK-490): `$list.count`, in its items and its leading. */ counted?: boolean; /** Rows of a list with `mark` (HAK-705): `$list.marked`. */ marked?: boolean; /** The line for the rows that don't fit (HAK-706), and the list they are from. */ rest?: Schema; /** Inside a fitted list's row (HAK-616): the input its rows come from, and whether a button may sit there. */ rows?: { input: string; keyed: boolean; scrolls: boolean } }
+type Scope = { /** Inside a repeat over this list input's entries (HAK-482): `$item` is one entry, and controls act on it. */ entries?: string; dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema; complication?: boolean; /** A repeat's scale (HAK-313): `$list.low` and `$list.high`. */ scale?: Schema; /** A repeat that counts (HAK-490): `$list.count`, in its items and its leading. */ counted?: boolean; /** Rows of a list with `mark` (HAK-705): `$list.marked`. */ marked?: boolean; /** The line for the rows that don't fit (HAK-706), and the list they are from. */ rest?: Schema; /** A timeline's mark (HAK-708): `$list.time`. */ time?: boolean; /** Inside a fitted list's row (HAK-616): the input its rows come from, and whether a button may sit there. */ rows?: { input: string; keyed: boolean; scrolls: boolean } }
 /** The longest key a list's row may have: a command names its row by it. */
 const maxRowKey = 256
 const boolean: Schema = {type:'boolean'}
@@ -385,8 +385,9 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
           }
           case '$list': {
             const key = parts.shift()
-            available = !!scope.list || !!scope.rest || (['count','total','mean'].includes(key!) && !!scope.counted)
+            available = !!scope.list || !!scope.rest || !!scope.time || (['count','total','mean'].includes(key!) && !!scope.counted)
             if (key === 'today') field = string
+            else if (key === 'time' && scope.time) field = instantField
             else if (key === 'text' && scope.rest) field = string
             else if (key === 'remaining' && scope.rest) field = {type:'integer',minimum:1,nullable:true} as Schema
             else if (key === 'rest' && scope.rest) field = scope.rest
@@ -850,7 +851,7 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
           checkChoice(n,path,read,scope)
           break
         }
-        case 'dateGrid': case 'dayColumns': case 'dayTimeline': {
+        case 'dateGrid': case 'dayColumns': {
           if (scope.control || scope.list || scope.decoration) fail('NESTED_LIST',path,'standalone calendar view',n.type,'Move the calendar view outside repeated or styled content.')
           const [alias = '', field] = n.source.ref.split('.')
           const input = own(manifest.inputs,alias)
@@ -864,12 +865,6 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
             fail('CALENDAR_SPAN',path+'/source','month or twoMonths',input.range.span,'Request a month range for a month grid.')
           if (n.type === 'dateGrid' && n.month !== undefined && typeof n.month !== 'number') read(n.month,'month',['integer'])
           const inner = {...scope,list:true,item:source.items}
-          if (n.type === 'dayTimeline') {
-            visit(n.item,path+'/item',inner,copies * Math.min(source.maxItems,widgetTimelineEvents),depth+1)
-            if (n.brief) visit(n.brief,path+'/brief',inner,copies * Math.min(source.maxItems,widgetTimelineEvents),depth+1)
-            if (n.chip) visit(n.chip,path+'/chip',inner,copies * (n.slots ?? 3),depth+1)
-            break
-          }
           const cells = n.type === 'dateGrid' ? 42 : n.days
           const slots = n.slots ?? (n.type === 'dateGrid' ? 2 : 3)
           if (n.chip) visit(n.chip,path+'/chip',inner,copies * cells * slots,depth+1)
@@ -877,6 +872,24 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
             if (n.item) visit(n.item,path+'/item',inner,copies * Math.min(source.maxItems, n.days * 4),depth+1)
             if (n.empty) visit(n.empty,path+'/empty',{...scope,list:true},copies * n.days,depth+1)
           }
+          break
+        }
+        case 'timeline': {
+          if (scope.control || scope.list || scope.decoration) fail('NESTED_LIST',path,'standalone timeline',n.type,'Move the timeline outside repeated or styled content.')
+          const source = read(n.source,'source',['array'])
+          if (source?.type !== 'array') break
+          const inner = {...scope,list:true,item:source.items}
+          resolve(n.start,path+'/start',inner,['string'])
+          resolve(n.end,path+'/end',inner,['string'])
+          conditions(n.filter,'filter',inner)
+          // A day can widen to its 24 hours.
+          const marks = Math.ceil((n.around ? n.around.before + n.around.after : 1440) / (n.every ?? 60)) + 1
+          if (marks > widgetTimelineMarks) fail('TIMELINE_MARKS',path+'/every',`at most ${widgetTimelineMarks} marks`,String(marks),'Draw marks further apart, or a shorter time.')
+          const items = copies * Math.min(source.maxItems,widgetTimelineItems)
+          visit(n.item,path+'/item',inner,items,depth+1)
+          if (n.brief) visit(n.brief,path+'/brief',inner,items,depth+1)
+          if (n.mark) visit(n.mark,path+'/mark',{...scope,decoration:true,time:true},copies * Math.min(marks,widgetTimelineMarks),depth+1)
+          if (n.now) visit(n.now,path+'/now',{...scope,decoration:true},copies,depth+1)
           break
         }
         case 'columns': {
@@ -921,6 +934,8 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
           const counted = !!(n.count || n.sum)
           if (n.count) conditions(n.count,'count',{...scope,list:true,item:source.items,entries:entriesOf(n.source)})
           visit(n.item,path+'/item',{...scope,list:true,rest:undefined,item:source.items,scale,entries:entriesOf(n.source),counted},copies * Math.min(source.maxItems,n.limit),depth+1)
+          conditions(n.filter,'filter',{...scope,list:true,item:source.items,entries:entriesOf(n.source)})
+          if (n.remainder) visit(n.remainder,path+'/remainder',{...scope,rest:source},copies,depth+1)
           if (n.leading) visit(n.leading,path+'/leading',{...scope,counted},copies,depth+1)
           if (n.empty) visit(n.empty,path+'/empty',scope,copies,depth+1)
           // A separator reads the scope outside the list, like leading, and is drawn once between each pair of items.
