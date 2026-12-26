@@ -44,6 +44,15 @@ export function databaseConnection(env: NodeJS.ProcessEnv): string | PoolConfig 
   }
 }
 
+/** Where Docker publishes Haku, as someone at this server can open it, for the setup link in home network mode. */
+function publishedAddress(env: NodeJS.ProcessEnv) {
+  const port = /^[1-9]\d{0,4}$/.test(env.HAKU_HOST_PORT ?? '') ? env.HAKU_HOST_PORT : '3000'
+  const bound = (env.HAKU_BIND_ADDRESS ?? '').replace(/^\[|\]$/g, '')
+  const family = isIP(bound)
+  if (!family || ['0.0.0.0', '127.0.0.1', '::', '::1'].includes(bound)) return `localhost:${port}`
+  return `${family === 6 ? `[${bound}]` : bound}:${port}`
+}
+
 export function serverOptions(env: NodeJS.ProcessEnv) {
   // Without an address, Haku runs over plain HTTP on the home network only (ADR-043).
   const address = env.HAKU_ORIGIN?.trim()
@@ -70,8 +79,7 @@ export function serverOptions(env: NodeJS.ProcessEnv) {
   }
   return {
     origin: origin?.origin ?? null,
-    /** The port Docker publishes, for the setup link in home network mode. */
-    hostPort: /^[1-9]\d{0,4}$/.test(env.HAKU_HOST_PORT ?? '') ? env.HAKU_HOST_PORT! : '3000',
+    openAt: publishedAddress(env),
     host: env.HAKU_HOST ?? '127.0.0.1',
     port: portNumber(env.HAKU_PORT ?? '3000', 'HAKU_PORT'),
     oidc,

@@ -3,7 +3,17 @@ title: Reverse proxy
 description: Give Haku an HTTPS address with Caddy, nginx or another proxy.
 ---
 
-Haku listens on `127.0.0.1:3000`, unless you [changed the port](install.md#change-the-port). Your proxy handles HTTPS and passes everything on to it, WebSockets included. Use a certificate your displays trust.
+Your proxy handles HTTPS and passes everything on to Haku at `127.0.0.1:3000`, WebSockets included. Use your own port if you [changed it](install.md#change-the-port), and a certificate your displays trust.
+
+Set `HAKU_ORIGIN` in `.env`, beside `compose.yaml`, to the address the proxy serves.
+
+```sh
+HAKU_ORIGIN=https://haku.example.com
+```
+
+Run `docker compose up -d --wait`. Haku now answers only at that address, and only the server itself can reach port `3000`.
+
+If you used Haku over plain HTTP before, your pages and settings stay. [Sign in and add your screens again](#move-from-plain-http).
 
 ## Caddy
 
@@ -24,6 +34,14 @@ Set `HAKU_BIND_ADDRESS` in `.env` to this server's private address, and point th
 ## A proxy in Docker
 
 On the same server, a proxy in a container can join Haku's `<project>_egress` network and use `http://haku:8080`. `<project>` is the name of Haku's folder, unless you chose another.
+
+## Move from plain HTTP
+
+After you set `HAKU_ORIGIN`:
+
+1. Open Haku at its HTTPS address, sign in, and change your password. That also ends any sign-in someone copied from the network.
+2. Open `https://<your Haku address>/display` on each screen, and choose **Replace screen** on its display in Studio.
+3. If you gave Haku's address to another service, such as in an OAuth app, change it there.
 
 ## Visitors' addresses
 

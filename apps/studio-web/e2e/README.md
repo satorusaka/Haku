@@ -2,7 +2,7 @@
 
 From the repository root, run `npm ci` and `npm run rehearse --workspace @haku/studio-web`. The rehearsal requires Docker, OpenSSL, and Google Chrome. It builds React Studio and the reference v1 Display Runtime, starts a throwaway PostgreSQL instance and a loopback HTTPS origin, and runs the Chrome tests. It provisions the Owner and Editor through Server v1 setup and invitation routes and discards the database and TLS key on exit.
 
-Guided setup has its own run, because it needs a server nobody has set up: `npm run rehearse:setup --workspace @haku/studio-web`. To click through it yourself, use `HAKU_REHEARSAL_EMPTY=1 npm run serve:disposable --workspace @haku/studio-web` and open the setup link it prints.
+Guided setup has its own run, because it needs a server nobody has set up: `npm run rehearse:setup --workspace @haku/studio-web`. `npm run rehearse:http` runs the same test over plain HTTP at a private address, the way Haku runs with no `HAKU_ORIGIN`. To click through it yourself, use `HAKU_REHEARSAL_EMPTY=1 npm run serve:disposable --workspace @haku/studio-web` and open the setup link it prints.
 
 The Integrations scenario runs the repository's Home Assistant protocol fixture on a private IPv4 interface. Chrome submits both a rejected token and a working one through Studio, then exercises resource shares and the device-control review against Server v1. The rehearsal creates an affected publication through the API and verifies that changing the policy preserves its revision. If the machine has no private IPv4 interface, only the provider scenario is skipped.
 

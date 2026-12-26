@@ -29,7 +29,7 @@ No second setting turns the mode on. Installing without editing a file is the po
 - **Its own cookies.** The session and display cookies have other names and no `Secure` attribute. An HTTPS server never reads them, and HTTPS cookies don't change.
 - **No single sign-on.** Haku refuses to start with OIDC settings and says why.
 - **Extensions can't reach Haku** at any address it was opened at since it started.
-- **The port opens to the network only in this mode.** With `HAKU_ORIGIN` set, Compose keeps publishing it on `127.0.0.1`.
+- **The port opens to the network only in this mode.** With `HAKU_ORIGIN` set, Compose keeps publishing it on `127.0.0.1`. This needs Docker Compose 2.8 or newer: some older versions would misread the setting and open the port, so `compose.yaml` has a line that stops them.
 - **Studio says so.** The account step, About and each display name what this kind of install can't do.
 
 ## What it doesn't protect

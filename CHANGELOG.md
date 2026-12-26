@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+### New or changed settings
+
+- `HAKU_ORIGIN` is optional. Without it, Haku runs over plain HTTP on your home network. With it, nothing changes.
+
+### What’s new
+
+- **Install without HTTPS:** download one file, start Haku, and open the setup link. Haku then answers only on your home network, and Studio says what waits for HTTPS. You can add an HTTPS address at any time and keep your pages.
+
 ## 0.2.1
 
 ### What’s new

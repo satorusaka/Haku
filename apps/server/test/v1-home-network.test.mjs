@@ -26,8 +26,11 @@ test('HAKU_ORIGIN decides the mode, and a wrong one says what to do', () => {
   const oidc = { HAKU_OIDC_ISSUER: 'https://id.example.com', HAKU_OIDC_CLIENT_ID: 'haku', HAKU_OIDC_CLIENT_SECRET: 'x' }
   refused(oidc, /Single sign-on needs HTTPS/)
   assert.ok(serverOptions({ HAKU_SECRET: secret, HAKU_ORIGIN: 'https://haku.example.com', ...oidc }).oidc)
-  assert.equal(serverOptions({ HAKU_SECRET: secret, HAKU_HOST_PORT: '8090' }).hostPort, '8090')
-  assert.equal(serverOptions({ HAKU_SECRET: secret, HAKU_HOST_PORT: '' }).hostPort, '3000')
+  // The setup link opens where Docker publishes Haku.
+  for (const [HAKU_BIND_ADDRESS, HAKU_HOST_PORT, openAt] of [
+    [undefined, undefined, 'localhost:3000'], ['', '', 'localhost:3000'], ['0.0.0.0', '8090', 'localhost:8090'],
+    ['192.168.1.20', '3000', '192.168.1.20:3000'], ['[fd00::5]', '3000', '[fd00::5]:3000'],
+  ]) assert.equal(serverOptions({ HAKU_SECRET: secret, HAKU_BIND_ADDRESS, HAKU_HOST_PORT }).openAt, openAt)
 })
 
 test('only home network addresses count', () => {

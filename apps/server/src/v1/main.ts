@@ -94,7 +94,7 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
     return
   }
 
-  const { host, port, origin, hostPort, secret, trustedProxies, oidc } = serverOptions(env)
+  const { host, port, origin, openAt, secret, trustedProxies, oidc } = serverOptions(env)
   const openedAddresses = createOpenedAddresses(String(port))
   if (!secret) throw new V1StartupError('Configure an encryption key before serving Haku v1.')
   const serverVersion = env.HAKU_BUILD_VERSION ?? 'dev'
@@ -162,8 +162,8 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
     await checkV1ServingPrivileges(lock.client)
     const code = await bootstrapRequired(lock.client) ? opaqueToken() : undefined
     const announceSetupCode = (value: string) =>
-      console.info(`One-time Haku v1 owner setup code (valid 10 minutes)\n${value}\nOr open ${setupLink(origin ?? `http://localhost:${hostPort}`, value)}`
-        + (origin ? '' : '\nOn another device, put this server’s address in place of localhost, such as 192.168.1.20.'))
+      console.info(`One-time Haku v1 owner setup code (valid 10 minutes)\n${value}\nOr open ${setupLink(origin ?? `http://${openAt}`, value)}`
+        + (origin || !openAt.startsWith('localhost:') ? '' : '\nOn another device, put this server’s address in place of localhost, such as 192.168.1.20.'))
     if (!lock.isHeld() || closing) throw new V1StartupError('Haku v1 cannot serve without database ownership.')
     const config = typeof connection === 'string' ? { connectionString: connection } : connection
     pool = new pg.Pool({ ...config, max: 8, connectionTimeoutMillis: 5000, statement_timeout: 4000 })
