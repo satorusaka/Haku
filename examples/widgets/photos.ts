@@ -3,13 +3,15 @@ import { pageInset, pageLayouts } from './clock-date.ts'
 import { complicationLines, places } from './complication-line.ts'
 
 // Photos (HAK-548): the Owner's photos from a connection such as Immich, played as a Photos background is. A tile is only
-// the photo, with its place and date along the bottom if the Owner wants them. Full Page is the Photo frame: the place and
+// the photo, with the widget's name, or the photo's place and date, along the bottom if the Owner wants them. Full Page is the Photo frame: the place and
 // date, and the time beside them, over the widget's own photos or, with none chosen, the photo the page's background shows.
-// Tapping one of the widget's own photos shows the next (HAK-566).
+// Tapping one of the widget's own photos shows the next (HAK-566). Showing the name is HAK-727.
 
 const settings = {
   label: textSetting('Name', 'Photos'),
   photos: photosSetting(),
+  // Called what Studio calls the Name. A page has no such field, so the Photo frame has no such toggle.
+  showLabel: toggleSetting('Widget label', false),
   caption: toggleSetting('Date and place', false),
   // The Photo frame captions unless the Owner turns it off. Studio shows each size the setting it reads.
   frameCaption: toggleSetting('Date and place', true),
@@ -25,13 +27,23 @@ const words = (of: Photo, place: number, date: number, weight: 420 | 600): Widge
 const centred = (...children: WidgetNode[]) => stack({ axis: 'vertical', align: 'center', justify: 'center', gap: 8, fill: true }, ...children)
 const picture = (size: number) => icon('photo_library', undefined, size)
 
-const captioned: WidgetPredicate[] = [{ field: setting(settings, 'caption'), equals: true }, known(photo)]
+const labelled = (equals: boolean) => ({ field: setting(settings, 'showLabel'), equals })
+const captioned = { field: setting(settings, 'caption'), equals: true }
+const small = (field: 'place' | 'date') => text(photo(field), 'caption', { size: 13, weight: 450, lines: 1, leading: 'tight' })
+/** The widget's name as the heading, with the photo's place and date under it. */
+const named = stack({ axis: 'vertical', gap: 2 },
+  text(setting(settings, 'label'), 'body', { size: 15, weight: 600, lines: 1, leading: 'tight' }),
+  when(level(small('place'), 'primary'), captioned, { field: photo('place'), present: true }),
+  when(level(small('date'), 'secondary'), captioned, { field: photo('date'), present: true }))
+// Shaded while there are words: the name, or a caption the photo has something for.
+const shaded: WidgetPredicate[] = [{ any: [labelled(true), captioned] }, { any: [labelled(true), { field: photo('place'), present: true }, { field: photo('date'), present: true }] }]
 const tile = artwork(stack({ axis: 'vertical', align: 'stretch', justify: 'end', fill: true },
   when(centred(picture(28), text('Choose photos', 'caption')), chosen(false)),
   // Chosen, but nothing to show yet, or nothing left in the album.
   when(centred(level(picture(28), 'tertiary')), chosen(true), { field: photo('image'), present: false }),
-  when(words(photo, 15, 13, 600), ...captioned)),
-{ image: photo('image'), fill: 'image', scrim: captioned, tap: 'next' })
+  when(named, labelled(true), { field: photo('image'), present: true }),
+  when(words(photo, 15, 13, 600), labelled(false), captioned, known(photo))),
+{ image: photo('image'), fill: 'image', scrim: shaded, tap: 'next' })
 
 const frame = (k: number, portrait: boolean) => {
   const [place, date, time] = portrait ? [22, 15, 64] : [26, 16, 72]
