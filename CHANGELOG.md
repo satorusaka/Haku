@@ -14,6 +14,7 @@
 
 ### Fixes
 
+- **Integrations:** when a service can’t be reached, its page now says why, such as a service that gets too many requests.
 - **Displays:** long titles and lists that scroll by themselves now start from the beginning when you change to their page, instead of part of the way through.
 - **Editor:** Size, Zoom and Layouts are no longer cut off in the side panel of a display with two layouts.
 - **Editor:** opens with the whole Home page in view, instead of the first page at 100%.

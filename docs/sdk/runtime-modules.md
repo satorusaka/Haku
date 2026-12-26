@@ -562,6 +562,8 @@ What a display then does is the household's choice: the integration's reaction p
 
 `ctx.log(level, message)` writes a line (`debug`, `info`, `warn` or `error`, up to 500 characters). Haku keeps the last 50 lines in memory, with its own errors from failed calls, and shows them to the Owner on the connection's page. The page also counts calls, failures, calls that hit a time or size limit, requests, refused requests by host, bytes received, open connections, dropped messages and the runner's memory. The Owner-only `GET /api/v1/integrations/{id}/runtime` returns the same, or `{ "running": false }` when the module isn't running. Secrets never appear in it: the module only ever holds handles.
 
+While a connection is offline, because `catalog` failed or five refreshes in a row did, its page shows the last error's message, up to 300 characters. Write it as one sentence the Owner can act on.
+
 ## Web-standard globals
 
 So ordinary npm clients and copied snippets run unchanged, the sandbox also has these globals (HAK-217). They are plain JavaScript over `ctx` and open no other way out: `fetch` goes through the same request checker, so a secret handle in its URL, headers or body follows the same `sendTo` rules.

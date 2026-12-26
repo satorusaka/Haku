@@ -197,6 +197,8 @@ export async function connectRuntimeModule(
   const logs: RuntimeStatus['logs'] = []
   /** Why the module stopped, in its own words where it gave some, for the Owner adding or fixing the connection. */
   let problem: string | undefined
+  /** The last error a handler gave, for when too many in a row end the connection. */
+  let lastError: string | undefined
   /** Set once the service refused the key, by whichever handler heard it first. The connection then stops. */
   let refused: KeyRejected | undefined
   let refuse: (error: KeyRejected) => void = () => {}
@@ -233,9 +235,15 @@ export async function connectRuntimeModule(
       failedCalls++
       if (/CPU budget|No answer within|Result over/.test(result.error)) budgetHits++
       log('error', `${handler}: ${result.error}`)
+      lastError = result.error
     }
     if (result.keyRejected !== undefined) stopForOwner(result.keyRejected)
     return result
+  }
+
+  function gaveUp() {
+    problem = moduleProblem(lastError)
+    return 'offline' as const
   }
 
   /** Frames go to the ingress one at a time, in order, whichever handler produced them. */
@@ -709,7 +717,7 @@ export async function connectRuntimeModule(
           failures = 0
           continue
         }
-        if (++failures >= breakerFailures) return 'offline'
+        if (++failures >= breakerFailures) return gaveUp()
         await Promise.race([sleep(options.runtimeTesting?.refreshMs ?? 1000 * 2 ** (failures - 1), undefined, { signal }), exited, refusal, gone])
         unread = true
         if (!listed) listAgain = true
@@ -723,12 +731,12 @@ export async function connectRuntimeModule(
         }
         if (listAgain && !await Promise.race([relist(), exited, refusal])) {
           listAgain = true
-          if (++failures >= breakerFailures) return 'offline'
+          if (++failures >= breakerFailures) return gaveUp()
           await Promise.race([sleep(intervalMs, undefined, { signal }), exited, refusal])
           continue
         }
         failures = (await Promise.race([refresh(keys), exited, refusal])) ? 0 : failures + 1
-        if (failures >= breakerFailures) return 'offline'
+        if (failures >= breakerFailures) return gaveUp()
       }
       return 'stopped'
     } catch (error) {
