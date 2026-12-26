@@ -221,6 +221,8 @@ test("device parts sit under their device by their own name (ADR-036)", async ({
   const state = await mockIntegrations(page)
   state.parts = true
   await page.goto(`integrations/${incumbent}?tab=resources`)
+  // The kinds scroll sideways only.
+  await expect(page.getByRole("group", { name: "Kind" })).toHaveCSS("overflow-y", "hidden")
   const catalog = page.getByRole("table", { name: "Resources", exact: true })
   const rows = catalog.getByRole("row")
   await expect(rows.filter({ hasText: "Fan mode" })).toHaveAttribute("data-part", "true")

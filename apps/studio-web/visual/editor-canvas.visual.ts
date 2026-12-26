@@ -181,3 +181,18 @@ test("editor page actions preserve Home independently of order", async ({ page }
   }
   await page.screenshot({ path: info.outputPath("editor-pages.png"), scale: "css", animations: "disabled" })
 })
+
+test("the phone preview keeps to the screen's width and draws a Full Page", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone-390", "Wider screens have the canvas.")
+  // Narrow enough that the page tabs don't fit.
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.goto("__editor?fullpage=date")
+  const tabs = page.getByRole("tablist", { name: "Display pages" })
+  await tabs.getByRole("tab", { name: "Clock" }).tap()
+  const tile = page.getByRole("tabpanel", { name: "Clock" }).locator(".hw")
+  await expect(tile).toHaveAttribute("data-footprint", "page")
+  await expect(tile).not.toHaveAttribute("data-fallback")
+  const strip = tabs.locator("..")
+  expect(await strip.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})

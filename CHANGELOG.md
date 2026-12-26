@@ -30,6 +30,9 @@
 - **Numbers:** a changing number no longer sits a little too high until it settles, such as on clocks and large readings.
 - **Integrations:** when a service can’t be reached, its page now says why, such as a service that gets too many requests.
 - **Displays:** long titles and lists that scroll by themselves now start from the beginning when you change to their page, instead of part of the way through.
+- **Studio on a phone:** the page of a display with many pages takes much less memory with the Glass surface. Safari could run out of it and give up on the page.
+- **Studio on a phone:** a display’s Pages keep to the width of the screen, and Full Pages show there instead of “Can’t be shown at this size”.
+- **Studio on a phone:** rows of tabs and filters scroll sideways only.
 - **Editor:** Size, Zoom and Layouts are no longer cut off in the side panel of a display with two layouts.
 - **Editor:** always opens with the latest draft, such as the new size after you calibrate the display.
 - **Editor:** opens with the whole Home page in view, instead of the first page at 100%.

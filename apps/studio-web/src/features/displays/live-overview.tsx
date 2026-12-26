@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useParams } from "react-router"
 import {
@@ -197,7 +197,7 @@ function NowShowing({ display, state, screen, snapshot, loading, owner }: {
           return <li key={page.id} style={{ width: pageWidth(ratio) }}><button type="button" aria-pressed={active} onClick={() => setSelected(page.id === onScreen ? null : page.id)}
             className={cn("grid w-full gap-1.5 rounded-lg p-1.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring", active ? "bg-accent" : "hover:bg-accent/50")}>
             <span className={cn("block overflow-hidden rounded-md border bg-black", active ? "border-cta" : "border-haku-divider")}>
-              <PageMiniature displayId={display.id} snapshot={still} pageId={page.id} />
+              <WhileNear ratio={ratio}><PageMiniature displayId={display.id} snapshot={still} pageId={page.id} /></WhileNear>
             </span>
             <span className="flex min-w-0 items-center gap-1.5 px-0.5 text-xs">
               {page.id === configuration!.homePageId && <StudioIcon icon={Home01Icon} className="size-3.5 shrink-0 text-haku-tertiary" aria-label="Home page" />}
@@ -210,6 +210,22 @@ function NowShowing({ display, state, screen, snapshot, loading, owner }: {
       </ul>}
     </div>
   </DisplaySection>
+}
+
+/**
+ * Draws a page only while it is within a screen of the window, so a phone holds the pages around it however many the
+ * display has. Without IntersectionObserver (tests) it always draws.
+ */
+function WhileNear({ ratio, children }: { ratio: number; children: ReactNode }) {
+  const box = useRef<HTMLSpanElement>(null)
+  const [near, setNear] = useState(() => typeof IntersectionObserver === "undefined")
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return
+    const observer = new IntersectionObserver(entries => setNear(entries.at(-1)!.isIntersecting), { rootMargin: "100% 0px" })
+    observer.observe(box.current!)
+    return () => observer.disconnect()
+  }, [])
+  return <span ref={box} className="block" style={{ aspectRatio: ratio }}>{near && children}</span>
 }
 
 const bezel = 10

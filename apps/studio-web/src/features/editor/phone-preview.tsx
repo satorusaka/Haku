@@ -48,9 +48,9 @@ export function PhonePreview({ pages, selectedId, onSelect, orientation, profile
     if (next) onSelect(next.id)
   }
 
-  return <section aria-label="Page preview" className="grid content-start gap-4">
+  return <section aria-label="Page preview" className="grid min-w-0 content-start grid-cols-[minmax(0,1fr)] gap-4">
     {page && profile && <Tabs value={page.id} onValueChange={onSelect}>
-      <div ref={strip} className="-mx-4 mb-4 overflow-x-auto border-b border-haku-divider-subtle px-4">
+      <div ref={strip} className="-mx-4 mb-4 overflow-x-auto overflow-y-hidden border-b border-haku-divider-subtle px-4">
         <TabsList variant="underline" aria-label="Display pages" className="max-w-none justify-start" loopFocus={false} activateOnFocus>
           {pages.map((item, index) => <TabsTab key={item.id} value={item.id} ref={item.id === page.id ? activeTab : undefined}
             className="max-w-52 gap-2">
@@ -70,10 +70,9 @@ export function PhonePreview({ pages, selectedId, onSelect, orientation, profile
             onTouchEnd={event => finishSwipe(event, index)}>
             <div style={{ "--editor-width": profile.widthCssPx, "--editor-height": profile.heightCssPx } as CSSProperties}>
               <DisplaySurface><PageGrid page={item} fullPage={fullPageWidgetOf(item, catalog)} resources={resources} profile={pageProfile({ profiles: { [orientation]: profile } }, item, orientation) ?? profile} layout={item.layouts[orientation]}
-                renderWidget={(widget, rows) => {
+                renderWidget={(widget, rows, cols) => {
                   const grid = pageProfile({ profiles: { [orientation]: profile } }, item, orientation) ?? profile
                   const entry = catalog.get(widget.definitionId)
-                  const cols = item.layouts[orientation]?.placements.find(placement => placement.instanceId === widget.id)?.cols
                   return <WidgetPreview widget={widget} entry={entry} rows={rows} cols={cols} resources={resources} profile={grid} />
                 }} /></DisplaySurface>
             </div>

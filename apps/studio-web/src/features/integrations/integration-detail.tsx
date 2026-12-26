@@ -174,7 +174,7 @@ function IntegrationContent({ integration, heading, error }: {
           <div className={cn("flex flex-wrap items-center gap-2 py-4", inset)}>
             <SearchField label="Search resources" value={search} onSearch={setSearch} className="min-w-0 flex-1 md:max-w-80" />
             <Button variant="outline" size="icon" loading={catalog.isFetching} onClick={() => void catalog.refetch()} aria-label="Refresh resources"><StudioIcon icon={RefreshIcon} aria-hidden /></Button>
-            {kinds.length > 1 && <div role="group" aria-label="Kind" className="flex max-w-full gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] max-md:w-full">
+            {kinds.length > 1 && <div role="group" aria-label="Kind" className="flex max-w-full gap-1.5 overflow-x-auto overflow-y-hidden py-0.5 [scrollbar-width:none] max-md:w-full">
               {[{ id: "", label: "All", count: undefined }, ...kinds].map(item => { const on = item.id === (kinds.some(each => each.id === kind) ? kind : ""); return <Button key={item.id} variant={on ? "secondary" : "ghost"} size="sm"
                 aria-pressed={on} className={cn("shrink-0", !on && "text-haku-secondary")} onClick={() => setKind(item.id)}>{item.label}
                 {item.count !== undefined && <span className="font-mono text-xs text-haku-tertiary tabular-nums">{item.count}</span>}</Button> })}
