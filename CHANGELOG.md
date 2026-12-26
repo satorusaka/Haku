@@ -6,6 +6,10 @@
 
 - **Discover:** Install now opens right there, so you can keep browsing. Clicking anywhere beside an extension’s widgets opens its page.
 
+### Fixes
+
+- **Editor:** Size, Zoom and Layouts are no longer cut off in the side panel of a display with two layouts.
+
 ## 0.2.0
 
 Extensions have a new look, and show what an update brings before you install it.
