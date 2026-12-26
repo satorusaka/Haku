@@ -4,6 +4,7 @@
 
 ### Fixes
 
+- **Editor:** Size, Zoom and Layouts are no longer cut off in the side panel of a display with two layouts.
 - **Editor:** opens with the whole Home page in view, instead of the first page at 100%.
 
 ## 0.2.0
