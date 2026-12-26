@@ -1,0 +1,92 @@
+# haku-sdk changelog
+
+## 0.5.0
+
+### What’s new
+
+- **Sign in to Plex:** set `flow: 'plex'` in `oauth`, and the Owner signs in with a short code.
+- **Angular gradients:** scenes and charts take `type: 'angular'` paints. A scene gradient’s points and angles can follow a value.
+- **Day timeline:** `dayTimeline` draws today’s events against the hours, with a line for now.
+- **Now and next in lists:** with `end` and `sortBy`, each row of a `fitList` knows whether it is on now, next or later, as `phase`.
+- **Smaller additions:** the `until` value format writes the time left in words, and `remainderSize` sizes the “2 more” line. A row or column with only empty complication slots is left out.
+
+### Fixes
+
+- A secret with `&`, `%`, `"` or `\` now arrives as typed in form and JSON request bodies.
+
+## 0.4.0
+
+### What’s new
+
+- **Several resources as one:** `combine` on a `multiple` input gives totals, the highest or first value, and one sorted list of everyone’s items. A button on a row acts on that row’s resource.
+- **Default resource:** mark a resource with `default: true` in `catalog`, and new widgets start with it.
+- **The guide in the package:** the guide and the reference are in `node_modules/haku-sdk/docs`, and `haku init` adds an `AGENTS.md` that points to them.
+- **Changed capabilities:** a release may change a capability’s shape under the same name. Haku 0.1 refuses such a release.
+- **Page turns:** the pages of a paged list slide.
+
+### Fixes
+
+- A module’s request no longer loses its answer when two answers arrive together.
+
+## 0.3.0
+
+### What’s new
+
+- **Live updates:** `haku dev --server <address>` sends each save to your own Haku, and your displays follow it.
+- **Sandbox types:** `haku-sdk/sandbox` tells TypeScript what a module can use, so `DOMParser` is an error in your editor. `haku init` sets it up.
+- **Dates and sorting in any language:** modules have `Intl`, `toLocaleDateString` and `localeCompare`, and `console` writes to the extension’s log.
+- **Pictures from any website:** declare `pictures` in `runtime` when you can’t list the hosts, as for news feeds.
+- **Large messages:** open a connection with `skipLarge: true` to leave out messages over 256 KiB instead of losing the connection.
+- **Clearer checks:** `haku verify` lists each element that doesn’t fit once, with its line in your source. `haku preview` draws every Material Symbols icon.
+
+### Fixes
+
+- Pictures in `columns` and long rows in a list fit without a `frame`.
+- A module can start more than four requests at once. The rest wait their turn.
+- A scrolling list shows newly pinned rows at once.
+
+## 0.2.2
+
+### Breaking changes
+
+- A `button` with a `shape` takes `look` instead of `emphasis`.
+
+### What’s new
+
+- **Start an extension:** `npx haku-sdk init` writes a small one that works.
+- **Try it before you publish:** `haku pack` writes a `.haku` file to install on your own Haku.
+- **Default buttons:** buttons with a `shape` have four looks, a small size, busy and disabled states, and an optional second tap.
+- **Buttons on list rows:** a button in a `fitList` row can read its row.
+- **Paged lists:** `overflow: 'page'` shows a list a page at a time, and `pager()` places the arrows.
+- **Pictures:** mark a capability’s field with `format: 'picture'`, and a widget can draw it.
+- **Oldest Haku:** `haku: '0.2.0'` names the oldest Haku your extension works on, and the build checks it.
+
+## 0.2.1
+
+### What’s new
+
+- **Your own icon:** `iconFile` in `haku.config.ts` takes a 512×512 PNG. Haku 0.1 can’t install a release that uses it.
+
+## 0.2.0
+
+The first version on npm: `npm install --save-dev haku-sdk`.
+
+### Breaking changes
+
+- Widgets import from `haku-sdk/widgets` instead of `haku-sdk/v3`, and the widget format starts again at 1. Build your extension again.
+
+### What’s new
+
+- **API keys:** `apiKey` links to where the Owner creates a key, and `ctx.keyRejected` says why one doesn’t work.
+- **Sign in at the Owner’s own server:** `oauth.address` names the setting with its address, and `ctx.oauth.renew()` renews a refused token.
+- **Private links and calendars:** an `addresses` setting holds links such as private calendars, and `ctx.readCalendar` reads calendar files and CalDAV calendars.
+- **Photos:** an extension can offer photos for backgrounds and Photos widgets with `browse`, `search` and `resolve`.
+- **Long lists:** a connection lists up to 10,000 resources, and `ctx.resources` changes them one at a time.
+- **Live values:** they stay fresh while the connection is up, and `live: 'used'` follows only the resources in use.
+- **Time zones:** `ctx.time` gives the date and midnight in any zone.
+
+## 0.1.0
+
+### What’s new
+
+- The first version, as a file on GitHub.
