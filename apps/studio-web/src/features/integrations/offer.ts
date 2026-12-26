@@ -49,13 +49,15 @@ export const offerOf = (manifest: V1ExtensionManifest, widgets: WidgetManifest[]
 /** What connecting asks for, in a word or two. */
 export function asksFor({ signsInAtAddress, apiKey, token, address, settings }: Pick<IntegrationProvider, "signsInAtAddress" | "apiKey" | "token" | "address"> & { settings: readonly V1ExtensionConnectionSetting[] }) {
   if (signsInAtAddress) return "Sign-in"
-  if (apiKey) return "API key"
+  // An optional key is added later, on the Settings tab.
+  if (apiKey && settings.find(setting => setting.key === apiKey.setting)?.required !== false) return "API key"
   if (token) return "Token"
   const required = settings.filter(setting => setting.required)
   const secret = required.find(setting => setting.secret && connectionSettingType(setting) !== "addresses")
   if (secret) return secret.label
   if (required.some(setting => connectionSettingType(setting) === "addresses")) return "A link"
-  return address || required.some(setting => connectionSettingType(setting) === "address") ? "Address" : "Nothing"
+  if (address || required.some(setting => connectionSettingType(setting) === "address")) return "Address"
+  return required.find(setting => connectionSettingType(setting) === "text")?.label ?? "Nothing"
 }
 
 export const manifestAsksFor = ({ connection, runtime }: V1ExtensionManifest) => runtime?.oauth ? "Sign-in"

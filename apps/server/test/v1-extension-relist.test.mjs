@@ -12,7 +12,7 @@ import { connectRuntimeModule } from '../src/v1/modules/integrations/runtime/ses
 const number = 'sensor.number.v1'
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-async function start(t, { code, live, testing = {}, used, secrets = [], values = {} }) {
+async function start(t, { code, live, actions = false, testing = {}, used, secrets = [], values = {} }) {
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
   await new Promise(resolve => server.once('listening', resolve))
   const home = {
@@ -21,7 +21,7 @@ async function start(t, { code, live, testing = {}, used, secrets = [], values =
   }
   t.after(() => { home.drop(); server.close() })
   const updates = []
-  const runtime = runtimeDeclarationSchema.parse({ live, local: [{ setting: 'home', protocols: ['ws', 'http'], purpose: 'Home' }], settings: [{ key: 'home' }, ...secrets.map(key => ({ key, secret: true }))] })
+  const runtime = runtimeDeclarationSchema.parse({ live, actions, local: [{ setting: 'home', protocols: ['ws', 'http'], purpose: 'Home' }], settings: [{ key: 'home' }, ...secrets.map(key => ({ key, secret: true }))] })
   const session = await connectRuntimeModule({
     integrationId: randomUUID(), generation: randomUUID(), endpoint: 'haku-runtime://home', capabilities: v2StandardCapabilities,
     context: { settings: { home: 'http://home.lan:8123', ...values }, household: null, timeZone: 'Asia/Singapore' }, ...used ? { used: async () => new Set(used) } : {},
@@ -105,6 +105,25 @@ globalThis.__module = {
   await until(() => updates.some(update => update.type === 'observations' && update.observations.some(({ key }) => key === 'fan')), 'and read')
 })
 
+for (const live of [false, true]) test(`after a tap, a ${live ? 'live' : 'polling'} module is listed and read again at once`, async t => {
+  const { session, until, logs, updates } = await start(t, { live, actions: true, testing: { relistMs: 60_000, refreshMs: 60_000 }, code: `
+    let taps = 0, opened
+    globalThis.__module = {
+      catalog: async ctx => { ctx.log('info', 'catalog'); if (${live} && !opened) opened = await ctx.connections.open('home', 'ws://home.lan:8123/'); return [${resource('lamp')}] },
+      refresh: (ctx, keys) => keys.map(key => ({ key, capability: '${number}', value: { value: taps } })),
+      invoke: async ctx => { taps++; await ctx.resources.reload(); return 'accepted' },
+      message: () => [],
+    }` })
+  const lists = async () => (await logs()).filter(message => message === 'catalog').length
+  const tap = () => session.invoke({ invocationId: randomUUID(), key: 'lamp', capability: number, action: 'press', args: {}, expiresAt: new Date(Date.now() + 10_000).toISOString() })
+  const value = () => updates.filter(update => update.type === 'observations').flatMap(update => update.observations).at(-1)?.value.value
+  for (const count of [1, 2, 3]) {
+    assert.ok(tap())
+    await until(() => value() === count, `tap ${count} shows`)
+  }
+  assert.equal(await lists(), 4)
+})
+
 test('beside live values, a resource the service does not push is read on a timer, while it is in use', async t => {
   const code = `let reads = 0
 globalThis.__module = {
@@ -147,7 +166,7 @@ test('a list can sit under a name with dots in it', () => {
   assert.equal(read({ result: {} }, 'result.sensor.power').total, 0)
 })
 
-test('a service can take a sign-in or a key, so the key may be left out', () => {
+test('a key may be left out, beside a sign-in or for an extension that also works without one', () => {
   const manifest = (required, oauth) => v1ExtensionManifestSchema.safeParse({
     formatVersion: 1, id: 'example.home', title: 'Home', repository: 'example/home', version: '1.0.0', compatibility: { serverMajor: 1 }, widgets: [],
     connection: { settings: [{ key: 'url', label: 'Address' }, { key: 'token', label: 'Token', secret: true, required }], apiKey: { setting: 'token' } },
@@ -158,7 +177,7 @@ test('a service can take a sign-in or a key, so the key may be left out', () => 
   })
   assert.equal(manifest(false, true).success, true, JSON.stringify(manifest(false, true).error?.issues))
   assert.equal(manifest(true, false).success, true)
-  assert.match(manifest(false, false).error.issues[0].message, /required secret/)
+  assert.equal(manifest(false, false).success, true)
 })
 
 test('an extension can see whether the Owner filled in a secret, without reading it', async t => {

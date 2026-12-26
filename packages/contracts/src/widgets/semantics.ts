@@ -10,6 +10,7 @@ import { clockField } from './clock.ts'
 import { sunField } from './sun.ts'
 import { checkChart, isHistoryCapability } from './chart-semantics.ts'
 import { historyCapabilityKind, historyCaps, historyRequestAt, historyWindows } from './history.ts'
+import { reportSettingKinds } from './report-settings.ts'
 import { calendarCaps, calendarColors, calendarRangeCapability, isCalendarColor } from './calendar-range.ts'
 import { layoutActions } from './grants.ts'
 import { combineProblems, entryList, inputReportSchema, isListInput, widgetListInputCap } from './list-input.ts'
@@ -178,6 +179,20 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
       issues.push(issue('CALENDAR_REQUEST',path,'span and maxItems','none','Declare which dates the widget shows and how many events it can take.'))
     else if (input.range && input.range.maxItems > calendarCaps.events)
       issues.push(issue('CALENDAR_CAP',path + '/maxItems','≤ ' + calendarCaps.events,String(input.range.maxItems),'Request fewer events.'))
+  }
+  // HAK-723: settings the extension needs for this input's report. History and calendars have requests of their own.
+  for (const [alias,input] of Object.entries(manifest.inputs)) {
+    if (!input.settings) continue
+    const path = '/inputs/' + pointerPart(alias) + '/settings'
+    if (input.history || input.range || input.multiple)
+      issues.push(issue('REPORT_SETTINGS',path,'one resource\'s current report',input.multiple ? 'multiple' : input.history ? 'history' : 'range','Pass settings only from an input that binds one resource and reads its current report.'))
+    input.settings.forEach((key, index) => {
+      const kind = own(manifest.settings, key)?.kind
+      if (!kind || !(reportSettingKinds as readonly string[]).includes(kind))
+        issues.push(issue('REPORT_SETTINGS',path + '/' + index,'a setting of kind ' + reportSettingKinds.join(', '),kind ? kind + ' ' + key : key,'Name one of the widget\'s own settings.'))
+      else if (input.settings!.indexOf(key) !== index)
+        issues.push(issue('REPORT_SETTINGS',path + '/' + index,'each setting once',key,'Remove the repeated setting.'))
+    })
   }
   // HAK-353: calendar ranges combine several resources into one report, which has no one device to send commands to or
   // to fill from a cover's event. HAK-481: any other capability reads them as a list, one entry per resource, whose

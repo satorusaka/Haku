@@ -236,13 +236,16 @@ const historyRequest = z.strictObject({ window: z.union([z.enum(['6h','24h','7d'
   // P-HAK-18: a choice setting of windows, so the Owner picks the period.
   z.strictObject({ ref: z.string().regex(/^\$settings\.[A-Za-z]\w{0,63}$/) })]), resolution: z.enum(['raw','minute','hour','day']),
   maxItems: z.int().min(1).max(developmentEnvelope.items), compare: z.literal('previous').optional() })
+/** How many settings an input may pass to its extension, and the most characters they take as JSON (HAK-723). */
+export const widgetReportSettings = { most: 16, characters: 4096 } as const
 const inputs = z.record(name, z.strictObject({ capability: v2CapabilityNameSchema, optional: z.boolean().optional(),
   multiple: z.strictObject({ max: z.int().min(2).optional(), combine: z.record(name, z.union([z.enum(['sum', 'max', 'first']),
     z.strictObject({ by: z.array(name).min(1).max(4), descending: z.literal(true).optional() })])).optional() }).optional(),
   history: historyRequest.optional(),
   historyByFootprint: z.record(z.string().max(16).regex(/^\d{1,2}x\d{1,2}$/), historyRequest).refine(sizes => Object.keys(sizes).length <= 16, 'Give at most 16 sizes.').optional(),
   range: z.strictObject({ span: z.enum(['upcoming','days3','week','month','twoMonths']),
-    maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional() }))
+    maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional(),
+  settings: z.array(name).min(1).max(widgetReportSettings.most).optional() }))
 // Preview samples (doc 30): reports are checked against their capability semantically, so authors get the report codes.
 const settingValue = z.union([scalar, z.null(), z.array(z.string().max(64)).max(widgetChoiceBudgets.maxOptions), z.record(z.string().max(64), z.string().max(64))])
 const previewSample = { reports: z.record(name, z.record(z.string(), z.unknown())).optional(), settings: z.record(name, settingValue).optional() }

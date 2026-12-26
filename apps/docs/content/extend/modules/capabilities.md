@@ -57,3 +57,35 @@ A widget can't calculate, so report what it shows: `total` beside the list, a `s
 ## Changing it
 
 A new release may change a capability's shape, because your widgets and module switch together. Keep resource keys the same, so widgets keep the resource someone picked. Haku 0.1 refuses such a release.
+
+## A report for one widget
+
+`refresh` reports the same value to every widget. When an input passes [settings](../widgets/settings.md#settings-your-extension-needs), export `report` to answer for them:
+
+```ts
+import { defineRuntimeModule } from 'haku-sdk/runtime'
+
+type Book = { title: string; added: string; read: boolean }
+
+export const { catalog, refresh, report } = defineRuntimeModule({
+  catalog: () => [{ key: 'shelf', label: 'Shelf', capabilities: ['demo.books.v1'] }],
+  async refresh(ctx) {
+    const books = await (await ctx.fetch('https://api.example.com/books')).json<Book[]>()
+    await ctx.store.set('books', books)
+    return [{ key: 'shelf', capability: 'demo.books.v1', value: { books: books.slice(0, 20) } }]
+  },
+  async report(ctx, { settings }) {
+    const books = await ctx.store.get<Book[]>('books')
+    if (!books) return null
+    const sort = settings.sort === 'added' ? 'added' : 'title'
+    const shown = settings.unread ? books.filter(book => !book.read) : books
+    return { books: shown.sort((a, b) => a[sort].localeCompare(b[sort])).slice(0, 20) }
+  },
+})
+```
+
+- Return the value alone, in the capability's shape. Null shows what `refresh` reported.
+- Haku asks about once a minute while the widget shows, and again when `refresh` reports. Widgets with the same settings share an answer, so answer from what you fetched before.
+- `refresh` must still report the resource: the widget is only as fresh as that.
+
+Try it with `haku dev --report 'demo.books.v1:{"sort":"added"}'`, or `module.report` in a [test](testing.md).

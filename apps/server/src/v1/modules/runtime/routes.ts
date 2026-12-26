@@ -13,7 +13,8 @@ import type { CalendarColor } from '@haku/contracts/widgets'
 import type { ObservationCache } from '../integrations/observations.ts'
 import type { DisplayEvents } from '../display-events/engine.ts'
 import { checkManualNavigation } from '../display-events/manual.ts'
-import { createPictureCache, reportedPicture } from './pictures.ts'
+import { createPictureCache, displayPictureRoute, displayReport, reportedPicture, spacePictureRoute } from './pictures.ts'
+import type { PictureRoute } from './pictures.ts'
 import { readCapabilityRegistry } from '../extensions/capabilities.ts'
 import { reportsHistorySql, servesPicturesSql } from '../integrations/providers.ts'
 import { readHousehold } from '../displays/settings.ts'
@@ -21,6 +22,9 @@ import { createHistoryCache, historyQuery } from './history.ts'
 import type { HistorySource } from './history.ts'
 import { calendarIds, calendarRangeQuery, createCalendarRangeCache, readCalendarRanges } from './calendar-range.ts'
 import type { CalendarRangeSource } from './calendar-range.ts'
+import { createReportCache, reportQuery } from './reports.ts'
+import type { ReportSource } from './reports.ts'
+import { convertReport, readHouseholdUnits } from './units.ts'
 import type { RuntimeChanges } from './changes.ts'
 import type { createRuntimeCommands } from './commands.ts'
 import { createRuntimeProjection } from './snapshot.ts'
@@ -40,11 +44,12 @@ export type PictureSource = (integrationId: string, generation: string, key: str
 export function registerRuntimeRoutes(
   app: FastifyInstance, pool: Pool, origin: string, changes: RuntimeChanges, observations?: ObservationCache,
   commands?: ReturnType<typeof createRuntimeCommands>, pictures?: PictureSource, displayEvents?: DisplayEvents, history?: HistorySource,
-  calendarRange?: CalendarRangeSource,
+  calendarRange?: CalendarRangeSource, reports?: ReportSource,
 ) {
   const pictureCache = createPictureCache(undefined, (resourceId, reason) => app.log.warn({ resourceId, reason }, 'A picture could not be loaded'))
   const historyCache = createHistoryCache()
   const calendarCache = createCalendarRangeCache()
+  const reportCache = createReportCache()
   const projection = createRuntimeProjection(pool, observations, displayEvents)
   const socketCount = registerDisplayStream(app, pool, origin, projection, changes)
 
@@ -71,6 +76,11 @@ export function registerRuntimeRoutes(
     for (const name of capabilities) {
       if (!Object.hasOwn(registry, name)) continue
       reference = reportedPicture(registry[name]!.report, observations.read(integrationId, generation, resourceId, name, connected).value, v)
+      if (reference) break
+    }
+    // A widget's own report, made from its settings, names pictures too (HAK-723).
+    if (!reference) for (const { capability, value } of reportCache.of(resourceId)) {
+      reference = reportedPicture(registry[capability]?.report, value, v)
       if (reference) break
     }
     if (!reference) throw notFound()
@@ -182,6 +192,50 @@ export function registerRuntimeRoutes(
           WHERE binding.display_id = $2 AND binding.revision_id = $3 AND binding.resource_id = resource.id)
     `, [resourceId, session.displayId, session.activeRevisionId])
     return sendHistory(resourceId, request.query, source)
+  })
+
+  type ReportResource = PicturedResource & { servesPictures: boolean }
+  const reportResource = `
+    SELECT resource.external_key AS key, resource.capabilities, integration.id AS "integrationId", integration.connection_generation AS generation,
+      integration.status = 'ready' AS connected, ${servesPicturesSql} AS "servesPictures"
+    FROM haku_v1.resources AS resource
+    JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
+      AND integration.retired_at IS NULL AND integration.enabled
+    WHERE resource.id = $1 AND resource.retired_at IS NULL AND resource.enablement_id IS NOT NULL
+  `
+  /** The report a widget's settings call for, as its reader would get the resource's own (HAK-723), or null when that one serves. */
+  async function sendReport(resourceId: string, query: unknown, source: ReportResource | undefined, route: PictureRoute) {
+    const { capability, settings } = validate(reportQuery, query)
+    if (!source?.generation || !reports || !observations || !source.capabilities.includes(capability)) throw notFound()
+    const { generation, integrationId, key, connected, servesPictures } = source
+    const own = observations.read(integrationId, generation, resourceId, capability, connected)
+    const value = await reportCache.get(resourceId, capability, settings, `${generation} ${own.receivedAt}`,
+      () => reports(integrationId, generation, key, capability, settings))
+    if (!value) return { report: null }
+    const [registry, units] = await Promise.all([
+      Object.hasOwn(v2StandardCapabilities, capability) ? v2StandardCapabilities : readCapabilityRegistry(pool), readHouseholdUnits(pool)])
+    return { report: displayReport(registry[capability]?.report, convertReport(capability, value, units), resourceId, servesPictures, route) }
+  }
+  app.get('/api/v1/spaces/:spaceId/resource-report/:resourceId', async request => {
+    const actor = await requireSession(pool, request)
+    const { spaceId, resourceId } = validate(spaceResourceParams, request.params)
+    const source = await inV1Transaction(pool, async db => {
+      await requireSpaceAccess(db, actor.id, spaceId)
+      return (await db.query<ReportResource>(reportResource, [resourceId])).rows[0]
+    })
+    return sendReport(resourceId, request.query, source, spacePictureRoute(spaceId))
+  })
+  // A paired display may read the reports of a resource its active revision binds.
+  app.get('/api/v1/runtime/resource-report/:resourceId', async request => {
+    const session = await readDisplaySession(pool, request.cookies[displayCookie])
+    const { resourceId } = validate(resourceParams, request.params)
+    if (!session.activeRevisionId) throw notFound()
+    const { rows: [source] } = await pool.query<ReportResource>(`
+      ${reportResource}
+        AND EXISTS (SELECT 1 FROM haku_v1.display_revision_bindings AS binding
+          WHERE binding.display_id = $2 AND binding.revision_id = $3 AND binding.resource_id = resource.id)
+    `, [resourceId, session.displayId, session.activeRevisionId])
+    return sendReport(resourceId, request.query, source, displayPictureRoute)
   })
 
   type CalendarResource = { id: string; label: string; color: CalendarColor | null; key: string; integrationId: string; generation: string | null; holiday: boolean }

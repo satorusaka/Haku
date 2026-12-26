@@ -418,7 +418,8 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   const socketCount = registerRuntimeRoutes(app, pool, origin, changes, integrations?.observations, options.commands,
     integrations ? (...args) => integrations.picture(...args) : undefined, options.displayEvents,
     integrations ? (...args) => integrations.history(...args) : undefined,
-    integrations ? (...args) => integrations.calendarRange(...args) : undefined)
+    integrations ? (...args) => integrations.calendarRange(...args) : undefined,
+    integrations ? (...args) => integrations.report(...args) : undefined)
   registerOwnerDiagnostics(app, pool, options.serverVersion ?? 'dev', socketCount, options.integrations?.rejectedReports,
     () => options.displayEvents?.rotating ?? 0)
   registerAbout(app, pool, origin, { version: options.serverVersion ?? 'dev', commit: null, builtAt: null, ...options.serverBuild }, options.releaseCheck)

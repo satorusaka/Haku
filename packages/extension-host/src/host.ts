@@ -33,7 +33,7 @@ const startDeadlineMs = 10_000
 const keepSignedInMs = 6 * 3600_000
 /** Handlers that shape hundreds of items get more CPU time than the rest. */
 const cpuBudget: Partial<Record<RunnerHandler, 'catalogCpuMs' | 'resolveCpuMs'>> = {
-  catalog: 'catalogCpuMs', follow: 'catalogCpuMs', history: 'catalogCpuMs', calendar: 'catalogCpuMs', browse: 'catalogCpuMs', search: 'catalogCpuMs', check: 'catalogCpuMs', resolve: 'resolveCpuMs',
+  catalog: 'catalogCpuMs', follow: 'catalogCpuMs', history: 'catalogCpuMs', calendar: 'catalogCpuMs', report: 'catalogCpuMs', browse: 'catalogCpuMs', search: 'catalogCpuMs', check: 'catalogCpuMs', resolve: 'resolveCpuMs',
 }
 
 /** What a module says about its resources, not yet checked. */

@@ -42,6 +42,22 @@ export default widget('demo.reading', '1.0.0', 'Reading', [sensor], {
 
 A chart takes a number setting for a goal or a limit, and a choice setting for its period.
 
+## Settings your extension needs
+
+A report holds up to 64 KB, so a widget that filters or sorts a long list needs its extension to do it. Name those settings on the input:
+
+```ts
+const settings = {
+  sort: choiceSetting('Sort by', 'title', [{ value: 'title', label: 'Title' }, { value: 'added', label: 'Newest' }]),
+  unread: toggleSetting('Unread only', false),
+}
+const books = input('books', 'demo.books.v1', { settings: ['sort', 'unread'] })
+```
+
+The module's [`report`](../modules/capabilities.md#a-report-for-one-widget) then answers for this widget. Buttons still act on the resource the widget is bound to.
+
+An input can pass up to 16 text, number, toggle, choice and list settings, 4,096 characters in all. It must read one resource, and not history or a calendar. Complications can't pass any.
+
 ## Photos
 
 Haku plays the photos the Owner picks. A widget draws the current one, and can show where and when it was taken.

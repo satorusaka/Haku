@@ -30,7 +30,8 @@ import type { PendingSignIn } from './sign-in.ts'
 import { connectRuntimeModule, moduleProblem } from './runtime/session.ts'
 import type { RuntimeHistoryOutcome, RuntimeOptions, RuntimeStatus } from './runtime/session.ts'
 import { providerRegistry } from '@haku/contracts/widgets'
-import type { CivilRange, HistoryRequest } from '@haku/contracts/widgets'
+import type { CivilRange, HistoryRequest, WidgetReportSettings } from '@haku/contracts/widgets'
+import type { ReportOutcome } from '../runtime/reports.ts'
 import { createRuntimeStore } from './runtime/store.ts'
 import { createBroker } from '@haku/extension-host/broker'
 import type { OAuthState } from '@haku/extension-host/broker'
@@ -74,6 +75,8 @@ type Session = {
   history?: (key: string, request: HistoryRequest, zone: string, at?: number) => Promise<RuntimeHistoryOutcome>
   /** A calendar's events for exact civil dates, past ones too, from an extension runtime module (HAK-553). */
   calendarRange?: (key: string, range: CivilRange, maxItems: number, zone: string) => Promise<CalendarRangeOutcome>
+  /** One widget's own report, made from its settings, from an extension runtime module (HAK-723). */
+  report?: (key: string, capability: string, settings: WidgetReportSettings) => Promise<ReportOutcome | undefined>
   /** Photos an extension runtime module offers (HAK-542). */
   photos?: PhotoSourceSession
   /** An extension runtime module's own words for why it stopped (HAK-363). */
@@ -597,6 +600,15 @@ export function createIntegrationLifecycle(
       const connection = connected.get(id)
       if (!connection || connection.generation !== generation || closing.signal.aborted) return undefined
       return connection.session.history?.(key, request, zone, at)
+    },
+    /**
+     * The report one widget's settings call for (HAK-723). Its value is null when the resource's own report serves, and
+     * the answer undefined when the connection isn't live at this generation or its module failed.
+     */
+    async report(id: string, generation: string, key: string, capability: string, settings: WidgetReportSettings): Promise<ReportOutcome | undefined> {
+      const connection = connected.get(id)
+      if (!connection || connection.generation !== generation || closing.signal.aborted) return undefined
+      return connection.session.report ? connection.session.report(key, capability, settings) : { value: null }
     },
     /** A calendar resource's events for exact civil dates (HAK-322). Undefined when the connection can't answer. */
     async calendarRange(id: string, generation: string, key: string, range: CivilRange, maxItems: number, zone: string) {

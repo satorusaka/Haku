@@ -5,6 +5,10 @@
 ### What’s new
 
 - **A Test button that knows your service:** export `identify` to say what answers at an `address` setting, such as “Jellyfin 10.11.6”. Haku tells the Owner when it is something else.
+- **Settings that reach your module:** name a widget’s settings on its input, such as `input('books', 'demo.books.v1', { settings: ['sort'] })`, and export `report` to answer for that widget. Filters and sorting then cover lists too long for one report. Needs Haku 0.2.1.
+- **More room:** a release holds up to 24 widgets and 24 capabilities, up from 8, and a text setting up to 4,096 characters, up from 512.
+- **Optional keys:** the setting in `apiKey` may have `required: false`, for an extension that also works without a key.
+- **Quicker taps:** `ctx.resources.reload()` in `invoke` lists and reads at once. Elsewhere it still runs at most every 10 seconds.
 
 ## 0.6.0
 

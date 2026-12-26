@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { afterEach, test } from 'node:test'
-import { checkWidgetFormat, historyFreshUntil, isFormatMismatch, packagesOf, policiesFor, readCalendarRange, readHistory, registryOf, serverAsset, spacePaths, undrawnName, widgetResources, WidgetFormatMismatch } from '../src/widget-runtime.ts'
+import { checkWidgetFormat, historyFreshUntil, isFormatMismatch, packagesOf, policiesFor, readCalendarRange, readHistory, readWithSettings, registryOf, serverAsset, spacePaths, undrawnName, widgetResources, WidgetFormatMismatch } from '../src/widget-runtime.ts'
 
 const builtins = JSON.parse(readFileSync(new URL('../../../apps/server/src/v1/modules/widgets/builtins.json', import.meta.url), 'utf8'))
 const builtin = key => builtins.find(item => item.key === key)
@@ -122,4 +122,28 @@ test('a widget left out of the packages keeps a name: the household\'s, else its
   assert.equal(undrawnName(definitions, { definitionId: 'seerr.recent', settings: { label: ' Films ' } }), 'Films')
   assert.equal(undrawnName(definitions, { definitionId: 'seerr.recent', settings: { label: ' ' } }), 'Recent requests')
   assert.equal(undrawnName(definitions, { definitionId: 'gone', settings: {} }), 'Widget')
+})
+
+test('an input that passes settings shows the report made for them, as fresh as its resource, with its controls (HAK-723)', async () => {
+  const list = { formatVersion: 1, kind: 'widget', key: 'test.list', release: '1.0.0', title: 'List', layouts: [],
+    settings: { sort: { kind: 'choice', label: 'Sort', default: 'title', options: [{ value: 'title', label: 'Title' }, { value: 'new', label: 'New' }] }, name: { kind: 'text', label: 'Name', default: '' } },
+    inputs: { list: { capability: 'light.power.v1', settings: ['sort'] } } }
+  const state = availability => ({ instanceId: 'a', availableActions: [{ inputKey: 'list', action: 'setPower' }],
+    inputs: { list: { availability, value: availability === 'unavailable' ? null : { isOn: false }, receivedAt: '2026-12-27T01:00:00.000Z' } } })
+  const shown = (availability, read) => { const { list: { report, availability: now } } = widgetResources(list, state(availability), { list: 'r1' }, { list: read }); return [now, report] }
+  assert.deepEqual(shown('ready'), ['loading', null], 'the resource’s own report would be the wrong one')
+  globalThis.fetch = respond({ report: { isOn: true } })
+  const read = await readWithSettings(spacePaths('s1'), list, 'list', 'r1', { name: 'Mine' })
+  const url = new URL(respond.last.url, 'https://haku.test')
+  assert.equal(url.pathname, '/api/v1/spaces/s1/resource-report/r1')
+  assert.deepEqual(Object.fromEntries(url.searchParams), { capability: 'light.power.v1', settings: '{"sort":"title"}' })
+  assert.deepEqual(shown('ready', read), ['ready', { isOn: true }])
+  assert.deepEqual(shown('stale', read), ['stale', { isOn: true }])
+  assert.deepEqual(shown('unavailable', read), ['unavailable', null])
+  assert.deepEqual(widgetResources(list, state('ready'), { list: 'r1' }, { list: read }).list.actions, ['setPower'])
+  // The module leaves it to the resource's own report.
+  globalThis.fetch = respond({ report: null })
+  assert.deepEqual(shown('ready', await readWithSettings(spacePaths('s1'), list, 'list', 'r1', {})), ['ready', { isOn: false }])
+  globalThis.fetch = respond({}, 503)
+  assert.deepEqual(shown('ready', await readWithSettings(spacePaths('s1'), list, 'list', 'r1', {})), ['unavailable', null])
 })

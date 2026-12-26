@@ -4,8 +4,8 @@ import { dirname, resolve } from 'node:path'
 import { readAddresses } from '@haku/contracts'
 import type { PhotoImage, PhotoPick, V2CapabilityContract } from '@haku/contracts'
 import { standardRegistry } from '@haku/contracts/widgets'
-import type { CalendarRangeReport, HistoryReport, HistoryRequest } from '@haku/contracts/widgets'
-import { askAddressCheck, askCalendar, askHistory, askIdentity, askSignInCode, askSignInToken, checkCatalog, checkReports } from '@haku/extension-host/check'
+import type { CalendarRangeReport, HistoryReport, HistoryRequest, WidgetReportSettings } from '@haku/contracts/widgets'
+import { askAddressCheck, askCalendar, askHistory, askIdentity, askReport, askSignInCode, askSignInToken, checkCatalog, checkReports } from '@haku/extension-host/check'
 import type { Checked } from '@haku/extension-host/check'
 import { eventsForCall } from '@haku/extension-host/connections'
 import type { ConnectionEvent } from '@haku/extension-host/connections'
@@ -290,6 +290,17 @@ export async function startModule(options: StartModuleOptions = {}) {
       if (answer.error !== undefined) throw new ModuleError(`calendar: ${answer.error}`, answer.keyRejected)
       if (!answer.report) throw new ModuleError(`calendar: ${answer.issue!.code}${answer.issue!.path && ` at ${answer.issue!.path}`}: ${answer.issue!.message}`)
       return answer.report
+    },
+    /**
+     * Asks for the report one widget's `settings` call for. Null when the module leaves it to the resource's own report,
+     * as one without a `report` handler does; throws when Haku would refuse it.
+     */
+    async report(key: string, capability: string, settings: WidgetReportSettings = {}): Promise<Record<string, unknown> | null> {
+      const answer = await askReport(runner, { key, capability, settings }, contracts.get(capability))
+      calls.push({ handler: 'report', cpuMs: answer.cpuMs, wallMs: answer.wallMs })
+      if (answer.error !== undefined) throw new ModuleError(`report: ${answer.error}`, answer.keyRejected)
+      if (answer.problem !== undefined) throw new ModuleError(`report: Haku would refuse ${key}: ${answer.problem}`)
+      return answer.value ?? null
     },
     /** Asks for a resource's history. Null when it has none; throws when Haku would refuse the report. */
     async history(key: string, request: HistoryRequest): Promise<HistoryReport | null> {

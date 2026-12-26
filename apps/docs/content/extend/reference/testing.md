@@ -40,6 +40,7 @@ Builds the module and starts it in the sandbox Haku uses, with the same checks a
 | `signIn` | `{ start: () => Promise<SignInCode>; poll: (state: unknown) => Promise<{ token: string } \| 'waiting' \| 'denied' \| 'expired'>; end(): Promise<void> }` | The steps of a sign-in with `flow: 'module'`: `start`, `poll` and `end` |
 | `photos` |  | What the module offers with `runtime.photos`: `browse`, `search`, `resolve` and `fetch` |
 | `calendar(key: string, start: string, end: string, maxItems?: number)` |  | Asks for a calendar's events between two dates, the end exclusive. Throws when Haku would refuse the answer |
+| `report(key: string, capability: string, settings?: { [x: string]: string | number | boolean | string[] | null })` |  | Asks for the report one widget's `settings` call for. Null when the module leaves it to the resource's own report, as one without a `report` handler does; throws when Haku would refuse it |
 | `history(key: string, request: HistoryRequest)` |  | Asks for a resource's history. Null when it has none; throws when Haku would refuse the report |
 | `requests` | `ModuleRequest[]` | Every request that passed Haku's checks, oldest first, with secrets filled in |
 | `refused` | `{ [x: string]: number }` | What Haku refused to send, by host |
