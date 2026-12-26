@@ -46,7 +46,7 @@ export default widget('demo.tasks', '1.0.0', 'Tasks', [calendar], {
 | `days` | Only the next few days |
 | `empty` | Shown when there are no rows |
 | `remainder` | Draws the line for the rows that don't fit, in place of "2 more". `false` leaves it out |
-| `overflow` | `'scroll'` loops the rows that don't fit. `'page'` adds arrows |
+| `overflow` | `'scroll'` loops the rows that don't fit, from the top each time the page is shown. `'page'` adds arrows |
 
 ## What doesn't fit
 

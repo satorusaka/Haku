@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { referenceProfile, type V1Configuration } from "@haku/contracts"
 import { editorSample } from "./sample"
-import { addFullPage, addPage, copyPageInto, holdsWidgets, removePage, widgetPageFor, type EditorPage } from "./model"
+import { addFullPage, addPage, copyPageInto, holdsWidgets, openingViewport, PAGE_BEZEL_SIZE, pageOrigins, pageTopInset, removePage, widgetPageFor, type EditorPage } from "./model"
 
 describe("copying a page to another display", () => {
   it("gives the copy new ids, keeps bindings and settings, and appends it to the destination", () => {
@@ -148,5 +148,43 @@ describe("where new widgets go", () => {
     const { configuration } = editorSample()
     const only = addFullPage({ ...configuration, pages: [], pageOrder: [], homePageId: null }, "clock", "Clock", widget("a"))
     expect(widgetPageFor(only, "clock")).toBeUndefined()
+  })
+})
+
+describe("where the editor opens", () => {
+  const source = editorSample().configuration
+  const profile = source.profiles.landscape!
+  const canvas = { width: 1140, height: 844 }
+  /** A page's bezel on the canvas, in screen pixels. */
+  const bezelOf = (configuration: V1Configuration, screen: typeof profile, id: string, view: { x: number; y: number; zoom: number }) => {
+    const origin = pageOrigins(configuration, screen).get(id)!
+    const left = view.x + (origin.x - PAGE_BEZEL_SIZE) * view.zoom
+    const top = view.y + (origin.y - PAGE_BEZEL_SIZE) * view.zoom
+    return { left, top, right: left + (screen.widthCssPx + 2 * PAGE_BEZEL_SIZE) * view.zoom, bottom: top + (screen.heightCssPx + 2 * PAGE_BEZEL_SIZE) * view.zoom }
+  }
+
+  it("fits the whole of Home, wherever it is in the page order", () => {
+    const home = source.pages[1]!.id
+    const configuration = { ...source, homePageId: home }
+    for (const screen of [{ ...profile, widthCssPx: 1920, heightCssPx: 1080 }, { ...profile, widthCssPx: 800, heightCssPx: 1280 }]) {
+      const view = openingViewport(configuration, screen, canvas, 80)
+      const box = bezelOf(configuration, screen, home, view)
+      expect(view.zoom).toBeLessThan(1)
+      expect((box.left + box.right) / 2).toBeCloseTo(canvas.width / 2)
+      expect(box.left).toBeGreaterThan(0)
+      expect(box.top).toBeGreaterThanOrEqual(pageTopInset(80) - 0.001)
+      expect(box.bottom).toBeLessThanOrEqual(canvas.height - 78 + 0.001)
+    }
+  })
+
+  it("never enlarges a small screen past 100%", () => {
+    expect(openingViewport(source, { ...profile, widthCssPx: 480, heightCssPx: 320 }, canvas, 80).zoom).toBe(1)
+  })
+
+  it("opens on another page when asked, and copes without a Home", () => {
+    const other = source.pages[1]!.id
+    const box = bezelOf(source, profile, other, openingViewport(source, profile, canvas, 80, other))
+    expect((box.left + box.right) / 2).toBeCloseTo(canvas.width / 2)
+    expect(openingViewport({ ...source, pages: [], pageOrder: [], homePageId: null }, profile, canvas, 80).zoom).toBeGreaterThan(0)
   })
 })

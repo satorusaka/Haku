@@ -2,7 +2,7 @@ import { widgetFootprintCovers } from "@haku/contracts/widgets"
 import { ReactFlow, useReactFlow, useViewportStore, useViewport, type Node, type NodeProps, type NodeChangeset, type OnNodeDrag, type Viewport } from "@xyflow/react"
 import { defaultDisplayStyle, DisplaySurface, PagePhotoContext, referenceCellPitch, useBackdropTone, squircleCornerBoost, supportsSquircleCorners, type DisplayStyle } from "@haku/renderer-react"
 import { gridPitch, gridRect, gridMetrics, pageProfile, type GridProfile, type Orientation, type V1Background, type V1Configuration } from "@haku/contracts"
-import { cloneElement, createContext, Fragment, memo, useContext, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
+import { cloneElement, createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
 import type React from "react"
 import type { IconSvgElement } from "@hugeicons/react"
 import { Add01Icon, GridViewIcon, PencilEdit02Icon, ZoomInIcon, ZoomOutIcon, ZoomSquareIcon } from "@hugeicons/core-free-icons"
@@ -18,7 +18,7 @@ import { orderedPages } from "@/features/displays/page-order"
 import { backgroundImageUrl } from "@/api/client"
 import { useBackgroundPhoto } from "@/features/backgrounds/photo-data"
 import { DisplayBezel } from "@/components/haku/display-bezel"
-import { defaultViewport, PAGE_BEZEL_SIZE, pageLabelSpace, pageOrigins, pageStyle, pageTop, pageTopInset, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
+import { fitBottomInset, fitSideShare, minCanvasZoom, openingViewport, PAGE_BEZEL_SIZE, pageLabelSpace, pageOrigins, pageStyle, pageTop, pageTopInset, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
 import { findPlacement, findWidget, parkedFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
 import { showsBackground, StillWidgets } from "@haku/renderer-react/widgets"
@@ -32,7 +32,8 @@ const fitDuration = 200
 const revealDuration = 300
 
 function fitPadding(chrome: number) {
-  return { top: `${pageTopInset(chrome)}px`, left: "9%", right: "9%", bottom: "78px" } as const
+  const side = `${fitSideShare * 100}%` as const
+  return { top: `${pageTopInset(chrome)}px`, left: side, right: side, bottom: `${fitBottomInset}px` } as const
 }
 
 function keepPageLabelVisible(previous: Viewport, next: Viewport, chrome: number) {
@@ -445,7 +446,7 @@ function DropFrame({ data }: NodeProps<DropNode>) {
 const nodeTypes = { page: PageFrame, widget: WidgetFrame, drop: DropFrame }
 
 export function EditorCanvas({ configuration, orientation, selected, focusPage, focusWidget, onSelect, onAddWidget, actions, pageMenu, widgetMenu, canvasMenu = [], toolbar,
-  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, catalog, readOnly = false, chrome = 0, displayStyle, opensFitted = false, displayBackground = null, onRenamePage, editName }: {
+  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, catalog, readOnly = false, chrome = 0, displayStyle, displayBackground = null, onRenamePage, editName }: {
   /** Renames a page from the name field above it; absent when read-only. */
   onRenamePage?: (id: string, name: string) => void
   /** A page whose name field should take focus; `token` changes for each request. */
@@ -453,7 +454,6 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
   /** The display's settings as a style, so pages preview as they will look; omitted in fixtures. */
   displayStyle?: Omit<DisplayStyle, "cellPitch">
   /** Opens with whole pages in view instead of at 100%. */
-  opensFitted?: boolean
   /** The display-wide background from the display's settings, behind pages without their own. */
   displayBackground?: V1Background | null
   configuration: V1Configuration
@@ -487,6 +487,11 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
   const canvas = useRef<HTMLDivElement>(null)
   const dots = useRef<HTMLDivElement>(null)
   const zoom = useCanvasZoom(chrome)
+  // The canvas is measured before it first draws, and again for each orientation, so it opens on its page without a jump.
+  const [opening, setOpening] = useState<{ orientation: Orientation; width: number; height: number }>()
+  useLayoutEffect(() => {
+    if (canvas.current) setOpening({ orientation, width: canvas.current.clientWidth, height: canvas.current.clientHeight })
+  }, [orientation])
   const gestureViewport = useRef<Viewport | null>(null)
   const dragOrigin = useRef<{ pointer: Point; nodes: Map<string, Point> } | null>(null)
   const [transient, setTransient] = useState<Record<string, Point>>({})
@@ -751,12 +756,9 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
   return <NodeMenu label="Canvas actions" entries={menu}
     trigger={<div ref={canvas} className="absolute inset-0 focus-visible:outline focus-visible:outline-ring" tabIndex={0} data-editor-canvas aria-label="Editor canvas" onPointerDownCapture={recordPointerDown} />}>
     <WorkspaceDots ref={dots} />
-    <SettledZoom><ReactFlow key={orientation} nodes={nodes} edges={[]} nodeTypes={nodeTypes}
-      defaultViewport={defaultViewport(chrome)} minZoom={0.15} maxZoom={2}
-      onInit={instance => {
-        styleViewport(instance.getViewport())
-        if (opensFitted) void instance.fitView({ padding: fitPadding(chrome), maxZoom: 1 })
-      }} onMove={(_event, viewport) => styleViewport(viewport)}
+    {opening?.orientation === orientation && profile && <SettledZoom><ReactFlow key={orientation} nodes={nodes} edges={[]} nodeTypes={nodeTypes}
+      defaultViewport={openingViewport(configuration, profile, opening, chrome, selected)} minZoom={minCanvasZoom} maxZoom={2}
+      onInit={instance => styleViewport(instance.getViewport())} onMove={(_event, viewport) => styleViewport(viewport)}
       onMoveStart={(event, viewport) => { if (event) gestureViewport.current = viewport }}
       onMoveEnd={(event, viewport) => {
         const previous = gestureViewport.current
@@ -786,7 +788,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
       nodesConnectable={false} edgesFocusable={false} deleteKeyCode={null} disableKeyboardA11y
       // Dragging empty canvas pans; Shift-drag draws a selection box and Shift-click adds to the selection.
       panOnScroll panOnDrag zoomOnScroll={false} zoomActivationKeyCode={["Meta", "Control"]}
-      selectionKeyCode={readOnly ? null : "Shift"} multiSelectionKeyCode="Shift" onPaneClick={() => { onSelect(undefined); onSelectWidgets([]) }} proOptions={{ hideAttribution: true }} /></SettledZoom>
+      selectionKeyCode={readOnly ? null : "Shift"} multiSelectionKeyCode="Shift" onPaneClick={() => { onSelect(undefined); onSelectWidgets([]) }} proOptions={{ hideAttribution: true }} /></SettledZoom>}
     {/* The floating tools keep the browser's own menu rather than the canvas's. */}
     <div className="contents" onContextMenu={event => event.stopPropagation()}>{toolbar}</div>
   </NodeMenu>
@@ -803,7 +805,7 @@ function useCanvasZoom(chrome: number) {
     if (!surface) return
     const { width, height } = surface.getBoundingClientRect()
     const viewport = pending.current ?? flow.getViewport()
-    const target = Math.min(2, Math.max(0.15, next(viewport.zoom)))
+    const target = Math.min(2, Math.max(minCanvasZoom, next(viewport.zoom)))
     const centre = { x: (width / 2 - viewport.x) / viewport.zoom, y: (height / 2 - viewport.y) / viewport.zoom }
     const end = { x: width / 2 - centre.x * target, y: height / 2 - centre.y * target, zoom: target }
     const settled = keepPageLabelVisible(viewport, end, chrome)

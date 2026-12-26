@@ -5,11 +5,16 @@
 ### What’s new
 
 - **Test an address:** Test now checks that the service itself answers, such as Home Assistant or Immich, and says what is wrong when it doesn’t. Other extensions do this once they are updated.
+- **Discover:** Install now opens right there, so you can keep browsing. Clicking anywhere beside an extension’s widgets opens its page.
+- **Duet clock:** a 4×2 size, with the two dials side by side.
 - **Photos widget:** turn on **Widget label** to show the widget’s label on the photo.
 
 ### Fixes
 
+- **Displays:** long titles and lists that scroll by themselves now start from the beginning when you change to their page, instead of part of the way through.
 - **Editor:** Size, Zoom and Layouts are no longer cut off in the side panel of a display with two layouts.
+- **Editor:** opens with the whole Home page in view, instead of the first page at 100%.
+- **Editor:** a widget with nothing to choose from yet links to the page that sets up its integration.
 
 ## 0.2.0
 
