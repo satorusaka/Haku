@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
+import { Fact, Facts, SideSection } from "@/features/integrations/side-section"
 import { PageName } from "@/features/studio-shell"
 import { cn } from "@/lib/utils"
 import { useMediaQuery } from "@/shell/use-media-query"
@@ -269,21 +270,13 @@ const Heading = ({ title, detail, children }: { title: string; detail?: string |
     {children && <span className="ms-auto flex gap-1">{children}</span>}
   </div>
 
-const Side = ({ title, children }: { title: string; children: ReactNode }) =>
-  <section aria-label={title} className="border-b border-haku-divider-subtle px-4 py-6 last:border-b-0 sm:px-6">
-    <h2 className="mb-3 text-sm font-medium">{title}</h2>{children}
-  </section>
-
-const Fact = ({ label, mono, children }: { label: string; mono?: boolean; children: ReactNode }) =>
-  <><dt className="text-haku-secondary">{label}</dt><dd className={cn("min-w-0 wrap-anywhere", mono && "font-mono text-xs leading-5")}>{children}</dd></>
-
 function UsedOn({ extension }: { extension: InstalledExtension }) {
   const impact = useExtensionImpact(extension.id)
   const names = useDisplayNames(impact.data?.displayIds)
-  return <Side title="Used on">
+  return <SideSection title="Used on">
     {names.length ? <ul className="grid gap-2.5 text-sm">{names.map((name, index) => <li key={index} className="truncate">{name}</li>)}</ul>
       : <p className="text-sm text-haku-secondary">{impact.isPending ? "Checking…" : impact.isError ? "Couldn’t check displays." : "No published displays"}</p>}
-  </Side>
+  </SideSection>
 }
 
 /** What's new, what it can reach and its connections, with its rule, displays and release beside them. */
@@ -319,12 +312,12 @@ function Overview({ view, repository, releases, installed, rollback, onReleases,
     </div>
     <aside className="max-lg:border-t max-lg:border-haku-divider-subtle">
       {installed && <>
-        {testBuild ? <Side title="Published version"><PublishedVersion extension={installed} onDone={onDone} /></Side>
-          : <Side title="Updates"><UpdateRule extension={installed} /></Side>}
+        {testBuild ? <SideSection title="Published version"><PublishedVersion extension={installed} onDone={onDone} /></SideSection>
+          : <UpdateRule extension={installed} />}
         <UsedOn extension={installed} />
       </>}
-      <Side title={testBuild ? "Test build" : installed ? "Installed release" : "Release"}>
-        <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-y-2.5 text-sm">
+      <SideSection title={testBuild ? "Test build" : installed ? "Installed release" : "Release"}>
+        <Facts>
           <Fact label="Version">{view.version}</Fact>
           {!testBuild && release?.publishedAt && <Fact label="Released">{releaseDate.format(new Date(release.publishedAt))}</Fact>}
           <Fact label="Contains">{contentsLabel(view.widgetCount, Boolean(view.manifest.runtime))}</Fact>
@@ -337,8 +330,8 @@ function Overview({ view, repository, releases, installed, rollback, onReleases,
           {!testBuild && rollback && <Fact label="Rollback">{rollback} kept</Fact>}
           <Fact label="Digest" mono>{shortDigest(view.digest)}</Fact>
           {view.commit && <Fact label="Commit" mono>{view.commit.slice(0, 7)}</Fact>}
-        </dl>
-      </Side>
+        </Facts>
+      </SideSection>
     </aside>
   </div>
 }
