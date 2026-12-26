@@ -6,6 +6,10 @@
 
 - **Duet clock:** a 4×2 size, with the two dials side by side.
 
+### Fixes
+
+- **Editor:** Size, Zoom and Layouts are no longer cut off in the side panel of a display with two layouts.
+
 ## 0.2.0
 
 Extensions have a new look, and show what an update brings before you install it.
