@@ -24,6 +24,8 @@ export const v1DisplaySummarySchema = z.object({
   id, spaceId: id, name, activeRevisionId: id.nullable(), lastSeenAt: date.nullable(), archived: z.boolean(),
   publishedAt: date.nullable().optional(), profile: gridProfileSchema.nullable().optional(),
   publishedControlCount: z.int().nonnegative().optional(),
+  /** Widgets a refit left without a place, until someone moves, places or removes them. */
+  widgetsToPlace: z.int().nonnegative().optional(),
 })
 export const v1DisplayPageSchema = page(v1DisplaySummarySchema)
 export const v1DisplayDraftSchema = z.object({

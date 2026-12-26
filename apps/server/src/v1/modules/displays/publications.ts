@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
-import { v1ConfigurationSchema, v1PublicationIssues, withBuiltInCovers, withoutRemovedWidgets } from '@haku/contracts'
+import { v1ConfigurationSchema, v1PublicationIssues, withBuiltInCovers, withoutRemovedWidgets, withoutWorkBoard } from '@haku/contracts'
 import type { V1Configuration, V1DraftParking } from '@haku/contracts'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
@@ -50,7 +50,8 @@ export async function publishDisplay(
   // Authorize and read the candidate before opening the transaction that locks definitions before the Space.
   const draft = await inV1Transaction(pool, db => readDraft(db, accountId, displayId))
   checkPublicationVersion(draft.activeRevisionId, draft.version, expectedRevisionId, expectedVersion)
-  const configuration = await withoutRetiredWidgets(pool, v1ConfigurationSchema.parse(draft.configuration))
+  // Widgets on the work board stay in the draft: nothing about them is checked or published (HAK-730).
+  const configuration = withoutWorkBoard(await withoutRetiredWidgets(pool, v1ConfigurationSchema.parse(draft.configuration)))
   const issues = v1PublicationIssues(configuration, true)
   // A background image must still exist; the draft keeps it from being deleted, but it may predate an upload's removal.
   const missing = new Set(await missingImages(pool, configurationImages(configuration)))

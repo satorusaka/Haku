@@ -43,13 +43,13 @@ cellWidth  = (viewportWidth  - 2 × horizontalPadding - (columns - 1) × horizon
 cellHeight = (viewportHeight - 2 × verticalPadding   - (rows    - 1) × verticalGap) / rows
 ```
 
-When a viewport differs slightly from calibration, preserve its placements, allow uniform scaling as a fallback, and flag the need for recalibration. The scale tolerance and treatment of larger mismatches remain open. Every page has a layout for each orientation the display enables. A display usually has one; calibrating a screen of the other shape switches it unless the person keeps both, and Studio can remove or add a layout. Scaling also scales touch targets and may introduce blur.
+When a viewport differs slightly from calibration, preserve its placements, allow uniform scaling as a fallback, and flag the need for recalibration. The scale tolerance and treatment of larger mismatches remain open. Every page has a layout for each orientation the display enables. A display usually has one; calibrating a screen of the other shape switches it unless the person keeps both, and Studio can remove or add a layout. Calibrating refits the published pages and the draft separately and puts the refitted published pages live at once. Scaling also scales touch targets and may introduce blur.
 
 ## Placement and orientation
 
 Users place components manually on snapped grid cells. Empty cells persist and removing a component leaves its neighbors in place. Check grid bounds, overlap, supported footprints, minimum usable size, and presentation compatibility for both editor changes and stored layouts. Examples of candidate footprints are 1×1, 2×1, 2×2, 4×2, 4×4, and 6×4. Explicit swapping or arranging commands remain proposals.
 
-Under [ADR-019](../decisions/ADR-019-display-level-orientation.md), the display profile sets which orientations a display supports, and every page has a layout for each of them. A 10×6 landscape placement can have a 6×10 portrait counterpart for the same instances. Enabling a second orientation generates a draft layout for every page. Invalid or missing placements appear as **Unplaced** in the editor, where they can be parked anywhere on the canvas, and block publication until resolved. Configuration and bindings stay shared. The display uses the layout that matches its viewport, without automatic reflow.
+Under [ADR-019](../decisions/ADR-019-display-level-orientation.md), the display profile sets which orientations a display supports, and every page has a layout for each of them. A 10×6 landscape placement can have a 6×10 portrait counterpart for the same instances. Enabling a second orientation generates a draft layout for every page. Widgets without a place in it are unplaced: they can be parked anywhere on the canvas, outside the pages. A widget placed in no layout is on the **work board**, stays in the draft and is left out of publishing. Configuration and bindings stay shared. The display uses the layout that matches its viewport, without automatic reflow.
 
 ## Page layout families
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { withProfile, type FieldIssue } from "@haku/contracts"
+import { leftOutWidgets, refitParking, withoutWorkBoard, type FieldIssue } from "@haku/contracts"
 import { Link, useBeforeUnload, useBlocker, useHref, useNavigate, useParams } from "react-router"
 import { ArrowLeft02Icon as ArrowLeftIcon, ReloadIcon as ArrowsClockwiseIcon, Upload04Icon as UploadSimpleIcon } from "@hugeicons/core-free-icons"
 import { RequestError } from "@haku/browser"
@@ -161,25 +161,26 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
       const recalibrated = next.version === base.version ? null : recalibration(base.document.configuration, next.configuration, sameConfiguration)
       if (!current.dirty) {
         void reload().then(() => {
-          if (recalibrated) announce(recalibrated)
-          if (elsewhere) toastManager.add({ type: "info", title: "Published elsewhere", description: "Draft reloaded." })
+          // Calibrating refits the published pages too, so it moves both the draft and the revision (HAK-731).
+          if (recalibrated) announce({ ...recalibrated, live: elsewhere })
+          else if (elsewhere) toastManager.add({ type: "info", title: "Published elsewhere", description: "Draft reloaded." })
         })
         return
       }
-      if (elsewhere) {
-        setPublishedElsewhere(next.version === base.version || recalibrated ? "kept" : "stale")
+      if (elsewhere && !recalibrated) {
+        setPublishedElsewhere(next.version === base.version ? "kept" : "stale")
         // Only the publication moved: these edits still save over the same draft, and publish over the new revision.
         if (next.version === base.version) setSaved({ ...base, revision: next.activeRevisionId })
       }
       if (!recalibrated) return
       // Unsaved edits move onto the new grid; the server's draft becomes the base they'll be saved over.
       const local = store.getState().draft
-      const rebased = withProfile(local.configuration, recalibrated.orientation, recalibrated.profile)
+      const rebased = recalibrated.refit(local.configuration)
       const serverDocument = fromServer(next)
-      store.getState().reset({ ...local, configuration: rebased.configuration })
+      store.getState().reset({ configuration: rebased.configuration, parking: refitParking(local.parking, rebased) })
       setSaved({ document: serverDocument, version: next.version, revision: next.activeRevisionId })
       queryClient.setQueryData(keys.draft(displayId), next)
-      announce({ ...recalibrated, unplaced: rebased.unplaced }, true)
+      announce({ ...recalibrated, unplaced: leftOutWidgets(rebased.leftOut), live: elsewhere }, true)
     }, () => undefined)
   }
   const checkLatest = useRef(checkDraft)
@@ -194,10 +195,10 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
     const timer = window.setInterval(() => checkLatest.current(), waitingForScreen ? 3000 : fallbackPollMs)
     return () => window.clearInterval(timer)
   }, [displayId, unsupported, waitingForScreen])
-  function announce(change: { orientation: "landscape" | "portrait"; profile: { cols: number; rows: number }; unplaced: number }, kept = false) {
+  function announce(change: { orientation: "landscape" | "portrait"; profile: { cols: number; rows: number }; unplaced: number; live: boolean }, kept = false) {
     const parts = [`The ${change.orientation} grid is now ${change.profile.cols} × ${change.profile.rows}.`,
-      change.unplaced ? `${change.unplaced} ${change.unplaced === 1 ? "widget is" : "widgets are"} in Unplaced.` : "",
-      kept ? "Your unsaved changes were kept." : "", "Publish to show it on the display."]
+      change.unplaced ? `${change.unplaced} ${change.unplaced === 1 ? "widget needs" : "widgets need"} a place.` : "",
+      kept ? "Your unsaved changes were kept." : "", change.live ? "" : "Publish to show it on the display."]
     toastManager.add({ type: "info", title: "Display recalibrated", description: parts.filter(Boolean).join(" ") })
   }
 
@@ -286,7 +287,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
       const current = await studioApi.display(displayId)
       if (current.activeRevisionId && current.activeRevisionId !== attempt.expectedRevision) {
         const revision = await studioApi.revision(displayId, current.activeRevisionId)
-        if (sameConfiguration(revision.configuration, attempt.document.configuration)) {
+        if (sameConfiguration(revision.configuration, withoutWorkBoard(attempt.document.configuration))) {
           markPublished(revision)
           return
         }

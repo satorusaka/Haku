@@ -3,7 +3,7 @@ import { ParentCrumb } from "@/components/haku/parent-crumb"
 import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { Fragment, useEffect, useState, type KeyboardEvent, type FormEvent, type ReactNode } from "react"
 import { ReactFlowProvider } from "@xyflow/react"
-import { pageProfile, type Orientation, type V1Configuration } from "@haku/contracts"
+import { pageProfile, refitParking, withoutWorkBoard, type LeftOut, type Orientation, type V1Configuration } from "@haku/contracts"
 import { useStore } from "zustand"
 import { loadIconCatalog } from "./settings/icon-catalog"
 import { Add01Icon, ArrowLeft02Icon, ArrowMoveUpRightIcon, ArrowRight01Icon, ArrowRight02Icon, ClipboardPasteIcon, Copy01Icon, Copy02Icon, DashboardSquareRemoveIcon, DashboardSquareAddIcon, Delete02Icon, Home01Icon, Layers01Icon, MagicWand01Icon, PencilEdit02Icon, Redo02Icon, Settings02Icon, Undo02Icon } from "@hugeicons/core-free-icons"
@@ -43,7 +43,7 @@ import { PhonePreview } from "./phone-preview"
 
 const orientations = ["landscape", "portrait"] as const
 
-/** Why Auto arrange left widgets in Unplaced, for its toast. */
+/** Why Auto arrange left widgets on the work board, for its toast. */
 function arrangeLeftReason(left: ArrangeLeft[]) {
   const count = (reason: ArrangeLeft["reason"]) => left.filter(item => item.reason === reason).length
   const them = (n: number) => n === 1 ? "1 widget" : `${n} widgets`
@@ -120,8 +120,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     const placed = new Set(page.layouts[orientation]?.placements.map(item => item.instanceId))
     return total + page.widgets.filter(widget => !placed.has(widget.id)).length
   }, 0)
-  // Widgets not ready to publish: an input still needs a resource.
-  const unready = readOnly ? [] : pages.flatMap(page => page.widgets.filter(widget => needsSetup(widget, catalog.get(widget.definitionId), resources, presentedInput(page, widget, catalog.get(widget.definitionId)))))
+  // Widgets not ready to publish: an input still needs a resource. Those on the work board aren't published.
+  const unready = readOnly ? [] : orderedPages(withoutWorkBoard(configuration)).flatMap(page => page.widgets.filter(widget => needsSetup(widget, catalog.get(widget.definitionId), resources, presentedInput(page, widget, catalog.get(widget.definitionId)))))
   const sizeOf = (widget: DraftWidget, direction: Orientation) => unplacedSize(catalog, draft.parking, direction, widget)
 
   function selectPage(id?: string) {
@@ -136,7 +136,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     setFocusPage({ id })
   }
 
-  /** Adds widgets to a page, each in its first free spot; any that don't fit land in Unplaced. */
+  /** Adds widgets to a page, each in its first free spot; any that don't fit land on the work board. */
   function addWidgets(widgets: DraftWidget[], pageId = selected?.id ?? pages[0]?.id, preferred: Partial<Record<Orientation, Footprint>> = {}) {
     if (!pageId || !widgets.length) return
     let next = draft
@@ -148,7 +148,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     setPicker(false)
   }
 
-  /** Adds the picker's choices, each at the size picked in both orientations; one with no room goes to Unplaced at that size. */
+  /** Adds the picker's choices, each at the size picked in both orientations; one with no room goes to the work board at that size. */
   /** A new grid page's name: the next free "Page n". */
   function newPageName() {
     const names = new Set(configuration.pages.map(page => page.name))
@@ -224,7 +224,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     toastManager.add({ type: "info", title: widgets.length === 1 ? "Widget copied" : `${widgets.length} widgets copied` })
   }
 
-  /** Pastes the copied widgets onto a page, at their copied sizes; one with no room goes to Unplaced. */
+  /** Pastes the copied widgets onto a page, at their copied sizes; one with no room goes to the work board. */
   function paste(pageId = widgetTarget?.id) {
     if (!pageId || !copied.length || full) return
     const usable = copied.filter(item => catalog.has(item.widget.definitionId))
@@ -299,8 +299,9 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     }))
   }
 
-  const change = (next: V1Configuration) => {
-    if (next !== configuration) commit({ ...draft, configuration: next })
+  const change = (next: V1Configuration, leftOut: LeftOut[] = []) => {
+    if (next === configuration) return
+    commit({ configuration: next, parking: leftOut.length ? refitParking(draft.parking, { configuration: next, leftOut }) : draft.parking })
   }
   /** Undo and Redo, first in every right-click menu; the next entry starts after a separator. */
   const history: EditorMenuEntry[] = readOnly ? [] : [
@@ -328,7 +329,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     { label: "Delete page", icon: Delete02Icon, destructive: true, separatorBefore: true, disabled: rotationCount < 2,
       onSelect: () => deletePage(page) },
   ]
-  /** Deletes a page; its Unplaced widgets stay where they are drawn, on the page that takes its place. */
+  /** Deletes a page; its unplaced widgets stay where they are drawn, on the page that takes its place. */
   function deletePage(page: EditorPage) {
     const spots = orientations.filter(direction => configuration.profiles[direction]).flatMap(direction => {
       const size = (id: string) => draft.parking.find(item => item.orientation === direction && item.instanceId === id)
@@ -344,7 +345,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     commit(next)
     selectPage()
     if (kept > 0) toastManager.add({ type: "info", title: `${page.name} deleted`,
-      description: `${kept} unplaced ${kept === 1 ? "widget stays" : "widgets stay"} in Unplaced. Undo brings the page back.` })
+      description: `${kept} unplaced ${kept === 1 ? "widget stays" : "widgets stay"} on the work board. Undo brings the page back.` })
   }
   const pageActions = (page: EditorPage, index: number, total: number) => readOnly ? null : <ActionMenu variant="ghost" label={`Actions for ${page.name}`}>
     {pageMenu(page, index, total).map(entry => <Fragment key={entry.label}>
@@ -436,7 +437,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     try {
       const { unplaced } = await onCopyPage(copying.page, copying.targetId)
       setCopying(null)
-      const left = unplaced ? ` ${unplaced} ${unplaced === 1 ? "widget is" : "widgets are"} in Unplaced.` : ""
+      const left = unplaced ? ` ${unplaced} ${unplaced === 1 ? "widget is" : "widgets are"} on the work board.` : ""
       toastManager.add({ type: "success", title: "Page copied", description: `Added to ${target?.name ?? "the display"}'s draft.${left}` })
     } catch (error) {
       setCopying(current => current && { ...current, busy: false, error: error instanceof Error ? error.message : "The page couldn't be copied." })
@@ -459,7 +460,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const settingsButton = displaySettings && <Button variant="outline" onClick={displaySettings.open}
     title="Changes reach the display right away, without publishing"><StudioIcon icon={Settings02Icon} />Display settings</Button>
   const orientationSwitch = <OrientationSwitch value={orientation} available={orientations.filter(item => configuration.profiles[item])} onChange={setOrientation} />
-  const unplacedBadge = unplaced > 0 && <StatusBadge tone="warning">{unplaced} unplaced</StatusBadge>
+  const unplacedBadge = unplaced > 0 && <StatusBadge>{unplaced} unplaced</StatusBadge>
   // Selects every widget that still needs a resource, so each can be set up from the inspector in turn.
   const unreadyButton = wide && unready.length > 0 && <Button variant="ghost" size="sm" className="h-auto p-0 hover:bg-transparent hover:brightness-110"
     onClick={() => {
@@ -559,7 +560,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
                 ? { ...page, widgets: page.widgets.map(item => item.id === widget.id ? widget : item) } : page) })}
               onMove={() => undefined} />}
             page={<PageInspector embedded page={fullPageOf.page} index={pages.indexOf(fullPageOf.page)} orientation={orientation}
-              configuration={configuration} onChangeConfiguration={viewConfiguration ? undefined : next => change(next)}
+              configuration={configuration} onChangeConfiguration={viewConfiguration ? undefined : change}
               readOnly={readOnly} catalog={catalog} preview={displayStyle} onSelectWidget={() => undefined}
               onChangePage={viewConfiguration ? undefined : next => change({ ...configuration, pages: configuration.pages.map(page => page.id === next.id ? next : page) })} />} />
           : picked ? <WidgetInspector key={picked.widget.id}
@@ -574,7 +575,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
               ? { ...page, widgets: page.widgets.map(item => item.id === widget.id ? widget : item) } : page) })}
             onMove={target => move([{ id: picked.widget.id, target }])} />
           : selected ? <PageInspector page={selected} index={pages.indexOf(selected)} profile={pageProfile(configuration, selected, orientation)} orientation={orientation}
-            configuration={configuration} onChangeConfiguration={viewConfiguration ? undefined : next => change(next)}
+            configuration={configuration} onChangeConfiguration={viewConfiguration ? undefined : change}
             readOnly={readOnly} catalog={catalog} preview={displayStyle}
             onAddWidget={!readOnly && !viewConfiguration && catalog.size && !full ? () => setPicker(true) : undefined}
             onChangePage={viewConfiguration ? undefined : next => change({ ...configuration, pages: configuration.pages.map(page => page.id === next.id ? next : page) })}
@@ -584,7 +585,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
             }} />
           : <DisplayInspector name={name} configuration={configuration} orientation={orientation} pages={pages} onRevealPage={revealPage}
             readOnly={readOnly} reportedScreen={reportedScreen} displaySettings={displaySettings} preview={displayStyle}
-            onChangeConfiguration={viewConfiguration ? undefined : next => commit({ ...draft, configuration: next })} />}
+            onChangeConfiguration={viewConfiguration ? undefined : change} />}
       </aside>
     </div> : narrowContent}
     <PagePicker open={pagePicker} onOpenChange={setPagePicker} catalog={catalog}

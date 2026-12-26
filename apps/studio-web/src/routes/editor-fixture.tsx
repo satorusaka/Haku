@@ -146,6 +146,21 @@ export default function EditorFixture() {
     const configuration = addCoverPage(initial.configuration, "now-playing", "media.playing", widget)
     return <EditorWorkspace name="Kitchen panel" initial={{ ...initial, configuration }} catalog={sampleCatalog} resources={sampleResources} />
   }
+  if (params.has("board")) {
+    // Two widgets on the work board and, with a second layout, one shown only in landscape (HAK-730). `board=review` opens
+    // the publish review over it.
+    const { configuration } = initial
+    const home = configuration.pages[0]!
+    const taken = new Set(home.widgets.slice(1, 3).map(widget => widget.id))
+    for (const layout of Object.values(home.layouts)) layout.placements = layout.placements.filter(item => !taken.has(item.instanceId))
+    if (home.layouts.portrait) home.layouts.portrait.placements = home.layouts.portrait.placements.filter(item => item.instanceId !== home.widgets[0]!.id)
+    return <>
+      <EditorWorkspace name="Kitchen panel" initial={initial} catalog={sampleCatalog} resources={sampleResources} />
+      {params.get("board") === "review" && <PublishReview name="Kitchen panel" configuration={configuration} catalog={sampleCatalog} resources={sampleResources}
+        issues={reviewIssues(configuration, sampleResources, sampleCatalog)} serverIssues={[]}
+        error="" busy={false} blocked={false} onClose={() => {}} onPublish={() => {}} onGoTo={() => {}} />}
+    </>
+  }
   if (params.has("review")) {
     // The publish review as the server refuses it: the first light measured too small at 2×2 in landscape.
     const { configuration } = initial

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { referenceProfile, withProfile, type V1Configuration } from "@haku/contracts"
+import { generateGrid, referenceProfile, switchedProfile, withProfile, type V1Configuration } from "@haku/contracts"
 import { addOrientation, changeScreen, firstScreen, needsScreen, orientScreen, placementsIn, presetFor, recalibration, removeOrientation, unplacedSummary } from "./screen"
 import { editorSample } from "./sample"
 
@@ -29,8 +29,8 @@ describe("changing a display's screen", () => {
     const change = changeScreen(configuration(), { widthCssPx: 1024, heightCssPx: 600 }, 100)!
     expect(change.grids.landscape).toMatchObject({ cols: 12, rows: 7, widthCssPx: 1024, heightCssPx: 600, zoom: 100 })
     expect(change.grids.portrait).toMatchObject({ widthCssPx: 600, heightCssPx: 1024, zoom: 100 })
-    expect(change.unplaced).toEqual({})
-    expect(unplacedSummary(change.unplaced)).toBeNull()
+    expect(change.leftOut).toEqual([])
+    expect(unplacedSummary(change.leftOut)).toBeNull()
   })
 
   it("moves placements with the grid, keeping their footprint, and unplaces only widgets with no room", () => {
@@ -45,15 +45,15 @@ describe("changing a display's screen", () => {
     const portrait = change.grids.portrait!
     expect(page.layouts.portrait!.placements).toEqual([{ instanceId: ids[0], col: portrait.cols - 2, row: portrait.rows - 2, cols: 2, rows: 2 }])
     expect(page.widgets).toHaveLength(2)
-    expect(change.unplaced).toEqual({})
-    expect(unplacedSummary(change.unplaced)).toBeNull()
+    expect(change.leftOut).toEqual([])
+    expect(unplacedSummary(change.leftOut)).toBeNull()
     // A grid too small for a footprint leaves that widget unplaced.
     const tiny = { ...configuration(), pages: [{ ...configuration().pages[0]!, layouts: { landscape: { type: "grid" as const, placements: [
       { instanceId: ids[0]!, col: 0, row: 0, cols: 2, rows: 2 }, { instanceId: ids[1]!, col: 0, row: 2, cols: 10, rows: 2 },
     ] } } }] }
     const squeezed = changeScreen(tiny, { widthCssPx: 800, heightCssPx: 480 }, 150)!
-    expect(squeezed.unplaced).toEqual({ landscape: 1 })
-    expect(unplacedSummary(squeezed.unplaced)).toBe("1 placement moves to Unplaced")
+    expect(squeezed.leftOut).toEqual([{ instanceId: ids[1], orientation: "landscape", cols: 10, rows: 2 }])
+    expect(unplacedSummary(squeezed.leftOut)).toBe("1 widget no longer fits")
   })
 
   it("recognises a draft the display recalibrated, and nothing else", () => {
@@ -64,6 +64,13 @@ describe("changing a display's screen", () => {
     expect(recalibration(base, next, same)).toMatchObject({ orientation: "landscape", profile: grid, unplaced: 0 })
     expect(recalibration(base, { ...next, homePageId: null }, same)).toBeNull()
     expect(recalibration(base, base, same)).toBeNull()
+    // A display that switched to its other shape, with the same move for unsaved edits.
+    const landscapeOnly = removeOrientation(base, "portrait")!
+    const portrait = generateGrid({ widthCssPx: 600, heightCssPx: 1024 })!
+    const switched = switchedProfile(landscapeOnly, "portrait", portrait).configuration
+    const found = recalibration(landscapeOnly, switched, same)!
+    expect(found).toMatchObject({ orientation: "portrait", profile: portrait })
+    expect(Object.keys(found.refit(landscapeOnly).configuration.profiles)).toEqual(["portrait"])
   })
 
   it("leaves a disabled orientation disabled", () => {
@@ -105,12 +112,13 @@ describe("a display's layouts", () => {
     expect(removeOrientation(next, "portrait")).toBeNull()
   })
 
-  it("adds the other layout from the display's screen turned, with empty pages", () => {
+  it("adds the other layout from the display's screen turned, started from the one it has", () => {
     const portraitOnly = removeOrientation(configuration(), "landscape")!
-    const next = addOrientation(portraitOnly, "landscape")!
+    const next = addOrientation(portraitOnly, "landscape")!.configuration
     expect(next.defaultOrientation).toBe("portrait")
     expect(next.profiles.landscape).toMatchObject({ widthCssPx: 800, heightCssPx: 480 })
-    expect(next.pages[0]!.layouts.landscape).toEqual({ type: "grid", placements: [] })
+    expect(next.pages[0]!.layouts.landscape!.placements.map(item => item.instanceId))
+      .toEqual(portraitOnly.pages[0]!.layouts.portrait!.placements.map(item => item.instanceId))
     expect(addOrientation(next, "landscape")).toBeNull()
   })
 })

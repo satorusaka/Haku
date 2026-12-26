@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
-import { v1ConfigurationSchema, type GridProfile, type V1DraftParking } from '@haku/contracts'
-import { calibratedConfiguration } from './screen.ts'
+import { calibratedConfiguration, v1ConfigurationSchema, type GridProfile, type V1DraftParking } from '@haku/contracts'
 import { recordDisplayPhotos } from '../photos/playlists.ts'
 import { V1Problem } from '../../problem.ts'
 import { requireSpaceAccess } from '../spaces/store.ts'
@@ -41,7 +40,7 @@ export async function readDisplay(db: PoolClient, accountId: string, displayId: 
 export async function listDisplays(db: PoolClient, accountId: string, spaceId: string, after: string | null, limit: number) {
   await requireSpaceAccess(db, accountId, spaceId)
   const { rows } = await db.query<Display & {
-    publishedAt: Date | null; profile: GridProfile | null; publishedControlCount: number
+    publishedAt: Date | null; profile: GridProfile | null; publishedControlCount: number; widgetsToPlace: number
   }>(`
     WITH selected AS (
       SELECT ${displayColumns} FROM haku_v1.displays
@@ -52,7 +51,10 @@ export async function listDisplays(db: PoolClient, accountId: string, spaceId: s
       config.document #> ARRAY['profiles', config.document->>'defaultOrientation'] AS profile,
       (SELECT count(*)::integer FROM haku_v1.display_revision_bindings AS binding
         WHERE binding.display_id = selected.id AND binding.revision_id = selected."activeRevisionId"
-          AND cardinality(binding.actions) > 0) AS "publishedControlCount"
+          AND cardinality(binding.actions) > 0) AS "publishedControlCount",
+      -- Widgets a refit left out have no position on the work board yet (HAK-731).
+      (SELECT count(DISTINCT point->>'instanceId')::integer FROM jsonb_array_elements(draft.parked_positions) AS point
+        WHERE point->'x' IS NULL) AS "widgetsToPlace"
     FROM selected
     LEFT JOIN haku_v1.display_drafts AS draft ON draft.display_id = selected.id
     LEFT JOIN haku_v1.display_revisions AS revision ON revision.display_id = selected.id AND revision.id = selected."activeRevisionId"

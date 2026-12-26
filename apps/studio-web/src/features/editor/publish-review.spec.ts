@@ -1,7 +1,7 @@
 import { referenceProfile, type V1Configuration } from "@haku/contracts"
 import { expect, it } from "vitest"
 import { catalogOf, controlInputs } from "./catalog"
-import { measurementIssues, publicationChanges, reviewIssues, sameDraft } from "./publish-review"
+import { measurementIssues, oneLayoutOnly, publicationChanges, reviewIssues, sameDraft } from "./publish-review"
 import { moveWidgets } from "./placement"
 import { builtin } from "./sample"
 
@@ -98,4 +98,24 @@ it("sees no change once moved widgets are back where they were", () => {
 it("counts a parked widget's new spot as unsaved", () => {
   const start = { configuration: configuration({ device: "lamp" }), parking: [{ instanceId: "w1", orientation: "landscape" as const, x: 0, y: 0 }] }
   expect(sameDraft({ ...start, parking: [{ ...start.parking[0]!, x: 40 }] }, start)).toBe(false)
+})
+
+it("leaves the work board out of the review and the changes", () => {
+  const catalog = catalogOf([{ id: "light", key: light.key, title: light.title, manifest: light }])
+  const live = configuration({ device: "lamp" })
+  const draft = structuredClone(live)
+  draft.pages[0]!.widgets.push({ id: "w2", definitionId: "light", settings: { label: "Hall" }, bindings: { device: null } })
+  expect(reviewIssues(draft, [lamp], catalog)).toEqual([])
+  expect(publicationChanges(draft, live, catalog)).toEqual([])
+  // Taking a published widget off its page is a change: the display loses it.
+  draft.pages[0]!.layouts.landscape!.placements = []
+  expect(publicationChanges(draft, live, catalog)).toEqual(["Porch removed from Home"])
+})
+
+it("counts widgets placed in only one of two layouts", () => {
+  const draft = configuration({ device: "lamp" })
+  expect(oneLayoutOnly(draft)).toEqual({})
+  draft.profiles.portrait = referenceProfile
+  draft.pages[0]!.layouts.portrait = { type: "grid", placements: [] }
+  expect(oneLayoutOnly(draft)).toEqual({ landscape: 1 })
 })

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
-import { referenceProfile, v1BackgroundSchema, v1BoundResourceIds, v1ConfigurationSchema, v1PublicationIssues, withoutRemovedWidgets } from '@haku/contracts'
+import { referenceProfile, v1BackgroundSchema, v1BoundResourceIds, v1ConfigurationSchema, v1PublicationIssues, withoutRemovedWidgets, withoutWorkBoard, workBoardWidgets } from '@haku/contracts'
 
 const definitionId = randomUUID()
 const widgets = [randomUUID(), randomUUID()].map(id => ({ id, definitionId, bindings: {}, settings: {} }))
@@ -143,4 +143,27 @@ test('takes out removed widgets: grid instances, complications, Full Page widget
   assert.deepEqual([result.pages[2].widgets, result.pages[2].fullPage], [[], undefined])
   assert.deepEqual(v1PublicationIssues(result), [])
   assert.equal(withoutRemovedWidgets(config, () => false), config)
+})
+
+test('the work board is left out of publishing, and a widget in one of two layouts is not on it (HAK-730)', () => {
+  const [placed, half, board] = ['a', 'b', 'c'].map(id => ({ id, definitionId: 'd', settings: {}, bindings: {} }))
+  const at = (id, col) => ({ instanceId: id, col, row: 0, cols: 2, rows: 2 })
+  const grid = placements => ({ type: 'grid', placements })
+  const profile = { ...referenceProfile }
+  const configuration = {
+    formatVersion: 1, defaultOrientation: 'landscape', profiles: { landscape: profile, portrait: profile }, pageOrder: ['p', 'full'], homePageId: 'p',
+    pages: [{ id: 'p', name: 'Home', background: null, widgets: [placed, half, board],
+      layouts: { landscape: grid([at('a', 0), at('b', 2)]), portrait: grid([at('a', 0)]) } },
+    { id: 'full', name: 'Clock', background: null, fullPage: { instanceId: 'f' }, widgets: [{ ...placed, id: 'f' }],
+      layouts: { landscape: grid([]), portrait: grid([]) } }],
+  }
+  assert.deepEqual(workBoardWidgets(configuration, configuration.pages[0]), [board])
+  const published = withoutWorkBoard(configuration)
+  assert.deepEqual(published.pages.map(page => page.widgets.map(widget => widget.id)), [['a', 'b'], ['f']])
+  assert.deepEqual(v1PublicationIssues(published, true, false), [])
+  assert.equal(withoutWorkBoard(published), published)
+  // A place in a layout the display no longer uses doesn't count.
+  const { portrait: _, ...profiles } = configuration.profiles
+  const turned = { ...configuration, profiles, pages: [{ ...configuration.pages[0], layouts: { portrait: grid([at('a', 0)]), landscape: grid([]) } }] }
+  assert.equal(workBoardWidgets(turned, turned.pages[0]).length, 3)
 })

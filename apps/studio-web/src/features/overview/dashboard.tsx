@@ -252,6 +252,11 @@ function NeedsAttention({ displays, integrations }: { displays: Display[]; integ
       detail: `Last seen ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(display.lastSeenAt!))}`,
       to: `/displays/${display.id}`,
     })),
+    ...displays.filter(display => display.widgetsToPlace).map(display => ({
+      key: `place-${display.id}`, icon: DisplayIcon, tone: "warning" as const,
+      title: `${display.widgetsToPlace} ${display.widgetsToPlace === 1 ? "widget needs" : "widgets need"} a place`,
+      detail: display.name, to: `/displays/${display.id}/editor`,
+    })),
     ...displays.filter(display => display.activeRevisionId && !display.lastSeenAt).map(display => ({
       key: `unpaired-${display.id}`, icon: DisplayIcon, tone: "neutral" as const, title: `${display.name} isn’t paired`,
       detail: "Published, waiting for a screen", to: `/displays/${display.id}`,
