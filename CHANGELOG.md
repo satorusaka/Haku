@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+### Fixes
+
+- **Editor:** opens with the whole Home page in view, instead of the first page at 100%.
+
 ## 0.2.0
 
 Extensions have a new look, and show what an update brings before you install it.

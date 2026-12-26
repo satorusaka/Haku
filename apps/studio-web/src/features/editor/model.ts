@@ -23,9 +23,31 @@ export function pageTopInset(chrome: number) {
   return chrome + pageLabelSpace + 16
 }
 
-/** Opens at 100%, one display pixel per CSS pixel, with the first bezel 32 px in and below the controls. */
-export function defaultViewport(chrome: number) {
-  return { x: 32 + PAGE_BEZEL_SIZE, y: pageTopInset(chrome) - pageTop, zoom: 1 }
+export const minCanvasZoom = 0.15
+/** Space a fitted page keeps at each side of the canvas, as a share of its width. */
+export const fitSideShare = 0.09
+/** Space a fitted page keeps below it, for the canvas tools. */
+export const fitBottomInset = 78
+
+/**
+ * Where the canvas opens: one page, Home unless `pageId` names another, fitted between the controls and the canvas
+ * tools and never above 100%. Worked out here, without the canvas library, so the loading placeholders open the same.
+ */
+export function openingViewport(configuration: V1Configuration, profile: GridProfile, canvas: { width: number; height: number }, chrome: number, pageId?: string | null) {
+  const origins = pageOrigins(configuration, profile)
+  const origin = origins.get(pageId ?? "") ?? origins.get(configuration.homePageId ?? "") ?? { x: 0, y: PAGE_ORIGIN_Y }
+  const width = profile.widthCssPx + 2 * PAGE_BEZEL_SIZE
+  const height = profile.heightCssPx + 2 * PAGE_BEZEL_SIZE
+  const top = pageTopInset(chrome)
+  const roomX = canvas.width * (1 - 2 * fitSideShare)
+  const roomY = canvas.height - top - fitBottomInset
+  const zoom = Math.min(1, Math.max(minCanvasZoom, Math.min(roomX / width, roomY / height)))
+  return {
+    x: canvas.width / 2 - (origin.x - PAGE_BEZEL_SIZE + width / 2) * zoom,
+    // A page too tall even at the smallest zoom still starts below the controls.
+    y: top + Math.max(0, (roomY - height * zoom) / 2) - (origin.y - PAGE_BEZEL_SIZE) * zoom,
+    zoom,
+  }
 }
 
 export const orientationLabel = { landscape: "Landscape", portrait: "Portrait" } as const
