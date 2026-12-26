@@ -288,3 +288,41 @@ test('tells a photo source the household’s date', async t => {
   assert.equal((await photos.browse()).collections[0].label, '2026-12-22')
   assert.equal((await photos.resolve([{ kind: 'day' }])).photos[0].id, '2026-12-22')
 })
+
+test('takes a sign-in the module writes through its steps, and ends one the service refuses', async t => {
+  const code = `${catalog}export const signIn = {
+    async start(ctx) {
+      await ctx.store.set('app', 'kit')
+      const { code, id } = await (await ctx.fetch('https://api.example.com/codes', { method: 'POST' })).json()
+      return { code, url: 'https://example.com/link', pollSeconds: 0.1, state: id }
+    },
+    async poll(ctx, id) {
+      const { token, status } = await (await ctx.fetch('https://api.example.com/codes/' + id + '?app=' + await ctx.store.get('app'))).json()
+      return token ? { token } : status
+    },
+    async end(ctx) { await ctx.fetch('https://api.example.com/out', { headers: { authorization: ctx.secret('oauth') } }) },
+  }
+  export async function refresh(ctx) {
+    ctx.log('info', String(ctx.oauth.signedIn))
+    await ctx.oauth.renew()
+  }`
+  const about = { runtime: { network, oauth: { provider: 'Example', flow: 'module', sendTo: ['api.example.com'], purpose: 'Readings' } } }
+  const answers = [{ code: 'ABCD', id: 7 }, { status: 'waiting' }, { token: 'made-up-token' }, { status: 'soon' }, { code: 'two\nlines' }]
+  const module = await start(t, code, about, { respond: () => Response.json(answers.shift()) })
+  const started = await module.signIn.start()
+  assert.deepEqual(started, { code: 'ABCD', url: 'https://example.com/link', completeUrl: null, expiresSeconds: 600, pollSeconds: 1, state: 7 })
+  assert.equal(await module.signIn.poll(started.state), 'waiting')
+  assert.deepEqual(await module.signIn.poll(started.state), { token: 'made-up-token' })
+  assert.equal(module.requests.at(-1).url.href, 'https://api.example.com/codes/7?app=kit')
+  await assert.rejects(module.signIn.poll(7), /signIn\.poll must return/)
+  await assert.rejects(module.signIn.start(), /return a code/)
+
+  const signedIn = await start(t, code, about, { signedIn: 'made-up-token', respond: () => new Response() })
+  await signedIn.signIn.end()
+  assert.equal(signedIn.requests[0].headers.authorization, 'made-up-token')
+  await assert.rejects(signedIn.refresh(['a']), /Example ended the sign-in/)
+  assert.deepEqual(signedIn.logs.map(({ message }) => message), ['true'])
+
+  const standard = await start(t, code, { runtime: { network } })
+  await assert.rejects(standard.signIn.start(), /declare oauth\.flow 'module'/)
+})

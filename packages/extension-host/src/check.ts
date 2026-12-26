@@ -58,6 +58,39 @@ export async function askAddressCheck(runner: Pick<Runner, 'call'>, { key, id }:
   return { label: text(label), detail: text(detail) }
 }
 
+/** The code a module's own sign-in starts with (HAK-703), and what it wants back with each `poll`. */
+export type SignInCode = { code: string; url: string; completeUrl: string | null; expiresSeconds: number; pollSeconds: number; state: unknown }
+type Asked<T> = Omit<CallResult, 'value'> & { answer?: T }
+const webAddress = (value: unknown, max: number) => {
+  const url = typeof value === 'string' && value.length <= max ? URL.parse(value) : null
+  return url && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : undefined
+}
+const seconds = (value: unknown, least: number, most: number, otherwise: number) => typeof value === 'number' && value > 0 ? Math.min(Math.max(value, least), most) : otherwise
+
+/** Asks a module for the code the Owner signs in with. */
+export async function askSignInCode(runner: Pick<Runner, 'call'>): Promise<Asked<SignInCode>> {
+  const { value, ...rest } = await runner.call('signIn.start', [])
+  if (rest.error !== undefined) return rest
+  const { code, url, completeUrl, expiresSeconds, pollSeconds, state } = (value ?? {}) as Record<string, unknown>
+  if (typeof code !== 'string' || !/^[\x21-\x7e](?:[\x20-\x7e]{0,62}[\x21-\x7e])?$/.test(code)) return { ...rest, error: 'signIn.start must return a code of up to 64 characters.' }
+  const page = webAddress(url, 500)
+  if (!page) return { ...rest, error: 'signIn.start must return url, the web address where the Owner enters the code.' }
+  const complete = completeUrl == null ? null : webAddress(completeUrl, 1000)
+  if (complete === undefined) return { ...rest, error: 'completeUrl must be a web address.' }
+  return { ...rest, answer: { code, url: page, completeUrl: complete, expiresSeconds: seconds(expiresSeconds, 30, 1800, 600), pollSeconds: seconds(pollSeconds, 1, 60, 5), state: state ?? null } }
+}
+
+/** Asks a module whether the Owner approved the code: the token to keep, or how far they are. */
+export async function askSignInToken(runner: Pick<Runner, 'call'>, state: unknown): Promise<Asked<{ token: string } | 'waiting' | 'denied' | 'expired'>> {
+  const { value, ...rest } = await runner.call('signIn.poll', [state])
+  if (rest.error !== undefined) return rest
+  if (value === 'waiting' || value === 'denied' || value === 'expired') return { ...rest, answer: value }
+  const token = (value as { token?: unknown } | null)?.token
+  // It goes into headers, so it is one line of plain text.
+  if (typeof token === 'string' && /^[\x21-\x7e]{1,4096}$/.test(token)) return { ...rest, answer: { token } }
+  return { ...rest, error: "signIn.poll must return 'waiting', 'denied', 'expired' or { token }." }
+}
+
 /** Asks a module for a calendar's events on some dates as Haku does, and shapes the answer. */
 export async function askCalendar(runner: Pick<Runner, 'call'>, { key, start, end, zone, maxItems }: { key: string; start: string; end: string; zone: string; maxItems: number }, now: number):
 Promise<Partial<CalendarDatesOutcome> & Omit<CallResult, 'value'>> {

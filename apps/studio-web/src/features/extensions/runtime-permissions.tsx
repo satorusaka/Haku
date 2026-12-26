@@ -51,6 +51,7 @@ export function RuntimePermissions({ manifest }: { manifest: Manifest }) {
   const runtime = manifest.runtime
   const heading = useId()
   if (!runtime) return null
+  const signInHost = runtime.oauth && runtimeOAuthHost(runtime.oauth)
   const settings = new Map((manifest.connection?.settings ?? []).map(setting => [setting.key, setting.label]))
   const destination = (target: string) => target.startsWith("local:")
     ? `the address you enter for ${settings.get(target.slice(6)) ?? target.slice(6)}` : target
@@ -80,8 +81,8 @@ export function RuntimePermissions({ manifest }: { manifest: Manifest }) {
       {Object.entries(runtime.sendTo).map(([key, targets]) => <Line key={key}>
         Sends your <strong>{settings.get(key) ?? key}</strong> only to {list(targets.map(destination))}
       </Line>)}
-      {runtime.oauth && <Line detail={`${runtime.oauth.purpose}.${runtime.oauth.scopes.length ? ` Asks for: ${runtime.oauth.scopes.join(", ")}.` : ""} Only ${list(runtime.oauth.sendTo)} gets the sign-in; the extension never sees your password or tokens.`.replace(/\.\. /, ". ")}>
-        Signs in to your <strong>{runtime.oauth.provider} account</strong> ({runtimeOAuthHost(runtime.oauth)})
+      {runtime.oauth && <Line detail={`${runtime.oauth.purpose}.${runtime.oauth.scopes.length ? ` Asks for: ${runtime.oauth.scopes.join(", ")}.` : ""} Only ${list(runtime.oauth.sendTo)} gets the sign-in; the extension never sees your password${runtime.oauth.flow === "module" ? ", and sees the sign-in once, as you approve it" : " or tokens"}.`.replace(/\.\. /, ". ")}>
+        Signs in to your <strong>{runtime.oauth.provider} account</strong>{signInHost ? ` (${signInHost})` : ""}
       </Line>}
       {runtime.actions && <Line>Responds when someone uses its <strong>widgets’ controls</strong>, such as play or a switch</Line>}
       <Line>{runtime.live ? "Stays connected for new data" : `Checks for new data every ${runtime.refreshSeconds} seconds`} and stores up to <strong>{bytes(runtime.storageBytes)}</strong> on this server</Line>

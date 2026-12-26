@@ -230,9 +230,17 @@ test('OAuth: a current access token goes only to sendTo hosts, refreshed once, r
   const revoked = make({ refreshToken: 'revoked', signedInAt: new Date().toISOString() })
   assert.match((await ask(revoked, bearer)).error, /refused the sign-in \(invalid_grant\)/)
   assert.equal(saved.at(-1).ended, 'Example ended the sign-in. Sign in again.')
-  assert.equal(saved.at(-1).refreshToken, '')
+  assert.deepEqual(Object.keys(saved.at(-1)).sort(), ['ended', 'signedInAt'], 'no token is kept')
   assert.deepEqual(revoked.oauth(), { signedIn: false, signedInAt: null, problem: 'Example ended the sign-in. Sign in again.' })
   assert.match((await ask(revoked, bearer)).error, /Not signed in to Example/)
+
+  // A lone token is used as it is, and ends when the module says the service refuses it (HAK-703).
+  const lone = make({ accessToken: 'lone', signedInAt: new Date().toISOString() })
+  const asked = api.seen.length
+  assert.equal((await ask(lone, bearer)).status, 200)
+  assert.deepEqual(api.seen.slice(asked).map(request => [request.url, request.headers.authorization]), [['/v1', 'Bearer lone']])
+  await assert.rejects(lone.renewSignIn(), /Example ended the sign-in/)
+  assert.equal(lone.oauth().signedIn, false)
 
   // Signed out from the start, a request with the handle is refused with what to do.
   assert.match((await ask(make(null), bearer)).error, /Not signed in to Example: the Owner signs in/)

@@ -10,7 +10,7 @@
     "serverMajor": 1,
     "haku": "0.2.0"
   },
-  "sdk": "0.5.0",
+  "sdk": "0.6.0",
   "iconFile": {
     "path": "release/icon.png",
     "sha256": "13b29866b07989b5e76682c4ad3c3f4a7bf966f1876ec9a25c47b06769267955"

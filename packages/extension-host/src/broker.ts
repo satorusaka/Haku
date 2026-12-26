@@ -1,6 +1,5 @@
 // The request checker for runtime modules (ADR-041, HAK-206). Every request a module makes comes here as a message.
 // Secret values, cookies, DNS and sockets stay in the server; the module only ever sees responses.
-import { createHash } from 'node:crypto'
 import { request as httpRequest } from 'node:http'
 import type { IncomingMessage, RequestOptions } from 'node:http'
 import { request as httpsRequest } from 'node:https'
@@ -23,7 +22,9 @@ export type SignIn = { username: string; password: string }
 export type RawResponse = { status: number; headers: Record<string, string>; body: Buffer }
 /** A connection's OAuth tokens (HAK-212). Kept sealed in the database; the module never sees them. */
 export type OAuthState = {
-  refreshToken: string; accessToken?: string; expiresAt?: number; scope?: string; signedInAt: string
+  /** Without one, the access token is all there is: it lasts until the service refuses it (HAK-703). */
+  refreshToken?: string
+  accessToken?: string; expiresAt?: number; scope?: string; signedInAt: string
   /** The client ID it was made with, when that is Haku's address, which may change since. */
   clientId?: string
   /** Why the provider ended it, once it did. The tokens are gone, and the Owner has to sign in again (HAK-565). */
@@ -87,8 +88,6 @@ const refusedMs = 15 * 60_000
 
 /** Haku refreshes an access token this long before the provider says it expires. */
 const refreshEarlyMs = 60_000
-/** Plex's token has no end, so nothing depends on plex.tv until the Owner's own server refuses it. */
-const plexLasts = Number.MAX_SAFE_INTEGER
 
 export function createBroker(options: BrokerOptions) {
   const { runtime, values, nonce, limits } = options
@@ -357,7 +356,7 @@ export function createBroker(options: BrokerOptions) {
 
   /** The client ID: what the Owner entered, or Haku's address, which a sign-in keeps for as long as it lasts. */
   function clientIdOf(state: OAuthState | null) {
-    const clientId = signIn!.clientId === runtimeOAuthHakuAddress ? state?.clientId ?? options.hakuAddress : values[signIn!.clientId]
+    const clientId = signIn!.clientId === runtimeOAuthHakuAddress ? state?.clientId ?? options.hakuAddress : values[signIn!.clientId ?? '']
     if (!clientId) throw new Refused(`Enter the ${signIn!.provider} client ID in the connection's settings.`)
     return clientId
   }
@@ -385,44 +384,23 @@ export function createBroker(options: BrokerOptions) {
 
   /** Posts a form to the provider's token URL and reads the tokens it answers with. */
   async function tokenRequest(form: Record<string, string>, state: OAuthState | null = null) {
-    const { status, body } = await signInRequest(signIn!.tokenUrl, form, state)
+    const { status, body } = await signInRequest(signIn!.tokenUrl!, form, state)
     if (status < 200 || status >= 300 || typeof body.access_token !== 'string') {
       const error = typeof body.error === 'string' ? body.error.slice(0, 64) : `status ${status}`
       throw Object.assign(new Refused(`${signIn!.provider} refused the sign-in (${error}).`), { oauthError: error })
     }
-    const expiresIn = typeof body.expires_in === 'number' && body.expires_in > 0 ? body.expires_in : 3600
+    const refreshToken = typeof body.refresh_token === 'string' && body.refresh_token ? body.refresh_token : undefined
+    const expiresIn = typeof body.expires_in === 'number' && body.expires_in > 0 ? body.expires_in : undefined
+    // A token with neither an end nor a way to renew it, such as a GitHub OAuth app's, lasts until the service refuses it.
+    const lasts = expiresIn === undefined && !(refreshToken ?? state?.refreshToken)
     return {
-      accessToken: body.access_token, expiresAt: clock() + expiresIn * 1000,
-      refreshToken: typeof body.refresh_token === 'string' ? body.refresh_token : undefined,
+      accessToken: body.access_token, expiresAt: lasts ? undefined : clock() + (expiresIn ?? 3600) * 1000, refreshToken,
       scope: typeof body.scope === 'string' ? body.scope.slice(0, 2000) : undefined,
     }
   }
 
-  /**
-   * Asks plex.tv, which signs apps in its own way (HAK-680). It knows an app by an ID the app makes up, so it gets one
-   * made from Haku's address and not the address itself.
-   */
-  async function plexRequest(method: 'GET' | 'POST' | 'DELETE', at: string, state: OAuthState | null = null) {
-    const url = signInUrl(at)
-    const headers: Record<string, string> = {
-      accept: 'application/json', 'x-plex-product': 'Haku', 'x-plex-client-identifier': 'haku-' + createHash('sha256').update(clientIdOf(state)).digest('hex').slice(0, 32),
-      ...state?.accessToken ? { 'x-plex-token': state.accessToken } : {},
-    }
-    const response = await send(url, await devices.check(url), method, url.pathname, headers)
-    let body: Record<string, unknown> = {}
-    try { body = JSON.parse(response.body.toString('utf8')) as Record<string, unknown> } catch { /* reported by the caller */ }
-    if (response.status >= 200 && response.status < 300) return body
-    const error = response.status === 404 ? 'expired_token' : response.status === 401 ? 'invalid_grant' : `status ${response.status}`
-    throw Object.assign(new Refused(`${signIn!.provider} refused the sign-in (${error}).`), { oauthError: error })
-  }
-  /** Plex has no refresh token: its one token works until the Owner ends it, so Haku can only ask whether it still does. */
-  async function plexTokens(state: OAuthState) {
-    await plexRequest('GET', new URL('/api/v2/user', signIn!.tokenUrl).href, state)
-    return { accessToken: state.accessToken!, expiresAt: plexLasts, refreshToken: undefined, scope: undefined }
-  }
-
   const keptSignIn = (tokens: Awaited<ReturnType<typeof tokenRequest>>): OAuthState => {
-    if (!tokens.refreshToken) throw new Refused(`${signIn!.provider} gave no refresh token, so Haku couldn't stay signed in.`)
+    if (!tokens.refreshToken && tokens.expiresAt !== undefined) throw new Refused(`${signIn!.provider} gave no refresh token, so Haku couldn't stay signed in.`)
     return { refreshToken: tokens.refreshToken, accessToken: tokens.accessToken, expiresAt: tokens.expiresAt, scope: tokens.scope, signedInAt: new Date().toISOString(),
       ...signIn!.clientId === runtimeOAuthHakuAddress ? { clientId: clientIdOf(null) } : {} }
   }
@@ -430,12 +408,15 @@ export function createBroker(options: BrokerOptions) {
   /** A current access token, refreshed once at a time when it is about to expire. */
   async function accessToken(renew = false): Promise<string> {
     if (!oauthState) throw new Refused(`Not signed in to ${signIn!.provider}: the Owner signs in on the connection's page.`)
-    if (!renew && oauthState.accessToken && (oauthState.expiresAt ?? 0) - refreshEarlyMs > clock()) return oauthState.accessToken
+    const { refreshToken } = oauthState
+    if (!renew && oauthState.accessToken && (refreshToken === undefined || (oauthState.expiresAt ?? 0) - refreshEarlyMs > clock())) return oauthState.accessToken
     refreshing ??= (async () => {
       try {
-        const tokens = signIn!.flow === 'plex' ? await plexTokens(oauthState!) : await tokenRequest({ grant_type: 'refresh_token', refresh_token: oauthState!.refreshToken }, oauthState)
+        // Nothing can renew a lone token, so once the service refuses it the sign-in is over.
+        if (refreshToken === undefined) throw Object.assign(new Refused(`${signIn!.provider} ended the sign-in.`), { oauthError: 'invalid_grant' })
+        const tokens = await tokenRequest({ grant_type: 'refresh_token', refresh_token: refreshToken }, oauthState)
         // Some providers rotate the refresh token; keep the new one, or the next refresh fails.
-        oauthState = { ...oauthState!, accessToken: tokens.accessToken, expiresAt: tokens.expiresAt, refreshToken: tokens.refreshToken ?? oauthState!.refreshToken, scope: tokens.scope ?? oauthState!.scope }
+        oauthState = { ...oauthState!, accessToken: tokens.accessToken, expiresAt: tokens.expiresAt, refreshToken: tokens.refreshToken ?? refreshToken, scope: tokens.scope ?? oauthState!.scope }
         oauthProblem = null
         await options.oauth?.save(oauthState)
         return tokens.accessToken
@@ -446,7 +427,7 @@ export function createBroker(options: BrokerOptions) {
           const { signedInAt } = oauthState!
           oauthState = null
           oauthProblem = `${signIn!.provider} ended the sign-in. Sign in again.`
-          await options.oauth?.save({ refreshToken: '', signedInAt, ended: oauthProblem })
+          await options.oauth?.save({ signedInAt, ended: oauthProblem })
           options.onSignInEnded?.(oauthProblem)
         }
         throw error
@@ -501,13 +482,13 @@ export function createBroker(options: BrokerOptions) {
     },
     /** Tells the provider a sign-in is over, where the extension says how. */
     async revokeSignIn(state: OAuthState) {
-      if (!signIn?.revokeUrl || !state.refreshToken) return
-      if (signIn.flow === 'plex') { await plexRequest('DELETE', signIn.revokeUrl, state); return }
-      await signInRequest(signIn.revokeUrl, { token: state.refreshToken, token_type_hint: 'refresh_token' }, state)
+      const token = state.refreshToken ?? state.accessToken
+      if (!signIn?.revokeUrl || !token) return
+      await signInRequest(signIn.revokeUrl, { token, token_type_hint: state.refreshToken ? 'refresh_token' : 'access_token' }, state)
     },
     /** The host the Owner signs in at. */
     signInHost: () => {
-      try { return signInUrl(signIn!.authorizeUrl ?? signIn!.deviceUrl ?? signIn!.tokenUrl).hostname } catch { return '' }
+      try { return signInUrl(signIn!.authorizeUrl ?? signIn!.deviceUrl ?? signIn!.tokenUrl!).hostname } catch { return '' }
     },
     /** The provider's page where the Owner signs in (authorization code with PKCE). */
     async authorizeUrl({ redirectUri, state, challenge }: { redirectUri: string; state: string; challenge: string }) {
@@ -526,14 +507,6 @@ export function createBroker(options: BrokerOptions) {
     },
     /** Asks the provider for a device sign-in (RFC 8628): the code the Owner enters, and the one Haku polls with. */
     async startDevice() {
-      if (signIn!.flow === 'plex') {
-        const { id, code, expiresIn } = await plexRequest('POST', signIn!.deviceUrl!)
-        if (typeof id !== 'number' || typeof code !== 'string' || !/^\w{4,16}$/.test(code)) throw new Refused(`${signIn!.provider} gave no code.`)
-        return {
-          deviceCode: String(id), userCode: code, verificationUri: 'https://plex.tv/link', verificationUriComplete: `https://www.plex.tv/link/?pin=${code}`,
-          expiresAt: Date.now() + (typeof expiresIn === 'number' && expiresIn > 0 ? Math.min(expiresIn, 1800) : 600) * 1000, intervalMs: 3000,
-        }
-      }
       const { status, body } = await signInRequest(signIn!.deviceUrl!, signIn!.scopes.length ? { scope: signIn!.scopes.join(' ') } : {})
       const text = (value: unknown, max: number) => typeof value === 'string' && value.length > 0 && value.length <= max ? value : undefined
       const deviceCode = text(body.device_code, 2000)
@@ -557,10 +530,6 @@ export function createBroker(options: BrokerOptions) {
      * haven't. Anything else the provider says, such as access_denied or expired_token, is thrown with its code.
      */
     async pollDevice(deviceCode: string): Promise<OAuthState | 'pending' | 'slow-down'> {
-      if (signIn!.flow === 'plex') {
-        const { authToken } = await plexRequest('GET', `${signIn!.tokenUrl}/${deviceCode}`)
-        return typeof authToken === 'string' && authToken ? keptSignIn({ accessToken: authToken, refreshToken: authToken, expiresAt: plexLasts, scope: undefined }) : 'pending'
-      }
       try { return keptSignIn(await tokenRequest({ grant_type: 'urn:ietf:params:oauth:grant-type:device_code', device_code: deviceCode })) }
       catch (error) {
         const code = (error as { oauthError?: string }).oauthError
