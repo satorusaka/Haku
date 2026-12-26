@@ -60,6 +60,13 @@ export function parseRepositoryUrl(input: string) {
   return repository.data
 }
 
+/** The catalog `HAKU_EXTENSION_CATALOG` names: Haku's own when it's empty, and none when it's `off` (HAK-715). */
+export function catalogRepository(setting = '') {
+  const value = setting.trim()
+  if (value.toLowerCase() === 'off') return undefined
+  return parseRepositoryUrl(value || 'https://github.com/satorusaka/haku-extension-catalog')
+}
+
 const invalidSource = () => new V1Problem(422, 'INVALID_EXTENSION_SOURCE', 'Unprocessable Content')
 const unavailable = () => new V1Problem(503, 'EXTENSION_CATALOG_UNAVAILABLE', 'Service Unavailable')
 /** GitHub's limit for this server's address is used up until `retryAt` (HAK-374): not an outage, and not for long. */

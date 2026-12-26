@@ -15,6 +15,12 @@ import { inV1Transaction } from '../../database.ts'
  * limit. It is sealed with the server's key, sent only to api.github.com, never logged and never returned to clients.
  */
 
+/** The GitHub app `HAKU_GITHUB_CLIENT_ID` names: Haku's own when it's empty, and none when it's `off`. A client ID is public. */
+export function gitHubClientId(setting = '') {
+  const value = setting.trim()
+  return value.toLowerCase() === 'off' ? undefined : value || 'Ov23liQvaCIVT677HPcT'
+}
+
 const deviceCodeResponse = z.object({
   device_code: z.string().min(1).max(256), user_code: z.string().min(1).max(32), verification_uri: z.url(),
   expires_in: z.int().positive().max(3600), interval: z.int().positive().max(60).optional(),
