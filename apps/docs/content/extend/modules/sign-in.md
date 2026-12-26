@@ -71,26 +71,62 @@ Each household registers its own app with the service. Studio shows the redirect
 
 For a service that signs in TVs, set `flow: 'device'` and give `deviceUrl` in place of `authorizeUrl`. Studio shows the code to enter on the service's site.
 
-### With Plex
+### With your own steps
 
-Plex has a code sign-in of its own. Set `flow: 'plex'` and use these addresses. The token also works on the Owner's own Plex server:
+Plex, Jellyfin and others have a code sign-in of their own. Set `flow: 'module'` and write the steps in the module. Haku shows the code, asks until the Owner approved it, and keeps the token. This is Plex's:
 
 ```ts
 network: [{ host: 'plex.tv', purpose: 'Signs you in to Plex' }],
 local: [{ setting: 'address', protocols: ['http', 'https'], purpose: 'Reads your library' }],
 oauth: {
   provider: 'Plex',
-  flow: 'plex',
-  deviceUrl: 'https://plex.tv/api/v2/pins',
-  tokenUrl: 'https://plex.tv/api/v2/pins',
-  revokeUrl: 'https://plex.tv/api/v2/users/signout',
-  clientId: 'haku:address',
-  sendTo: ['local:address'],
+  flow: 'module',
+  sendTo: ['plex.tv', 'local:address'],
   purpose: 'Reads your Plex',
 },
 ```
 
-Send the token as `X-Plex-Token`. It lasts until the Owner ends it. When the server answers 401, call `await ctx.oauth.renew()`: it fails when the sign-in is over, and Studio asks the Owner to sign in again.
+```ts
+import { defineRuntimeModule } from 'haku-sdk/runtime'
+import type { RuntimeContext } from 'haku-sdk/runtime'
+
+/** Plex knows an app by an ID the app makes up. */
+async function plex(ctx: RuntimeContext, path: string, init: { method?: string; headers?: Record<string, string> } = {}) {
+  let id = await ctx.store.get<string>('clientId')
+  if (!id) await ctx.store.set('clientId', id = crypto.randomUUID())
+  return ctx.fetch(`https://plex.tv/api/v2${path}`, {
+    ...init, headers: { ...init.headers, accept: 'application/json', 'x-plex-product': 'Haku', 'x-plex-client-identifier': id },
+  })
+}
+
+export const { catalog, refresh, signIn } = defineRuntimeModule({
+  signIn: {
+    async start(ctx) {
+      const pin = await (await plex(ctx, '/pins', { method: 'POST' })).json<{ id: number; code: string; expiresIn: number }>()
+      return { code: pin.code, url: 'https://plex.tv/link', expiresSeconds: pin.expiresIn, state: pin.id }
+    },
+    async poll(ctx, id) {
+      const response = await plex(ctx, `/pins/${id}`)
+      if (response.status === 404) return 'expired'
+      const { authToken } = await response.json<{ authToken: string | null }>()
+      return authToken ? { token: authToken } : 'waiting'
+    },
+    async end(ctx) {
+      await plex(ctx, '/users/signout', { method: 'DELETE', headers: { 'x-plex-token': ctx.secret('oauth') } })
+    },
+  },
+  catalog: ctx => ctx.oauth?.signedIn ? [{ key: 'server', label: 'Plex', capabilities: ['sensor.number.v1'] }] : [],
+  refresh: () => [],
+})
+```
+
+- `poll` is the only place the module sees the token. Return it and don't keep it: everywhere else, send `ctx.secret('oauth')`.
+- `end` is optional. It runs after the Owner signs out or removes the connection.
+- These steps run apart from the other handlers, and share only the settings and `ctx.store` with them.
+
+### Tokens that last
+
+Some services give one token without an end, such as Plex and GitHub OAuth apps. Haku keeps it until the service refuses it. When that happens, `ctx.oauth.renew()` ends the sign-in, and Studio asks the Owner to sign in again. Call it only when you know the token is over, not when the service is down.
 
 ### On the Owner's own server
 

@@ -34,8 +34,10 @@ import type { CivilRange, HistoryRequest } from '@haku/contracts/widgets'
 import { createRuntimeStore } from './runtime/store.ts'
 import { createBroker } from '@haku/extension-host/broker'
 import type { OAuthState } from '@haku/extension-host/broker'
+import type { RunnerStore } from '@haku/extension-host/host'
 import { checkAccount, checkPastedAddress } from './runtime/address-check.ts'
 import { testDeviceAddress } from './runtime/address-test.ts'
+import { endModuleSignIn, moduleSignIn } from './runtime/module-sign-in.ts'
 import { defaultRunnerLimits } from '@haku/extension-host/protocol'
 import {
   createIntegration, ensureHakuIntegration, readIntegration, readIntegrationConfiguration, recordIntegrationStatus, renameIntegration, replaceIntegrationConfiguration, replaceIntegrationSettings,
@@ -199,6 +201,12 @@ export function createIntegrationLifecycle(
     })
   }
 
+  /** What a module's own sign-in steps run with: the connection's settings and storage, and none of its connections. */
+  const moduleSignInOptions = async ({ definition, values, certificates }: NonNullable<Awaited<ReturnType<typeof runtimeConnection>>>) => ({
+    code: definition.code, runtime: definition.runtime, values, household: null, timeZone: await readHouseholdTimeZone(pool),
+    trustedCertificates: { ...definition.trustedCertificates, ...certificates }, reservedHosts: socketOptions?.runtimeReservedHosts, ...socketOptions?.runtimeTesting,
+  })
+
   /** An extension's code with an address the Owner typed, before a connection has it. */
   async function extensionAt(extensionId: string, endpoint: string) {
     const manifest = await readActiveManifest(pool, extensionId)
@@ -208,8 +216,10 @@ export function createIntegrationLifecycle(
   }
 
   /** Tells the provider a sign-in Haku no longer keeps is over. Best effort, in the background. */
-  function endSignIn(found: NonNullable<Awaited<ReturnType<typeof runtimeConnection>>>, state: OAuthState | null) {
-    if (state) void signInBroker(found).revokeSignIn(state).catch(() => {})
+  function endSignIn(found: NonNullable<Awaited<ReturnType<typeof runtimeConnection>>>, state: OAuthState | null, store: RunnerStore = new Map()) {
+    if (!state?.accessToken && !state?.refreshToken) return
+    if (found.definition.runtime.oauth?.flow !== 'module') void signInBroker(found).revokeSignIn(state).catch(() => {})
+    else if (!socketOptions?.runtimeDisabled) void moduleSignInOptions(found).then(options => endModuleSignIn({ ...options, store }, state)).catch(() => {})
   }
 
   /** Restarts a connection so its module runs again with what just changed. */
@@ -229,8 +239,9 @@ export function createIntegrationLifecycle(
   async function beforeRetire(id: string) {
     const found = await runtimeConnection(id)
     const signedIn = found?.definition.runtime.oauth ? await runtimeStore.loadOAuth(id) : null
+    const store = signedIn ? await runtimeStore.load(id) : undefined
     return () => {
-      if (found) endSignIn(found, signedIn)
+      if (found) endSignIn(found, signedIn, store)
       observations.forget(id)
       signIns.forget(id)
       rejected.delete(id)
@@ -691,13 +702,17 @@ export function createIntegrationLifecycle(
       if (oauth.address && input.endpoint) {
         return this.startAddressSignIn({ extensionId: current.extensionId!, endpoint: input.endpoint, name: input.name, integrationId: id, allowDeviceControl: true }, ownerId, origin)
       }
-      if (oauth.clientId !== runtimeOAuthHakuAddress && !found.values[oauth.clientId]) throw new V1Problem(409, 'OAUTH_CLIENT_REQUIRED', 'Conflict')
+      if (oauth.clientId && oauth.clientId !== runtimeOAuthHakuAddress && !found.values[oauth.clientId]) throw new V1Problem(409, 'OAUTH_CLIENT_REQUIRED', 'Conflict')
       const broker = signInBroker(found, origin)
       if (oauth.flow !== 'code') {
+        if (oauth.flow === 'module' && socketOptions?.runtimeDisabled) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+        const steps = oauth.flow === 'module' ? moduleSignIn({
+          ...await moduleSignInOptions(found), store: await runtimeStore.load(id), persist: (key, value) => runtimeStore.write(id, key, value),
+        }) : { start: () => broker.startDevice(), poll: (code: string) => broker.pollDevice(code) }
         try {
           return {
             device: await signIns.device(id, {
-              start: () => broker.startDevice(), poll: code => broker.pollDevice(code),
+              ...steps,
               keep: async tokens => {
                 await runtimeStore.saveOAuth(id, tokens)
                 await inV1Transaction(pool, db => recordAudit(db, audit, 'integration.oauth-sign-in', [id]))
@@ -791,10 +806,11 @@ export function createIntegrationLifecycle(
       if (!found || !oauth) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
       signIns.forget(id)
       const ended = await runtimeStore.loadOAuth(id)
+      const store = await runtimeStore.load(id)
       await runtimeStore.saveOAuth(id, null)
       await inV1Transaction(pool, db => recordAudit(db, audit, 'integration.oauth-sign-out', [id]))
       await restart(id)
-      endSignIn(found, ended)
+      endSignIn(found, ended, store)
     },
     /**
      * The address of a connection whose extension signs in there, whether it did (or uses a token), and the settings

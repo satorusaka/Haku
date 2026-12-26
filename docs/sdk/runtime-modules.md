@@ -316,7 +316,19 @@ A service the Owner runs, such as Home Assistant, has no address you could put i
 
 For a provider that can't send the Owner back to a local address, or signs in TVs and other devices with a short code, set `"flow": "device"` and give `deviceUrl` (the device authorization endpoint, RFC 8628) instead of `authorizeUrl`. Its host must be a declared `network` host too. Studio shows the code and the provider's address; the Owner enters the code there from any phone or computer, and Haku polls the token URL in the background until they finish, refuse or let the code expire. Nothing is registered as a redirect URI.
 
-Plex signs devices in with PINs of its own instead (HAK-680): `"flow": "plex"`, with `https://plex.tv/api/v2/pins` as both `deviceUrl` and `tokenUrl`, `https://plex.tv/api/v2/users/signout` as `revokeUrl`, and `haku:address` as `clientId`. Studio shows the same code dialog. Plex gets an ID made from Haku's address, never the address. It gives one token without an end and no refresh token, so Haku asks plex.tv about it only when the module calls `ctx.oauth.renew()`, and a Plex server at home keeps working while plex.tv is down.
+#### Sign-in steps in the module
+
+Some services sign devices in with a code but steps of their own, such as Plex's PINs or Jellyfin's Quick Connect (HAK-703). Set `"flow": "module"` with only `provider`, `sendTo` and `purpose`, and export `signIn` from the module:
+
+- `start(ctx)` returns the `code` to show and the `url` to enter it at, and optionally `completeUrl`, `expiresSeconds`, `pollSeconds` and `state`.
+- `poll(ctx, state)` returns `'waiting'`, `'denied'`, `'expired'` or `{ token }`.
+- `end(ctx)`, if there is one, signs out at the service. `ctx.secret('oauth')` still stands for the token there.
+
+Studio shows the same code dialog. The steps run in a sandbox of their own, which has the connection's settings and its `ctx.store`, so an app ID kept there stays the same. The module sees the token once, as `poll` returns it. Haku then seals it, and every other handler has only `ctx.secret('oauth')`, which goes to `sendTo` and nowhere else.
+
+#### Tokens without a refresh token
+
+A provider may give one lasting token and no refresh token, as GitHub OAuth apps and Plex do. Haku keeps it, and nothing depends on the provider while it works. `ctx.oauth.renew()` has nothing to renew it with, so it ends the sign-in and the connection's page asks the Owner to sign in again: call it only once the service says the token is over. A token that expires and comes without a refresh token is refused at the sign-in.
 
 ### What the Owner approved
 

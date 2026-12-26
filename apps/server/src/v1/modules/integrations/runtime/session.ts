@@ -50,6 +50,9 @@ const optionsMax = 50
 export type { RuntimeHistoryOutcome } from '@haku/extension-host/history'
 import type { EventSink } from '@haku/extension-host/events'
 
+/** What a session calls. The steps of a sign-in run apart from it (module-sign-in.ts). */
+type SessionHandler = Exclude<RunnerHandler, `signIn.${string}`>
+
 export type RuntimeOptions = {
   /** The kill switch: HAKU_EXTENSION_RUNTIME=off refuses every module, installed or registered. */
   runtimeDisabled?: boolean
@@ -97,7 +100,7 @@ export type RuntimeStatus = {
   module: string
   startedAt: string
   lastRefreshAt: string | null
-  calls: Record<RunnerHandler, number>
+  calls: Record<SessionHandler, number>
   failedCalls: number
   budgetHits: number
   requests: number
@@ -221,7 +224,7 @@ export async function connectRuntimeModule(
   }
 
   /** Calls a handler, counting it, its failures and its budget hits for the status page. */
-  async function call(handler: RunnerHandler, args: unknown[], values?: Record<string, string>) {
+  async function call(handler: SessionHandler, args: unknown[], values?: Record<string, string>) {
     calls[handler]++
     const result = await runner!.call(handler, args, values)
     if (result.error) {
@@ -570,7 +573,7 @@ export async function connectRuntimeModule(
   const photoSource = definition.runtime.photos
   const running = () => baseline && !signal.aborted && runner && !runner.exited ? runner : undefined
   /** A wrong answer is the module's problem: it shows on the Owner's status page. */
-  function wrong(handler: RunnerHandler, problems: string[]) {
+  function wrong(handler: SessionHandler, problems: string[]) {
     if (!problems.length) return
     failedCalls++
     log('error', `${handler}: ${problems.slice(0, 5).join(' · ')}${problems.length > 5 ? ` · and ${problems.length - 5} more` : ''}`.slice(0, 500))

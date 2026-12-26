@@ -35,6 +35,7 @@ export const defaultRunnerLimits: RunnerLimits = {
 }
 
 export type RunnerHandler = 'catalog' | 'refresh' | 'follow' | 'invoke' | 'message' | 'history' | 'calendar' | 'options' | 'check' | 'browse' | 'search' | 'resolve'
+  | 'signIn.start' | 'signIn.poll' | 'signIn.end'
 
 /** Messages from the server to a runner. */
 export type RunnerRequest =
