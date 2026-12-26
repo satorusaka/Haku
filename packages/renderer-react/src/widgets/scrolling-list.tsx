@@ -9,7 +9,7 @@ import { read, type Scope } from './model.ts'
 import { listGap, listPause, listSpeed, marqueeFade, marqueeKeyframes, marqueeTravelTime } from './marquee-math.ts'
 import { heldRows, pinsOf } from './held-rows.ts'
 import { MarqueeGroup, useMarqueeGroup } from './media.tsx'
-import { StillWidgets, useStill } from './still.tsx'
+import { HeldTitles, useStill } from './still.tsx'
 import { layoutRect, screenScale } from './measure.ts'
 
 // How long a list's size must hold before it's measured again: longer than a value's roll (--hw-dur-base, 220 ms).
@@ -114,7 +114,7 @@ export function ScrollingList({ node, rows, path, leading, empty, entry }: Props
   }, [stands, trip, group, token])
   const moving = !!trip && !stands
   const style = trip ? { '--hw-list-fade': `${marqueeFade * trip.unit}px`, '--hw-list-gap': `${listGap * trip.unit}px` } as CSSProperties : undefined
-  return <StillWidgets still>
+  return <HeldTitles>
     <div className="hw-list" data-path={path} data-scroll={moving ? 'moving' : trip ? 'held' : 'still'} data-total={rows.length} data-visible={shown.length}
       data-list-leading={!!node.leading}>
       {leading}
@@ -132,5 +132,5 @@ export function ScrollingList({ node, rows, path, leading, empty, entry }: Props
         </div>
       </>}
     </div>
-  </StillWidgets>
+  </HeldTitles>
 }
