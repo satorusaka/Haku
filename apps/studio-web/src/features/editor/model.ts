@@ -179,7 +179,7 @@ export function copyPageInto(destination: V1Configuration, page: EditorPage, new
   const ids = new Map(page.widgets.map(widget => [widget.id, newId()]))
   const layouts: EditorPage["layouts"] = {}
   // A page with its own zoom keeps it where the destination's screen has a grid for it.
-  const zoom = page.zoom !== undefined && pageZoomAvailable(destination, page.zoom) ? page.zoom : undefined
+  const zoom = page.zoom !== undefined && pageZoomAvailable(destination, page.zoom, Boolean(page.fullPage)) ? page.zoom : undefined
   for (const orientation of ["landscape", "portrait"] as const) {
     const profile = pageProfile(destination, { zoom }, orientation)
     if (!profile) continue

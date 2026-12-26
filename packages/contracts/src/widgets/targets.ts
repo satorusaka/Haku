@@ -1,7 +1,7 @@
 import { widgetFootprintCovers } from './footprints.ts'
 import { displayZooms, type DisplayZoom, type GridProfile } from '../display.ts'
 import type { WidgetLayout } from './types.ts'
-import { generateGrid, gridGapCssPx, gridPaddingCssPx, gridPitch, gridRect } from '../grid-geometry.ts'
+import { fullPageRoom, generateGrid, gridGapCssPx, gridPaddingCssPx, gridPitch, gridRect } from '../grid-geometry.ts'
 
 /** The 800 × 480 reference grid at 100% zoom: renders at scale 1 on its pitch (about 77.9 CSS px). */
 const referencePitch = gridPitch({ cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: gridPaddingCssPx, gapCssPx: gridGapCssPx, zoom: 100 })
@@ -42,7 +42,8 @@ export function widgetTileGeometry(screen: { widthCssPx: number; heightCssPx: nu
 /**
  * Doc 32: a Full Page layout renders at real size (scale 1 times the display zoom) and picks its layout by size class:
  * the short side of the safe area in layout units (CSS px divided by the display zoom). Type never shrinks to fit a
- * smaller display; a smaller class shows less instead.
+ * smaller display; a smaller class shows less instead. A class never uses other type sizes for the same content: it is
+ * picked after zoom, so a step up in zoom could then draw smaller (HAK-729).
  */
 export const widgetPageSizes = ['compact', 'regular', 'expanded'] as const
 export type WidgetPageSize = typeof widgetPageSizes[number]
@@ -76,10 +77,11 @@ export function widgetPageGeometry(screen: { widthCssPx: number; heightCssPx: nu
  * The smallest shapes of each size class, landscape, in layout units (portrait swaps the sides). A page is measured at
  * these: with type at real size, a larger shape of the same proportions only gives the layout more room. Each class
  * has a 4:3 shape and a wide one: a landscape phone (844 × 390) for compact, 16:9 for regular and expanded. They cover
- * the Pi's 860 × 480 panel, the iPad's 1180 × 820 and a 1920 × 1080 screen.
+ * the Pi's 860 × 480 panel, the iPad's 1180 × 820 and a 1920 × 1080 screen. Compact's last shape is the least room a Full
+ * Page's zoom may leave (HAK-729).
  */
 export const widgetPageShapes = {
-  compact: [{ width: 640, height: 480 }, { width: 844, height: 390 }],
+  compact: [{ width: 640, height: 480 }, { width: 844, height: 390 }, { width: fullPageRoom.long, height: fullPageRoom.short }],
   regular: [{ width: 800, height: 600 }, { width: 1067, height: 600 }],
   expanded: [{ width: 1280, height: 960 }, { width: 1707, height: 960 }],
 } as const satisfies Record<WidgetPageSize, readonly { width: number; height: number }[]>

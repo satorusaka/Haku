@@ -76,14 +76,14 @@ test('a page layout is measured at the smallest shapes of each class it shows, a
   // One layout without a size shows at every class, so only compact's shapes are measured: the others have more room.
   const targets = targetsFor(page)
   assert.deepEqual(shapes(targets), [
-    'compact landscape 640x480 100', 'compact landscape 844x390 100', 'compact portrait 390x844 100', 'compact portrait 480x640 100',
+    'compact landscape 590x384 100', 'compact landscape 640x480 100', 'compact landscape 844x390 100', 'compact portrait 384x590 100', 'compact portrait 390x844 100', 'compact portrait 480x640 100',
   ])
-  assert.equal(targets.length, 8)
+  assert.equal(targets.length, 12)
   // A regular layout of its own is measured at regular's shapes too.
   const classes = { ...page, manifest: { ...page.manifest, layouts: [
     { ...page.manifest.layouts[0], size: 'compact' }, { ...page.manifest.layouts[0], size: 'regular', orientation: 'landscape' }] } }
   assert.deepEqual(shapes(targetsFor(classes)), [
-    'compact landscape 640x480 100', 'compact landscape 844x390 100', 'compact portrait 390x844 100', 'compact portrait 480x640 100',
+    'compact landscape 590x384 100', 'compact landscape 640x480 100', 'compact landscape 844x390 100', 'compact portrait 384x590 100', 'compact portrait 390x844 100', 'compact portrait 480x640 100',
     'regular landscape 1067x600 100', 'regular landscape 800x600 100',
   ])
   const reports = targets.map(({ env: { width, height } }) => ({ status: 'ok', available: { width, height }, required: { width, height }, path: '/layouts/1/root' }))

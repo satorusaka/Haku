@@ -176,7 +176,7 @@ export function ScreenNeeded({ configuration, reportedScreen, readOnly, onChange
 
 /**
  * A page's own zoom (ADR-028): its grid is generated from the display's screen at that zoom, so a page can have bigger
- * or smaller cells than the rest. "Display" follows the display's zoom. A change that unplaces widgets asks first.
+ * or smaller cells than the rest, and a Full Page bigger or smaller type. "Display" follows the display's zoom. A change that unplaces widgets asks first.
  */
 export function PageZoomControl({ configuration, pageId, readOnly, labelClassName, onChange }: {
   configuration: V1Configuration
@@ -190,8 +190,8 @@ export function PageZoomControl({ configuration, pageId, readOnly, labelClassNam
   const display = configuration.profiles[configuration.defaultOrientation]
   if (!page || !display) return null
   const displayZoom = display.zoom ?? 100
-  // The display's own zoom is the Display choice, so it isn't listed twice.
-  const zooms = displayZooms.filter(zoom => zoom !== displayZoom && pageZoomAvailable(configuration, zoom))
+  // The display's own zoom is the Display choice, so it isn't listed twice. One saved with too little room stays listed.
+  const zooms = displayZooms.filter(zoom => zoom !== displayZoom && (zoom === page.zoom || pageZoomAvailable(configuration, zoom, Boolean(page.fullPage))))
   const items = [{ value: "display", label: `Display · ${zoomLabel(displayZoom)}` },
     ...zooms.map(zoom => ({ value: String(zoom), label: zoomLabel(zoom) }))]
   const current = page.zoom === undefined ? "display" : String(page.zoom)

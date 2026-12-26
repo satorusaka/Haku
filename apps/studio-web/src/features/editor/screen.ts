@@ -54,7 +54,7 @@ export function changeScreen(configuration: V1Configuration, screen: Screen, zoo
   // Pages with their own zoom keep it, on the grid it generates for the new screen; a zoom the new screen has no grid
   // for is dropped, so the page follows the display.
   const pages = configuration.pages.map(page => {
-    if (page.zoom === undefined || pageZoomAvailable({ profiles }, page.zoom)) return page
+    if (page.zoom === undefined || pageZoomAvailable({ profiles }, page.zoom, Boolean(page.fullPage))) return page
     const { zoom: _, ...rest } = page
     return rest
   })

@@ -11,12 +11,12 @@ const fill = { axis: 'vertical', justify: 'between', fill: true } as const
 const date = stack({ axis: 'horizontal', gap: 4 },
   level(caption(clock.weekdayLong), 'tertiary'), level(caption(clock.day), 'tertiary'), level(caption(clock.monthShort), 'tertiary'))
 
-const pageDate = (k: number) => stack({ axis: 'horizontal', gap: Math.round(10 * k) },
-  level(pageCaption(clock.weekdayLong, 20 * k), 'tertiary'), level(pageCaption(clock.day, 20 * k), 'tertiary'), level(pageCaption(clock.monthShort, 20 * k), 'tertiary'))
+const pageDate = stack({ axis: 'horizontal', gap: 10 },
+  level(pageCaption(clock.weekdayLong, 20), 'tertiary'), level(pageCaption(clock.day, 20), 'tertiary'), level(pageCaption(clock.monthShort, 20), 'tertiary'))
 
 /** The sentence, and the complications under a rule. */
-const foot = (k: number, sentence: WidgetNode) => modify(stack({ axis: 'vertical', align: 'stretch', gap: Math.round(14 * k) }, sentence,
-  stack({ axis: 'vertical', align: 'stretch', gap: Math.round(14 * k) }, rule(), stack({ axis: 'horizontal', justify: 'between', gap: Math.round(16 * k) }, ...complicationLines(3, Math.round(16 * k))))), frame({ width: 'fill' }))
+const foot = (sentence: WidgetNode) => modify(stack({ axis: 'vertical', align: 'stretch', gap: 14 }, sentence,
+  stack({ axis: 'vertical', align: 'stretch', gap: 14 }, rule(), stack({ axis: 'horizontal', justify: 'between', gap: 16 }, ...complicationLines(3, 16)))), frame({ width: 'fill' }))
 
 export default widget('haku.words', '1.0.0', 'Word clock', [], {
   '2x1': { padding: 'tight', root: stack({ axis: 'vertical', justify: 'center', fill: true }, words(16, 400)) },
@@ -30,10 +30,10 @@ export default widget('haku.words', '1.0.0', 'Word clock', [], {
     stack({ axis: 'horizontal', justify: 'between', align: 'start' }, caption(clock.shortTime), date),
     modify(words(28, 340, 3, clock.wordsSentence), scaleToFill({ min: 0.6, max: 3, align: 'start', vertical: 'end' }))),
   // Full Page: the 4x2's sentence large, the time and date in mono capitals over it.
-  ...pageLayouts(k => ({ padding: pageInset(k, 40, 56), root: stack(fill,
-    stack({ axis: 'horizontal', justify: 'between', align: 'start' }, pageCaption(clock.shortTime, 20 * k), pageDate(k)),
-    foot(k, words(Math.round(72 * k), 300, 3, clock.wordsSentence))) }),
-  k => ({ padding: pageInset(k, 48, 40), root: stack(fill,
-    stack({ axis: 'vertical', gap: Math.round(6 * k) }, pageCaption(clock.shortTime, 20 * k), pageDate(k)),
-    foot(k, words(Math.round(60 * k), 300, 4, clock.wordsSentence))) })),
+  ...pageLayouts({ padding: pageInset(40, 56), root: stack(fill,
+    stack({ axis: 'horizontal', justify: 'between', align: 'start' }, pageCaption(clock.shortTime, 20), pageDate),
+    foot(words(72, 300, 3, clock.wordsSentence))) },
+  { padding: pageInset(48, 40), root: stack(fill,
+    stack({ axis: 'vertical', gap: 6 }, pageCaption(clock.shortTime, 20), pageDate),
+    foot(words(60, 300, 4, clock.wordsSentence))) }),
 }, { label: textSetting('Name', 'Word clock'), hourCycle: hourCycleSetting(), background: backgroundSetting() }, palette, undefined, places(3))

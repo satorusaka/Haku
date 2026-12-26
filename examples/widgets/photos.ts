@@ -45,24 +45,24 @@ const tile = artwork(stack({ axis: 'vertical', align: 'stretch', justify: 'end',
   when(words(photo, 15, 13, 600), labelled(false), captioned, known(photo))),
 { image: photo('image'), fill: 'image', scrim: shaded, tap: 'next' })
 
-const frame = (k: number, portrait: boolean) => {
+const frame = (portrait: boolean) => {
   const [place, date, time] = portrait ? [22, 15, 64] : [26, 16, 72]
   const caption = (of: Photo, ...conditions: WidgetPredicate[]) =>
-    when(words(of, Math.round(place * k), Math.round(date * k), 420), { field: setting(settings, 'frameCaption'), equals: true }, known(of), ...conditions)
+    when(words(of, place, date, 420), { field: setting(settings, 'frameCaption'), equals: true }, known(of), ...conditions)
   return {
-    padding: pageInset(k, 28, 28),
+    padding: pageInset(28, 28),
     ...artwork(stack({ axis: 'vertical', align: 'stretch', justify: 'end', fill: true },
-      stack({ axis: 'horizontal', justify: 'between', gap: Math.round(20 * k) }, ...complicationLines(2, Math.round(17 * k), true)),
-      stack({ axis: 'vertical', align: 'stretch', justify: 'end', fill: true }, stack({ axis: 'horizontal', align: 'end', justify: 'between', gap: Math.round(20 * k) },
+      stack({ axis: 'horizontal', justify: 'between', gap: 20 }, ...complicationLines(2, 17, true)),
+      stack({ axis: 'vertical', align: 'stretch', justify: 'end', fill: true }, stack({ axis: 'horizontal', align: 'end', justify: 'between', gap: 20 },
         stack({ axis: 'vertical' },
           caption(photo, chosen(true)), caption(backgroundPhoto, chosen(false)),
-          when(level(text('Choose photos', 'body', { size: Math.round(date * k) }), 'secondary'), chosen(false), { field: backgroundPhoto(), present: false })),
-        text(clock.shortTime, 'title', { size: Math.round(time * k), weight: 300, numerals: 'proportional', trim: 'cap', lines: 1 })))),
+          when(level(text('Choose photos', 'body', { size: date }), 'secondary'), chosen(false), { field: backgroundPhoto(), present: false })),
+        text(clock.shortTime, 'title', { size: time, weight: 300, numerals: 'proportional', trim: 'cap', lines: 1 })))),
     { image: photo('image'), fill: 'image', scrim: [{ any: [{ field: photo('image'), present: true }, { field: backgroundPhoto(), present: true }] }], tap: 'next' }),
   }
 }
 
 export default widget('haku.photos', '1.0.0', 'Photos', [], {
   '2x2..8x6': tile,
-  ...pageLayouts(k => frame(k, false), k => frame(k, true)),
+  ...pageLayouts(frame(false), frame(true)),
 }, settings, undefined, undefined, places(2))

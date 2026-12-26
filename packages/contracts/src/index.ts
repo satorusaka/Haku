@@ -83,7 +83,7 @@ export type { RuntimeEventDeclaration } from './widgets/events.ts'
 export type { RuntimeOAuth, V1ExtensionRuntime, V1RuntimeWidening } from './v1-extension-runtime.ts'
 
 export {
-  availableZooms, generateGrid, gridCellLimits, gridFits, gridGapCssPx, gridMetrics, gridPaddingCssPx, gridPitch, gridRect, isGeneratedGrid, referencePitchCssPx,
+  availableZooms, fullPageRoom, generateGrid, gridCellLimits, gridFits, gridGapCssPx, gridMetrics, gridPaddingCssPx, gridPitch, gridRect, isGeneratedGrid, referencePitchCssPx,
 } from './grid-geometry.ts'
 export { calibratedConfiguration, leftOutWidgets, refitParking, remapPlacements, switchedProfile, withProfile } from './recalibration.ts'
 export { pageProfile, pageZoomAvailable, remapPages, setPageZoom } from './page-grid.ts'

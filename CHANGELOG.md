@@ -17,6 +17,7 @@
 - **Editor:** Size, Zoom and Layouts are no longer cut off in the side panel of a display with two layouts.
 - **Editor:** opens with the whole Home page in view, instead of the first page at 100%.
 - **Editor:** a widget with nothing to choose from yet links to the page that sets up its integration.
+- **Full Pages:** a higher zoom always makes a Full Page bigger. On some screens it used to make it smaller. At the same zoom, Full Pages now look smaller on an iPad or a larger screen: set the page’s Zoom to 125% on an iPad or 200% on a 1080p screen for about the size they had at 100%.
 
 ## 0.2.0
 

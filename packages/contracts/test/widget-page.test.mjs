@@ -24,7 +24,7 @@ test('the calendar day pages fill a page at each size with optional places, and 
     const { default: page } = await import(`../../../examples/widgets/${name}.ts`)
     assert.deepEqual(validateManifest(page), [], name)
     const pages = page.layouts.filter(layout => layout.footprint === 'page')
-    assert.equal(pages.length, 6, name)
+    assert.deepEqual(pages.map(layout => layout.size + '/' + layout.orientation), ['compact/landscape', 'compact/portrait', 'regular/landscape', 'regular/portrait'], name)
     assert.equal(pages.length, page.layouts.length, name)
     assert.deepEqual(Object.values(page.slots).map(slot => [slot.accepts, Boolean(slot.required)]), Array(places).fill([['inline', 'text'], false]), name)
   }
@@ -35,13 +35,12 @@ test('the calendar day pages fill a page at each size with optional places, and 
   }
 })
 
-test('the Clock and Date designs fill a page at each size class and orientation, numerals as scene text', async () => {
+test('the Clock and Date designs fill a page with one layout for each orientation, numerals as scene text', async () => {
   for (const name of ['stacked', 'words', 'day-dial', 'big-date', 'date-page', 'this-week', 'serif-date', 'year']) {
     const { default: widget } = await import(`../../../examples/widgets/${name}.ts`)
     assert.deepEqual(validateManifest(widget).filter(item => item.severity === 'error'), [], name)
     const pages = widget.layouts.filter(layout => layout.footprint === 'page')
-    assert.deepEqual(pages.map(layout => layout.size + '/' + layout.orientation), ['compact/landscape', 'compact/portrait', 'regular/landscape',
-      'regular/portrait', 'expanded/landscape', 'expanded/portrait'], name)
+    assert.deepEqual(pages.map(layout => layout.size + '/' + layout.orientation), ['undefined/landscape', 'undefined/portrait'], name)
     // Pages show the page background, never the tile surface.
     assert.ok(pages.every(layout => layout.background === undefined), name)
   }
