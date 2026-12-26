@@ -2,8 +2,8 @@ import { RequestError } from "@haku/browser"
 import { referenceProfile, type V1ExtensionManifest } from "@haku/contracts"
 import type { WidgetManifest, WidgetRegistry } from "@haku/contracts/widgets"
 import { registryOf } from "@haku/browser/widget-runtime"
-import { AlertCircleIcon, PuzzleIcon, ReloadIcon, Search01Icon } from "@hugeicons/core-free-icons"
-import { useMemo, useState, type ReactNode } from "react"
+import { Add01Icon, AlertCircleIcon, PuzzleIcon, ReloadIcon, Search01Icon } from "@hugeicons/core-free-icons"
+import { useMemo, useRef, useState, type ReactNode } from "react"
 import { Link } from "react-router"
 import { problemMessage } from "@/api/errors"
 import { dotted, DottedGap } from "@/components/haku/dotted"
@@ -18,9 +18,10 @@ import { WidgetRegistryContext } from "@/features/editor/registry"
 import { WidgetThumbnail } from "@/features/editor/widget-picker"
 import { cn } from "@/lib/utils"
 import {
-  extensionPath, releaseWidgets, useInstalledWidgets, useJustAdded, useRefreshDiscover, useSummaries, type CatalogItem, type CuratedStatus, type InstalledExtension, type useCatalog,
+  extensionPath, releaseWidgets, useInstalledWidgets, useJustAdded, useRefreshDiscover, useReleasePreview, useSummaries, type CatalogItem, type CuratedStatus, type InstalledExtension, type useCatalog,
 } from "./data"
 import { ExtensionIcon } from "./extension-icon"
+import { InstallDialog, releaseProblem as installProblem } from "./install-dialog"
 import { DiscoverToolbar, savedView, saveView, type Origin, type View } from "./discover-toolbar"
 import { DiscoverListSkeleton } from "@/features/skeletons/extensions"
 import { inset, Status } from "./updates"
@@ -68,6 +69,34 @@ export function useEntries(items: CatalogItem[], installed: InstalledExtension[]
 
 const none: CatalogItem[] = []
 
+const titleId = (repository: string) => `extension-${repository}`
+
+/** Installing from a row, without leaving Discover: the release is checked first, then its install dialog opens. */
+function useInstallHere(installed: InstalledExtension[] | undefined) {
+  // Every extension asked for since Discover opened, the latest last.
+  const [asked, setAsked] = useState<string[]>([])
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const repository = asked.at(-1)
+  const preview = useReleasePreview(repository ?? "", undefined, repository !== undefined && !installed?.some(item => item.repository === repository))
+  const problem = open && !preview.isFetching && preview.error ? installProblem(preview.error, undefined) : undefined
+  return {
+    asked,
+    checking: open && preview.isFetching && !preview.data ? repository : undefined,
+    problem: problem && { repository, line: problem.line ?? problem.title },
+    ask(next: string, button: HTMLButtonElement) {
+      trigger.current = button
+      setAsked([...asked.filter(item => item !== next), next])
+      setOpen(true)
+      if (next === repository && preview.isError) void preview.refetch()
+    },
+    dialog: preview.data && <InstallDialog key={repository} preview={preview.data} open={open} onOpenChange={setOpen}
+      // The Install button is gone once it's installed.
+      finalFocus={() => trigger.current?.isConnected ? trigger.current : document.getElementById(titleId(preview.data.repository))} />,
+  }
+}
+type InstallHere = ReturnType<typeof useInstallHere>
+
 /** Extensions › Discover (HAK-594): each extension with its widgets, as rows with a strip each or as a grid. */
 export function Discover({ catalog, installed, addButton }: {
   catalog: ReturnType<typeof useCatalog>
@@ -79,6 +108,7 @@ export function Discover({ catalog, installed, addButton }: {
   const [view, setView] = useState(savedView)
   const entries = useEntries(catalog.data?.items ?? none, installed)
   const refresh = useRefreshDiscover()
+  const install = useInstallHere(installed)
   const justAdded = useJustAdded()
   const [shownAdded, setShownAdded] = useState(justAdded)
   // A search or source that's still set could hide what was just added.
@@ -95,9 +125,10 @@ export function Discover({ catalog, installed, addButton }: {
   const term = search.trim().toLowerCase()
   const visible = entries.filter(item => (origin === "all" || item.curated === (origin === "curated"))
     && (!term || `${item.title} ${item.repository} ${item.manifest?.description ?? ""}`.toLowerCase().includes(term)))
-  const added = justAdded.flatMap(repository => visible.find(item => item.repository === repository && !item.installed) ?? [])
+  // One that's installed from here stays where it is until Discover is left.
+  const added = justAdded.flatMap(repository => visible.find(item => item.repository === repository && (!item.installed || install.asked.includes(repository))) ?? [])
   const rest = visible.filter(item => !added.includes(item))
-  const list = view === "grid" ? <Grid entries={rest} /> : <Rows entries={rest} />
+  const list = view === "grid" ? <Grid entries={rest} /> : <Rows entries={rest} install={install} />
   const empty = catalog.isError ? <EmptyState icon={<StudioIcon icon={PuzzleIcon} />} title="Couldn’t load extensions" description={problemMessage(catalog.error)}
     action={<Button variant="outline" onClick={() => void catalog.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
     : catalog.data && !entries.length ? <EmptyState icon={<StudioIcon icon={PuzzleIcon} />} title="No extensions to browse"
@@ -119,13 +150,14 @@ export function Discover({ catalog, installed, addButton }: {
       : empty ? <div className={cn("border-t border-haku-divider-subtle py-6", inset)}>{empty}</div>
       : !added.length ? list : <>
         <Band title="Just added" />
-        <Rows label="Just added" entries={added} added />
+        <Rows label="Just added" entries={added} install={install} added />
         {rest.length > 0 && <>
           <DottedGap className="border-y-0" />
           <Band title="All extensions" />
           {list}
         </>}
       </>}
+    {install.dialog}
   </div>
 }
 
@@ -152,22 +184,31 @@ function Band({ title }: { title: string }) {
   return <h2 className={cn("border-t border-haku-divider-subtle bg-haku-raised py-3 text-sm font-medium", inset)}>{title}</h2>
 }
 
-function Rows({ entries, label = "Extensions", added }: { entries: Entry[]; label?: string; added?: boolean }) {
-  return <ul aria-label={label} className="border-t border-haku-divider-subtle">{entries.map(entry => <Row key={entry.repository} entry={entry} added={added} />)}</ul>
+function Rows({ entries, install, label = "Extensions", added }: { entries: Entry[]; install: InstallHere; label?: string; added?: boolean }) {
+  return <ul aria-label={label} className="border-t border-haku-divider-subtle">{entries.map(entry => <Row key={entry.repository} entry={entry} install={install} added={added} />)}</ul>
 }
 
-/** An extension that was just added gets the primary Install button. */
-function Row({ entry, added }: { entry: Entry; added?: boolean }) {
+/** The text column opens the extension's page. An extension that was just added gets the primary Install button. */
+function Row({ entry, install, added }: { entry: Entry; install: InstallHere; added?: boolean }) {
   const widgets = useEntryWidgets(entry)
+  const { repository, installed } = entry
+  const problem = !installed && install.problem?.repository === repository && install.problem.line
   return <li className="grid border-b border-haku-divider-subtle md:grid-cols-[20rem_minmax(0,1fr)]">
-    <div className="flex min-w-0 flex-col border-haku-divider-subtle px-4 py-6 sm:px-6 md:border-e lg:ps-10">
+    <div className="relative isolate flex min-w-0 flex-col border-haku-divider-subtle px-4 py-6 transition-colors hover:bg-haku-raised sm:px-6 md:border-e lg:ps-10">
       <ExtensionIcon size={56} manifest={iconOf(entry)} />
-      <h2 className="mt-4 text-lg leading-6 font-medium wrap-anywhere"><Link to={extensionPath(entry.repository)} className="hover:underline">{entry.title}</Link></h2>
+      <h2 className="mt-4 text-lg leading-6 font-medium wrap-anywhere"><Link id={titleId(repository)} to={extensionPath(repository)}
+        className="outline-none after:absolute after:inset-0 after:z-10 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">{entry.title}</Link></h2>
       {entry.manifest?.description && <p className="mt-1 line-clamp-3 text-sm leading-5 text-haku-secondary">{entry.manifest.description}</p>}
       <p className="mt-3 text-xs text-haku-tertiary">{facts(entry)}</p>
-      <div className="mt-5 flex min-h-9 items-center md:mt-auto md:pt-5 sm:min-h-8">
-        {entry.installed ? <Status tone="positive">Installed</Status>
-          : entry.manifest && <Button variant={added ? "jade" : "outline"} aria-label={`Install ${entry.title}`} render={<Link to={extensionPath(entry.repository)} state={{ install: entry.version }} />}>Install</Button>}
+      {problem && <p role="alert" className="mt-3 text-xs leading-4 text-destructive-foreground">{problem}</p>}
+      <div className="mt-5 flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2 md:mt-auto md:pt-5 sm:min-h-8">
+        {installed && <Status tone="positive">Installed</Status>}
+        {/* Above the link, and still there while the button is busy, so a second click doesn't open the page. */}
+        {installed ? installed.manifest.runtime && install.asked.includes(repository) && <div className="relative z-20">
+          <Button variant="outline" render={<Link to={`/integrations/new?extension=${installed.id}`} />}><StudioIcon icon={Add01Icon} />Set up connection</Button>
+        </div> : entry.manifest && <div className="relative z-20">
+          <Button variant={added ? "jade" : "outline"} aria-label={`Install ${entry.title}`} loading={install.checking === repository} onClick={event => install.ask(repository, event.currentTarget)}>Install</Button>
+        </div>}
       </div>
     </div>
     <div className={cn("grid h-56 md:h-72", dotted)}>

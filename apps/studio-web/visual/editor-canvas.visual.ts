@@ -31,13 +31,24 @@ test("editor page actions preserve Home independently of order", async ({ page }
     const workspace = page.getByRole("region", { name: "Editor workspace" })
     const label = home.locator(".editor-page-label")
     const bezel = home.locator(".display-bezel")
+    // HAK-728: the editor opens on the whole Home page, centred between its controls and the canvas tools.
+    const expectHomeFitted = async () => {
+      const [bezelBox, canvasBox, controls, tools] = await Promise.all([bezel.boundingBox(), canvas.boundingBox(),
+        page.locator("[data-editor-chrome]").boundingBox(), page.getByRole("toolbar", { name: "Canvas tools" }).boundingBox()])
+      if (!bezelBox || !canvasBox || !controls || !tools) throw new Error("Expected Home on the canvas.")
+      expect(bezelBox.x + bezelBox.width / 2).toBeCloseTo(canvasBox.x + canvasBox.width / 2, 0)
+      expect(bezelBox.x).toBeGreaterThan(canvasBox.x)
+      expect(bezelBox.y).toBeGreaterThan(controls.y + controls.height)
+      expect(bezelBox.y + bezelBox.height).toBeLessThan(tools.y)
+    }
+    await expect(expectHomeFitted).toPass()
+    await zoom.click()
     await expect(zoom).toHaveText("100%")
     await expect.poll(async () => (await screen.boundingBox())?.width).toBeCloseTo(800, 1)
-    const bezelBounds = await home.locator(".display-bezel").boundingBox()
+    const bezelBounds = await bezel.boundingBox()
     const screenBounds = await screen.boundingBox()
     if (!bezelBounds || !screenBounds) throw new Error("Expected a screen inside a bezel.")
     expect(screenBounds.height).toBeCloseTo(480, 1)
-    expect(bezelBounds.x).toBeCloseTo(32, 1)
     expect(screenBounds.x - bezelBounds.x).toBeCloseTo(8 / 0.55, 1)
     const expectLabelAligned = async () => {
       const [labelBox, bezelBox, viewport] = await Promise.all([label.boundingBox(), bezel.boundingBox(), canvas.boundingBox()])

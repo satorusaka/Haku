@@ -427,7 +427,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
           </div>
         </Viewport>
       </div>}
-      {live ? <Pager ref={paging.pager} panes={paging.panes} order={views} render={viewContent}
+      {live ? <Pager ref={paging.pager} panes={paging.panes} order={views} render={viewContent} motion={paging.motion}
         background={viewBackground} seeThrough={[settingsView]} onSettled={paging.settled} /> : <section className="react-display-message" data-mode={state.firstLoad ? 'first-load' : state.mode}>
         <p className="react-display-eyebrow">Haku display</p>
         <h1>{message.title}</h1>

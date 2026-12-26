@@ -54,7 +54,7 @@ function arrangeLeftReason(left: ArrangeLeft[]) {
   ].filter(Boolean).join(" ")
 }
 
-export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, pagesLabel, target, catalog, resources = [], readOnly = false, viewConfiguration, editorLink, narrowShell, narrowStatus, saveState, copyTargets = [], onCopyPage, reportedScreen, displaySettings, displayStyle, opensFitted }: {
+export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, pagesLabel, target, catalog, resources = [], readOnly = false, viewConfiguration, editorLink, narrowShell, narrowStatus, saveState, copyTargets = [], onCopyPage, reportedScreen, displaySettings, displayStyle }: {
   name: string; initial: EditorDraft; store?: ReturnType<typeof createEditorStore>; header?: ReactNode; controls?: ReactNode; notices?: ReactNode;
   /** Installed widgets that can be added, previewed and configured. */
   catalog: WidgetCatalog;
@@ -74,7 +74,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   reportedScreen?: { widthCssPx: number; heightCssPx: number } | null
   displaySettings?: DisplaySettingsEntry
   /** The display's settings, so the canvas previews pages as the display shows them. */
-  displayStyle?: Omit<DisplayStyle, "cellPitch">; opensFitted?: boolean
+  displayStyle?: Omit<DisplayStyle, "cellPitch">
 }) {
   const [store] = useState(() => suppliedStore ?? createEditorStore(initial))
   const { draft, before, after, undo, redo, commit } = useStore(store)
@@ -520,7 +520,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
             onAddWidget={!readOnly && catalog.size && !full ? id => { selectPage(id); setPicker(true) } : undefined}
             selectedWidgets={widgetIds} onSelectWidgets={setWidgetIds} onMoveWidgets={move} parking={draft.parking} resources={resources} catalog={catalog} readOnly={readOnly}
             onRenamePage={viewConfiguration ? undefined : renamePage} editName={editName}
-            chrome={chrome} displayStyle={displayStyle} opensFitted={opensFitted} displayBackground={displaySettings?.background ?? null}
+            chrome={chrome} displayStyle={displayStyle} displayBackground={displaySettings?.background ?? null}
             toolbar={<Toolbar aria-label="Canvas tools" className="editor-canvas-tools absolute z-10 bottom-[22px] left-1/2 h-12 -translate-x-1/2 items-center gap-1.5 border-haku-divider bg-haku-raised px-1.5 shadow-md">
               {!readOnly && <ToolbarGroup>
                 {catalog.size > 0 && <ToolbarButton disabled={full || !pages.length} onClick={() => setPicker(true)}

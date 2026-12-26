@@ -6,10 +6,16 @@
 
 - **Work board:** widgets without a place on a page no longer block publishing. They stay beside the pages in the editor, and the display doesn’t show them. A second layout now starts from the first one instead of empty.
 - **New screen size:** calibrating a display refits its pages and shows them at once, without publishing. Pages rearrange to keep as many widgets as they can, and the Overview says when some need a place.
+- **Discover:** Install now opens right there, so you can keep browsing. Clicking anywhere beside an extension’s widgets opens its page.
+- **Duet clock:** a 4×2 size, with the two dials side by side.
+- **Photos widget:** turn on **Widget label** to show the widget’s label on the photo.
 
 ### Fixes
 
+- **Displays:** long titles and lists that scroll by themselves now start from the beginning when you change to their page, instead of part of the way through.
 - **Editor:** Size, Zoom and Layouts are no longer cut off in the side panel of a display with two layouts.
+- **Editor:** opens with the whole Home page in view, instead of the first page at 100%.
+- **Editor:** a widget with nothing to choose from yet links to the page that sets up its integration.
 
 ## 0.2.0
 
