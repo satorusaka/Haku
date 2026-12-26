@@ -1,6 +1,6 @@
 import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { WidgetNode } from '@haku/contracts/widgets'
-import { itemScope, read, type Scope, type WidgetEnvironment } from './model.ts'
+import { itemScope, read, restOf, type Scope, type WidgetEnvironment } from './model.ts'
 import { repeatedItems, repeatFitCount } from './repeat-model.ts'
 import { layoutRect, observeResize, screenScale } from './measure.ts'
 
@@ -17,12 +17,12 @@ export function Repeat({node,scope,env,path,render}:{node:RepeatNode; scope:Scop
   const [count,setCount] = useState(node.limit)
   const shown = repeatedItems(node, scope, env, node.fit ? count : node.limit)
   if (!shown?.items.length) return node.empty ? render(node.empty, scope, path + '/empty') : null
-  const items = <Items node={node} shown={shown} scope={scope} path={path} render={render} count={node.fit ? count : shown.items.length} setCount={setCount}/>
+  const items = <Items node={node} shown={shown} scope={scope} env={env} path={path} render={render} count={node.fit ? count : shown.items.length} setCount={setCount}/>
   // Leading reads `$list.count` when the repeat counts (HAK-490).
   return node.leading ? <>{render(node.leading, node.count || node.sum ? {...scope, $list: shown.list} : scope, path + '/leading')}{items}</> : items
 }
 
-function Items({node,shown,scope,path,render,count,setCount}:{node:RepeatNode; shown:NonNullable<ReturnType<typeof repeatedItems>>; scope:Scope; path:string
+function Items({node,shown,scope,env,path,render,count,setCount}:{node:RepeatNode; shown:NonNullable<ReturnType<typeof repeatedItems>>; scope:Scope; env:WidgetEnvironment; path:string
   render:(node:WidgetNode, scope:Scope, path:string)=>ReactNode; count:number; setCount:(count:number)=>void}) {
   const box = useRef<HTMLDivElement>(null)
   const horizontal = node.axis === 'horizontal'
@@ -62,6 +62,9 @@ function Items({node,shown,scope,path,render,count,setCount}:{node:RepeatNode; s
         {render(node.item, {...itemScope(node.source, scope), $item, $index, $list: shown.list}, path + '/item')}
       </div>
     </Fragment>)}
+    {node.remainder && shown.rest.length > 0 && <div className="hw-repeat-more">
+      {render(node.remainder, {...scope, $list: restOf(shown.rest, env, shown.list.today, shown.zone)}, path + '/remainder')}
+    </div>}
   </div>
 }
 

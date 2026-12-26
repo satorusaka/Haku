@@ -1,6 +1,6 @@
 import {
-  type WidgetRef, background, calendarInput, clip, clock, dayTimeline, fitList, frame, level, modify, optional, padding, paint,
-  preview, strip, text, textSetting, tone, value, when, widget,
+  type WidgetRef, background, calendarInput, clip, clock, fitList, frame, joined, level, modify, optional, padding, paint,
+  preview, repeatList, strip, text, textSetting, timeline, tone, value, when, widget,
 } from 'haku-sdk/widgets'
 import { keep } from './calendar-chip.ts'
 import { pageInset, pageLayouts, palette } from './clock-date.ts'
@@ -29,9 +29,21 @@ const block = (r: Scale, tall: boolean) => (item: Item) => modify(row({ align: '
 padding(tall ? r(6) : { horizontal: r(6), vertical: 0 }), background('accentWash'), tone(item.color!, keep))
 const chip = (r: Scale) => (item: Item) => modify(row({ align: 'stretch', justify: 'start', gap: r(7) }, strip(item.color!, keep), { ...name(item.title!, r(14)), accent: true }),
   padding({ horizontal: r(7), vertical: r(4) }), background('accentWash'), clip(r(7)), tone(item.color!, keep))
-const day = (r: Scale) => modify(dayTimeline(calendar.events, { item: block(r, true), brief: block(r, false), tall: r(50), chip: chip(r), size: r(12) }), frame('fill'))
-
 const begun = (item: Item) => ({ field: item.start!, after: clock.now, not: true })
+const mono = (r: Scale, weight: number) => ({ family: 'mono', size: r(12), weight, leading: 'tight' }) as const
+/** The all-day events of today in a line, then the ones with a time against the hours. */
+const day = (r: Scale) => modify(column({ align: 'stretch', fill: true, gap: r(8) },
+  repeatList(calendar.events, { axis: 'horizontal', limit: 3, gap: 6, item: chip(r),
+    filter: item => [{ field: item.allDay!, equals: true }, begun(item), { field: item.end!, after: clock.now }],
+    remainder: ({ text: more }) => level(text(more, 'label', { size: r(12) }), 'secondary') }),
+  timeline(calendar.events, {
+    start: item => item.start!, end: item => item.end!, filter: item => [{ field: item.allDay!, equals: false }],
+    item: block(r, true), brief: block(r, false), tall: r(50), least: r(18),
+    mark: time => row({}, when(value(time, { format: 'hour', level: 'tertiary', typography: mono(r, 500) }), { field: clock.h12, equals: false }),
+      when(value(time, { format: 'hourOfDay', level: 'tertiary', typography: mono(r, 500) }), { field: clock.h12, equals: true })),
+    now: paint(text(joined(':', clock.hours, clock.minutes), 'label', mono(r, 600)), 'accent'),
+  })), frame('fill'))
+
 /** What is on now, then what comes next. */
 const upNext = (r: Scale, size: number) => modify(column({ align: 'stretch', justify: 'start' }, fitList(calendar.events, {
   limit: 2, remainder: false, key: item => item.id, end: item => item.end, sortBy: item => item.start, mark: upcoming,
@@ -60,7 +72,7 @@ const portrait = (k: number) => {
     upNext(r, 20), day(r)) }
 }
 
-const timeline = widget('haku.day-timeline', '1.0.1', 'Day timeline', [calendar], pageLayouts(landscape, portrait), { label: textSetting('Name', 'Day timeline') }, palette, undefined, places(2))
+const page = widget('haku.day-timeline', '1.0.1', 'Day timeline', [calendar], pageLayouts(landscape, portrait), { label: textSetting('Name', 'Day timeline') }, palette, undefined, places(2))
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30).
-export default preview(timeline, { ...moment, reports: { calendar: calendarRange(fullDay) } })
+export default preview(page, { ...moment, reports: { calendar: calendarRange(fullDay) } })

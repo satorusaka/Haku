@@ -1,0 +1,18 @@
+/* A list against the hours (timeline.tsx). Room for half a label above and below keeps the first and last label whole. */
+.hw .hw-timeline { flex:1; align-self:stretch; min-width:0; min-height:0; display:grid; grid-template-columns:minmax(0, 1fr); }
+.hw .hw-timeline[data-labels] { grid-template-columns:auto minmax(0, 1fr); column-gap:calc(10 * var(--u)); }
+/* Every label is in one cell, so the widest gives the column its width; the hidden ones count too. */
+.hw .hw-timeline-labels { display:grid; grid-template-rows:minmax(0, 1fr); justify-items:end; align-items:start; white-space:nowrap; min-height:0; }
+.hw .hw-timeline-labels > div { grid-area:1 / 1; position:relative; translate:0 -50%; display:flex; }
+.hw .hw-timeline-labels > [data-hidden] { visibility:hidden; }
+.hw .hw-timeline-field { position:relative; min-width:0; }
+.hw .hw-timeline-line, .hw .hw-timeline-now { position:absolute; height:max(1px, calc(1 * var(--u))); translate:0 -50%; background:color-mix(in srgb, currentColor 14%, transparent); }
+.hw .hw-timeline-now { height:max(1px, calc(1.5 * var(--u))); background:var(--hw-color); }
+.hw .hw-timeline-dot { position:absolute; z-index:1; inset-inline-start:0; width:calc(8 * var(--u)); height:calc(8 * var(--u)); border-radius:50%; translate:-50% -50%; background:var(--hw-color); }
+.hw .hw-timeline-block { position:absolute; box-sizing:border-box; padding:calc(1 * var(--u)) 0 calc(1 * var(--u)) calc(5 * var(--u)); }
+.hw .hw-timeline-block[data-past] { opacity:.45; }
+.hw .hw-timeline-item { position:relative; display:flex; height:100%; overflow:hidden; border-radius:calc(7 * var(--u)); }
+.hw .hw-timeline-item > :not(.hw-timeline-passed) { flex:1; min-width:0; }
+/* The author's outer modifiers (background, padding) and what they hold fill the block. */
+.hw .hw-timeline-item :is(.hw-modifier,.hw-row,.hw-column):not(.hw-timeline-item :is(.hw-row,.hw-column) *) { width:100%; height:100%; min-width:0; min-height:0; box-sizing:border-box; }
+.hw .hw-timeline-passed { position:absolute; inset:0 0 auto; background:color-mix(in srgb, currentColor 12%, transparent); pointer-events:none; }

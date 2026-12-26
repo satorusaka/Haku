@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { WidgetNode } from '@haku/contracts/widgets'
-import { entries, fitPrefix, itemScope, localDay, motionLevel, read, type Scope, type WidgetEnvironment } from './model.ts'
+import { entries, fitPrefix, itemScope, localDay, motionLevel, moreText, read, type Scope, type WidgetEnvironment } from './model.ts'
 import { usePrefersReducedMotion } from './media.tsx'
 import { useMotionHost } from './motion.tsx'
 import { ScrollingList } from './scrolling-list.tsx'
@@ -63,7 +63,7 @@ export function FittedList({node,scope,env,path,complete,until,render,live}:Prop
   const japanese = env.locale.startsWith('ja')
   const more = remaining === null
     ? (japanese ? '一部のみ表示' : rows.length > count ? 'More items' : 'Coverage incomplete')
-    : japanese ? 'ほか' + remaining + '件' : remaining + ' more'
+    : moreText(remaining,env.locale)
   // The widget's own line (HAK-706). While it is measured it stands for at least one row, so its room is always kept.
   const zone = itemScope(node.source,scope).$zone
   const rest = node.remainder && !overflow ? {...scope,$list:{today,timeZone:zone,text:more,

@@ -285,12 +285,15 @@ export type WidgetNode = WidgetCommon & (
   /** Consecutive day columns (3 days from today, or the week containing today) with all-day lanes on top and timed items below. */
   | { type: 'dayColumns'; source: WidgetRef; days: 3 | 7; header?: boolean; chip?: WidgetNode; slots?: number; item?: WidgetNode; empty?: WidgetNode }
   /**
-   * Today against the hours, from a calendar range input (HAK-693). The host draws the hours, now, and each timed event's
-   * place and length, side by side where they overlap. `item` draws an event ($item), and `brief` one whose block is lower
-   * than `tall`. `chip` draws the all-day events, in a line above. `hours` is the least it covers: an earlier or later
-   * event that isn't over widens it. `size` is the hour labels' size.
+   * Any list whose items have a start and an end, against the hours (HAK-708). The host places each item by its time and
+   * length, side by side where they overlap, and draws a line at every mark and at now. `item` draws one ($item), and
+   * `brief` one whose block is lower than `tall`; no block is lower than `least`. `mark` draws the label of a mark, whose
+   * time is `$list.time`, and `now` the one beside the line for now. `hours` makes it today, and is the least it covers:
+   * an earlier or later item that isn't over widens it. `around` is instead so many minutes before and after now. The
+   * marks are `every` so many minutes, 60 when left out.
    */
-  | { type: 'dayTimeline'; source: WidgetRef; item: WidgetNode; brief?: WidgetNode; tall?: number; chip?: WidgetNode; slots?: number; hours?: [number, number]; size?: number }
+  | { type: 'timeline'; source: WidgetRef; start: WidgetRef; end: WidgetRef; filter?: WidgetPredicate[]; item: WidgetNode; brief?: WidgetNode; tall?: number; least?: number
+      hours?: [number, number]; around?: { before: number; after: number }; every?: number; mark?: WidgetNode; now?: WidgetNode }
   /**
    * A complication slot on a Full Page layout (doc 29). `style` draws the resolved complication in the face's own type
    * and colour, reading the read-only `$complication` scope. Without a style the host draws icon and text.
@@ -321,6 +324,10 @@ export type WidgetNode = WidgetCommon & (
        * whose other values keep the list's order. Items without a number keep their order after the rest.
        */
       sort?: { by: string; order: 'ascending' | 'descending' | WidgetRef }
+      /** Only items matching these conditions (HAK-708). */
+      filter?: WidgetPredicate[]
+      /** Drawn after the items when there are more than `limit` (HAK-708). It reads what a `fitList`'s does. */
+      remainder?: WidgetNode
       /** Only the first item for each value of this field (HAK-706), before the limit, such as one mark for each colour. */
       distinct?: string
       /** `$list.count` is how many items match these conditions, read in the items and in `leading` (HAK-490). */

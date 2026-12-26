@@ -111,7 +111,6 @@
 "day" | "duration" | "hour" | "hourOfDay" | "number" | "relativeDay" | "relativeTime" | "time" | "weekday"
 "day" | "hour" | "minute" | "raw"
 "dayColumns"
-"dayTimeline"
 "days3" | "month" | "twoMonths" | "upcoming" | "week"
 "disc"
 "dismiss"
@@ -216,6 +215,7 @@
 "strip"
 "text"
 "time"
+"timeline"
 "toggle"
 "toggles"
 "tone"
@@ -240,16 +240,16 @@ true
 { accent, action, arg, axis, chip, drag, ends, gradient, label, limits, max, meter, min, modifiers, policy, priority, redact, step, style, tap, tapStyle, track, travel, type, value, when }
 { accent, action, arg, axis, controls, decrement, domain, increment, label, modifiers, plain, policy, priority, redact, style, type, value, when }
 { accent, action, arg, emphasis, label, modifiers, outset, plain, policy, priority, redact, style, type, value, when }
-{ accent, ahead, axis, columns, count, distinct, empty, fill, fit, gap, item, justify, leading, limit, modifiers, priority, redact, scale, separator, sort, source, sum, type, when }
+{ accent, ahead, axis, columns, count, distinct, empty, fill, filter, fit, gap, item, justify, leading, limit, modifiers, priority, redact, remainder, scale, separator, sort, source, sum, type, when }
 { accent, ahead, gap, item, limit, minWidth, modifiers, priority, redact, source, type, when }
 { accent, align, arrange, children, modifiers, priority, redact, type, when }
 { accent, align, cadence, clips, equivalent, fallback, marks, modifiers, paints, priority, redact, size, type, unit, when }
 { accent, allDay, digits, direction, fallback, fallbackDigits, format, level, magnitude, modifiers, pad, paint, priority, redact, scale, style, transition, type, typography, unit, unitStyle, unitTypography, value, when, words }
+{ accent, around, brief, end, every, filter, hours, item, least, mark, modifiers, now, priority, redact, source, start, tall, type, when }
 { accent, aspect, fallback, label, modifiers, priority, redact, source, type, when }
 { accent, at, modifiers, priority, redact, running, seek, times, total, type, value, when }
 { accent, axes, currentLabel, legend, marks, modifiers, paints, priority, redact, reveal, scales, sources, summary, type, when }
 { accent, axis, modifiers, priority, redact, type, when }
-{ accent, brief, chip, hours, item, modifiers, priority, redact, size, slots, source, tall, type, when }
 { accent, cells, columns, gap, modifiers, priority, redact, rows, type, when }
 { accent, children, modifiers, priority, redact, type, when }
 { accent, chip, days, empty, header, item, modifiers, priority, redact, slots, source, type, when }
@@ -273,6 +273,7 @@ true
 { action, arg, icon, kind, label, policy, value, when }
 { action, arg, value }
 { action, arg, when }
+{ after, before }
 { after, field, not }
 { align, fill, gap, justify }
 { align, max, min, op, vertical }

@@ -19,6 +19,7 @@
 .hw .hw-repeat[data-equal][data-axis="horizontal"] { align-items:stretch; }
 .hw .hw-repeat[data-equal][data-axis="horizontal"] > .hw-repeat-item > :is(.hw-column,.hw-row)[data-fill="true"] { align-self:stretch; }
 .hw .hw-repeat[data-axis="horizontal"] > .hw-repeat-separator > .hw-modifier[data-graphic] { align-self:stretch; min-height:0; }
+.hw .hw-repeat-more { display:flex; flex:none; align-self:center; }
 .hw .hw-repeat-separator { display:flex; flex:none; align-items:center; justify-content:center; }
 .hw .hw-repeat[data-axis="vertical"] > .hw-repeat-separator { align-self:stretch; }
 .hw .hw-repeat[data-axis="horizontal"] > .hw-repeat-separator { align-self:stretch; }

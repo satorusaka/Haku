@@ -23,6 +23,7 @@ export const samples = {
   picture: sample({ player }),
   'fit-list': sample({ calendar: { events: tasks } }),
   'now-next': sample({ calendar: calendarRange(fullDay) }),
+  timeline: sample({ calendar: calendarRange(fullDay) }),
   'page-list': sample({ updates: { items: [
     { id: 'a', name: 'Immich', updating: false }, { id: 'b', name: 'Paperless', updating: true }, { id: 'c', name: 'Home Assistant', updating: false },
     { id: 'd', name: 'Jellyfin', updating: false }, { id: 'e', name: 'Uptime Kuma', updating: false },

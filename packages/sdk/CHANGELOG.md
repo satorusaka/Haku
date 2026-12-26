@@ -8,6 +8,7 @@
 - A list row no longer has `phase`. Compare its times with `clock.now`, and find what comes next with `mark`.
 - `remainderNoun`, `remainderBy`, `remainderTinted` and `remainderSize` are gone from `fitList`. Draw the line yourself with `remainder`.
 - The value formats `minutes`, `until` and `elapsed` are now `format: 'duration'`, with `direction` and `style`.
+- `dayTimeline` is gone. Use `timeline`, and draw all-day events with a `repeatList`.
 
 ### What’s new
 
@@ -18,6 +19,8 @@
 - **Your own “2 more” line:** `remainder` on a `fitList` draws the line for the rows that don’t fit, from ordinary parts.
 - **One of each:** `distinct` on a `repeatList` keeps the first item for each value of a field.
 - **Lengths of time:** `format: 'duration'` also writes a number of seconds as “2 hrs 21 mins”.
+- **A timeline for any list:** `timeline` draws items with a start and an end against the hours, for today or for some time around now. The widget draws the items and the hour labels.
+- **Smaller additions:** `repeatList` takes a `filter`, and a `remainder` for the items past its `limit`.
 
 ## 0.5.0
 

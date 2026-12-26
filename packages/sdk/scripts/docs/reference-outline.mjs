@@ -44,7 +44,7 @@ export const widgetPages = {
       section('Icons and pictures', 'icon weatherCondition disc image strip'),
       section('Lists', 'fitList repeatList columns pager'),
       section('Bars', 'progress span gauge'),
-      section('Calendars', 'monthGrid minical dayColumns weekColumns dayTimeline'),
+      section('Calendars', 'monthGrid minical dayColumns weekColumns timeline'),
       section('Controls', 'button toggle range stepper choice more'),
       section('Drawer', 'drawer section toggleRow levelRow stepperRow choiceRow pairRow togglesRow'),
     ],
@@ -209,7 +209,7 @@ export const optionDocs = {
 
   // Calendars
   slots: 'The most events in a day', month: '0 for this month, 1 for the next', header: 'Shows the names of the days', chip: 'Draws an event',
-  'dayTimeline.item': 'Draws an event', 'dayTimeline.brief': 'Draws an event whose block is lower than `tall`', 'dayTimeline.tall': 'The height that `item` needs. 44 if left out', 'dayTimeline.chip': 'Draws an all-day event, in a line above', 'dayTimeline.slots': 'The most all-day events to show', 'dayTimeline.hours': 'The first and last hour it always covers. `[8, 21]` if left out', 'dayTimeline.size': 'The size of the hour labels',
+  'timeline.start': 'When an item starts', 'timeline.end': 'When it ends', 'timeline.item': 'Draws an item', 'timeline.brief': 'Draws an item whose block is lower than `tall`', 'timeline.tall': 'The height that `item` needs. 44 if left out', 'timeline.least': 'The lowest a block gets. 18 if left out', 'timeline.filter': 'Only items that match', 'timeline.hours': 'Today, with the first and last hour it always covers. `[8, 21]` if left out', 'timeline.around': 'In place of `hours`: so many minutes before and after now', 'timeline.every': 'The minutes between marks. 60 if left out', 'timeline.mark': 'Draws the label of a mark, from its time', 'timeline.now': 'The label beside the line for now', 'repeatList.filter': 'Only items that match', 'repeatList.remainder': 'Drawn after the items when there are more than `limit`. It gets the same as `fitList`’s',
   'monthGrid.rows': '`six` keeps the same height every month', 'monthGrid.outside': 'The days of other months', 'monthGrid.marks': 'Marks days that have events', 'dayColumns.chip': 'Draws an all-day event', 'weekColumns.chip': 'Draws an all-day event', 'dayColumns.item': 'Draws an event with a time', 'weekColumns.item': 'Draws an event with a time', 'dayColumns.empty': 'Drawn on a day without events', 'weekColumns.empty': 'Drawn on a day without events',
 
   // Controls and drawer rows
