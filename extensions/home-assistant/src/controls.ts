@@ -174,7 +174,7 @@ const mediaIcons: Readonly<Record<string, IconName>> = { tv: 'tv', speaker: 'spe
 const domainIcons: Readonly<Record<string, IconName>> = {
   light: 'lightbulb', switch: 'power_settings_new', input_boolean: 'power_settings_new', fan: 'mode_fan', cover: 'blinds',
   input_number: 'tune', number: 'tune', button: 'bolt', input_button: 'bolt', scene: 'home', script: 'play_arrow',
-  select: 'settings', input_select: 'settings', group: 'home', climate: 'device_thermostat', media_player: 'music_note', calendar: 'calendar_today', weather: 'partly_cloudy_day',
+  select: 'settings', input_select: 'settings', group: 'home', climate: 'device_thermostat', media_player: 'music_note', calendar: 'calendar_today', todo: 'checklist', weather: 'partly_cloudy_day',
 }
 
 /**

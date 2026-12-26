@@ -2,13 +2,13 @@
   "formatVersion": 1,
   "id": "haku.home-assistant",
   "title": "Home Assistant",
-  "description": "Lights, climate, media, sensors and calendars from your Home Assistant server.",
+  "description": "Lights, climate, media, sensors, calendars and to-do lists from your Home Assistant server.",
   "icon": "home",
   "repository": "satorusaka/haku",
   "version": "1.0.0",
   "compatibility": {
     "serverMajor": 1,
-    "haku": "0.2.0"
+    "haku": "0.3.0"
   },
   "sdk": "0.8.0",
   "iconFile": {
@@ -155,6 +155,15 @@
         "default": true
       },
       {
+        "key": "kindTasks",
+        "icon": "checklist",
+        "label": "To-do lists",
+        "type": "toggle",
+        "required": false,
+        "section": "Kinds",
+        "default": true
+      },
+      {
         "key": "kindWeather",
         "icon": "partly_cloudy_day",
         "label": "Weather",
@@ -257,7 +266,7 @@
   "runtime": {
     "module": {
       "path": "release/runtime.js",
-      "sha256": "2c34c3e7c1e9a2cbcd445425dbf994b33ffec14bbe8e18b9d7dfede9024574cb"
+      "sha256": "98093de33756e47dcc4c0ec2a761d16717d1e4c12ae06fbb2dc8edc3c1fb3556"
     },
     "live": "used",
     "refreshSeconds": 300,

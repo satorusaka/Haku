@@ -1,4 +1,5 @@
 import type { WidgetExpr, WidgetNode, WidgetFieldPredicate, WidgetPredicate, WidgetRef } from './types.ts'
+import { addDays } from './calendar.ts'
 import { localDate } from './sun.ts'
 
 export function readBinding(expr: WidgetExpr | undefined, scope: Record<string, unknown>): unknown {
@@ -31,7 +32,20 @@ function fieldMatches(condition: WidgetFieldPredicate, scope: Record<string, unk
     const holds = order !== undefined && ('after' in condition ? order > 0 : order < 0)
     return condition.not ? !holds : holds
   }
+  if ('days' in condition) {
+    const holds = withinDays(actual, typeof condition.days === 'number' ? condition.days : readBinding(condition.days, scope),
+      readBinding({ ref: '$clock.now' }, scope), zoneOf(condition.field, scope))
+    return condition.not ? !holds : holds
+  }
   return condition.not ? actual !== condition.equals : actual === condition.equals
+}
+
+/** Whether a time's day is over or among the next `days` days. A missing one is by any day, as in a list. */
+function withinDays(time: unknown, days: unknown, now: unknown, zone = 'UTC'): boolean {
+  if (typeof time !== 'string' || typeof days !== 'number' || days <= 0 || typeof now !== 'string') return true
+  try {
+    return (wholeDay.test(time) ? time : localDate(Date.parse(time), zone)) < addDays(localDate(Date.parse(now), zone), days)
+  } catch { return true }
 }
 
 const wholeDay = /^\d{4}-\d{2}-\d{2}$/

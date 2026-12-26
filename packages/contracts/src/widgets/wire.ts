@@ -72,6 +72,7 @@ const fieldCondition = z.union([
   z.strictObject({field:ref,among:ref,not:z.boolean().optional()}),
   z.strictObject({field:ref,after:ref,not:z.boolean().optional()}),
   z.strictObject({field:ref,before:ref,not:z.boolean().optional()}),
+  z.strictObject({field:ref,days:z.union([z.int().min(1).max(31),ref]),not:z.boolean().optional()}),
 ])
 const conditions = z.array(z.union([fieldCondition, z.strictObject({any:z.array(fieldCondition).min(2).max(8)})])).max(8)
 const common = { when:conditions.optional(), modifiers:modifiers.optional(), priority: z.enum(['required', 'preferred', 'optional']).optional(), accent: z.boolean().optional(), redact: z.literal(false).optional() }

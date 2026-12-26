@@ -324,6 +324,7 @@ true
 { cut }
 { dark, light }
 { dark, light, tinted }
+{ days, field, not }
 { default, kind, label }
 { default, kind, label, max, min, step }
 { default, kind, label, max, names, offeredBy, options }

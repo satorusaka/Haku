@@ -7,7 +7,7 @@ export const knownCapabilities: Readonly<Record<string, readonly string[]>> = {
   'haku.home-assistant': [
     'light.power.v1', 'light.control.v1', 'light.warmth.v1', 'climate.control.v1', 'media.playback.v1', 'cover.position.v1', 'fan.control.v1',
     'control.power.v1', 'control.level.v1', 'control.number.v1', 'control.mode.v1', 'control.press.v1', 'sensor.number.v1', 'sensor.state.v1',
-    'calendar.events.v1', 'calendar.range.v1', 'weather.forecast.v1',
+    'calendar.events.v1', 'calendar.range.v1', 'weather.forecast.v1', 'tasks.list.v1',
   ],
   'haku.open-meteo': ['weather.forecast.v1'],
 }
@@ -42,6 +42,8 @@ export const defaultCommandIntervalMs = 500
 const commandIntervals: Readonly<Record<string, number>> = {
   'light.control.v1': 250, 'light.power.v1': 250, 'light.warmth.v1': 250, 'control.power.v1': 250, 'control.level.v1': 250,
   'control.number.v1': 250, 'control.mode.v1': 250, 'control.press.v1': 250, 'media.playback.v1': 250,
+  // Each tick is for another task of the same list, so they come close together.
+  'tasks.list.v1': 100,
   'cover.position.v1': 500, 'climate.control.v1': 500, 'fan.control.v1': 400,
 }
 

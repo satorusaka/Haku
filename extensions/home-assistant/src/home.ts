@@ -48,7 +48,7 @@ export async function connect(ctx: Context) {
     answer = await check()
   }
   if (!answer.ok) throw new Error(`Home Assistant answered ${answer.status}.`)
-  await ctx.connections.open(socket, `${baseOf(ctx.settings).replace(/^http/, 'ws')}/api/websocket`, { answerBytes })
+  await ctx.connections.open(socket, `${baseOf(ctx.settings).replace(/^http/, 'ws')}/api/websocket`, { answerBytes, skipLarge: true })
   await authenticate(ctx)
 }
 

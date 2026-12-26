@@ -39,6 +39,8 @@ export const widgetClockFields = {
   secondAngle: { type: 'number', cadence: 'minute', scene: true },
   /** Now as an instant, to compare a time with in a condition (HAK-705). */
   now: { type: 'instant', cadence: 'minute' },
+  /** Today as a whole day, such as 2026-12-26, to compare a day with in a condition (HAK-736). */
+  today: { type: 'instant', cadence: 'midnight' },
   /** The time as the household shows it, such as 10:42 or 3:42 pm. */
   shortTime: { type: 'string', cadence: 'minute' },
   /** The hour as the household shows it: two digits on a 24-hour clock (09), no leading zero on a 12-hour clock (9). */

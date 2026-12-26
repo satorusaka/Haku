@@ -152,7 +152,12 @@ export type WidgetFieldPredicate = { field:WidgetRef } & ({ equals:WidgetScalar;
    * A time later or earlier than another (HAK-705), usually `$clock.now`. A time is an instant, or a whole day such as
    * 2026-12-26, which starts at midnight where the field comes from. A time that is missing is neither.
    */
-  | { after:WidgetRef; not?:boolean } | { before:WidgetRef; not?:boolean })
+  | { after:WidgetRef; not?:boolean } | { before:WidgetRef; not?:boolean }
+  /**
+   * The field's day is over or among the next `days` days, today being the first (HAK-736), as a list's own `days`: 1 is
+   * by today, 2 by tomorrow. A ref that reads 0 takes every day. A time that is missing is by any day.
+   */
+  | { days:number|WidgetRef; not?:boolean })
 /** A condition list holds when all of its conditions do; `any` holds when one of its field conditions does (HAK-291). */
 export type WidgetPredicate = WidgetFieldPredicate | { any: WidgetFieldPredicate[] }
 export type WidgetCommon = {

@@ -22,5 +22,6 @@ it("leaves one whose source hasn't loaded to be set up", () => {
 
 it("lists them under Haku, and the sensor Status under Sensors", () => {
   expect(["haku.server-status", "haku.integrations", "haku.displays", "haku.updates"].map(key => categoryOf(entry(key)))).toEqual(Array(4).fill("haku"))
+  expect(["haku.to-do", "haku.shopping", "haku.to-do-page"].map(key => categoryOf(entry(key)))).toEqual(Array(3).fill("tasks"))
   expect(categoryOf(entry("haku.status"))).toBe("sensors")
 })

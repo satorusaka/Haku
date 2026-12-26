@@ -10,13 +10,14 @@ const kinds: (ResourceKind & { capabilities: string[] })[] = [
   { id: "covers", label: "Covers", icon: "blinds", capabilities: ["cover.position.v1"] },
   { id: "fans", label: "Fans", icon: "mode_fan", capabilities: ["fan.control.v1"] },
   { id: "calendars", label: "Calendars", icon: "calendar_month", capabilities: ["calendar.events.v1", "calendar.range.v1"] },
+  { id: "tasks", label: "To-do lists", icon: "checklist", capabilities: ["tasks.list.v1"] },
   { id: "weather", label: "Weather", icon: "partly_cloudy_day", capabilities: ["weather.forecast.v1"] },
   { id: "sensors", label: "Sensors", icon: "sensors", capabilities: ["sensor.number.v1", "sensor.state.v1"] },
   // Last: a light or a fan also has these.
   { id: "switches", label: "Switches and controls", icon: "toggle_on", capabilities: ["control.power.v1", "control.level.v1", "control.number.v1", "control.mode.v1", "control.press.v1"] },
 ]
 /** The order they are shown in; an extension's own kinds follow. */
-const order = ["lights", "switches", "climate", "media", "covers", "fans", "sensors", "calendars", "weather"]
+const order = ["lights", "switches", "climate", "media", "covers", "fans", "sensors", "calendars", "tasks", "weather"]
 
 /** An extension's own capability by the last part of its name: "Library" for haku.immich.library.v1. */
 function ownKind(capability: string): ResourceKind {

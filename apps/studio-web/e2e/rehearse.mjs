@@ -41,7 +41,7 @@ const accounts = {
 const database = new URL(process.env.HAKU_REHEARSAL_DATABASE)
 const admin = new pg.Client({ connectionString: database.href })
 const rolePassword = randomBytes(18).toString('hex')
-let pool, app, front, issuerServer, commands, integrations, smartRotate, rotateHomeAssistant, closeRotateHomeAssistant, closeHomeAssistant, closeMediaHomeAssistant, sensorHomeAssistant, closeSensorHomeAssistant, thermometer, github, displayEvents
+let pool, app, front, issuerServer, commands, integrations, smartRotate, rotateHomeAssistant, closeRotateHomeAssistant, closeHomeAssistant, closeMediaHomeAssistant, sensorHomeAssistant, closeSensorHomeAssistant, listsHomeAssistant, closeListsHomeAssistant, thermometer, github, displayEvents
 try {
   await admin.connect()
   await admin.query("CREATE ROLE v1_rehearsal_serve LOGIN PASSWORD '" + rolePassword + "'")
@@ -101,6 +101,10 @@ try {
       sensorHomeAssistant.states[index] = next
       sensorHomeAssistant.stateChange(entity, next, prior)
       return res.writeHead(204).end()
+    }
+    if (url.pathname === '/__rehearsal/lists' && req.method === 'GET' && listsHomeAssistant) {
+      // What Home Assistant holds now, so a test sees which list a task was ticked in.
+      return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(listsHomeAssistant.todo))
     }
     if (/^\/__rehearsal\/(media|calendar)\//.test(url.pathname) && req.method === 'PUT' && rotateHomeAssistant) {
       // Lets a test or a person play music and start an event for the Rotate reactions.
@@ -349,6 +353,30 @@ try {
     sensorHomeAssistant.registry = sensorHomeAssistant.states.map(({ entity_id }) =>
       ({ id: randomUUID().replaceAll('-', ''), entity_id, disabled_by: null }))
     sensorHomeAssistant.displayRegistry = { entities: [{ ei: 'sensor.temperature', dp: 1 }] }
+    // Three to-do lists whose tasks can be ticked, for to-do.e2e.ts.
+    listsHomeAssistant = await fakeHomeAssistant({ after: cleanup => { closeListsHomeAssistant = cleanup } }, fixtureAddress)
+    listsHomeAssistant.credential = randomBytes(24).toString('hex')
+    const day = days => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+    const task = (summary, due) => ({ uid: randomUUID(), summary, status: 'needs_action', ...due ? { due } : {} })
+    listsHomeAssistant.todo = {
+      'todo.home': [task('Book the ferry', day(-1)), task('Water the balcony plants', day(0)), task('Take out the recycling', day(0)), task('Renew the library books', day(1))],
+      'todo.work': [task('Send Priya the slides', day(0)), task('Call the dentist', day(0))],
+      'todo.groceries': ['6 bananas', 'Spinach', '4 limes', 'Sourdough', '2 oat milk', 'Greek yoghurt'].map(summary => task(summary)),
+    }
+    listsHomeAssistant.states = [['todo.home', 'Fixture home'], ['todo.work', 'Fixture work'], ['todo.groceries', 'Fixture groceries']].map(([entity_id, friendly_name]) =>
+      ({ entity_id, state: String(listsHomeAssistant.todo[entity_id].length), last_updated, attributes: { friendly_name, supported_features: 127 } }))
+    listsHomeAssistant.registry = listsHomeAssistant.states.map(({ entity_id }) => ({ id: randomUUID().replaceAll('-', ''), entity_id, disabled_by: null }))
+    // Tells everyone who follows the list, as Home Assistant does once a task changed.
+    listsHomeAssistant.serviceReply = call => {
+      const list = call.target?.entity_id
+      const { item, status } = call.service_data ?? {}
+      const items = listsHomeAssistant.todo[list]
+      if (call.service !== 'update_item' || !items?.some(({ uid }) => uid === item)) return { success: false, error: { code: 'not_found' } }
+      const completed = status === 'completed' ? { completed: new Date().toISOString() } : {}
+      queueMicrotask(() => listsHomeAssistant.tasksChange(list, listsHomeAssistant.todo[list].map(({ completed: before, ...prior }) =>
+        prior.uid === item ? { ...prior, status, ...completed } : { ...prior, ...before ? { completed: before } : {} })))
+      return { success: true, result: {} }
+    }
   }
   console.log('Rehearsal server ready at', origin)
 
@@ -364,6 +392,7 @@ ${empty ? `  Setup             ${setupLink(origin, code)}` : `  Studio          
   Speaker, calendar ${rotateHomeAssistant ? `Home Assistant at ${rotateHomeAssistant.origin}, token ${rotateHomeAssistant.credential}
                     Play: curl -k -X PUT ${origin}/__rehearsal/media/play` : 'needs a private IPv4 interface'}
   Paging speaker    ${mediaHomeAssistant ? `Home Assistant at ${mediaHomeAssistant.origin}, token ${mediaHomeAssistant.credential} (a playing speaker with a cover)` : 'needs a private IPv4 interface'}
+  To-do lists       ${listsHomeAssistant ? `Home Assistant at ${listsHomeAssistant.origin}, token ${listsHomeAssistant.credential}` : 'needs a private IPv4 interface'}
   Thermometer       ${thermometer ? `http://${fixtureAddress}:${thermometer.server.address().port}/temperature` : 'needs a private IPv4 interface'}
 
 To add a display, open ${origin}/display in a separate browser window (a private
@@ -397,6 +426,8 @@ window or another browser profile) and enter the code it shows in Studio.
           HAKU_E2E_MEDIA_HOME_ASSISTANT_TOKEN: mediaHomeAssistant?.credential ?? '',
           HAKU_E2E_SENSOR_HOME_ASSISTANT_ORIGIN: sensorHomeAssistant?.origin ?? '',
           HAKU_E2E_SENSOR_HOME_ASSISTANT_TOKEN: sensorHomeAssistant?.credential ?? '',
+          HAKU_E2E_LISTS_HOME_ASSISTANT_ORIGIN: listsHomeAssistant?.origin ?? '',
+          HAKU_E2E_LISTS_HOME_ASSISTANT_TOKEN: listsHomeAssistant?.credential ?? '',
           HAKU_E2E_ROTATE_HOME_ASSISTANT_ORIGIN: rotateHomeAssistant?.origin ?? '',
           HAKU_E2E_ROTATE_HOME_ASSISTANT_TOKEN: rotateHomeAssistant?.credential ?? '',
           HAKU_E2E_TEMPERATURE_ENDPOINT: thermometer ? `http://${fixtureAddress}:${thermometer.server.address().port}/temperature` : '',
@@ -414,6 +445,7 @@ window or another browser profile) and enter the code it shows in Studio.
   await closeHomeAssistant?.()
   await closeMediaHomeAssistant?.()
   await closeSensorHomeAssistant?.()
+  await closeListsHomeAssistant?.()
   thermometer?.server.closeAllConnections()
   thermometer?.server.close()
   await app?.close()
