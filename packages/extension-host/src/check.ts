@@ -3,7 +3,7 @@
 import { providerResourceSchema, v2ReportValidator } from '@haku/contracts'
 import type { V2CapabilityContract } from '@haku/contracts'
 import { historyWindowSpan, negotiateHistory } from '@haku/contracts/widgets'
-import type { HistoryIssue, HistoryReport, HistoryRequest } from '@haku/contracts/widgets'
+import type { HistoryIssue, HistoryReport, HistoryRequest, WidgetReportSettings } from '@haku/contracts/widgets'
 import { shapeCalendarRange } from './calendar-dates.ts'
 import type { CalendarDatesOutcome } from './calendar-dates.ts'
 import { shapeHistory } from './history.ts'
@@ -46,6 +46,21 @@ export function checkReports(value: unknown, contracts: Contracts): Checked<Reco
     const parsed = v2ReportValidator(contract).safeParse(report.value)
     return { value: report, problem: parsed.success ? undefined : reasons(parsed.error) }
   })
+}
+
+/**
+ * Asks a module for the report one widget's settings call for (HAK-723), and checks it against its capability. The value
+ * is null when the module leaves it to what the resource reports for everyone, as one without the handler does.
+ */
+export async function askReport(runner: Pick<Runner, 'call'>, request: { key: string; capability: string; settings: WidgetReportSettings }, contract: V2CapabilityContract | undefined):
+Promise<Omit<CallResult, 'value'> & { value?: Record<string, unknown> | null; problem?: string }> {
+  const { value, ...rest } = await runner.call('report', [request])
+  if (rest.error?.includes('The module has no report handler')) return { value: null, cpuMs: rest.cpuMs, wallMs: rest.wallMs }
+  if (rest.error !== undefined) return rest
+  if (value == null) return { ...rest, value: null }
+  if (!contract) return { ...rest, problem: `unknown capability ${request.capability}` }
+  const parsed = v2ReportValidator(contract).safeParse(value)
+  return parsed.success ? { ...rest, value: value as Record<string, unknown> } : { ...rest, problem: reasons(parsed.error) }
 }
 
 /** What a module makes of a link the Owner pasted (HAK-554): what it is called and holds, or why it can't be used. */

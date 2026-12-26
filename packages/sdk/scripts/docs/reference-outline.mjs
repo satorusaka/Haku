@@ -127,7 +127,7 @@ export const optionDocs = {
   'config.widgets': 'Up to 8, from `widget`', 'config.capabilities': 'Up to 8, from `defineCapability`', 'config.settings': 'What the Owner enters, up to 24', 'config.apiKey': 'The secret setting that holds an API key, and the page that creates one: a `url`, or a `path` on the address in another setting', 'config.runtime': 'The module, and what it may reach. The Owner approves it',
 
   'config.settings.key': 'The name the module reads it by', 'config.settings.label': 'Its name in the form', 'config.settings.type': 'What it holds. `text` unless you say', 'config.settings.icon': 'A Material Symbol', 'config.settings.help': 'One line under the field', 'config.settings.section': 'Fields with the same section share a card', 'config.settings.visibleWhen': 'Shows the field only for a value of another',
-  'config.settings.secret': 'Text only. Stored encrypted, and never shown again', 'config.settings.required': 'True unless you say', 'config.settings.default': 'What it starts with, for a choice, number, toggle or location', 'config.settings.maxLength': 'For text: up to 512. 256 unless you say',
+  'config.settings.secret': 'Text only. Stored encrypted, and never shown again', 'config.settings.required': 'True unless you say', 'config.settings.default': 'What it starts with, for a choice, number, toggle or location', 'config.settings.maxLength': 'For text: up to 4,096. 256 unless you say',
   'config.settings.options': 'For a choice: 2 to 32', 'config.settings.min': 'For a number', 'config.settings.max': 'For a number', 'config.settings.step': 'For a number', 'config.settings.unit': 'For a number, such as `min`', 'config.settings.placeholder': 'For an address or `choices`: an example, or what to search for',
   'config.settings.maxItems': 'Needed for `choices`, up to 50, and `addresses`, up to 20', 'config.settings.allowNone': 'For a location: whether None is a choice. True unless you say', 'config.settings.addresses': 'For `addresses`: what a link is and where to find it',
   'config.settings.visibleWhen.key': 'The other setting', 'config.settings.visibleWhen.equals': 'The value it must have',
@@ -149,6 +149,7 @@ export const optionDocs = {
   'TestModule.logs': 'What the module logged', 'TestModule.stop': 'Ends the sandbox',
   // Inputs and settings
   'input.optional': 'The widget also works without it',
+  'input.settings': 'The settings your module needs, by name. It answers for them in [`report`](../modules/capabilities.md#a-report-for-one-widget)',
   multiple: 'The Owner may pick several, at most `max`',
   footprints: 'Another request at some sizes, such as `4x4`',
   required: 'The Owner must pick one',

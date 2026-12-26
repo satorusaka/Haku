@@ -442,6 +442,12 @@ export type WidgetInputDeclaration = {
    * read for today at 4×2 and for the month at 4×4. Keys are fixed layout footprints such as `4x4`.
    */
   historyByFootprint?: Record<string, WidgetHistoryRequest>
+  /**
+   * The widget's own settings its extension needs to make this input's report, such as a filter over a long list
+   * (HAK-723). The extension's module then answers for this widget, in the same capability. Controls still act on the
+   * bound resource.
+   */
+  settings?: string[]
 }
 /** Up to `max` resources (2–8) bound to one input, combined into one report in the order they are bound. */
 /** Several resources in order. `max` limits how many the Owner may pick; without it there is no limit (P-HAK-17). */

@@ -59,6 +59,7 @@ Runs the module in Haku's sandbox against the real service. It prints what the m
 | `--search` | Searches a `choices` setting: `--search stops:orchard` |
 | `--history` | Asks for history, as kind, window, resolution and most items: `--history sample:6h:raw:72` |
 | `--calendar` | Asks for events between two dates: `--calendar 2026-12-01:2027-01-01` |
+| `--report` | Asks for the report a widget's settings call for: `--report 'demo.books.v1:{"sort":"added"}'` |
 | `--photos` | Opens a path of a photo source, or `''` for the top |
 | `--check` | Asks the module what each saved link is |
 

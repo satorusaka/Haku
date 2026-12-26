@@ -38,7 +38,7 @@ Keys marked * are needed. [Settings and secrets](../modules/settings.md) and [Re
 | `secret` | `boolean` | Text only. Stored encrypted, and never shown again |
 | `required` | `boolean` | True unless you say |
 | `default` | `string \| number \| boolean` | What it starts with, for a choice, number, toggle or location |
-| `maxLength` | `number` | For text: up to 512. 256 unless you say |
+| `maxLength` | `number` | For text: up to 4,096. 256 unless you say |
 | `options` | `{ value: string; label: string }[]` | For a choice: 2 to 32 |
 | `min` | `number` | For a number |
 | `max` | `number` | For a number |

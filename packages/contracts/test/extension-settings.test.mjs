@@ -67,3 +67,15 @@ test('values are checked against their type and reach modules parsed', () => {
   assert.equal(connectionSettingDefault(toggle), 'false')
   assert.equal(connectionSettingDefault({ ...number, default: 5 }), '5')
 })
+
+test('a text setting holds a long token, and a release has room for 24 widgets and capabilities (HAK-722)', () => {
+  const token = { key: 'token', label: 'Token', secret: true, maxLength: 4096 }
+  assert.deepEqual(issues(withSettings([token])), [])
+  assert.deepEqual(issues(withSettings([{ ...token, maxLength: 4097 }])), ['connection/settings/0/maxLength'])
+  const setting = v1ExtensionManifestSchema.parse(withSettings([token])).connection.settings[0]
+  assert.equal(connectionSettingValueIssue(setting, 'x'.repeat(4096)), undefined)
+  assert.ok(connectionSettingValueIssue(setting, 'x'.repeat(4097)))
+  const files = (count, kind) => Array.from({ length: count }, (_, index) => ({ path: `${index}.${kind}.json`, sha256: 'a'.repeat(64) }))
+  assert.deepEqual(issues({ ...base, widgets: files(24, 'widget'), capabilities: files(24, 'capability') }), [])
+  assert.deepEqual(issues({ ...base, widgets: files(25, 'widget'), capabilities: files(25, 'capability') }), ['widgets', 'capabilities'])
+})

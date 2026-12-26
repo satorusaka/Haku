@@ -3,7 +3,7 @@
 import { v1BoundResourceIds, v1RuntimeSnapshotSchema } from '@haku/contracts'
 import type { V1Configuration, V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } from '@haku/contracts'
 import {
-  calendarRequestRange, civilDateOf, emptyCalendarRange, historyCapabilityKind, historyRequestFor, isListInput, isWidget, listAvailability, listReport, resolveComplication, standardRegistry, validateManifest,
+  calendarRequestRange, civilDateOf, emptyCalendarRange, historyCapabilityKind, historyRequestFor, isListInput, isWidget, listAvailability, listReport, reportSettingsFor, resolveComplication, standardRegistry, validateManifest,
 } from '@haku/contracts/widgets'
 import type { CalendarRangeReport, CivilRange, HistoryReport, ResolvedComplication, ComplicationManifest, WidgetManifest, WidgetPolicy, WidgetRegistry } from '@haku/contracts/widgets'
 import { api, apiV1, declareWidgetFormat, RequestError } from './index.ts'
@@ -136,6 +136,9 @@ export function readSnapshot(revisionId: string, signal?: AbortSignal) {
 export const readsOnRequest = (manifest: WidgetManifest, inputKey: string) =>
   Boolean(manifest.inputs[inputKey]?.history || manifest.inputs[inputKey]?.range)
 
+/** True for an input whose extension makes its report from the widget's own settings (HAK-723). Its controls and its freshness are still the resource's. */
+export const readsWithSettings = (manifest: WidgetManifest, inputKey: string) => Boolean(manifest.inputs[inputKey]?.settings)
+
 /** The resources bound to an input, in order: none, one, or the list of an input with `multiple` (HAK-353). */
 export const boundIds = (binding: unknown): string[] =>
   typeof binding === 'string' || Array.isArray(binding) ? v1BoundResourceIds(binding as string | string[]) : []
@@ -183,14 +186,28 @@ export function widgetResources(manifest: WidgetManifest, state: V1RuntimeWidget
     if (empty) return [inputKey, empty]
     const live: V1RuntimeInputState = state?.inputs[inputKey] ?? { availability: 'unavailable', value: null, receivedAt: null }
     const actions = granted.get(inputKey) ?? []
+    const own = bound && readsWithSettings(manifest, inputKey) ? withSettings(live, requested[inputKey]) : live
     return [inputKey, {
       id: ids.join(',') || inputKey, label: '', capability: input.capability,
-      report: live.value, availability: live.availability, ...(live.receivedAt ? { asOf: live.receivedAt } : {}),
-      actions, complete: live.availability === 'ready', policies: policiesFor(actions),
+      report: own.value, availability: own.availability, ...(live.receivedAt ? { asOf: live.receivedAt } : {}),
+      actions, complete: own.availability === 'ready', policies: policiesFor(actions),
       minIntervalMs: state?.commandIntervals?.[inputKey] ?? defaultCommandIntervalMs,
       ...(isListInput(input) ? { entryActions: perEntry.get(inputKey) ?? {} } : {}),
     } satisfies RuntimeResource]
   }))
+}
+
+type Reading = Pick<V1RuntimeInputState, 'availability' | 'value'>
+/**
+ * What an input that passes settings shows: the report made for them, only as fresh as the resource is. The resource's
+ * own report stands in when the module leaves it to that (a read without a report that is `ready`), and nothing does before the
+ * first answer.
+ */
+export function withSettings(live: Reading, read: Pick<RuntimeResource, 'report' | 'availability'> | undefined): Pick<RuntimeResource, 'availability'> & { value: Record<string, unknown> | null } {
+  const value = live.value as Record<string, unknown> | null
+  if (live.availability === 'unavailable' || live.availability === 'loading' || (read?.availability === 'ready' && !read.report)) return { availability: live.availability, value }
+  if (!read) return { availability: 'loading', value: null }
+  return { availability: read.availability === 'ready' ? live.availability : read.availability, value: read.report }
 }
 
 /** The instance's bindings and settings from the revision's configuration. */
@@ -201,11 +218,12 @@ export function placedWidget(configuration: V1Configuration, instanceId: string)
   }
 }
 
-type Paths = { history: string; calendar: string }
-/** Where each host reads history and ranges: a paired display, or Studio with a session that can edit the Space. */
-export const displayPaths: Paths = { history: '/runtime/resource-history/', calendar: '/runtime/calendar-range/' }
+type Paths = { history: string; calendar: string; report: string }
+/** Where each host reads history, ranges and the reports made from a widget's settings: a paired display, or Studio with a session that can edit the Space. */
+export const displayPaths: Paths = { history: '/runtime/resource-history/', calendar: '/runtime/calendar-range/', report: '/runtime/resource-report/' }
 export const spacePaths = (spaceId: string): Paths =>
-  ({ history: `/spaces/${encodeURIComponent(spaceId)}/resource-history/`, calendar: `/spaces/${encodeURIComponent(spaceId)}/calendar-range/` })
+  ({ history: `/spaces/${encodeURIComponent(spaceId)}/resource-history/`, calendar: `/spaces/${encodeURIComponent(spaceId)}/calendar-range/`,
+    report: `/spaces/${encodeURIComponent(spaceId)}/resource-report/` })
 
 /** How the server names a list input's entries for a display that reads them on request (snapshot `entries`, HAK-481). */
 export type EntryNames = readonly { key: string; name: string; icon?: string; color?: string }[]
@@ -284,6 +302,26 @@ export async function readCalendarRange(paths: Paths, manifest: WidgetManifest, 
   try {
     const report = await api<CalendarRangeReport>(paths.calendar + ids.map(encodeURIComponent).join(',') + '?' + query, { signal })
     return { ...base, report, availability: 'ready', asOf: report.asOf, complete: !report.truncated }
+  } catch (error) {
+    if (signal?.aborted) throw error
+    return { ...base, report: null, availability: 'unavailable', complete: false }
+  }
+}
+
+/** How often a host reads a report made from a widget's settings again. It also does when the resource reports anew. */
+export const settingsReportMs = 60_000
+
+/**
+ * The report an extension makes from the widget's own settings (HAK-723), as a renderer resource. `ready` without a
+ * report means that the resource's own report serves.
+ */
+export async function readWithSettings(paths: Paths, manifest: WidgetManifest, inputKey: string, resourceId: string, settings: Record<string, unknown>, signal?: AbortSignal): Promise<RuntimeResource> {
+  const input = manifest.inputs[inputKey]!
+  const base = { id: resourceId, label: '', capability: input.capability, actions: [] }
+  const query = new URLSearchParams({ capability: input.capability, settings: JSON.stringify(reportSettingsFor(input, settings, manifest.settings) ?? {}) })
+  try {
+    const { report } = await api<{ report: Record<string, unknown> | null }>(paths.report + encodeURIComponent(resourceId) + '?' + query, { signal })
+    return { ...base, report, availability: 'ready', complete: true }
   } catch (error) {
     if (signal?.aborted) throw error
     return { ...base, report: null, availability: 'unavailable', complete: false }

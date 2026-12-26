@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+### What’s new
+
+- **For extension developers:** a widget can pass its settings to its extension, for a list that is filtered or sorted as the widget asks. An extension can have 24 widgets, and a longer secret, such as a long access token.
+
 ## 0.2.0
 
 Extensions have a new look, and show what an update brings before you install it.

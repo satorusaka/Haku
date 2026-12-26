@@ -30,7 +30,14 @@ export type HakuFeature = {
  * capabilities, so `haku build` catches an extension that names an older Haku. Leave out a manifest setting that an
  * older Haku can ignore, such as a cosmetic one. packages/sdk/test/haku-version.test.mjs fails until that is decided.
  */
-export const hakuFeatures: HakuFeature[] = []
+export const hakuFeatures: HakuFeature[] = [
+  { since: '0.2.1', name: 'A widget that passes its settings to the module',
+    used: ({ widgets }) => widgets.some(widget => Object.values(widget.inputs).some(input => input.settings)) },
+  { since: '0.2.1', name: 'More than 8 widgets or capabilities',
+    used: ({ manifest }) => Math.max(manifest.widgets.length, manifest.capabilities?.length ?? 0) > 8 },
+  { since: '0.2.1', name: 'A connection setting longer than 512 characters',
+    used: ({ manifest }) => !!manifest.connection?.settings?.some(setting => setting.maxLength > 512) },
+]
 
 /** Why the release doesn't work on the Haku its manifest names, one line each. */
 export function hakuVersionProblems(release: ReleaseContents, features = hakuFeatures) {

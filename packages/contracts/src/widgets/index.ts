@@ -30,6 +30,7 @@ export * from './calendar.ts'
 export * from './timeline.ts'
 export * from './calendar-range.ts'
 export * from './list-input.ts'
+export * from './report-settings.ts'
 export { angularSlices, evaluateSceneNumber, sceneBlurLimit, sceneCoordinateLimit, sceneDevelopmentEnvelope, sceneSystemPaints } from './scene-expression.ts'
 // Extend the isolated registry only. Old providers can omit location entirely.
 export const standardRegistry = structuredClone(v2StandardCapabilities)
@@ -41,7 +42,7 @@ Object.assign(standardRegistry, historyCapabilities, { [calendarRangeCapability]
 /** What a connection to a provider may serve: every standard capability but Haku's reports about itself (HAK-607). */
 export const providerRegistry = Object.fromEntries(Object.entries(standardRegistry).filter(([name]) => !hakuCapabilities.has(name))) as typeof standardRegistry
 export { developmentEnvelope }
-export { widgetChoiceBudgets, widgetDrawerBudgets, widgetPresetBudgets, widgetPresetKeyPattern, widgetTextSetting } from './wire.ts'
+export { widgetChoiceBudgets, widgetDrawerBudgets, widgetPresetBudgets, widgetPresetKeyPattern, widgetReportSettings, widgetTextSetting } from './wire.ts'
 export { checkPresets, findPreset, presetManifest, presetSuggestion, suggestionMatches, type WidgetSuggestionCandidate } from './presets.ts'
 export { drawerControls, drawerRowControl, drawerTogglesShown, drawerTrackLimit } from './drawer.ts'
 export { canonicalJson } from './wire.ts'

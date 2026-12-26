@@ -287,6 +287,12 @@ export type RuntimeHistoryRequest = {
   maxItems: number
   zone: string
 }
+/** What `report` is asked for: one resource, one of its capabilities, and the settings the widget passes, by name. */
+export type RuntimeReportRequest = {
+  key: string
+  capability: string
+  settings: Record<string, string | number | boolean | null | string[]>
+}
 type Span = { start: string; end: string }
 type Point = { at: string; value: number }
 /**
@@ -358,7 +364,7 @@ export type RuntimeSignInAnswer = 'waiting' | 'denied' | 'expired' | { token: st
 
 /**
  * The handlers a module's entry exports. `invoke` needs `actions: true`; `message` hears its connections; `follow` needs
- * `live: 'used'`; `history` needs a `runtime.history` offer and returns null for a resource without history; `options`
+ * `live: 'used'`; `history` needs a `runtime.history` offer and returns null for a resource without history; `report` answers for one widget's settings; `options`
  * searches a `choices` setting; `check` names a link pasted for an `addresses` setting; `calendar` needs `runtime.calendar`; `browse`, `search` and `resolve` need `runtime.photos`;
  * `signIn` needs `oauth.flow: 'module'`.
  */
@@ -379,6 +385,13 @@ export type RuntimeModule<Settings extends Record<string, RuntimeSettingValue> =
   message?(ctx: RuntimeContext<Settings>, events: RuntimeConnectionEvent[]): RuntimeReport[] | Promise<RuntimeReport[]>
   /** A resource's past, for a chart, or null when it has none. Needs a `history` offer. */
   history?(ctx: RuntimeContext<Settings>, request: RuntimeHistoryRequest): RuntimeHistory | null | Promise<RuntimeHistory | null>
+  /**
+   * One widget's own report, for an input that passes its `settings`, such as a list filtered and sorted as the widget
+   * asks. Return the value alone, in the capability's shape, or null when what `refresh` reports will do. Haku asks
+   * about once a minute while the widget shows, and whenever the resource reports something new, so answer from what
+   * you fetched before where you can.
+   */
+  report?(ctx: RuntimeContext<Settings>, request: RuntimeReportRequest): Record<string, unknown> | null | Promise<Record<string, unknown> | null>
   /**
    * A calendar's events for the dates a widget shows, which can be months away. Return `ctx.readCalendar`'s answer as it
    * is, or a list of events, or null when it can't be read now. Haku leaves out events on other dates.

@@ -1,5 +1,12 @@
 # haku-sdk changelog
 
+## 0.7.0
+
+### What’s new
+
+- **Settings that reach your module:** name a widget’s settings on its input, such as `input('books', 'demo.books.v1', { settings: ['sort'] })`, and export `report` to answer for that widget. Filters and sorting then cover lists too long for one report. Needs Haku 0.2.1.
+- **More room:** a release holds up to 24 widgets and 24 capabilities, up from 8, and a text setting up to 4,096 characters, up from 512.
+
 ## 0.6.0
 
 ### Breaking changes

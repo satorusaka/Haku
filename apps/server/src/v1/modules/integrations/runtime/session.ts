@@ -4,11 +4,13 @@ import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { providerBatchSize, v2StandardCapabilities } from '@haku/contracts'
 import { historyWindowSpan, negotiateHistory } from '@haku/contracts/widgets'
-import type { CivilRange, HistoryRequest } from '@haku/contracts/widgets'
+import type { CivilRange, HistoryRequest, WidgetReportSettings } from '@haku/contracts/widgets'
 import { shapeCalendarRange } from '@haku/extension-host/calendar-dates'
 import type { CalendarDatesOutcome } from '@haku/extension-host/calendar-dates'
 import { shapeHistory } from '@haku/extension-host/history'
 import type { RuntimeHistoryOutcome } from '@haku/extension-host/history'
+import { askReport } from '@haku/extension-host/check'
+import type { ReportOutcome } from '../../runtime/reports.ts'
 import type { PhotoImage, PhotoPick, ProviderFrame, ProviderInvocation, ProviderResource, V2CapabilityRegistry } from '@haku/contracts'
 import { ProviderProtocolError, createProviderIngress } from '../provider-ingress.ts'
 import { EndpointError } from '../endpoint-policy.ts'
@@ -188,7 +190,7 @@ export async function connectRuntimeModule(
   let emitting: Promise<unknown> = Promise.resolve()
   const startedAt = new Date().toISOString()
   let lastRefreshAt: string | null = null
-  const calls: RuntimeStatus['calls'] = { catalog: 0, refresh: 0, follow: 0, invoke: 0, message: 0, history: 0, calendar: 0, options: 0, check: 0, browse: 0, search: 0, resolve: 0 }
+  const calls: RuntimeStatus['calls'] = { catalog: 0, refresh: 0, follow: 0, invoke: 0, message: 0, history: 0, calendar: 0, report: 0, options: 0, check: 0, browse: 0, search: 0, resolve: 0 }
   let failedCalls = 0
   let budgetHits = 0
   let droppedTotal = 0
@@ -807,6 +809,17 @@ export async function connectRuntimeModule(
         return { issue: { ...outcome.issue, code: 'HISTORY_INVALID' } }
       }
       return outcome
+    },
+    /** One widget's own report, made from its settings (HAK-723). Undefined while the module can't answer. */
+    async report(key: string, capability: string, settings: WidgetReportSettings): Promise<ReportOutcome | undefined> {
+      if (!baseline || signal.aborted || !runner || runner.exited) return undefined
+      const answer = await askReport(runner, { key, capability, settings }, connection.capabilities?.[capability])
+      calls.report++
+      if (answer.keyRejected !== undefined) stopForOwner(answer.keyRejected)
+      const problem = answer.error ?? answer.problem
+      if (problem === undefined) return { value: answer.value ?? null }
+      wrong('report', [`${key}: ${problem}`])
+      return undefined
     },
     ...definition.runtime.calendar ? { calendarRange: answerCalendar } : {},
     /**
