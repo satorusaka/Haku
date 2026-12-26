@@ -125,7 +125,7 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
         : <span className="text-haku-tertiary">Not measured yet</span>} />}
       {profile && !onChangeConfiguration && <Property icon={CornersOutIcon} label="Resolution" value={`${profile.widthCssPx} × ${profile.heightCssPx}`} />}
       {profile && <Property icon={GridFourIcon} label="Grid" value={`${profile.cols} × ${profile.rows}`} />}
-      {onChangeConfiguration && enabled.length > 0 && <div className="mt-2 grid gap-3">
+      {onChangeConfiguration && enabled.length > 0 && <div className="mt-2 grid grid-cols-1 gap-3">
         <ScreenControls configuration={configuration} orientation={orientation} reportedScreen={reportedScreen} readOnly={readOnly}
           labelClassName="text-sm text-haku-secondary" onChange={onChangeConfiguration} />
         <LayoutsControl configuration={configuration} readOnly={readOnly} labelClassName="text-sm text-haku-secondary" onChange={onChangeConfiguration} />

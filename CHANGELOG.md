@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+### Fixes
+
+- **Editor:** Size, Zoom and Layouts are no longer cut off in the side panel of a display with two layouts.
+
 ## 0.2.0
 
 Extensions have a new look, and show what an update brings before you install it.
