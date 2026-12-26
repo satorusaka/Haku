@@ -1,3 +1,3 @@
-import { docsLlms } from '../source.ts'
+import { serveText } from '../source.ts'
 
-export const loader = async ({ params }: { params: { '*'?: string } }) => await docsLlms.serve(`/${params['*']}`) ?? new Response(null, { status: 404 })
+export const loader = async ({ params }: { params: { '*'?: string } }) => await serveText(`/${params['*']}`) ?? new Response(null, { status: 404 })

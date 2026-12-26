@@ -1,4 +1,6 @@
 .react-router/
 .source/
+.versions/
 .wrangler/
 build/
+public/released/

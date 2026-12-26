@@ -38,6 +38,8 @@ The workflow then:
 4. adds the image tags and a signed record of where the image was built;
 5. publishes the GitHub release with `compose.yaml`, `example.env` and `SHA256SUMS`.
 
+Then put the version's documentation online: add the tag to [versions.json](../../apps/docs/versions.json) in a pull request, as [the site's README](../../apps/docs/README.md#versions) says. Leave out candidates.
+
 Nothing is published if a step before the fourth fails. Fix the cause on main and use a new version or candidate number. Never move a tag that was released.
 
 To check where an image was built, run `gh attestation verify oci://ghcr.io/satorusaka/haku:0.1.0 --owner satorusaka`.

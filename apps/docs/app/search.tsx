@@ -1,11 +1,13 @@
+import { usePathname } from 'fumadocs-core/framework'
 import { useStaticSearch } from 'fumadocs-core/search/client'
 import {
   SearchDialog, SearchDialogClose, SearchDialogContent, SearchDialogHeader, SearchDialogIcon, SearchDialogInput, SearchDialogList, SearchDialogOverlay,
 } from 'fumadocs-ui/components/dialog/search'
 import type { SharedProps } from 'fumadocs-ui/contexts/search'
+import { editionOf, searchIndex, versionAt } from './versions.ts'
 
 export default function Search(props: SharedProps) {
-  const search = useStaticSearch({ from: '/search.json' })
+  const search = useStaticSearch({ from: searchIndex(editionOf(versionAt(usePathname()))) })
   return (
     <SearchDialog {...search} {...props}>
       <SearchDialogOverlay />

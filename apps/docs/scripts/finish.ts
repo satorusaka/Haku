@@ -2,6 +2,7 @@
 import { existsSync } from 'node:fs'
 import { glob, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { versionAt } from '../app/versions.ts'
 
 const site = new URL('../build/client/', import.meta.url).pathname
 const read = (path: string) => readFile(join(site, path), 'utf8')
@@ -22,7 +23,8 @@ for (const [page, html] of pages) {
     const target = pages.get(path)
     const found = target === undefined
       ? existsSync(join(site, path))
-      : !url.hash || target.includes(` id="${decodeURIComponent(url.hash.slice(1))}"`)
+      // A released page can't be corrected when the other guide renames a heading.
+      : !url.hash || (versionAt(page)?.tag && versionAt(path)?.guide !== versionAt(page)?.guide) || target.includes(` id="${decodeURIComponent(url.hash.slice(1))}"`)
     if (!found) broken.add(`${page} links to ${href}`)
   }
 }
