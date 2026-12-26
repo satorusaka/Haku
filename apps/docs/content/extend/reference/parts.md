@@ -397,11 +397,7 @@ Shows as many rows as fit, and "2 more" for the rest.
 | `end` | `(item) => WidgetRef` | When a row ends, so one that is over drops out |
 | `groupBy` | `(item) => WidgetRef` | Puts a `heading` over each run of rows with the same value |
 | `sortBy` | `(item) => WidgetRef` | The field to sort by |
-| `remainderBy` | `(item) => WidgetRef` | A colour field: "2 more" shows the colours of the rows it stands for |
-| `remainderTinted` | `'keep'` | `keep`: the marks beside "2 more" keep their colour on tinted displays |
-| `remainderNoun` | `{ one: string; other: string }` | What "2 more" counts, such as `{ one: 'event', other: 'events' }` |
-| `remainderSize` | `number` | How big "2 more" is |
-| `remainder` | `false` | `false` leaves out "2 more" |
+| `remainder` | `false \| ((rest: Rest) => WidgetNode)` | Draws the line for the rows that don't fit, in place of "2 more". `false` leaves it out |
 | `overflow` | `'scroll' \| 'page'` | For rows that don't fit, in place of "2 more": `scroll` moves them past, and `page` adds arrows |
 | `days` | `number \| WidgetRef` | Only rows in this many days, with today, by `sortBy` or else `groupBy`. 1 to 31, or a setting, where 0 keeps all |
 | `leading` | `(today) => WidgetNode` | Drawn before the rows, with today's date |
@@ -431,6 +427,7 @@ The first `limit` items of a list, down a column or across a row. `item` draws o
 | `scale` | `{ low: string; high: string }` | Two fields. `list.low` and `list.high` are their lowest and highest, for a `span` |
 | `empty` | `WidgetNode` | Drawn when there are none |
 | `sort` | `{ by: string; order: 'ascending' \| 'descending' \| WidgetRef }` | Sorts by a number, before `limit` |
+| `distinct` | `string` | A field. Only the first item for each of its values is shown |
 | `count` | `(item) => WidgetPredicate[]` | Conditions. `list.count` is how many items meet them |
 | `sum` | `string` | A number field. `list.total` and `list.mean` are about it |
 | `columns` | `number` | Lays a list out in this many columns |

@@ -26,7 +26,7 @@ can't nest inside another list, a control style or a decoration (`NESTED_LIST`).
 
 ## Repeated items
 
-`repeatList(source, { limit, axis?, gap?, justify?, fill?, ahead?, scale?, sort?, count?, sum?, columns?, leading?, empty?, item })` is v2's Repeat
+`repeatList(source, { limit, axis?, gap?, justify?, fill?, ahead?, scale?, sort?, distinct?, count?, sum?, columns?, leading?, empty?, item })` is v2's Repeat
 (HAK-313): the first `limit` items (24 at most) down a column, or across a row with `axis: 'horizontal'`;
 `justify: 'between'` spreads them edge to edge. Unlike columns, the count is the author's, never the width's.
 

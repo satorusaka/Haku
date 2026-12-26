@@ -18,7 +18,11 @@ export function repeatedItems(node: RepeatNode, scope: Scope, host: WidgetEnviro
     return !!day && !!today && day > today
   }) : values
   const ordered = sorted(node, ahead, scope)
-  const items = ordered.slice(0, node.limit)
+  const seen = new Set<unknown>()
+  const items = (node.distinct === undefined ? ordered : ordered.filter(item => {
+    const value = (item as Record<string,unknown> | null)?.[node.distinct!]
+    return value !== null && value !== undefined && !seen.has(value) && !!seen.add(value)
+  })).slice(0, node.limit)
   const numbers = (key: string | undefined) => key === undefined ? [] : items.slice(0, Math.max(1, shown)).map(item => (item as Record<string,unknown> | null)?.[key])
     .filter((value): value is number => typeof value === 'number' && Number.isFinite(value))
   const lows = numbers(node.scale?.low), highs = numbers(node.scale?.high)

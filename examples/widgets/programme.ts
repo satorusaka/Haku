@@ -5,6 +5,7 @@ import {
 import { keep } from './calendar-chip.ts'
 import { pageCaption, pageInset, pageLayouts, palette } from './clock-date.ts'
 import { complicationLines, places } from './complication-line.ts'
+import { moreLine } from './more-line.ts'
 import { calendarRange, fullDay, moment } from './samples.ts'
 import { column, row, scaler } from './weather-pages.ts'
 
@@ -42,7 +43,7 @@ const list = (r: Scale, look: Look, days: number) => {
     leading: () => text('', 'caption', { size: 8 }),
     heading: day => modify(value(day, { format: 'relativeDay', level: 'secondary', typography: { family: 'mono', size: r(13), weight: 500, transform: 'uppercase' } }), padding({ horizontal: 0, vertical: r(8) })),
     empty: level(text('No upcoming events', 'title', { family: 'serif', size: r(look.title), weight: 360, leading: 'normal' }), 'secondary'),
-    remainderSize: r(14), remainderNoun: { one: 'event', other: 'events' },
+    remainder: moreLine({ one: 'event', other: 'events', size: r(14) }),
   }), frame('fill'))
 }
 

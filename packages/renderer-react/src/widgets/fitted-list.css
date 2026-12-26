@@ -16,9 +16,7 @@
 .hw-list[data-compact="true"] .hw-list-empty-day { display:none; }
 .hw-list-empty { display:grid; place-items:center; flex:1; min-height:0; }
 .hw-list[data-list-leading="true"] .hw-footer { margin-block-start:auto; }
-.hw-footer,.hw-more-tones { display:flex; align-items:center; gap:calc(5 * var(--u)); }
-.hw-more-tones { gap:calc(2 * var(--u)); }
-.hw-more-tones > i { display:block; width:calc(3 * var(--u)); height:calc(10 * var(--u)); border-radius:2px; }
+.hw-footer { display:flex; align-items:center; gap:calc(5 * var(--u)); }
 .hw [data-op="tone"] [data-accent="true"] { color:var(--hw-tone); }
 .hw-entry > :is(.hw-modifier,.hw-row),
 .hw-entry .hw-modifier:not([data-op="frame"]) > :is(.hw-modifier,.hw-row) { width:100%; min-width:0; }

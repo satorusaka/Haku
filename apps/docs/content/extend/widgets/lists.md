@@ -24,7 +24,6 @@ export default widget('demo.tasks', '1.0.0', 'Tasks', [calendar], {
     sortBy: item => item.start,
     end: item => item.end,
     empty: label('Nothing due'),
-    remainderNoun: { one: 'task', other: 'tasks' },
     row: item => stack({ axis: 'vertical' },
       stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 10 },
         strip(item.calendarIndex),
@@ -46,9 +45,22 @@ export default widget('demo.tasks', '1.0.0', 'Tasks', [calendar], {
 | `mark` | Finds the first row that matches, such as what starts next |
 | `days` | Only the next few days |
 | `empty` | Shown when there are no rows |
-| `remainderNoun` | Names what is left: "3 more tasks". `remainder: false` leaves the line out |
-| `remainderSize` | How big that line is |
+| `remainder` | Draws the line for the rows that don't fit, in place of "2 more". `false` leaves it out |
 | `overflow` | `'scroll'` loops the rows that don't fit. `'page'` adds arrows |
+
+## What doesn't fit
+
+A list ends with "2 more" when some rows don't fit. `remainder` draws that line from ordinary parts. It gets the words as `text`, how many as `count`, and the rows themselves as `items`. `count` is absent when Haku can't tell, such as when the report was cut short.
+
+```ts
+remainder: ({ text: words, count, items }) => stack({ axis: 'horizontal', align: 'center', gap: 5 },
+  repeatList(items, { limit: 8, axis: 'horizontal', gap: 2, distinct: 'color',
+    item: item => modify(strip(item.color), frame({ width: 3, height: 10 })) }),
+  text(words, 'label', { size: 11 }),
+  when(text('events', 'label', { size: 11 }), { field: count, present: true })),
+```
+
+`distinct` on a `repeatList` keeps the first item for each value, here one mark for each colour.
 
 ## Now and next
 

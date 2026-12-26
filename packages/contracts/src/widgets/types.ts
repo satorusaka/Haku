@@ -314,6 +314,8 @@ export type WidgetNode = WidgetCommon & (
        * whose other values keep the list's order. Items without a number keep their order after the rest.
        */
       sort?: { by: string; order: 'ascending' | 'descending' | WidgetRef }
+      /** Only the first item for each value of this field (HAK-706), before the limit, such as one mark for each colour. */
+      distinct?: string
       /** `$list.count` is how many items match these conditions, read in the items and in `leading` (HAK-490). */
       count?: WidgetPredicate[]
       /** A numeric item field: `$list.total` and `$list.mean` are its sum and average over the items, read as `count` (HAK-490). */
@@ -329,7 +331,13 @@ export type WidgetNode = WidgetCommon & (
   | { type: 'pager'; /** Leave out the "1–4 of 6" beside the arrows. */ count?: false }
   | { type: 'fitList'; source: WidgetRef; limit: number; row: WidgetNode;
     /** The field that tells rows apart, such as `$item.id`: a row with buttons needs one, so their state follows the row (HAK-616). */
-    key?: WidgetRef; groupBy?: WidgetRef; heading?: WidgetNode; empty?: WidgetNode; where?: WidgetRef; end?: WidgetRef; sortBy?:WidgetRef; leading?:WidgetNode; emptyDay?:WidgetNode; remainderBy?:WidgetRef; /** `keep`: the "N more" marks keep their paints when tinted, as `tone`'s (HAK-439). */ remainderTinted?:'keep'; remainderNoun?:{one:string; other:string}; /** The size of the "N more" line, for a page's larger type (HAK-693). */ remainderSize?:number; /** The first row matching these conditions, and any at the same time, reads `$list.marked` as true (HAK-705). */ mark?:WidgetPredicate[]; /** Rows matching these conditions come first, in their order (HAK-346). */ pin?:WidgetPredicate[]; /** Only rows matching these conditions (HAK-346). */ filter?:WidgetPredicate[]; /** `false` leaves out the "N more" line, for a face too small to spare it, such as a 2×1 board. */ remainder?:false;
+    key?: WidgetRef; groupBy?: WidgetRef; heading?: WidgetNode; empty?: WidgetNode; where?: WidgetRef; end?: WidgetRef; sortBy?:WidgetRef; leading?:WidgetNode; emptyDay?:WidgetNode; /** The first row matching these conditions, and any at the same time, reads `$list.marked` as true (HAK-705). */ mark?:WidgetPredicate[]; /** Rows matching these conditions come first, in their order (HAK-346). */ pin?:WidgetPredicate[]; /** Only rows matching these conditions (HAK-346). */ filter?:WidgetPredicate[]; 
+    /**
+     * Draws the line for the rows that don't fit (HAK-706), in place of the host's "2 more". It reads `$list.text` (the
+     * host's words), `$list.remaining` (how many, null when the list isn't whole) and `$list.rest` (those rows). `false`
+     * leaves the line out, for a face too small to spare it, such as a 2×1 board.
+     */
+    remainder?:WidgetNode|false;
     /**
      * Only rows whose day (of `sortBy`, else `groupBy`; one under way counts as today) is within this many days from
      * today, 1–31, such as v2's Calendar agenda of the next 1, 3 or 7 days (HAK-354). A ref that reads 0 keeps every day.

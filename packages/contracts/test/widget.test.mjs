@@ -299,7 +299,14 @@ test('a toggles row switches one boolean and passes item arguments (ADR-039)', (
 test('grouped list date and tone expressions are scoped and typed', () => {
   assert.deepEqual(validateManifest(calendar),[])
   const list = calendar.layouts[1].root
-  assert.equal(validateManifest(withRoot(calendar,{...list,remainderBy:ref('$item.title')}))[0].code,'FIELD_TYPE')
+  // The line for the rows that don't fit reads what is left, and nothing else does (HAK-706).
+  const strips = (field,by='color') => ({type:'repeat',source:ref('$list.rest'),limit:8,distinct:by,item:{type:'strip',index:ref(field)}})
+  const line = remainder => validateManifest(withRoot(calendar,{...list,remainder})).map(d=>d.code)
+  assert.deepEqual(line({type:'row',children:[strips('$item.color'),{type:'text',role:'label',text:ref('$list.text'),when:[{field:ref('$list.remaining'),above:1}]}]}),[])
+  assert.deepEqual(line(strips('$item.title')),['FIELD_TYPE'])
+  assert.deepEqual(line(strips('$item.color','location')).length,0)
+  assert.deepEqual(line(strips('$item.color','allDay')),['DISTINCT_FIELD'])
+  assert.notDeepEqual(validateManifest(withRoot(calendar,{...list,leading:{type:'text',text:ref('$list.text')}})),[])
   assert.equal(validateManifest(withRoot(calendar,{...list,sortBy:ref('$item.calendarIndex')}))[0].code,'FIELD_TYPE')
   assert.equal(validateManifest(withRoot(calendar,{type:'value',format:'day',value:ref('$list.today')}))[0].code,'SCOPE_INVALID')
   assert.equal(validateManifest(withRoot(calendar,{...list,emptyDay:list.empty,leading:undefined}))[0].code,'INVALID_JSON')

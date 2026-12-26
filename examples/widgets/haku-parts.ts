@@ -1,5 +1,6 @@
 import { fitList, icon, layoutPriority, level, modify, padding, paint, stack, text, value, when } from 'haku-sdk/widgets'
 import type { WidgetNode, WidgetPredicate, WidgetRef } from 'haku-sdk/widgets'
+import { moreLine } from './more-line.ts'
 
 // Shared by the widgets about Haku itself (HAK-607): Haku status, Integrations, Displays and Updates. A healthy row stays
 // quiet; trouble says what is wrong and for how long, in words as well as colour.
@@ -50,7 +51,7 @@ type ListOptions = { limit: number; air: number; one: string; many: string }
 const inset = (air: number, node: WidgetNode) => modify(col(0, 'start', node), padding({ horizontal: 0, vertical: air }))
 /** As many rows as fit, then how many are left. */
 export const listOf = (source: WidgetRef, { limit, air, one, many }: ListOptions, draw: (item: Item) => WidgetNode) =>
-  fitList(source, { limit, row: item => inset(air, draw(item as Item)), remainderNoun: { one, other: many } })
+  fitList(source, { limit, row: item => inset(air, draw(item as Item)), remainder: moreLine({ one, other: many }) })
 /** Trouble stays at the top while the rest scrolls by. */
 export const troubleFirst = (source: WidgetRef, air: number, draw: (item: Item) => WidgetNode) =>
   fitList(source, { limit: 16, overflow: 'scroll', pin: item => [is((item as Item).state!, 'ok', true)], row: item => inset(air, draw(item as Item)) })

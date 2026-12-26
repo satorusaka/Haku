@@ -199,7 +199,7 @@ export const optionDocs = {
   'fitList.row': 'Draws an item. `row.marked` is true for the row that `mark` found', 'fitList.mark': 'Marks the first row that matches, and any at the same time: see [Now and next](../widgets/lists.md#now-and-next)', 'fitList.sortBy': 'The field to sort by', 'fitList.heading': 'Draws the heading of a group',
   item: 'Draws an item', gap: 'The space between items', ahead: 'Leaves out today and earlier days', empty: 'Drawn when there are none',
   'repeatList.axis': 'Down or across', 'repeatList.justify': 'Where the items sit along it', 'repeatList.fill': 'Shares the room equally', 'repeatList.fit': 'Shows as many whole items as fit', 'repeatList.separator': 'Drawn between items', 'repeatList.leading': 'Drawn before the first, when there are any',
-  'repeatList.scale': "Two fields. `list.low` and `list.high` are their lowest and highest, for a `span`", 'repeatList.sort': 'Sorts by a number, before `limit`', 'repeatList.sum': 'A number field. `list.total` and `list.mean` are about it', 'repeatList.columns': 'Lays a list out in this many columns',
+  'repeatList.scale': "Two fields. `list.low` and `list.high` are their lowest and highest, for a `span`", 'repeatList.distinct': 'A field. Only the first item for each of its values is shown', 'repeatList.sort': 'Sorts by a number, before `limit`', 'repeatList.sum': 'A number field. `list.total` and `list.mean` are about it', 'repeatList.columns': 'Lays a list out in this many columns',
   'columns.minWidth': 'The narrowest a column gets', 'pager.count': 'Leaves out "1–4 of 6"',
 
   // Bars

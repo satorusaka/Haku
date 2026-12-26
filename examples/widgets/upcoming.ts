@@ -1,6 +1,7 @@
 import { background, calendarInput, choiceSetting, clip, fitList, input, level, modify, optional, padding, paint, setting, stack, strip, text, textSetting, tone, value, when, widget } from 'haku-sdk/widgets'
 import type { WidgetRef } from 'haku-sdk/widgets'
 import { keep } from './calendar-chip.ts'
+import { moreLine } from './more-line.ts'
 
 type WidgetTypography = NonNullable<Parameters<typeof text>[2]>
 const clock: WidgetTypography = { family:'mono', weight:'regular', size:11 }
@@ -55,9 +56,7 @@ export function agenda(events:WidgetRef,noun:{one:string; other:string},limit:nu
       heading:(day:WidgetRef)=>value(day,{format:'relativeDay',typography:meta}),
       emptyDay:level(text('No more events','label',small),'tertiary'),
     } : {}),
-    remainderBy:item=>item[paintBy]!,
-    ...(paintBy === 'color' ? { remainderTinted:'keep' as const } : {}),
-    remainderNoun:noun,
+    remainder:moreLine({ ...noun, marks:paintBy, ...(paintBy === 'color' ? keep : {}) }),
     row:item=>eventCard(item,compact,cardInset,paintBy),
     empty:text('No upcoming events','label',supporting),
   })

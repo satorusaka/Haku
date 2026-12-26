@@ -238,7 +238,7 @@ true
 { accent, action, arg, axis, chip, drag, ends, gradient, label, limits, max, meter, min, modifiers, policy, priority, redact, step, style, tap, tapStyle, track, travel, type, value, when }
 { accent, action, arg, axis, controls, decrement, domain, increment, label, modifiers, plain, policy, priority, redact, style, type, value, when }
 { accent, action, arg, emphasis, label, modifiers, outset, plain, policy, priority, redact, style, type, value, when }
-{ accent, ahead, axis, columns, count, empty, fill, fit, gap, item, justify, leading, limit, modifiers, priority, redact, scale, separator, sort, source, sum, type, when }
+{ accent, ahead, axis, columns, count, distinct, empty, fill, fit, gap, item, justify, leading, limit, modifiers, priority, redact, scale, separator, sort, source, sum, type, when }
 { accent, ahead, gap, item, limit, minWidth, modifiers, priority, redact, source, type, when }
 { accent, align, arrange, children, modifiers, priority, redact, type, when }
 { accent, align, cadence, clips, equivalent, fallback, marks, modifiers, paints, priority, redact, size, type, unit, when }
@@ -255,7 +255,7 @@ true
 { accent, command, label, modifiers, priority, redact, style, type, when }
 { accent, content, lit, modifiers, priority, redact, ring, type, when }
 { accent, count, modifiers, priority, redact, type, when }
-{ accent, days, empty, emptyDay, end, filter, groupBy, heading, key, leading, limit, mark, modifiers, overflow, pin, priority, redact, remainder, remainderBy, remainderNoun, remainderSize, remainderTinted, row, sortBy, source, type, when, where }
+{ accent, days, empty, emptyDay, end, filter, groupBy, heading, key, leading, limit, mark, modifiers, overflow, pin, priority, redact, remainder, row, sortBy, source, type, when, where }
 { accent, filled, label, level, modifiers, name, paint, priority, redact, size, spin, transition, type, when }
 { accent, from, max, min, modifiers, priority, redact, to, type, when }
 { accent, index, modifiers, priority, redact, tinted, type, when }
@@ -368,7 +368,6 @@ true
 { maxItems, span }
 { mixed, tint, when }
 { off, on, zero }
-{ one, other }
 { op }
 { op, paint }
 { op, radius }

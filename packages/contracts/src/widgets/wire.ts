@@ -161,13 +161,13 @@ const node: z.ZodType<WidgetNode> = z.lazy(() => z.discriminatedUnion('type', [
     gap: z.number().min(0).max(40).optional(), justify: z.enum(['start','end','between']).optional(), fill: z.boolean().optional(),
     fit: z.boolean().optional(), separator: node.optional(), ahead: z.boolean().optional(), scale: z.strictObject({ low: name, high: name }).optional(), item: node,
     leading: node.optional(), empty: node.optional(),
-    sort: z.strictObject({ by: name, order: z.union([z.enum(['ascending','descending']), ref]) }).optional(), count: conditions.optional(), sum: name.optional(), columns: z.int().min(2).max(4).optional(),
+    sort: z.strictObject({ by: name, order: z.union([z.enum(['ascending','descending']), ref]) }).optional(), distinct: name.optional(), count: conditions.optional(), sum: name.optional(), columns: z.int().min(2).max(4).optional(),
   }),
   z.strictObject({ ...common, type: z.literal('span'), from: ref, to: ref, min: ref, max: ref }),
   z.strictObject({
     ...common, type: z.literal('fitList'), source: ref, key: ref.optional(), limit: z.int().min(1).max(developmentEnvelope.items),
     row: node, groupBy: ref.optional(), where: ref.optional(), end: ref.optional(), heading: node.optional(), empty: node.optional(),
-    sortBy:ref.optional(), leading:node.optional(), emptyDay:node.optional(), remainderBy:ref.optional(), remainderTinted:z.literal('keep').optional(), remainderNoun:z.strictObject({one:title,other:title}).optional(), remainderSize:z.number().min(6).max(60).optional(), remainder:z.literal(false).optional(), mark:conditions.optional(), pin:conditions.optional(), filter:conditions.optional(), overflow:z.enum(['scroll','page']).optional(),
+    sortBy:ref.optional(), leading:node.optional(), emptyDay:node.optional(), remainder:z.union([z.literal(false),node]).optional(), mark:conditions.optional(), pin:conditions.optional(), filter:conditions.optional(), overflow:z.enum(['scroll','page']).optional(),
     days:z.union([z.int().min(1).max(31),ref]).optional(),
   }),
 ]))

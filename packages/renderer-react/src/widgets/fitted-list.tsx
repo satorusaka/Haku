@@ -1,7 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { calendarColors, type WidgetNode } from '@haku/contracts/widgets'
-import { entries, fitPrefix, localDay, motionLevel, read, type Scope, type WidgetEnvironment } from './model.ts'
-import { itemTone } from './tones.ts'
+import type { WidgetNode } from '@haku/contracts/widgets'
+import { entries, fitPrefix, itemScope, localDay, motionLevel, read, type Scope, type WidgetEnvironment } from './model.ts'
 import { usePrefersReducedMotion } from './media.tsx'
 import { useMotionHost } from './motion.tsx'
 import { ScrollingList } from './scrolling-list.tsx'
@@ -64,13 +63,11 @@ export function FittedList({node,scope,env,path,complete,until,render,live}:Prop
   const japanese = env.locale.startsWith('ja')
   const more = remaining === null
     ? (japanese ? '一部のみ表示' : rows.length > count ? 'More items' : 'Coverage incomplete')
-    : japanese ? 'ほか' + remaining + '件' : remaining + ' more' +
-      (node.remainderNoun ? ' ' + node.remainderNoun[remaining === 1 ? 'one' : 'other'] : '')
-  const tones = complete && node.remainderBy
-    ? [...new Set(rows.slice(count).map(({row})=>read(node.remainderBy,row)))]
-      // A slot, or a calendar colour by name (HAK-371): the names used to drop out here, so Up Next showed no marks.
-      .filter(value=>typeof value === 'number' ? Number.isInteger(value) : calendarColors.includes(value as typeof calendarColors[number])).slice(0,8)
-    : []
+    : japanese ? 'ほか' + remaining + '件' : remaining + ' more'
+  // The widget's own line (HAK-706). While it is measured it stands for at least one row, so its room is always kept.
+  const zone = itemScope(node.source,scope).$zone
+  const rest = node.remainder && !overflow ? {...scope,$list:{today,timeZone:zone,text:more,
+    remaining:remaining === null ? null : Math.max(1,remaining),rest:rows.slice(count).map(({row})=>row.$item)}} : undefined
   useLayoutEffect(() => {
     const box = root.current
     const foot = footer.current
@@ -142,11 +139,8 @@ export function FittedList({node,scope,env,path,complete,until,render,live}:Prop
           </div>}
           {render(node.row,row,path+'/row')}
         </div>)}
-        <div className="hw-footer" ref={footer} style={node.remainderSize ? {fontSize:`calc(${node.remainderSize} * var(--u))`} : undefined} hidden={node.remainder === false || remaining === 0}>
-          {tones.length > 0 && <span className="hw-more-tones" aria-hidden="true">
-            {tones.map(tone=><i key={String(tone)} style={{background:itemTone(tone,env,node.remainderTinted === 'keep')}}/>)}
-          </span>}
-          {overflow ? 'Unavailable' : more}
+        <div className="hw-footer" ref={footer} hidden={node.remainder === false || remaining === 0}>
+          {rest ? render(node.remainder as WidgetNode,rest,path+'/remainder') : overflow ? 'Unavailable' : more}
         </div>
       </>}
   </div>
