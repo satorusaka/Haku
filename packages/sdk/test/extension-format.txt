@@ -108,7 +108,7 @@
 "current"
 "dash" | "dot" | "solid"
 "dateGrid"
-"day" | "elapsed" | "hour" | "hourOfDay" | "minutes" | "number" | "relativeDay" | "relativeTime" | "time" | "until" | "weekday"
+"day" | "duration" | "hour" | "hourOfDay" | "number" | "relativeDay" | "relativeTime" | "time" | "weekday"
 "day" | "hour" | "minute" | "raw"
 "dayColumns"
 "dayTimeline"
@@ -151,6 +151,7 @@
 "l" | "m" | "s"
 "label"
 "landscape" | "portrait"
+"largest" | "minutes" | "words"
 "latest"
 "latest" | "max" | "min"
 "layoutPriority"
@@ -205,6 +206,7 @@
 "scene"
 "select"
 "shader"
+"since" | "until"
 "slot"
 "small"
 "soft"
@@ -242,7 +244,7 @@ true
 { accent, ahead, gap, item, limit, minWidth, modifiers, priority, redact, source, type, when }
 { accent, align, arrange, children, modifiers, priority, redact, type, when }
 { accent, align, cadence, clips, equivalent, fallback, marks, modifiers, paints, priority, redact, size, type, unit, when }
-{ accent, allDay, digits, fallback, fallbackDigits, format, level, magnitude, modifiers, pad, paint, priority, redact, scale, transition, type, typography, unit, unitStyle, unitTypography, value, when, words }
+{ accent, allDay, digits, direction, fallback, fallbackDigits, format, level, magnitude, modifiers, pad, paint, priority, redact, scale, style, transition, type, typography, unit, unitStyle, unitTypography, value, when, words }
 { accent, aspect, fallback, label, modifiers, priority, redact, source, type, when }
 { accent, at, modifiers, priority, redact, running, seek, times, total, type, value, when }
 { accent, axes, currentLabel, legend, marks, modifiers, paints, priority, redact, reveal, scales, sources, summary, type, when }

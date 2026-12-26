@@ -108,7 +108,7 @@ test('date-only rows use local civil dates and relative clock labels survive DST
 
 test('minutes count down to an instant, rounded down, and name zero (bus departures)', () => {
   const at = minutes => new Date(env.now + minutes * 60000).toISOString()
-  const node = { format:'minutes', value:ref('next'), words:{ zero:'Arr' }, fallback:'—' }
+  const node = { format:'duration', direction:'until', style:'minutes', value:ref('next'), words:{ zero:'Arr' }, fallback:'—' }
   assert.equal(formatValue(node,{ next:at(6.9) },env),'6')
   assert.equal(formatValue(node,{ next:at(0.5) },env),'Arr')
   assert.equal(formatValue(node,{ next:at(-2) },env),'Arr')
@@ -170,7 +170,7 @@ test('clock demand follows the fields a layout reads: minute fields tick every m
 test('elapsed values read as v2: whole minutes, hours, then days (HAK-310)', () => {
   const at = Date.parse('2026-12-02T09:41:00Z')
   const since = minutes => ({ since: new Date(at - minutes * 60_000).toISOString() })
-  const node = { type:'value', value:ref('since'), format:'elapsed' }
+  const node = { type:'value', value:ref('since'), format:'duration', direction:'since', style:'largest' }
   const local = { ...env, now:at, locale:'en-GB' }
   const unit = (amount, unit, unitDisplay = 'short') => new Intl.NumberFormat('en-GB', { style:'unit', unit, unitDisplay }).format(amount)
   assert.equal(formatValue(node, since(12), local), unit(12, 'minute'))
@@ -257,9 +257,14 @@ test('rows know what has begun and which one comes next, also under a filter (HA
 })
 
 test('a wait in words counts hours and minutes, then days (HAK-693)', () => {
-  const until = minutes => formatValue({ format:'until', value:ref('at') }, { at:new Date(env.now + minutes * 60_000).toISOString() }, { ...env, locale:'en-US' })
+  const until = minutes => formatValue({ format:'duration', direction:'until', value:ref('at') }, { at:new Date(env.now + minutes * 60_000).toISOString() }, { ...env, locale:'en-US' })
   assert.deepEqual([0,45,60,141,1439,1440,3000].map(until), ['0 min','45 min','1 hr','2 hr 21 min','23 hr 59 min','1 day','2 days'])
-  assert.equal(formatValue({ format:'until', value:ref('at') }, {}, env), '—')
+  assert.equal(formatValue({ format:'duration', direction:'until', value:ref('at') }, {}, env), '—')
+  // Counting up reads the same words, and a number is a length in seconds (HAK-707).
+  const local = { ...env, locale:'en-US' }
+  assert.equal(formatValue({ format:'duration', direction:'since', value:ref('at') }, { at:new Date(env.now - 141 * 60_000).toISOString() }, local), '2 hr 21 min')
+  const length = (runs, more) => formatValue({ format:'duration', value:ref('runs'), ...more }, { runs }, local)
+  assert.deepEqual([length(8519), length(8519,{ style:'largest' }), length(8519,{ style:'minutes', unit:'min' }), length('8519')], ['2 hr 21 min','2 hr','141 min','—'])
 })
 
 test('a report confirms an asked-for number within one device step, anything else exactly (HAK-348)', () => {

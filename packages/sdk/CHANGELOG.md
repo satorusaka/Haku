@@ -7,6 +7,7 @@
 - `flow: 'plex'` is gone from `oauth`. Use `flow: 'module'` and write Plex’s steps in the module.
 - A list row no longer has `phase`. Compare its times with `clock.now`, and find what comes next with `mark`.
 - `remainderNoun`, `remainderBy`, `remainderTinted` and `remainderSize` are gone from `fitList`. Draw the line yourself with `remainder`.
+- The value formats `minutes`, `until` and `elapsed` are now `format: 'duration'`, with `direction` and `style`.
 
 ### What’s new
 
@@ -16,6 +17,7 @@
 - **The first row that matches:** `mark` on a `fitList` finds one row, such as the next event, and `row.marked` lets it look different.
 - **Your own “2 more” line:** `remainder` on a `fitList` draws the line for the rows that don’t fit, from ordinary parts.
 - **One of each:** `distinct` on a `repeatList` keeps the first item for each value of a field.
+- **Lengths of time:** `format: 'duration'` also writes a number of seconds as “2 hrs 21 mins”.
 
 ## 0.5.0
 

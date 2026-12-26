@@ -19,7 +19,7 @@ test('Blind, Cover and Garage door keep v2 footprints, now in ranges (doc 36), a
   // Garage door is amber while open, its moving chip carries the position ring, and its state line reads elapsed time.
   assert.ok(garage.layouts.every(layout => layout.attention?.[0]?.equals === 'open'))
   assert.ok(find(garage, node => node.type === 'disc' && node.ring?.ref === 'cover.position').length > 0)
-  assert.ok(find(garage, node => node.type === 'value' && node.format === 'elapsed').length > 0)
+  assert.ok(find(garage, node => node.type === 'value' && node.direction === 'since').length > 0)
   // Cover's Stop buttons are lit filled buttons in the arrow's place.
   assert.ok(find(cover, node => node.type === 'button' && node.action.name === 'stop').every(node => node.look === 'accent' && node.shape))
 })
@@ -37,6 +37,11 @@ test('attention, ring, button shapes and elapsed values are checked like the res
   find(shaped, node => node.type === 'button').forEach(node => { node.shape = 'square' })
   assert.equal(validateManifest(shaped)[0]?.code, 'INVALID_SHAPE')
   const elapsed = structuredClone(garage)
-  find(elapsed, node => node.type === 'value' && node.format === 'elapsed').forEach(node => { node.value = ref('cover.position') })
+  find(elapsed, node => node.type === 'value' && node.direction === 'since').forEach(node => { node.value = ref('cover.position') })
   assert.equal(validateManifest(elapsed)[0]?.code, 'FIELD_TYPE')
+  // Without a direction a duration is a number, and only a duration has one (HAK-707).
+  const change = edit => { const copy = structuredClone(garage); find(copy, node => node.direction === 'since').forEach(edit); return validateManifest(copy)[0]?.code }
+  assert.equal(change(node => { delete node.direction }), 'FIELD_TYPE')
+  assert.equal(change(node => { delete node.direction; node.value = ref('cover.position') }), undefined)
+  assert.equal(change(node => { node.format = 'time' }), 'DURATION_FORMAT')
 })

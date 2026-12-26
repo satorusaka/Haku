@@ -12,7 +12,7 @@ const settings = { label: textSetting('Name', 'Garage'), icon: iconSetting('Icon
 const name = setting(settings, 'label'), glyph = setting(settings, 'icon')
 // How long it has been open goes first when the line doesn't fit, leaving "Open".
 const openFor = stack({ axis: 'horizontal', align: 'baseline', gap: 3 }, secondary('Open'), optional(stack({ axis: 'horizontal', align: 'baseline', gap: 3 }, secondary('·'),
-  value(cover.field('since'), { format: 'elapsed', typography: { size: 13, weight: 'regular' }, level: 'secondary' }))))
+  value(cover.field('since'), { format: 'duration', direction: 'since', style: 'largest', typography: { size: 13, weight: 'regular' }, level: 'secondary' }))))
 // Where it is: "Closed", "Open · 12 min" ("Open" when it doesn't say since when), "Opening · 40%".
 const lines: WidgetNode[] = [
   { ...secondary('Closed'), when: [is('closed')] },

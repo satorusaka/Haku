@@ -322,17 +322,18 @@ function relativeDay(value:string, env:WidgetEnvironment) {
     : new Intl.DateTimeFormat(env.locale,{timeZone:'UTC',weekday:'short',month:'short',day:'numeric'}).format(Date.parse(date))
 }
 
-/** Whole minutes from `now` until an instant, rounded down and never below 0, as a departure board counts. */
-export function minutesUntil(value: unknown, now: number) {
+/** A duration's whole minutes, rounded down and never below 0, as a departure board counts: to or from an instant, or of a length in seconds. */
+function durationMinutes(node: Extract<WidgetNode,{ type:'value' }>, value: unknown, now: number) {
   const instant = typeof value === 'string' ? Date.parse(value) : NaN
-  return Number.isFinite(instant) ? Math.max(0, Math.floor((instant - now) / 60000)) : undefined
+  const length = node.direction === 'until' ? instant - now : node.direction === 'since' ? now - instant : typeof value === 'number' ? value * 1000 : NaN
+  return Number.isFinite(length) ? Math.max(0, Math.floor(length / 60000)) : undefined
 }
 
-/** A value node's reading: its bound value, or for `minutes` the whole minutes until it. */
+/** A value node's reading: its bound value, or a duration's whole minutes. */
 export function valueOf(node: Extract<WidgetNode,{ type:'value' }>, scope: Scope, env: WidgetEnvironment) {
   const value = read(node.value, scope)
   if (node.magnitude && typeof value === 'number') return Math.abs(value)
-  return node.format === 'minutes' || node.format === 'until' ? minutesUntil(value, env.now) : value
+  return node.format === 'duration' ? durationMinutes(node, value, env.now) : value
 }
 
 /** A number that rounds to zero as zero, so -0.4 reads 0 and never -0. Intl shows up to 3 digits by default. */
@@ -345,20 +346,13 @@ export function formatValue(node: Extract<WidgetNode,{ type:'value' }>, scope: S
   if (value == null) return fallback
   if (typeof value==='boolean') return (value ? node.words?.on : node.words?.off) ?? String(value)
   if (value===0 && node.words?.zero!==undefined) return node.words.zero
-  if (node.format === 'until') {
+  if (node.format === 'duration' && node.style !== 'minutes') {
     const part = (amount: number, unit: 'day' | 'hour' | 'minute') =>
       new Intl.NumberFormat(env.locale, { style: 'unit', unit, unitDisplay: unit === 'day' ? 'long' : 'short' }).format(amount)
     const minutes = Number(value), hours = Math.floor(minutes / 60)
     if (minutes >= 1440) return part(Math.floor(minutes / 1440), 'day')
+    if (node.style === 'largest') return hours ? part(hours, 'hour') : part(minutes, 'minute')
     return [...(hours ? [part(hours, 'hour')] : []), ...(minutes % 60 || !hours ? [part(minutes % 60, 'minute')] : [])].join(' ')
-  }
-  if (node.format === 'elapsed') {
-    // As v2: whole minutes under an hour, whole hours under a day, then days, in the locale's short units: "12 min".
-    const instant = Date.parse(String(value))
-    if (!Number.isFinite(instant)) return fallback
-    const minutes = Math.max(0, Math.floor((env.now - instant) / 60000))
-    const [amount, unit] = minutes < 60 ? [minutes, 'minute'] : minutes < 1440 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / 1440), 'day']
-    return new Intl.NumberFormat(env.locale, { style: 'unit', unit, unitDisplay: unit === 'day' ? 'long' : 'short' }).format(amount)
   }
   if (node.format === 'hour' || node.format === 'hourOfDay' || node.format === 'weekday') {
     // v2's forecast formats (HAK-313): the bare hour (08), the hour on the household's clock (08:00 or 8 AM), the short day.
@@ -387,7 +381,7 @@ export function formatValue(node: Extract<WidgetNode,{ type:'value' }>, scope: S
     const relative = relativeDay(stamp,env)
     return relative ? relative[0]!.toLocaleUpperCase(env.locale)+relative.slice(1)+' '+clock : fallback
   }
-  const requested = node.format === 'minutes' ? 0 : read(node.digits, scope)
+  const requested = node.format === 'duration' ? 0 : read(node.digits, scope)
   const precision = read(node.fallbackDigits, scope)
   const digits = requested === -1 ? precision ?? 1 : requested ?? precision
   const format = typeof digits === 'number' && Number.isInteger(digits) && digits >= 0 && digits <= 20

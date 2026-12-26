@@ -19,7 +19,7 @@ const headline = (content: WidgetRef, size: number, lines: 1 | 2 | 3) => text(co
 /** Who wrote it and how long ago. A long name gives way first, so the time always shows. */
 const byline = ({ source, at }: Fields, size = 11, tone: 'secondary' | 'tertiary' = 'tertiary') => stack({ axis: 'horizontal', align: 'baseline', justify: 'start', gap: 6 },
   level(text(source!, 'body', { size, lines: 1 }), tone),
-  when(modify(value(at!, { format: 'elapsed', level: tone, typography: { size } }), layoutPriority(1)), { field: at!, present: true }))
+  when(modify(value(at!, { format: 'duration', direction: 'since', style: 'largest', level: tone, typography: { size } }), layoutPriority(1)), { field: at!, present: true }))
 const heading = stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 6 },
   level(icon('rss_feed', undefined, 16), 'secondary'), level(text(feed.field('name'), 'body', { size: 13, weight: 'medium', lines: 1 }), 'secondary'))
 

@@ -82,7 +82,7 @@ export default widget('demo.next', '1.0.0', 'Now and next', [calendar], {
     empty: text('Nothing coming up', 'label'),
     row: (item, { marked }) => stack({ axis: 'vertical', align: 'start', gap: 2 },
       when(paint(text('Now', 'caption'), 'accent'), { field: item.start, after: clock.now, not: true }),
-      when(value(item.start, { format: 'until', level: 'secondary' }), { field: marked, equals: true }),
+      when(value(item.start, { format: 'duration', direction: 'until', level: 'secondary' }), { field: marked, equals: true }),
       text(item.title, 'name', { lines: 1 })),
   }),
 })
