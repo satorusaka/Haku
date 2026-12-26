@@ -15,7 +15,7 @@ Settings go in `.env`, beside `compose.yaml`. Run `docker compose up -d --wait` 
 | `HAKU_HOST_PORT` | The [port](install.md#change-the-port) Haku listens on. The default is `3000`. |
 | `HAKU_TRUSTED_PROXIES` | Proxies whose forwarded headers Haku believes, as addresses or CIDRs separated by commas. The default is none. |
 | `HAKU_EXTENSION_AUTO_UPDATES` | `off` stops extensions from updating on their own, whatever Studio's update rule says. |
-| `HAKU_EXTENSION_CATALOG` | A public GitHub repository with your own extension catalog. |
+| `HAKU_EXTENSION_CATALOG` | A public GitHub repository to use as the extension catalog in place of [Haku's own](https://github.com/satorusaka/haku-extension-catalog). `off` turns the catalog off. |
 | `HAKU_GITHUB_CLIENT_ID` | The client ID of a GitHub OAuth app with device flow turned on. It adds **Connect GitHub** to Studio, which raises GitHub's limit of 60 requests an hour. |
 
 ## Secrets

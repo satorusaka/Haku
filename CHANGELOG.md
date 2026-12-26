@@ -4,6 +4,10 @@
 
 Extensions have a new look, and show what an update brings before you install it.
 
+### New or changed settings
+
+- `HAKU_EXTENSION_CATALOG` is Haku’s own catalog when you leave it out, so Discover has extensions from the start. Set it to `off` for no catalog.
+
 ### Migration steps
 
 - Back up first. This version changes the database, so going back to 0.1 needs the backup.

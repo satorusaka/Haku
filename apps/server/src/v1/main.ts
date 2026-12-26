@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify'
 import { databaseConnection, secretValue, serverOptions } from '../config.ts'
 import { acquireV1Database, V1DatabaseBusyError, V1StartupError, verifyV1Lock } from './database.ts'
 import { checkV1Schema, checkV1ServingPrivileges, migrateV1Schema, readV1Migrations, v1SchemaIsCurrent } from './schema.ts'
-import { parseRepositoryUrl } from './modules/extensions/github.ts'
+import { catalogRepository } from './modules/extensions/github.ts'
 import { syncBundledExtensions } from './modules/extensions/bundled.ts'
 import { markOutdatedExtensions } from './modules/extensions/outdated.ts'
 import { createV1App } from './app.ts'
@@ -182,10 +182,9 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
     integrations.use.events(displayEvents.resources)
     commands = createRuntimeCommands(pool, integrations, () => app?.log.warn('A display command worker could not update its state'),
       (displayId, revisionId) => displayEvents?.covers(displayId, revisionId) ?? [])
-    const catalogUrl = env.HAKU_EXTENSION_CATALOG
     let curatedRepository: string | undefined
-    try { curatedRepository = catalogUrl ? parseRepositoryUrl(catalogUrl) : undefined }
-    catch { throw new V1StartupError('HAKU_EXTENSION_CATALOG must be a public GitHub repository URL.') }
+    try { curatedRepository = catalogRepository(env.HAKU_EXTENSION_CATALOG) }
+    catch { throw new V1StartupError('HAKU_EXTENSION_CATALOG must be a public GitHub repository URL, or off.') }
     app = createV1App(() => ready, true, {
       pool, origin, cursorKey: secret, trustedProxies, oidc, integrations, commands, displayEvents, serverVersion, releaseCheck, serverBuild: { commit, builtAt }, extensions: {
         curatedRepository, githubClientId: env.HAKU_GITHUB_CLIENT_ID?.trim() || undefined,
