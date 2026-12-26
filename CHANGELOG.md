@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+### What’s new
+
+- **Photos widget:** turn on **Widget label** to show the widget’s label on the photo.
+
 ## 0.2.0
 
 Extensions have a new look, and show what an update brings before you install it.
