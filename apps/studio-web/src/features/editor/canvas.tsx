@@ -1,8 +1,8 @@
 import { widgetFootprintCovers } from "@haku/contracts/widgets"
-import { ReactFlow, useReactFlow, useViewport, type Node, type NodeProps, type NodeChangeset, type OnNodeDrag, type Viewport } from "@xyflow/react"
+import { ReactFlow, useReactFlow, useViewportStore, useViewport, type Node, type NodeProps, type NodeChangeset, type OnNodeDrag, type Viewport } from "@xyflow/react"
 import { defaultDisplayStyle, DisplaySurface, PagePhotoContext, referenceCellPitch, useBackdropTone, squircleCornerBoost, supportsSquircleCorners, type DisplayStyle } from "@haku/renderer-react"
 import { gridPitch, gridRect, gridMetrics, pageProfile, type GridProfile, type Orientation, type V1Background, type V1Configuration } from "@haku/contracts"
-import { cloneElement, Fragment, memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
+import { cloneElement, createContext, Fragment, memo, useContext, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
 import type React from "react"
 import type { IconSvgElement } from "@hugeicons/react"
 import { Add01Icon, GridViewIcon, PencilEdit02Icon, ZoomInIcon, ZoomOutIcon, ZoomSquareIcon } from "@hugeicons/core-free-icons"
@@ -199,12 +199,40 @@ function PageName({ page, index, rename, editName, select }: { page: EditorPage;
   </div>
 }
 
+/** Sets the zoom on one part that keeps its screen size: see --editor-zoom in editor.css. */
+const zoomStyle = (zoom: number) => ({ "--editor-zoom": zoom }) as CSSProperties
+const useZoom = () => useViewportStore(state => state.transform[2])
+
+const SettledZoomContext = createContext(1)
+/**
+ * The zoom once it rests, for the widgets' rings. They are part of the pages' drawing, so in Safari a new stroke width at
+ * each step of a zoom would draw every page again; until it rests they scale with the pages (HAK-700).
+ */
+function SettledZoom({ children }: { children: ReactNode }) {
+  const zoom = useZoom()
+  const [settled, setSettled] = useState(zoom)
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(zoom), 300)
+    return () => clearTimeout(timer)
+  }, [zoom])
+  return <SettledZoomContext.Provider value={settled}>{children}</SettledZoomContext.Provider>
+}
+
+function PageLabel({ children }: { children: ReactNode }) {
+  return <div className="editor-page-label absolute inset-s-0 top-0 flex h-7 items-center gap-2" style={zoomStyle(useZoom())}>{children}</div>
+}
+
+/** A widget's selection, hover and attention rings, apart from its tile so a zoom restyles only them. */
+function WidgetRings() {
+  return <span aria-hidden className="editor-rings" style={zoomStyle(useContext(SettledZoomContext))} />
+}
+
 function PageFrame({ data }: NodeProps<PageNode>) {
   const { page, profile } = data
   const photo = useBackgroundPhoto(data.background, profile)
   return <NodeMenu label={`Actions for ${page.name}`} entries={data.menu} onOpen={data.select}
     trigger={<div className="relative" />}>
-    <div className="editor-page-label absolute inset-s-0 top-0 flex h-7 items-center gap-2">
+    <PageLabel>
       {data.rename ? <PageName page={page} index={data.index} rename={data.rename} editName={data.editName} select={data.select} />
         : <Button className="nodrag nopan h-7 min-w-0 justify-start px-0 font-normal hover:bg-transparent" variant="ghost" onClick={data.select}>
           {!page.cover && <span aria-hidden className="font-mono text-xs text-haku-secondary">{String(data.index + 1).padStart(2, "0")}</span>}
@@ -214,7 +242,7 @@ function PageFrame({ data }: NodeProps<PageNode>) {
       {/* A cover page (HAK-326) shows above the pages only while its event lasts. */}
       {page.cover && <LabelBadge>Cover</LabelBadge>}
       <div className="editor-page-actions nodrag nopan ms-auto">{data.actions}</div>
-    </div>
+    </PageLabel>
     <DisplayBezel size={PAGE_BEZEL_SIZE} selected={data.selected} style={{ marginInline: PAGE_BEZEL_SIZE, top: PAGE_BEZEL_SIZE }}>
       <DisplaySurface style={data.style}><PageGrid page={page} fullPage={data.fullPage} resources={data.resources} layout={undefined} profile={profile} background={data.background}
         imageUrl={backgroundImageUrl} photo={photo} blurInBrowser renderWidget={() => null}
@@ -337,7 +365,7 @@ function ResizeHandle({ resize, offset, corner }: { resize: ResizeControl; offse
     if (commit) start.current = null
   }
 
-  return <button type="button" className="editor-resize nodrag nopan" aria-label="Resize widget"
+  return <button type="button" className="editor-resize nodrag nopan" aria-label="Resize widget" style={zoomStyle(zoom)}
     onPointerDown={event => {
       event.stopPropagation()
       event.currentTarget.setPointerCapture(event.pointerId)
@@ -398,6 +426,7 @@ function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<Widget
     trigger={<div className="editor-widget" data-full-page={data.fullPage || undefined} data-selected={showSelection} data-ghost={data.ghost} data-bare={bare || undefined} data-attention={data.attention && !data.ghost || undefined}
       style={{ "--editor-ring-offset": `${data.ringOffset ?? 4}px`, "--editor-widget-radius": `${corner.radius}px`, "--editor-corner-shape": corner.shape } as CSSProperties} />}>
     <PagePhotoContext.Provider value={photo}><StillWidgets still={data.still}><WidgetTile style={style} widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols} resources={own} profile={data.profile} /></StillWidgets></PagePhotoContext.Provider>
+    <WidgetRings />
     {data.resize && showSelection && <ResizeHandle resize={data.resize} offset={data.ringOffset ?? 4} corner={corner} />}
     {data.parked && !data.ghost && <div aria-hidden className="editor-parked-outline" style={{ borderRadius: corner.radius + 13, cornerShape: corner.shape } as CSSProperties} />}
   </NodeMenu>
@@ -709,11 +738,9 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
   }
 
   function styleViewport({ x, y, zoom }: Viewport) {
-    const style = canvas.current?.parentElement?.style
-    if (dots.current) dots.current.style.transform = dotsTransform({ x, y, zoom })
-    // Set only when it changes: a custom property is inherited, so each change restyles every page and widget.
-    if (!style) return
-    if (style.getPropertyValue("--editor-zoom") !== String(zoom)) style.setProperty("--editor-zoom", String(zoom))
+    if (!dots.current) return
+    dots.current.style.transform = dotsTransform({ x, y, zoom })
+    dots.current.style.setProperty("--editor-zoom", String(zoom))
   }
 
   const menu: EditorMenuEntry[] = [
@@ -724,7 +751,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
   return <NodeMenu label="Canvas actions" entries={menu}
     trigger={<div ref={canvas} className="absolute inset-0 focus-visible:outline focus-visible:outline-ring" tabIndex={0} data-editor-canvas aria-label="Editor canvas" onPointerDownCapture={recordPointerDown} />}>
     <WorkspaceDots ref={dots} />
-    <ReactFlow key={orientation} nodes={nodes} edges={[]} nodeTypes={nodeTypes}
+    <SettledZoom><ReactFlow key={orientation} nodes={nodes} edges={[]} nodeTypes={nodeTypes}
       defaultViewport={defaultViewport(chrome)} minZoom={0.15} maxZoom={2}
       onInit={instance => {
         styleViewport(instance.getViewport())
@@ -759,7 +786,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
       nodesConnectable={false} edgesFocusable={false} deleteKeyCode={null} disableKeyboardA11y
       // Dragging empty canvas pans; Shift-drag draws a selection box and Shift-click adds to the selection.
       panOnScroll panOnDrag zoomOnScroll={false} zoomActivationKeyCode={["Meta", "Control"]}
-      selectionKeyCode={readOnly ? null : "Shift"} multiSelectionKeyCode="Shift" onPaneClick={() => { onSelect(undefined); onSelectWidgets([]) }} proOptions={{ hideAttribution: true }} />
+      selectionKeyCode={readOnly ? null : "Shift"} multiSelectionKeyCode="Shift" onPaneClick={() => { onSelect(undefined); onSelectWidgets([]) }} proOptions={{ hideAttribution: true }} /></SettledZoom>
     {/* The floating tools keep the browser's own menu rather than the canvas's. */}
     <div className="contents" onContextMenu={event => event.stopPropagation()}>{toolbar}</div>
   </NodeMenu>
