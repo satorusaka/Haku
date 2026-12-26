@@ -134,7 +134,7 @@ async follow(ctx, keys) {
 | --- | --- |
 | `upsert(resources)` | Adds or changes these, and leaves the rest. Inside `catalog`, it adds a page of a long list. |
 | `retire(keys)` | Removes these |
-| `reload()` | Has Haku call `catalog` again, when a lot changed |
+| `reload()` | Has Haku call `catalog` again and then read everything, when a lot changed. At most every 10 seconds, but at once in `invoke` |
 
 ## Events
 

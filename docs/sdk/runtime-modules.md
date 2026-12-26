@@ -508,7 +508,7 @@ With `runtime.live`, the module follows its service over a WebSocket or MQTT con
 - Up to 20,000 messages (16 MiB) wait while the module is busy. Past that Haku drops all of them, waits half a second for the rush to pass, and sends one `dropped` event followed by `refresh` for every resource. Forget what you know on `dropped`, as on `closed`, and ask the service again.
 - Haku also calls `refresh` for one resource when a command's outcome is unknown.
 - Give a resource `timed: true` when the service doesn't push its value, such as a calendar's events. Haku then also reads it with `refresh` every `refreshSeconds`, while it is in use.
-- When the service's own list may have changed, such as after a reconnect, call `ctx.resources.reload()` in `message`. Haku lists everything again first and then asks for the values. A `catalog` that throws is tried again, and nothing retires meanwhile. Lists come at most every 10 seconds, however often you ask.
+- When the service's own list may have changed, such as after a reconnect, call `ctx.resources.reload()` in `message`. Haku lists everything again first and then asks for the values. A `catalog` that throws is tried again, and nothing retires meanwhile. Lists come at most every 10 seconds, however often you ask, except in `invoke`: what a tap changed is listed and read at once.
 - Haku pings a WebSocket every 30 seconds and closes one that stays silent for two pings. After a minute away, the integration shows as offline and starts over.
 
 A service with thousands of resources sends a lot that no display shows. With `live: 'used'`, Haku says which ones are in use, and the module asks its service for only those:

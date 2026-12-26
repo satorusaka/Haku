@@ -272,6 +272,9 @@ export async function connectRuntimeModule(
   let listAgain = false
   /** The same, from a `message` call that hasn't finished. */
   let listAfter = false
+  /** Taps the module is handling. What it asks for then needn't wait: the gap is for a module that asks all the time by itself. */
+  let taps = 0
+  let listAtOnce = false
   /** Resources the service doesn't push are due for a reading. */
   let timedDue = false
   let wake = () => {}
@@ -286,6 +289,7 @@ export async function connectRuntimeModule(
   }
   function reload() {
     if (list.listing) return 'The resources are being listed already.'
+    if (taps) listAtOnce = true
     if (delivering) listAfter = true
     else {
       listAgain = true
@@ -489,10 +493,11 @@ export async function connectRuntimeModule(
   /** One whole list at a time: the module's pages for one must not end up in another. */
   let listing: Promise<unknown> = Promise.resolve()
   let listedAt = 0
+  const listGapLeft = () => listAtOnce ? 0 : Math.max(0, listedAt + (options.runtimeTesting?.relistMs ?? relistGapMs) - performance.now())
   /** Has the module list its resources again. The ones it no longer lists retire, and the ones it keeps stay bound. */
   function relist(): Promise<boolean> {
     const done = listing.then(async () => {
-      listAgain = false
+      listAgain = listAtOnce = false
       listedAt = performance.now()
       const { resources } = await readCatalog()
       if (!resources) return false
@@ -681,7 +686,7 @@ export async function connectRuntimeModule(
       aborted.catch(() => {})
       while (live && !signal.aborted) {
         // A module that asks for new lists all the time gets one now and then. When everything is to be read anyway, the list comes first.
-        const listIn = listAgain && !unread ? listedAt + (options.runtimeTesting?.relistMs ?? relistGapMs) - performance.now() : 0
+        const listIn = listAgain && !unread ? listGapLeft() : 0
         if (!unread && !useChanged && !timedDue && (!listAgain || !up || listIn > 0)) {
           let due: NodeJS.Timeout | undefined
           const woken = new Promise<void>(resolve => {
@@ -712,7 +717,10 @@ export async function connectRuntimeModule(
       while (!signal.aborted) {
         const asked = new Promise<void>(resolve => { wake = () => { if (listAgain) resolve() } })
         await Promise.race([sleep(intervalMs, undefined, { signal }), listAgain ? undefined : asked, exited, refusal])
-        if (listAgain) await Promise.race([sleep(Math.max(0, listedAt + (options.runtimeTesting?.relistMs ?? relistGapMs) - performance.now()), undefined, { signal }), exited, refusal])
+        if (listAgain) {
+          const tapped = new Promise<void>(resolve => { wake = () => { if (listAtOnce) resolve() } })
+          await Promise.race([sleep(listGapLeft(), undefined, { signal }), tapped, exited, refusal])
+        }
         if (listAgain && !await Promise.race([relist(), exited, refusal])) {
           listAgain = true
           if (++failures >= breakerFailures) return 'offline'
@@ -744,7 +752,8 @@ export async function connectRuntimeModule(
     invoke(invocation: ProviderInvocation) {
       if (!baseline || signal.aborted || !definition.runtime.actions || Date.parse(invocation.expiresAt) <= Date.now()) return false
       void (async () => {
-        const result = await call('invoke', [{ key: invocation.key, capability: invocation.capability, action: invocation.action, args: invocation.args }])
+        taps++
+        const result = await call('invoke', [{ key: invocation.key, capability: invocation.capability, action: invocation.action, args: invocation.args }]).finally(() => { taps-- })
         const outcome = result.error ? 'unknown' : result.value === 'accepted' || result.value === 'declined' ? result.value : 'unknown'
         if (!signal.aborted) await emit({ type: 'result', invocationId: invocation.invocationId, outcome }).catch(() => lifetime.abort())
       })()
