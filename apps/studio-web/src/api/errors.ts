@@ -136,6 +136,8 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "This release would send a secret you entered somewhere new. Haku won’t update it; the publisher must ask for a new setting instead."
     case "SIGN_IN_NOT_REVOCABLE":
       return "This provider can’t be signed out. Remove the connection to end its sign-in."
+    case "EXTENSION_DISPLAY_TOO_LARGE":
+      return "A display would be too big with this release. Remove some widgets there and publish, then update."
     case "EXTENSION_UPDATE_BLOCKED":
       return "Some published displays use widgets or photos this release no longer offers. Change and publish those displays, then update."
     case "DEVELOPER_MODE_OFF":

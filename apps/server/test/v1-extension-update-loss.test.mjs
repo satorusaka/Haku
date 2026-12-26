@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { v1ExtensionUpdateImpactSchema } from '@haku/contracts'
+import { readV1Migrations } from '../src/v1/schema.ts'
 import { sortUnfit } from '../src/v1/modules/displays/unfit-widgets.ts'
 import { capability, options, server } from '../test-support/unpublished-extensions.mjs'
 
@@ -35,6 +36,9 @@ test('issues of the changing extension go, and others are left alone', () => {
   assert.deepEqual(sort('1/fullPage', '9/widgets/0'), [[], []])
 })
 
+/** A capability whose reports can be close to the 64 KB one may have. */
+const bulky = { name: 'example.buses.bulky.v1', actions: {}, report: { type: 'object', required: ['lines'], properties: { lines: { type: 'array', maxItems: 100, items: { type: 'string', maxLength: 200 } } } } }
+
 async function household(t, publish) {
   const made = await server(t)
   const { github, call, installPublished, rows, until } = made
@@ -51,10 +55,10 @@ async function household(t, publish) {
     const { id } = await call('POST', `/spaces/${spaceId}/displays`, { screen: { widthCssPx: 800, heightCssPx: 480 }, name }, 201)
     const { configuration } = await call('GET', `/displays/${id}/draft`)
     const [page] = configuration.pages
-    const ids = widgets.map(([key, cols, device = 'stop'], index) => {
+    const ids = widgets.map(([key, cols, device = 'stop', at], index) => {
       const instanceId = randomUUID()
       page.widgets.push({ id: instanceId, definitionId: definitions.get(key), settings: {}, bindings: { buses: devices[device] } })
-      page.layouts.landscape.placements.push({ instanceId, col: 0, row: index * 2, cols, rows: 2 })
+      page.layouts.landscape.placements.push({ instanceId, ...at ?? { col: 0, row: index * 2 }, cols, rows: 2 })
       return instanceId
     })
     await call('PUT', `/displays/${id}/draft`, { expectedVersion: 0, configuration })
@@ -180,4 +184,30 @@ test('a broken widget from elsewhere doesn’t hold an update back, and keeps wh
   const after = await shown(kitchen)
   assert.notEqual(after.revision, before.revision)
   assert.deepEqual([after.widgets, after.bound], [kitchen.ids, before.bound])
+})
+
+test('a display that would be too big is named, and is tried again once it may hold more', options, async t => {
+  const { extension, display, shown, losses, takePublished, call, active, rows, pool } = await household(t, github => {
+    github.publish('1.0.0', { module: reporting(capability), widgets: [widget('next', capability)], capabilities: [arrivals(capability)] })
+    const next = widget('next', capability, { release: '1.1.0' })
+    for (let index = 0; index < 31; index++) next.inputs['more' + index] = { capability: bulky.name, optional: true }
+    github.publish('1.1.0', { module: reporting(capability, 'count', 4), widgets: [next], capabilities: [arrivals(capability), bulky] })
+  })
+  const kitchen = await display('Kitchen', [0, 2, 4].flatMap(col => [0, 2].map(row => ['next', 2, 'stop', { col, row }])))
+  await display('Hall', [['next', 2]])
+  const before = await shown(kitchen)
+  const blocked = await call('GET', `/extensions/installed/${extension.id}/update-impact?version=1.1.0`, undefined, 409)
+  assert.deepEqual([blocked.code, blocked.affectedDisplayIds], ['EXTENSION_DISPLAY_TOO_LARGE', [kitchen.id]])
+  assert.equal((await takePublished(extension, '1.0.0', 409, { allowRemoval: true })).result.code, 'EXTENSION_DISPLAY_TOO_LARGE')
+  assert.deepEqual([await shown(kitchen), await active()], [before, '1.0.0'])
+
+  // The migration that raised the limit forgets only the holds that were about size.
+  const [{ definition, version }] = await rows('SELECT definition_id AS definition, version_id AS version FROM haku_v1.display_revision_widgets LIMIT 1')
+  const migration = (await readV1Migrations()).find(({ name }) => name.startsWith('0138_'))
+  for (const [code, left] of [['PUBLICATION_TOO_LARGE', 0], ['UNSUPPORTED_FOOTPRINT', 1]]) {
+    await rows('INSERT INTO haku_v1.display_widget_holds (display_id, definition_id, held_version_id, target_version_id, issues) VALUES ($1, $2, $3, $3, $4)',
+      [kitchen.id, definition, version, JSON.stringify([{ path: '/configuration', code, message: '' }])])
+    await pool.query(migration.sql)
+    assert.equal((await rows('SELECT * FROM haku_v1.display_widget_holds')).length, left)
+  }
 })

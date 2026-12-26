@@ -89,6 +89,8 @@ export function fileProblem(error: Error) {
       return "It would send a secret you entered somewhere new. Ask for a new setting instead."
     case "EXTENSION_RELEASE_CHANGED":
       return "A newer build arrived. Check it and try again."
+    case "EXTENSION_DISPLAY_TOO_LARGE":
+      return "A display would be too big with this build. Remove some widgets there and publish first."
     case "EXTENSION_UPDATE_BLOCKED":
       return "Displays use widgets or photos this build doesn’t have. Change and publish them first."
     default:

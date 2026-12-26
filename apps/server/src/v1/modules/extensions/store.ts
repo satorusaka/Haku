@@ -303,11 +303,12 @@ async function activateRelease(
   const mustSuit = !holdDisplays && (isTest || await executableChange(db, id, extension.activeVersion, next))
   // A display that can stay on the old widgets does, so widgets only go when it can't.
   const removal = allowRemoval && (mustSuit || before.some(widget => !after.some(item => item.definitionId === widget.definitionId)))
-  const { affectedDisplayIds, heldDisplayIds, losses } = await activateExtensionWidgets(db, id, index(before), index(after), index(rollback),
+  const { affectedDisplayIds, heldDisplayIds, tooLargeDisplayIds, losses } = await activateExtensionWidgets(db, id, index(before), index(after), index(rollback),
     wasTest || isTest ? { toTest: isTest } : undefined, { removal, catchUp: mustSuit })
   // A display held on old widgets would read new code's reports: such an update waits until every display can take it.
   // A test build's widgets aren't kept once it is replaced, so no display may stay behind either (HAK-600).
   if (heldDisplayIds.length && mustSuit) {
+    if (tooLargeDisplayIds.length) throw new V1Problem(409, 'EXTENSION_DISPLAY_TOO_LARGE', 'Conflict', undefined, { affectedDisplayIds: tooLargeDisplayIds })
     throw new V1Problem(409, 'EXTENSION_UPDATE_BLOCKED', 'Conflict', undefined, { affectedDisplayIds: heldDisplayIds })
   }
   // Photos a display shows come live from the new code, so it must still offer them (HAK-543). A rollback goes ahead.

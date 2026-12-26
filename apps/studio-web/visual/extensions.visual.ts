@@ -77,7 +77,7 @@ type Computer = { id: string; name: string; live: boolean; waiting: object | nul
 async function mockExtensions(page: Page, { installed: isInstalled = false, curatedStatus = "ready", codeNoticeSeen = false,
   busWidening = undefined as Widening | undefined, extensions = undefined as unknown[] | undefined, householdPolicy = "notify",
   notifications = [] as unknown[], rcFrom = {}, testBuilds = undefined as TestBuilds | undefined,
-  losses = [] as { id: string; name: string; widgets: string[]; photos: boolean }[],
+  losses = [] as { id: string; name: string; widgets: string[]; photos: boolean }[], tooLarge = [] as string[],
   removal = { connections: [{ id: integration.id, name: integration.name }], displays: [{ id: display.id, name: display.name, widgetCount: 2, photoBackground: false }] } } = {}) {
   const list = (items: unknown[]) => ({ items, nextCursor: null })
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
@@ -174,6 +174,8 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
       return route.fulfill({ json: { extension: named, release, rollback: null } })
     }
     if (named && path.endsWith("/update")) return route.fulfill({ json: { update: named.update.candidate ? preview(named.update.candidate.version) : null } })
+    if (path.endsWith("/update-impact") && tooLarge.length) return route.fulfill({ status: 409, contentType: "application/problem+json",
+      body: JSON.stringify({ type: "about:blank", status: 409, title: "Conflict", code: "EXTENSION_DISPLAY_TOO_LARGE", requestId: uuid("99"), affectedDisplayIds: tooLarge }) })
     if (path.endsWith("/update-impact")) return route.fulfill({ json: { displays: losses } })
     if (named && path.endsWith("/impact")) return route.fulfill({ json: { connections: [], displayIds: [] } })
     if (busWidening && path === `/extensions/installed/${busInstalled.id}`) {
@@ -461,6 +463,19 @@ test("An update names what it removes from displays before it runs (HAK-659)", a
 
   const photos = await open([loses("21", "Kitchen", [], true)])
   await expect(photos.getByRole("alert")).toHaveText("Photos on Kitchen will stop updating.")
+})
+
+test("An update names a display it would make too big, with a way to its editor (HAK-709)", async ({ page }, info) => {
+  await mockExtensions(page, { installed: true, tooLarge: [display.id] })
+  await page.goto("extensions/installed")
+  await page.getByRole("button", { name: "Sample temperature readout actions" }).click()
+  await page.getByRole("menuitem", { name: "Update to 1.1.0" }).click()
+  const dialog = page.getByRole("dialog", { name: "Update Sample temperature readout to 1.1.0?" })
+  await expect(dialog.getByRole("alert")).toHaveText("Climate panel would be too big with 1.1.0.Remove some widgets there and publish, then update.")
+  await expect(dialog.getByRole("link", { name: "Climate panel" })).toHaveAttribute("href", new RegExp(`/displays/${display.id}/editor$`))
+  await expect(dialog.getByRole("button", { name: "Update to 1.1.0" })).toBeDisabled()
+  await dialog.getByRole("alert").scrollIntoViewIfNeeded()
+  await capture(page, info, "HAK-709-too-large")
 })
 
 test("Remove counts widgets over several displays, and says nothing when nothing uses the extension (HAK-643)", async ({ page }, info) => {
