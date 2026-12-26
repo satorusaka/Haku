@@ -38,7 +38,9 @@ test("About shows the version, its notes, the server and links", async ({ page, 
   await expect(page.getByRole("region", { name: "Server" })).toContainText("19 Dec")
   await expect(page.getByRole("region", { name: "Server" })).toContainText("f9ebfb8")
   await expect(page.getByRole("region", { name: "Server" })).toContainText("schema 112")
-  await expect(page.getByRole("navigation", { name: "More about Haku" }).getByRole("link")).toHaveCount(4)
+  const more = page.getByRole("navigation", { name: "More about Haku" })
+  await expect(more.getByRole("link")).toHaveCount(5)
+  await expect(more.getByRole("link", { name: "Library licences" })).toHaveAttribute("href", "/studio/LIBRARY_LICENSES.md")
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
 
   // Copied for a public issue, so without the address.
