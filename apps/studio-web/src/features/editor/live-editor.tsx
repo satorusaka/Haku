@@ -47,6 +47,7 @@ function EditorLoader({ displayId }: { displayId: string }) {
     queryKey: keys.draft(displayId),
     queryFn: ({ signal }) => studioApi.draft(displayId, signal),
     enabled: display.isSuccess,
+    refetchOnMount: "always",
   })
   // Read early, so pages open in the display's own look.
   const settings = useDisplaySettings(displayId)
@@ -68,7 +69,9 @@ function EditorLoader({ displayId }: { displayId: string }) {
   const current = useDisplayConfiguration(display.data)
   const error = display.error ?? draft.error ?? catalogError ?? resources.error
 
-  if (!display.data || !draft.data || !catalog || !resources.data) {
+  // The editor starts from the draft once, so it waits for the server's: another page may have read an older one, from
+  // before the display was calibrated.
+  if (!display.data || !draft.data || !draft.isFetchedAfterMount || !catalog || !resources.data) {
     return <EditorLoading displayId={displayId} name={display.data?.name} configuration={draft.data?.configuration}
       appearance={settings.data && editorStyle(settings.data).appearance}
       error={error ? <>
