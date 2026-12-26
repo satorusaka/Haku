@@ -1,23 +1,26 @@
 .editor-canvas-column {
-  --editor-zoom: 1;
   --editor-workspace-background: #08090a;
   --editor-workspace-dot: #ffffff30;
   --editor-placement-accent: #4cd2ab;
   background-color: var(--editor-workspace-background);
 }
-/* One step larger than the canvas on every side, at the most it zooms, so sliding never shows an edge. */
+/* --editor-zoom is set only on the parts that keep their screen size: the dots, page labels, widget rings and the resize
+   handle. It is inherited, so on the canvas itself each step of a zoom would restyle every tile on every page (HAK-700).
+   The dots are one step larger than the canvas on every side, at the most it zooms, so sliding never shows an edge. */
 .editor-dots {
   position: absolute;
   inset: -32px;
   will-change: transform;
   background-position: 32px 32px;
-  background-image: radial-gradient(circle, var(--editor-workspace-dot) max(.45px, calc(.8px * var(--editor-zoom))), transparent max(.85px, calc(1.15px * var(--editor-zoom))));
-  background-size: calc(16px * var(--editor-zoom)) calc(16px * var(--editor-zoom));
+  background-image: radial-gradient(circle, var(--editor-workspace-dot) max(.45px, calc(.8px * var(--editor-zoom, 1))), transparent max(.85px, calc(1.15px * var(--editor-zoom, 1))));
+  background-size: calc(16px * var(--editor-zoom, 1)) calc(16px * var(--editor-zoom, 1));
 }
 /* Safari draws every page again for each step of a pan unless they are a layer of their own (HAK-700). Only Safari: Chrome
    pans well already, and would keep such a layer blurred after zooming in. */
 @supports (background: -webkit-named-image(i)) {
   .editor-canvas-column .react-flow__viewport { will-change: transform; }
+  /* What changes during a zoom is a layer of its own too: a change on the pages' layer draws all of it again. */
+  .editor-canvas-column :is(.editor-page-label, .editor-resize) { will-change: transform; }
 }
 [data-haku-studio][data-theme="light"] .editor-canvas-column {
   --editor-workspace-background: #eef0f2;
@@ -41,8 +44,8 @@
   font-weight: 400;
 }
 .editor-page-label {
-  width: calc(100% * var(--editor-zoom));
-  transform: scale(calc(1 / var(--editor-zoom))) translateY(calc(-100% - 8px));
+  width: calc(100% * var(--editor-zoom, 1));
+  transform: scale(calc(1 / var(--editor-zoom, 1))) translateY(calc(-100% - 8px));
   transform-origin: top left;
 }
 .editor-page-actions button {
@@ -94,8 +97,9 @@
 .editor-widget, .editor-widget > [data-haku-display-theme], .editor-light-preview > [data-haku-display-theme] { width: 100%; height: 100%; }
 /* Selection and hover rings run along the grid's gutter centre, half a gap outside the widget, with a stroke that
    keeps its screen size at every zoom. Their corners stay concentric with the widget's own (capsule or corner scale). */
-.editor-widget { position: relative; --editor-px: calc(1px / var(--editor-zoom, 1)); }
-.editor-widget::after {
+.editor-widget { position: relative; }
+.editor-rings { position: absolute; inset: 0; pointer-events: none; --editor-px: calc(1px / var(--editor-zoom, 1)); }
+.editor-rings::after {
   content: "";
   position: absolute;
   inset: calc(-1 * var(--editor-ring-offset, 4px) - var(--editor-px));
@@ -106,25 +110,25 @@
   transition: border-color .12s ease-out;
 }
 /* Hover never replaces the selection ring: a selected widget keeps its accent outline under the pointer. */
-.react-flow__node-widget:hover .editor-widget:not([data-ghost="true"]):not([data-selected="true"])::after { border-color: #ffffff4d; }
-.editor-widget[data-selected="true"]::after { border-color: var(--editor-placement-accent); }
+.react-flow__node-widget:hover .editor-widget:not([data-ghost="true"]):not([data-selected="true"]) > .editor-rings::after { border-color: #ffffff4d; }
+.editor-widget[data-selected="true"] > .editor-rings::after { border-color: var(--editor-placement-accent); }
 /* A Full Page widget fills the screen, so it takes the screen's rounded corners, as the page frame below it does. A clip
    path also clips a shader's composited canvas in Safari (see .display-bezel-screen). */
-.editor-widget[data-full-page] > :not(.editor-resize) {
+.editor-widget[data-full-page] > :not(.editor-resize, .editor-rings) {
   border-radius: var(--editor-widget-radius);
   overflow: hidden;
   clip-path: inset(0 round var(--editor-widget-radius));
 }
 /* A bare tile (ADR-032 amendment, bare tiles) has no surface to find it by, so while it is neither hovered nor selected its
    ring shows as a faint dashed line. */
-.editor-widget[data-bare]:not([data-selected="true"]):not([data-ghost="true"])::after { border-style: dashed; border-color: #8a8a8a66; }
-.react-flow__node-widget:hover .editor-widget[data-bare]:not([data-ghost="true"]):not([data-selected="true"])::after { border-style: solid; }
+.editor-widget[data-bare]:not([data-selected="true"]):not([data-ghost="true"]) > .editor-rings::after { border-style: dashed; border-color: #8a8a8a66; }
+.react-flow__node-widget:hover .editor-widget[data-bare]:not([data-ghost="true"]):not([data-selected="true"]) > .editor-rings::after { border-style: solid; }
 /* Studio previews are pictures of the display: their controls take no pointer input, so a drag that starts on any part
    of a widget, a disabled button included, moves the widget. */
 .editor-widget > [data-haku-display-theme] { pointer-events: none; }
 /* Not ready to publish (an input still needs a resource): a dashed amber edge in the widget's own shape, inside the
    selection ring so both show at once. */
-.editor-widget[data-attention]::before {
+.editor-widget[data-attention] > .editor-rings::before {
   content: "";
   position: absolute;
   z-index: 1;
@@ -160,7 +164,7 @@
   transform: scale(calc(1 / var(--editor-zoom, 1)));
   transform-origin: 0 0;
   outline: none;
-  /* Above the selection ring, which is the widget's ::after and would otherwise paint over the arc. */
+  /* Above the selection ring, which comes before it and would otherwise paint over the arc. */
   z-index: 1;
 }
 .editor-resize-arc { position: absolute; overflow: visible; cursor: nwse-resize; touch-action: none; pointer-events: none; }
