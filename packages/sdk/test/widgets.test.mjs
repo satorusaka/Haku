@@ -142,3 +142,15 @@ test('the fit check draws a range layout at its corners, each as its placed size
   const placed = new Set(fitTargets(manifest, '3x2..8x3').map(target => target.footprint))
   assert.deepEqual([...placed], ['3x2', '8x2', '3x3', '8x3'])
 })
+
+test('pen draws a stroke, also in a repeat, and over draws on a node or its lines (HAK-735)', async () => {
+  const { line, over, pen, repeat, scene, sceneLine } = await import('../src/widgets/index.ts')
+  const stroke = line(0, 0, 9, 9, 1, 'accent', { trim: [0, 0.5] })
+  assert.deepEqual(stroke.trim, [0, 0.5])
+  assert.equal(pen(stroke).transition, 'draw')
+  assert.equal(pen(repeat(3, () => stroke)).body.transition, 'draw')
+  const mark = scene('fill', [stroke], { equivalent: 'Line' })
+  assert.deepEqual(over(mark), { op: 'over', content: mark, inset: 0 })
+  assert.deepEqual(over(mark, { each: 'line', behind: true, inset: -2 }), { op: 'over', content: mark, inset: -2, each: 'line', behind: true })
+  assert.deepEqual([sceneLine.index, sceneLine.count], [{ ref: '$scene.line' }, { ref: '$scene.lines' }])
+})

@@ -30,6 +30,8 @@ export function clockWeekDay(index: 0 | 1 | 2 | 3 | 4 | 5 | 6): Readonly<Record<
 }
 /** The room the scene has. Use it in a `'fill'` scene to reach the edges. */
 export const sceneSize = Object.freeze({ width: ref('$scene.width'), height: ref('$scene.height') })
+/** Which line of the text an `over` with `each: 'line'` draws over, from 0, and how many there are. */
+export const sceneLine = Object.freeze({ index: ref('$scene.line'), count: ref('$scene.lines') })
 /** The number of this copy inside `repeat`. */
 export const index: WidgetRef = ref('$index')
 
@@ -69,8 +71,8 @@ export function scene(size:readonly [number,number] | 'fill', marks:WidgetSceneM
     ...(options.unit ? {unit:options.unit}:{}), ...(options.cadence ? {cadence:options.cadence}:{}), ...(options.align ? {align:options.align}:{}),
     ...(options.paints ? {paints:options.paints}:{}), ...(options.clips ? {clips:options.clips}:{})}) as Scene
 }
-export type StrokeStyle = { cap?: 'round' | 'butt' | 'square'; dash?: WidgetSceneNumber[] }
-const strokeStyle = (style:StrokeStyle={}) => ({...(style.cap ? {cap:style.cap}:{}), ...(style.dash ? {dash:[...style.dash]}:{})})
+export type StrokeStyle = { cap?: 'round' | 'butt' | 'square'; dash?: WidgetSceneNumber[]; /** Only the stroke between these fractions of its length, 0 to 1. */ trim?: [WidgetSceneNumber, WidgetSceneNumber] }
+const strokeStyle = (style:StrokeStyle={}) => ({...(style.cap ? {cap:style.cap}:{}), ...(style.dash ? {dash:[...style.dash]}:{}), ...(style.trim ? {trim:[...style.trim]}:{})})
 /** A line. */
 export const line = (x1:WidgetSceneNumber,y1:WidgetSceneNumber,x2:WidgetSceneNumber,y2:WidgetSceneNumber,stroke:WidgetSceneNumber=1,paint='primary',style?:StrokeStyle):WidgetSceneMark =>
   record({type:'line',from:[x1,y1],to:[x2,y2],stroke,paint,...strokeStyle(style)}) as WidgetSceneMark
@@ -100,6 +102,11 @@ export const rotate = (angle:WidgetSceneNumber,cx:WidgetSceneNumber,cy:WidgetSce
 export function glide(mark:WidgetSceneMark):WidgetSceneMark {
   if (mark.type==='repeat') return record({...mark,body:glide(mark.body)}) as WidgetSceneMark
   return record({...mark,transition:'move'}) as WidgetSceneMark
+}
+/** Draws a stroke like a pen when its `trim` changes: a slower `glide`. */
+export function pen(mark:WidgetSceneMark):WidgetSceneMark {
+  if (mark.type==='repeat') return record({...mark,body:pen(mark.body)}) as WidgetSceneMark
+  return record({...mark,transition:'draw'}) as WidgetSceneMark
 }
 /** Moves a group, in its `transforms`. */
 export const transform = (kind:'translate',x:WidgetSceneNumber,y:WidgetSceneNumber):WidgetSceneTransform => ['translate',x,y]

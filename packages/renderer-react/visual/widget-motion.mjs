@@ -227,6 +227,15 @@ try {
       await show(face, '2x2', env, { n: 10 })
       assert.deepEqual((await x2())[0], 10, `${level}: the first render draws the reported value`)
       await show(face, '2x2', env, { n: 90 })
+      if (level === 'reduced') {
+        // Nothing moves: the old drawing fades into the new one, then only the new one is left (HAK-735).
+        const fading = await page.evaluate(() => [...document.querySelectorAll('.hw-mark-fade')].map(mark => [...mark.children].map(drawing => [drawing.querySelector('line')?.getAttribute('x2'), getComputedStyle(drawing).animationName])))
+        assert.deepEqual(fading[0], [['10', 'hw-fade-out'], ['90', 'hw-fade-in']], 'reduced: the old drawing fades into the new one')
+        await page.waitForTimeout(450)
+        assert.equal(await page.locator('.hw-mark-fade').count(), 0, 'reduced: the old drawing goes')
+        assert.deepEqual((await x2())[0], 90, 'reduced: the mark lands on the reported value')
+        continue
+      }
       const [start, , still] = await x2()
       assert.equal(still, 90, `${level}: a mark without move snaps`)
       if (level !== 'full') { assert.equal(start, 90, `${level}: no glide`); continue }

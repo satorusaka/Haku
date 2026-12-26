@@ -60,3 +60,23 @@
 .hw .hw-list[data-turning="fade"] > .hw-entry { animation:hw-fade-in var(--hw-dur-quick) var(--hw-ease-out) both; }
 .hw[data-motion="off"] .hw-list[data-turning] > .hw-entry { animation:none; }
 .hw .hw-pager .hw-control[aria-disabled="true"] { opacity:.45; }
+/* Rows that wrap, such as chips: each at its own width, on to a new line when it doesn't fit. */
+.hw .hw-list[data-flow="wrap"] { flex:1 1 auto; align-self:stretch; flex-flow:row wrap; align-content:flex-start; align-items:center; gap:var(--hw-list-gap); }
+.hw-list[data-flow="wrap"] > .hw-entry { display:flex; max-width:100%; padding:0; }
+.hw-list[data-flow="wrap"] > .hw-entry[hidden], .hw-list[data-flow="wrap"] > .hw-footer[hidden] { display:none; }
+.hw-list[data-flow="wrap"] > .hw-entry > :is(.hw-modifier,.hw-row) { width:auto; }
+/* A row on its way out fades over the ones that close up (row-motion.ts), so the list places it. */
+.hw .hw-list:has(> .hw-entry[data-row]) { position:relative; }
+/* A row that is one switch, or holds one across it, is a target as wide as the row; its hit area stays at least 44 px. */
+.hw .hw-entry .hw-control[role="switch"][data-plain="true"] { min-width:0; min-height:0; border-radius:calc(8 * var(--u)); }
+.hw .hw-list:not([data-flow]) .hw-entry > .hw-control[role="switch"][data-plain="true"] { display:flex; width:100%; }
+.hw .hw-entry > .hw-column > .hw-control[role="switch"][data-plain="true"] { align-self:stretch; }
+.hw .hw-entry .hw-control[role="switch"][data-plain="true"] > :is(.hw-modifier,.hw-row,.hw-column) { width:100%; }
+.hw .hw-entry .hw-control[role="switch"][data-plain="true"] > .hw-modifier { align-items:stretch; }
+.hw .hw-entry .hw-control[role="switch"][data-plain="true"] > .hw-modifier > :is(.hw-row,.hw-column) { flex:1 1 auto; }
+/* Under reduced motion a row's old and new place dissolve into each other, adding up to one. */
+.hw[data-motion="reduced"] .hw-list:has(> .hw-entry[data-row]) { isolation:isolate; }
+.hw[data-motion="reduced"] .hw-list:has(> .hw-entry[data-leaving]) > .hw-entry[data-row] { mix-blend-mode:plus-lighter; }
+/* Words that change with their row's tick start from the colour they had. */
+.hw:not([data-motion="off"]) .hw-entry:not([data-leaving]) .hw-control[aria-checked="true"] .hw-text { animation:hw-ink-in var(--hw-dur-move) ease-out; }
+@keyframes hw-ink-in { from { color:var(--hw-primary); } }

@@ -220,3 +220,16 @@ test('a fixed scene sits centred, or at the start or end of the spare axis with 
   assert.equal(sceneViewport([280,68],{width:700,height:400},'start').preserve,'xMinYMin meet')
   assert.equal(sceneViewport('fill',{width:700,height:400},'end').preserve,'none')
 })
+
+test('a trim draws part of a stroke, and nothing of it when no part is left (HAK-735)', async () => {
+  const { trimStroke }=await import('../src/widgets/scene-geometry.ts')
+  const none=()=>undefined
+  assert.equal(trimStroke(undefined,none),undefined)
+  assert.equal(trimStroke([0,1],none),undefined)
+  assert.deepEqual(trimStroke([0.25,0.75],none),{pathLength:1,strokeDasharray:'0.5 2',strokeDashoffset:'-0.25'})
+  // Past either end counts as the end. A round cap would leave a dot, so an empty part draws nothing.
+  assert.deepEqual(trimStroke([-1,0.5],none),{pathLength:1,strokeDasharray:'0.5 2',strokeDashoffset:'0'})
+  assert.equal(trimStroke([0,0],none),null)
+  assert.equal(trimStroke([0.6,0.4],none),null)
+  assert.equal(trimStroke([0,{ref:'missing'}],none),null)
+})

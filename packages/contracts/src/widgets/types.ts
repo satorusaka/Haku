@@ -100,6 +100,12 @@ export type WidgetModifier =
    * the baseline), such as AM/PM beside a time. An overlay never takes layout space, so the node doesn't move.
    */
   | { op:'overlay'; content:WidgetNode; anchor:WidgetOverlayAnchor; inset:number }
+  /**
+   * Draw `content` over the node at the node's own size, or `inset` larger on every side when it is negative. With
+   * `each: 'line'` it is drawn once over each line of the node's text, at the size of that line; a scene then reads
+   * `$scene.line`, from 0, and `$scene.lines`.
+   */
+  | { op:'over'; content:WidgetNode; inset:number; each?:'line'; /** Behind the node instead. */ behind?:true }
   /** Reach past the tile inset to the tile edge on these sides (doc 24). The tile still clips to its shape. */
   | { op:'bleed'; sides:WidgetBleedSides }
   /**
@@ -250,7 +256,7 @@ export type WidgetNode = WidgetCommon & (
    */
   | { type:'image'; source:WidgetRef; fallback:WidgetNode; label?:string; aspect?:WidgetAspect }
   | ({ type: 'stepper'; /** v2's surface stepper: the tile's halves are the targets, plain glyphs, a hairline between. */ plain?: boolean; controls?:'leading'|'trailing'; axis?:'horizontal'|'vertical'; domain: { min: number | WidgetRef; max: number | WidgetRef; step: number | WidgetRef } | { choices: WidgetRef }; decrement?: WidgetNode; increment?: WidgetNode } & Control)
-  | ({ type: 'toggle'; plain?:boolean; emphasis?:'accent'|'muted'|'subdued'; /** As a button's. */ outset?: boolean } & Control)
+  | ({ type: 'toggle'; /** Other arguments of the command, as a button's, such as which row of a list. */ args?: Record<string,WidgetScalar | WidgetRef>; plain?:boolean; emphasis?:'accent'|'muted'|'subdued'; /** As a button's. */ outset?: boolean } & Control)
   /**
    * One option from a list of strings (HAK-294): flush segments, the current one lit, as v2's segmented control. The host
    * draws it; a tap sends the option as `arg`. It shows the first `limit` options in list order; the rest wait for the
@@ -356,7 +362,11 @@ export type WidgetNode = WidgetCommon & (
      * Only rows whose day (of `sortBy`, else `groupBy`; one under way counts as today) is within this many days from
      * today, 1–31, such as v2's Calendar agenda of the next 1, 3 or 7 days (HAK-354). A ref that reads 0 keeps every day.
      */
-    days?: number | WidgetRef; /** `scroll` loops rows that don't fit like the marquee instead of fitting them (HAK-347): pinned rows stay, the rest pause at the top, scroll up past the end and round to the top again; no "N more" line and no marquee inside. Reduced motion and Low power fit rows as usual. `page` shows whole rows a page at a time, with arrows when they don't all fit (HAK-616). */ overflow?:'scroll' | 'page' }
+    days?: number | WidgetRef; /** `scroll` loops rows that don't fit like the marquee instead of fitting them (HAK-347): pinned rows stay, the rest pause at the top, scroll up past the end and round to the top again; no "N more" line and no marquee inside. Reduced motion and Low power fit rows as usual. `page` shows whole rows a page at a time, with arrows when they don't all fit (HAK-616). */ overflow?:'scroll' | 'page'
+    /** A row that stops matching `filter` stays this many seconds, so a wrong tap can be taken back, then leaves. Needs `key`. */
+    linger?: number
+    /** Rows one after the other, on to a new line when they don't fit, such as chips, `gap` apart. */
+    flow?: 'wrap'; gap?: number }
 )
 /** What a history input asks for. The server negotiates it against the source and the kind's cap (doc 16). */
 /**

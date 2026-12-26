@@ -2,6 +2,11 @@
 .hw [data-fit-removed] { display: none; }
 .hw .hw-modifier { display: inline-flex; flex: none; align-self: center; align-items: center; position: relative; min-width: 0; }
 .hw .hw-decoration { position: absolute; pointer-events: none; display: flex; }
+/* A drawing over the whole node, or over one line of its text (`over`). */
+.hw .hw-decoration[data-over] > .hw-scene { flex:1 1 0; align-self:stretch; min-width:0; overflow:visible; }
+/* Behind the node, inside the wrapper's own layer, so it never slips under the tile. */
+.hw .hw-modifier:has(> .hw-decoration[data-behind]) { isolation:isolate; }
+.hw .hw-decoration[data-behind] { z-index:-1; }
 /* Tracked text hands its last letter's spacing back as a negative margin, so a decoration beside its node shrink-wraps
    .04em short of the text, and text capped at 100% of it ended in an ellipsis ("P…" for PM) (HAK-354). */
 .hw .hw-decoration[data-outside] { white-space: nowrap; }

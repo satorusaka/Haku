@@ -7,7 +7,7 @@ import { Widget } from '@haku/renderer-react/widgets'
 import '@haku/renderer-react/widgets.css'
 registerIcons(catalog.icons)
 window.intents = []
-const onIntent = async ({ args, row }) => { window.intents.push([args.container, row].join('/')); await new Promise(done => setTimeout(done, 300)) }
+const onIntent = async ({ args, row }) => { window.intents.push([args.container ?? `${args.item}:${args.done}`, row].join('/')); await new Promise(done => setTimeout(done, 300)) }
 let root
 // Rows of tiles, each { caption, manifest, footprint, registry, resources, settings, env }. Drawing again keeps their state.
 window.draw = async (json, theme) => {

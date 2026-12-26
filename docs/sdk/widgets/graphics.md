@@ -52,9 +52,15 @@ repeat({ count: add(div(sceneSize.height, pitch), 1), max: 120 },
   i => rect(0, mul(i, pitch), sceneSize.width, 6, 'levelStrong'))
 ```
 
-### Dashes and control paints
+### Dashes
 
 Lines, arcs and stroked paths accept `dash`: up to eight alternating drawn and gap lengths, each a scene number, so `[4, 4]` in a fill scene scales with the zoom like everything else in it. A missing or negative length draws the stroke solid.
+
+### Part of a stroke
+
+`trim: [from, to]` on a line, an arc or a stroked path draws the part between two fractions of its length (HAK-735). Each is a scene number, clamped to 0…1; when nothing is left between them, no cap shows. It can't be combined with `dash` (`INVALID_PAINT`). With `pen(mark)` the stroke [draws itself](motion.md#scene-glides-hak-253) when the trim changes.
+
+### Accent and level paints
 
 Inside a `tone(…)` modifier the `accent` paint of scenes and charts is the tone's colour (HAK-490), as it is for accent text, so part of a widget can take an entry's colour (`tone(item['entry.color'])`). The Owner's colour for the whole widget is its colour setting (`colorSetting`, [charts](charts.md#owner-settings)), which paints the widget's accent. System paints include `level`, `levelStrong` and `levelFaint`: the lit edge and the strong and faint tints of a filled amount, matching v2 level controls in dark, light and tinted modes. Use them for drawn controls instead of `accent` with opacity.
 
