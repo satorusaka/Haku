@@ -118,10 +118,10 @@ Keys marked * are needed. [Settings and secrets](../modules/settings.md) and [Re
 | Key | Type | |
 | --- | --- | --- |
 | `provider` * | `string` | Its name, such as `Spotify` |
-| `flow` | `'code' \| 'device'` | `code` sends the Owner to the service and back. `device` shows a code to enter there. `code` unless you say |
+| `flow` | `'code' \| 'device' \| 'plex'` | `code` sends the Owner to the service and back. `device` shows a code to enter there, and `plex` does the same with Plex. `code` unless you say |
 | `address` | `string` | For a service the Owner runs: the setting with its address. The URLs are then paths on it |
 | `authorizeUrl` | `string` | Where the Owner signs in, for `code` |
-| `deviceUrl` | `string` | Where Haku gets the code, for `device` |
+| `deviceUrl` | `string` | Where Haku gets the code, for `device` and `plex` |
 | `tokenUrl` * | `string` | Where Haku gets tokens. Its host must be in `network` |
 | `revokeUrl` | `string` | Where Haku ends a sign-in |
 | `scopes` | `string[]` | What to ask for |

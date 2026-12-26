@@ -39,6 +39,17 @@ const code = `globalThis.__module = {
   refresh: async (ctx, keys) => [],
 }`
 
+// Asks whether the sign-in still works when its server refuses the token.
+const plexCode = `globalThis.__module = {
+  catalog: async ctx => {
+    if (!ctx.oauth.signedIn) return [];
+    const response = await ctx.fetch('https://api.example.com/library', { headers: { 'x-plex-token': ctx.secret('oauth') } });
+    if (response.status === 401) await ctx.oauth.renew();
+    return [{ key: 'me', label: 'Attic ' + response.status, capabilities: ['example.profile.me.v1'], order: 0 }];
+  },
+  refresh: async (ctx, keys) => [],
+}`
+
 /** A published extension that declares the client settings; the module itself comes from the development registry. */
 function githubFixture(repository) {
   const sha = randomBytes(20).toString('hex')
@@ -69,11 +80,12 @@ test('an Owner signs a runtime connection in with OAuth, and Haku keeps the toke
   const tls = { key: readFileSync(join(directory, 'key.pem'), 'utf8'), cert: readFileSync(join(directory, 'cert.pem'), 'utf8') }
   const seen = []
   let devicePolls = 0
+  const plex = { linked: false, ended: false, refused: false }
   const provider = createServer(tls, (req, res) => {
     let body = ''
     req.on('data', chunk => { body += chunk })
     req.on('end', () => {
-      seen.push({ url: req.url, headers: req.headers, form: Object.fromEntries(new URLSearchParams(body)) })
+      seen.push({ method: req.method, url: req.url, headers: req.headers, form: Object.fromEntries(new URLSearchParams(body)) })
       const form = new URLSearchParams(body)
       const json = (status, value) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value))
       if (req.url === '/token' && form.get('grant_type') === 'authorization_code') {
@@ -86,6 +98,14 @@ test('an Owner signs a runtime connection in with OAuth, and Haku keeps the toke
         if (form.get('device_code') !== 'device-one') return json(400, { error: 'invalid_grant' })
         return devicePolls < 2 ? json(400, { error: 'authorization_pending' }) : json(200, { access_token: 'access-one', refresh_token: 'refresh-device', expires_in: 3600 })
       }
+      // Plex's PINs, as plex.tv answers them.
+      const plexToken = req.headers['x-plex-token'] === 'plex-token' && !plex.ended
+      const pin = { id: 136115887, code: 'HRDN', expiresIn: 900, authToken: plex.linked ? 'plex-token' : null }
+      if (req.url === '/api/v2/pins' && req.method === 'POST') return json(201, { ...pin, authToken: null })
+      if (req.url === '/api/v2/pins/136115887') return json(200, pin)
+      if (req.url === '/api/v2/user') return plexToken ? json(200, { id: 1 }) : json(401, { errors: [{ code: 1001 }] })
+      if (req.url === '/api/v2/users/signout' && req.method === 'DELETE') return res.writeHead(204).end()
+      if (req.url === '/library') return plexToken && !plex.refused ? json(200, {}) : json(401, {})
       if (req.url === '/revoke') return json(200, {})
       if (req.url === '/me') return req.headers.authorization === 'Bearer access-one' ? json(200, { name: 'Jimmy' }) : json(401, {})
       json(404, {})
@@ -136,10 +156,15 @@ test('an Owner signs a runtime connection in with OAuth, and Haku keeps the toke
     ...runtime, settings: [{ key: 'url' }], local: [{ setting: 'url', protocols: ['https'], purpose: 'Your server' }],
     oauth: { provider: 'Home', address: 'url', authorizeUrl: '/authorize', tokenUrl: '/token', revokeUrl: '/revoke', clientId: 'haku:address', sendTo: ['local:url'], purpose: 'Your home' },
   })
+  const plexRuntime = runtimeDeclarationSchema.parse({
+    ...runtime, oauth: { provider: 'Plex', flow: 'plex', deviceUrl: 'https://api.example.com/api/v2/pins', tokenUrl: 'https://api.example.com/api/v2/pins',
+      revokeUrl: 'https://api.example.com/api/v2/users/signout', clientId: 'haku:address', sendTo: ['api.example.com'], purpose: 'Your Plex' },
+  })
   const options = {
     runtimeModules: new Map([
       ['profile', { name: 'profile', code, trustedCertificates: {}, runtime }],
       ['profile-address', { name: 'profile-address', code, trustedCertificates: {}, runtime: addressRuntime }],
+      ['profile-plex', { name: 'profile-plex', code: plexCode, trustedCertificates: {}, runtime: plexRuntime }],
       ['profile-device', { name: 'profile-device', code, trustedCertificates: {}, runtime: deviceRuntime }],
     ]),
     runtimeTesting: {
@@ -260,6 +285,36 @@ test('an Owner signs a runtime connection in with OAuth, and Haku keeps the toke
   await waitFor(async () => (await owner('GET', `/integrations/${device.id}/sign-in`)).signIn.signedIn)
   await owner('DELETE', `/integrations/${device.id}/sign-in`, undefined, 204)
   assert.equal((await owner('GET', `/integrations/${device.id}/sign-in`)).signIn.device, null, 'revoking forgets the finished device sign-in')
+
+  // Plex (HAK-680): the same dialog with a PIN, and one token that Haku only asks about when a server refuses it.
+  const plexed = await owner('POST', '/integrations', { ...config, name: 'Plex', endpoint: 'haku-runtime://profile-plex' }, 201)
+  const plexSignIn = async () => (await owner('GET', `/integrations/${plexed.id}/sign-in`)).signIn
+  assert.deepEqual([(await plexSignIn()).strategy, (await plexSignIn()).redirectUri], ['device', null])
+  const pinned = (await owner('POST', `/integrations/${plexed.id}/sign-in`)).device
+  assert.deepEqual([pinned.userCode, pinned.verificationUri, pinned.verificationUriComplete], ['HRDN', 'https://plex.tv/link', 'https://www.plex.tv/link/?pin=HRDN'])
+  const pinAsked = seen.find(request => request.url === '/api/v2/pins')
+  assert.equal(pinAsked.headers['x-plex-product'], 'Haku')
+  assert.match(pinAsked.headers['x-plex-client-identifier'], /^haku-[0-9a-f]{32}$/, 'Plex gets an ID, not Haku’s address')
+  await waitFor(() => seen.some(request => request.url === '/api/v2/pins/136115887'))
+  assert.equal((await plexSignIn()).device.status, 'waiting')
+  plex.linked = true
+  const plexLabel = async label => (await owner('GET', `/integrations/${plexed.id}/resources`)).items.some(item => item.label === label)
+  await waitFor(() => plexLabel('Attic 200'))
+  assert.equal((await plexSignIn()).signedIn, true)
+  assert.ok(!seen.some(request => request.url === '/api/v2/user'), 'nothing depends on plex.tv while the token works')
+  // A server that isn't theirs refuses the token, but the sign-in still stands.
+  plex.refused = true
+  await owner('POST', `/integrations/${plexed.id}/sign-in`)
+  await waitFor(() => plexLabel('Attic 401'))
+  assert.equal((await plexSignIn()).signedIn, true)
+  await owner('DELETE', `/integrations/${plexed.id}/sign-in`, undefined, 204)
+  const plexSignedOut = await waitFor(() => seen.find(request => request.url === '/api/v2/users/signout'))
+  assert.deepEqual([plexSignedOut.method, plexSignedOut.headers['x-plex-token'], plexSignedOut.headers['x-plex-client-identifier']], ['DELETE', 'plex-token', pinAsked.headers['x-plex-client-identifier']])
+  // Once Plex says the token is over, Haku forgets it and asks for a new sign-in.
+  plex.ended = true
+  await owner('POST', `/integrations/${plexed.id}/sign-in`)
+  await waitFor(async () => /ended the sign-in/.test((await plexSignIn()).problem ?? ''))
+  assert.equal((await plexSignIn()).signedIn, false)
 
   // At the Owner's own server: they sign in on the address they typed, and removing the connection ends the sign-in there.
   const atHome = await owner('POST', '/integrations', { ...config, name: 'Home', endpoint: 'haku-runtime://profile-address', settings: { ...config.settings, url: 'https://api.example.com' } }, 201)

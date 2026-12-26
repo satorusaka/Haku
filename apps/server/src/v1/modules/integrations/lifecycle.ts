@@ -671,12 +671,12 @@ export function createIntegrationLifecycle(
       const running = (await connected.get(id)?.session.status?.())?.oauth
       const kept = await runtimeStore.loadOAuth(id)
       return {
-        strategy: oauth.flow === 'device' ? 'device' : 'oauth', provider: oauth.provider, host: runtimeOAuthHost(oauth) ?? signInBroker(found!).signInHost(), scopes: oauth.scopes,
-        redirectUri: oauth.flow === 'device' ? null : signInRedirectUri(origin),
+        strategy: oauth.flow === 'code' ? 'oauth' : 'device', provider: oauth.provider, host: runtimeOAuthHost(oauth) ?? signInBroker(found!).signInHost(), scopes: oauth.scopes,
+        redirectUri: oauth.flow === 'code' ? signInRedirectUri(origin) : null,
         // The running module knows whether the provider ended the sign-in; the database knows when it isn't running.
         signedIn: running?.signedIn ?? Boolean(kept && kept.ended === undefined), problem: running?.problem ?? kept?.ended ?? null,
         // At an address the Owner typed there is no signed-out state, as revokeSignIn says.
-        revocable: !oauth.address, device: oauth.flow === 'device' ? signIns.deviceStatus(id) : null,
+        revocable: !oauth.address, device: oauth.flow === 'code' ? null : signIns.deviceStatus(id),
       }
     },
     /**
@@ -693,7 +693,7 @@ export function createIntegrationLifecycle(
       }
       if (oauth.clientId !== runtimeOAuthHakuAddress && !found.values[oauth.clientId]) throw new V1Problem(409, 'OAUTH_CLIENT_REQUIRED', 'Conflict')
       const broker = signInBroker(found, origin)
-      if (oauth.flow === 'device') {
+      if (oauth.flow !== 'code') {
         try {
           return {
             device: await signIns.device(id, {

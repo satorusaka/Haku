@@ -71,6 +71,27 @@ Each household registers its own app with the service. Studio shows the redirect
 
 For a service that signs in TVs, set `flow: 'device'` and give `deviceUrl` in place of `authorizeUrl`. Studio shows the code to enter on the service's site.
 
+### With Plex
+
+Plex has a code sign-in of its own. Set `flow: 'plex'` and use these addresses. The token also works on the Owner's own Plex server:
+
+```ts
+network: [{ host: 'plex.tv', purpose: 'Signs you in to Plex' }],
+local: [{ setting: 'address', protocols: ['http', 'https'], purpose: 'Reads your library' }],
+oauth: {
+  provider: 'Plex',
+  flow: 'plex',
+  deviceUrl: 'https://plex.tv/api/v2/pins',
+  tokenUrl: 'https://plex.tv/api/v2/pins',
+  revokeUrl: 'https://plex.tv/api/v2/users/signout',
+  clientId: 'haku:address',
+  sendTo: ['local:address'],
+  purpose: 'Reads your Plex',
+},
+```
+
+Send the token as `X-Plex-Token`. It lasts until the Owner ends it. When the server answers 401, call `await ctx.oauth.renew()`: it fails when the sign-in is over, and Studio asks the Owner to sign in again.
+
 ### On the Owner's own server
 
 Name the setting with the server's address, and give every URL as a path on it:

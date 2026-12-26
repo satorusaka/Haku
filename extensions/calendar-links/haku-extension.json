@@ -10,7 +10,7 @@
     "serverMajor": 1,
     "haku": "0.2.0"
   },
-  "sdk": "0.4.0",
+  "sdk": "0.5.0",
   "widgets": [],
   "connection": {
     "settings": [

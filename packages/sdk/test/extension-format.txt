@@ -4,7 +4,7 @@
 "address" | "addresses" | "choice" | "choices" | "location" | "number" | "text" | "toggle"
 "basic" | "body"
 "coarse" | "precise"
-"code" | "device"
+"code" | "device" | "plex"
 "cover" | "none" | "rotate"
 "day" | "hour" | "minute" | "raw"
 "delta" | "envelope" | "sample" | "state"
