@@ -4,8 +4,20 @@
   --editor-workspace-dot: #ffffff30;
   --editor-placement-accent: #4cd2ab;
   background-color: var(--editor-workspace-background);
+}
+/* One step larger than the canvas on every side, at the most it zooms, so sliding never shows an edge. */
+.editor-dots {
+  position: absolute;
+  inset: -32px;
+  will-change: transform;
+  background-position: 32px 32px;
   background-image: radial-gradient(circle, var(--editor-workspace-dot) max(.45px, calc(.8px * var(--editor-zoom))), transparent max(.85px, calc(1.15px * var(--editor-zoom))));
   background-size: calc(16px * var(--editor-zoom)) calc(16px * var(--editor-zoom));
+}
+/* Safari draws every page again for each step of a pan unless they are a layer of their own (HAK-700). Only Safari: Chrome
+   pans well already, and would keep such a layer blurred after zooming in. */
+@supports (background: -webkit-named-image(i)) {
+  .editor-canvas-column .react-flow__viewport { will-change: transform; }
 }
 [data-haku-studio][data-theme="light"] .editor-canvas-column {
   --editor-workspace-background: #eef0f2;

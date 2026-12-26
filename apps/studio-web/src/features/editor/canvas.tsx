@@ -22,6 +22,7 @@ import { defaultViewport, PAGE_BEZEL_SIZE, pageLabelSpace, pageOrigins, pageStyl
 import { findPlacement, findWidget, parkedFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
 import { showsBackground, StillWidgets } from "@haku/renderer-react/widgets"
+import { dotsTransform, WorkspaceDots } from "./workspace-dots"
 import { defaultFootprint, footprintsFor, fullPageWidgetOf, needsSetup, PageGrid, presentedInput, unplacedSize, unplacedSpots, useOwnResources, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import "./editor.css"
 
@@ -455,6 +456,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
 }) {
   const flow = useReactFlow<EditorNode>()
   const canvas = useRef<HTMLDivElement>(null)
+  const dots = useRef<HTMLDivElement>(null)
   const zoom = useCanvasZoom(chrome)
   const gestureViewport = useRef<Viewport | null>(null)
   const dragOrigin = useRef<{ pointer: Point; nodes: Map<string, Point> } | null>(null)
@@ -708,10 +710,9 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
 
   function styleViewport({ x, y, zoom }: Viewport) {
     const style = canvas.current?.parentElement?.style
-    // The dots move with a plain property: a custom property here is inherited, so changing it on every pan made the
-    // browser restyle every page and widget on the canvas. The zoom, which the outlines read, changes far less often.
+    if (dots.current) dots.current.style.transform = dotsTransform({ x, y, zoom })
+    // Set only when it changes: a custom property is inherited, so each change restyles every page and widget.
     if (!style) return
-    style.backgroundPosition = `${x}px ${y}px`
     if (style.getPropertyValue("--editor-zoom") !== String(zoom)) style.setProperty("--editor-zoom", String(zoom))
   }
 
@@ -722,6 +723,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
   ]
   return <NodeMenu label="Canvas actions" entries={menu}
     trigger={<div ref={canvas} className="absolute inset-0 focus-visible:outline focus-visible:outline-ring" tabIndex={0} data-editor-canvas aria-label="Editor canvas" onPointerDownCapture={recordPointerDown} />}>
+    <WorkspaceDots ref={dots} />
     <ReactFlow key={orientation} nodes={nodes} edges={[]} nodeTypes={nodeTypes}
       defaultViewport={defaultViewport(chrome)} minZoom={0.15} maxZoom={2}
       onInit={instance => {

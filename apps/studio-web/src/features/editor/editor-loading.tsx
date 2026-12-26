@@ -14,6 +14,7 @@ import { EditorHeader, editorTabTitle, useEditorParent, useElementHeight } from 
 import { InspectorSections } from "./inspector-sections"
 import { defaultViewport, PAGE_BEZEL_SIZE, pageLabelSpace, pageOrigins } from "./model"
 import "./editor.css"
+import { WorkspaceDots } from "./workspace-dots"
 
 /** The page a display starts on and its screen, once the draft has loaded. */
 function screenOf(configuration: V1Configuration | undefined, appearance: "light" | "dark") {
@@ -73,7 +74,8 @@ export function EditorLoading({ displayId, name, configuration, appearance = "da
 function CanvasPlaceholders({ screen }: { screen?: LoadedScreen }) {
   const [chromeRef, chrome] = useElementHeight<HTMLDivElement>()
   const view = defaultViewport(chrome)
-  return <div aria-hidden className="editor-canvas-column relative min-w-0 flex-1 overflow-hidden" style={{ backgroundPosition: `${view.x}px ${view.y}px` }}>
+  return <div aria-hidden className="editor-canvas-column relative min-w-0 flex-1 overflow-hidden">
+    <WorkspaceDots viewport={view} />
     <div className="editor-loading-late">
       {/* The same rows as the editor's floating controls, so pages start at the same height. */}
       <div ref={chromeRef} className="absolute inset-x-0 top-0 grid gap-y-0.5 pb-2">
