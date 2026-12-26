@@ -382,7 +382,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
   return <>
     <EditorWorkspace name={name} initial={saved.document} store={store} catalog={catalog} resources={resources}
       editorLink={new URL(editorHref, window.location.origin).href}
-      pagesLink={pagesLink} opensFitted={settingUp} pagesLabel={pagesLabel} feedback={feedback} saveState={saveState} copyTargets={copyTargets} onCopyPage={copyPage} reportedScreen={settings.data?.viewport}
+      pagesLink={pagesLink} pagesLabel={pagesLabel} feedback={feedback} saveState={saveState} copyTargets={copyTargets} onCopyPage={copyPage} reportedScreen={settings.data?.viewport}
       displayStyle={settings.data ? editorStyle(settings.data) : undefined}
       displaySettings={{
         summary: settings.data ? appearanceSummary(settings.data.settings) : null, open: () => setSettingsOpen(true),

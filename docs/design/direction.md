@@ -39,7 +39,7 @@ Studio is a precise, dense administration tool. Display Runtime is a tactile, gl
 
 ### Display editor
 
-- A dotted canvas workspace (pan and zoom) shows all of a display's pages side by side, each in a bezel with a label row (number, name, Home badge, ⋯). Widgets always snap to the page's fixed grid.
+- A dotted canvas workspace (pan and zoom) shows all of a display's pages side by side, each in a bezel with a label row (number, name, Home badge, ⋯). Widgets always snap to the page's fixed grid. It opens with the whole Home page fitted and centred between the controls, never above 100%.
 - A Landscape / Portrait toggle at the top left switches the whole canvas when the display enables both orientations ([ADR-019](../decisions/ADR-019-display-level-orientation.md)).
 - Widgets that don't fit a layout are Unplaced: they float on the canvas outside the pages, are kept in the draft, and block publishing until placed or removed.
 - Floating bottom toolbar: Add widget · Add page │ select / hand │ undo / redo │ zoom │ fit. Top right: Cancel · **Review & publish (n)** · **Live | Draft**.

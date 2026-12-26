@@ -52,14 +52,25 @@ export function EditorHeader({ name, pagesLink, pagesLabel = "Displays", saveSta
 
 /** Tracks an element's rendered height, so the canvas can keep pages clear of the controls floating over it. */
 export function useElementHeight<T extends HTMLElement>() {
-  const [height, setHeight] = useState(0)
+  const [ref, { height }] = useElementSize<T>()
+  return [ref, height] as const
+}
+
+/** An element's size as it changes, in whole pixels. */
+export function useElementSize<T extends HTMLElement>() {
+  const [size, setSize] = useState({ width: 0, height: 0 })
   const ref = useCallback((element: T | null) => {
     if (!element) return
-    const update = () => setHeight(Math.ceil(element.getBoundingClientRect().height))
+    const update = () => {
+      const box = element.getBoundingClientRect()
+      const width = Math.ceil(box.width)
+      const height = Math.ceil(box.height)
+      setSize(previous => previous.width === width && previous.height === height ? previous : { width, height })
+    }
     update()
     const observer = new ResizeObserver(update)
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
-  return [ref, height] as const
+  return [ref, size] as const
 }

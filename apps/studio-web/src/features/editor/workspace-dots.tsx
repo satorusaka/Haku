@@ -1,4 +1,4 @@
-import type { Ref } from "react"
+import type { CSSProperties, Ref } from "react"
 import type { Viewport } from "@xyflow/react"
 
 /** The space between dots at 100%, as in editor.css. */
@@ -17,6 +17,6 @@ export function dotsTransform({ x, y, zoom }: Viewport) {
  */
 export function WorkspaceDots({ ref, viewport }: { ref?: Ref<HTMLDivElement>; viewport?: Viewport }) {
   return <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-    <div ref={ref} className="editor-dots" style={viewport && { transform: dotsTransform(viewport) }} />
+    <div ref={ref} className="editor-dots" style={viewport && { transform: dotsTransform(viewport), "--editor-zoom": viewport.zoom } as CSSProperties} />
   </div>
 }
