@@ -19,6 +19,7 @@ export async function fakeHomeAssistant(t, address, port = 0) {
     if (url.pathname === '/api/') {
       return response.writeHead(fixture.accepts(bearer) ? 200 : 401, { 'content-type': 'application/json' }).end('{"message":"API running."}')
     }
+    if (url.pathname === '/manifest.json') return response.writeHead(200, { 'content-type': 'application/manifest+json' }).end('{"name":"Home Assistant","short_name":"Home Assistant"}')
     fixture.httpRequests.push({ path: url.pathname + url.search, authorization: request.headers.authorization })
     const image = fixture.images.get(url.pathname + url.search)
     // A cover opens with the connection's token, or with the player's own in its address.

@@ -1005,7 +1005,9 @@ export function createIntegrationLifecycle(
       if (!manifest) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
       addressTests += 1
       try {
+        const module = socketOptions?.runtimeDisabled ? undefined : await readRuntimeModule(pool, `${runtimeEndpointProtocol}//${manifest.id}`, extensionId)
         return await testDeviceAddress(manifest, key, value, {
+          module,
           reservedHosts: socketOptions?.runtimeReservedHosts, resolve: socketOptions?.runtimeTesting?.resolve,
           ca: socketOptions?.runtimeTesting?.ca, route: socketOptions?.runtimeTesting?.route,
         })

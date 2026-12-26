@@ -33,6 +33,12 @@ export async function refused(ctx: Context) {
 export const authenticate = (ctx: Context) =>
   ctx.connections.send(socket, JSON.stringify({ type: 'auth', access_token: ctx.secret(credential(ctx)!) }))
 
+/** Whether Home Assistant answers at the address. Its web app's manifest is the one thing with its name that needs no sign-in. */
+export async function whatAnswers(ctx: Context) {
+  const answer = await ctx.fetch(`${baseOf(ctx.settings)}/manifest.json`)
+  return answer.ok && (await answer.json<{ short_name?: string } | null>())?.short_name === 'Home Assistant' ? 'Home Assistant' : null
+}
+
 /** Checks the sign-in, so a bad one is known for what it is, and opens the connection. Haku keeps it open from then on. */
 export async function connect(ctx: Context) {
   const check = () => ctx.fetch(`${baseOf(ctx.settings)}/api/`, { headers: { authorization: `Bearer ${ctx.secret(credential(ctx)!)}` } })

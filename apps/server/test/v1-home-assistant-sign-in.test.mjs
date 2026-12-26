@@ -5,6 +5,8 @@ import assert from 'node:assert/strict'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
 import { test } from 'node:test'
 import pg from 'pg'
 import { v1IntegrationConnectionSchema } from '@haku/contracts'
@@ -96,8 +98,14 @@ test('an Owner signs in with Home Assistant to add a connection, signs in again,
   assert.equal(await failed({ endpoint: `http://${address}:9` }), 'unreachable')
   assert.match((await owner('POST', '/integrations', { ...typed, endpoint: 'http://93.184.216.34:8123' }, 422)).testMessage, /needs https/)
   await owner('POST', '/integrations', { ...typed, credential: undefined }, 400)
-  const probe = async endpoint => (await owner('POST', '/integrations/address-test', { extensionId, endpoint })).result
-  assert.deepEqual([await probe(fixture.origin), await probe(`http://${address}:9`)], ['reachable', 'unreachable'])
+  const probe = async endpoint => (await owner('POST', '/integrations/address-test', { extensionId, endpoint }))
+  assert.deepEqual(await probe(fixture.origin), { result: 'reachable', address: new URL(fixture.origin).host, detail: 'Home Assistant' })
+  assert.equal((await probe(`http://${address}:9`)).result, 'unreachable')
+  // Something else that answers isn't Home Assistant (HAK-719).
+  const other = createServer((_request, response) => response.end('<html>')).listen(0, address)
+  t.after(() => other.close())
+  await once(other, 'listening')
+  assert.deepEqual(await probe(`http://${address}:${other.address().port}`), { result: 'unreachable', message: 'There’s no Home Assistant at this address.' })
 
   // During first-time setup the Owner goes back to it, whatever came of the sign-in (HAK-531).
   const early = authorize((await owner('POST', '/integrations/sign-in', { extensionId, endpoint: fixture.origin })).authorizeUrl)

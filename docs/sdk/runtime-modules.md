@@ -250,6 +250,20 @@ export async function check(ctx, { key, id }) {
 
 It runs in a sandbox of its own, with only the pasted link in `ctx.settings`. `label` is the name Haku saves the link under, and an error it throws is shown to the Owner. The testing kit has `module.check(setting, id)`, and `haku dev --check` tries every link in the settings file, where each is `{ "id": "family", "label": "Family", "url": "…" }`.
 
+#### Checking an address
+
+Export `identify` to say what answers at an `address` setting, for its Test button:
+
+```js
+export async function identify(ctx) {
+  const response = await ctx.fetch(new URL('/System/Info/Public', base(ctx)))
+  const info = response.ok ? await response.json() : null
+  return info?.ProductName === 'Jellyfin Server' ? `Jellyfin ${info.Version}` : null
+}
+```
+
+`base` adds `http://` to an address typed without a scheme. The handler gets the setting's key too, for an extension with several addresses. It runs in a sandbox of its own, with only the typed address in `ctx.settings` and no secret, so ask for something the service tells anyone. A certificate the Owner hasn't trusted yet doesn't stop it. For null, or an answer it can't read, Haku tells the Owner that the service isn't there, that the address forwards elsewhere, or that it answered with a server error. An error the module throws is shown as it is. Without `identify`, Test only says that something answered. The testing kit has `module.identify(setting)`, and `haku dev --check` tries every address in the settings file.
+
 ### Signing in with OAuth
 
 For a service that signs people in with OAuth 2, such as Spotify or Google Calendar (HAK-212), declare `oauth` in the `runtime` block and let Haku run the sign-in. The module never sees the Owner's password, the refresh token or the access token.

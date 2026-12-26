@@ -30,11 +30,27 @@ The module may then reach that host, on the port the Owner typed. For another po
 An Owner may type `nas.local:5001` without `https://`. Handle both:
 
 ```ts
-const base = ctx.settings.address.includes('://') ? ctx.settings.address : `http://${ctx.settings.address}`
+const base = ctx => ctx.settings.address.includes('://') ? ctx.settings.address : `http://${ctx.settings.address}`
 ```
 
 - `localhost` and Haku's own addresses are refused.
 - When a device has a self-signed certificate, the request fails until the Owner trusts it on the connection's page.
+
+### The Test button
+
+An `address` setting has a Test button. Export `identify` so it can tell your service from anything else that answers:
+
+```ts
+async identify(ctx) {
+  const response = await ctx.fetch(new URL('/api/about', base(ctx)))
+  const about = response.ok ? await response.json<{ app: string; version: string }>() : null
+  return about?.app === 'my-nas' ? `My NAS ${about.version}` : null
+},
+```
+
+The Owner reads “Haku reached My NAS 7.2 at nas.local:5001.” For null, Haku says that your service isn't there, or that the address forwards elsewhere. Throw an error to say something else, such as a version that is too old.
+
+It runs before the Owner saves: `ctx.settings` has only the address, and there are no secrets. Ask for something the service tells anyone, such as its version.
 
 ## Secrets
 

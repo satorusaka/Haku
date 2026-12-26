@@ -14,7 +14,7 @@ import { createFeed } from './feed.ts'
 import type { FeedMessage } from './feed.ts'
 import { bucketWidth, deltasFrom, envelopeFrom, historyRow, intervalsFrom, iso, kindOf as historyKinds, samplesFrom } from './history.ts'
 import type { StatisticRow } from './history.ts'
-import { ask, authenticate, baseOf, canSignIn, connect, HomeAssistantError, listed, refused } from './home.ts'
+import { ask, authenticate, baseOf, canSignIn, connect, HomeAssistantError, listed, refused, whatAnswers } from './home.ts'
 import type { Context } from './home.ts'
 import { deviceParts, modeIcons, partReport, partService } from './parts.ts'
 import type { DevicePart, ModeIcons } from './parts.ts'
@@ -369,7 +369,9 @@ async function hear(ctx: Context, event: RuntimeConnectionEvent, changed: Set<Kn
   }
 }
 
-export const { catalog, refresh, follow, message, invoke, history, calendar, options } = defineRuntimeModule<Settings>({
+export const { identify, catalog, refresh, follow, message, invoke, history, calendar, options } = defineRuntimeModule<Settings>({
+  identify: whatAnswers,
+
   // Empty until the Owner signs in. The connection saves without it.
   catalog: async ctx => canSignIn(ctx) ? list(ctx) : [],
 

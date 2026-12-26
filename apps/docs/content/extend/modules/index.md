@@ -56,6 +56,7 @@ Export only the ones you need. Most need a line in `runtime` too.
 | `calendar` | A [calendar widget](history-and-calendars.md#calendars) shows other dates | `calendar: true` |
 | `options` | The Owner searches in a [setting](settings.md#a-list-to-search) | |
 | `check` | The Owner pastes a [private link](sign-in.md#private-links) | |
+| `identify` | The Owner tests an [address](requests.md#the-test-button) | |
 | `browse`, `search`, `resolve` | Someone picks or shows [photos](pictures.md#photos) | `photos` |
 
 ## What `ctx` has

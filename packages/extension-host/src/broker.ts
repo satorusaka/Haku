@@ -117,6 +117,8 @@ export function createBroker(options: BrokerOptions) {
   const savedHandle = new RegExp(`(haku-secret(?::|%3A))${savedNonce}(?=:|%3A)`, 'gi')
   let tokens = limits.burst
   let refilled = clock()
+  /** What the module's last request was answered with, to explain an address that isn't its service's. */
+  let answered: { url: URL; status: number; location?: string } | undefined
   const stats = { requests: 0, refused: 0, bytesIn: 0, refusedBy: Object.create(null) as Record<string, number> }
 
   /** The saved link a request's URL stands for, when it is one. */
@@ -206,6 +208,8 @@ export function createBroker(options: BrokerOptions) {
 
   async function fetchFor(raw: string): Promise<BrokerResponse> {
     const response = await requestFor(raw)
+    const url = URL.parse(String((JSON.parse(raw) as { url?: unknown }).url))
+    if (url) answered = { url, status: response.status, location: response.headers.location }
     return { ...response, body: response.body.toString('utf8') }
   }
 
@@ -561,6 +565,8 @@ export function createBroker(options: BrokerOptions) {
     lasting: <T>(value: T) => JSON.parse(JSON.stringify(value).replaceAll(nonce, savedNonce)) as T,
     redact,
     refuse,
+    /** The last answer to `fetch`, if any request got one. */
+    answered: () => answered,
     /** Answers a module's request as JSON: the response, or `{ error }`. Never echoes a secret value back. */
     async fetch(raw: string) {
       try { return JSON.stringify(await fetchFor(raw)) }

@@ -627,6 +627,8 @@ test("extension settings ask for a choice, a number, a toggle and a testable add
     const body = route.request().postDataJSON() as { value: string }
     tested.push(body)
     const result = body.value.includes("nas.lan") ? { result: "reachable", address: "nas.lan:5001" }
+      : body.value.includes("192.168.1.20") ? { result: "reachable", address: "192.168.1.20:5001", detail: "NAS stats 7.2" }
+      : body.value.includes("proxy.lan") ? { result: "unreachable", message: "This address answered 502. Check that NAS stats is running." }
       : { result: "unreachable", message: "No answer from 192.168.1.99 within 4000 ms." }
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(result) })
   })
@@ -639,9 +641,18 @@ test("extension settings ask for a choice, a number, a toggle and a testable add
   await dialog.getByRole("textbox", { name: "NAS address" }).fill("192.168.1.99:5001")
   await dialog.getByRole("button", { name: "Test NAS address" }).click()
   await expect(dialog.getByText("No answer from 192.168.1.99 within 4000 ms.")).toBeVisible()
+  // The module says what answers, so another service or a proxy with nothing behind it doesn't pass (HAK-719).
+  await dialog.getByRole("textbox", { name: "NAS address" }).fill("https://proxy.lan")
+  await dialog.getByRole("button", { name: "Test NAS address" }).click()
+  await expect(dialog.getByText("This address answered 502. Check that NAS stats is running.")).toBeVisible()
+  await capture(page, info, "K12a-address-wrong-service")
+  await dialog.getByRole("textbox", { name: "NAS address" }).fill("192.168.1.20:5001")
+  await dialog.getByRole("button", { name: "Test NAS address" }).click()
+  await expect(dialog.getByText("Haku reached NAS stats 7.2 at 192.168.1.20:5001.")).toBeVisible()
+  await capture(page, info, "K12a-address-service")
   await dialog.getByRole("textbox", { name: "NAS address" }).fill("https://nas.lan:5001")
   await dialog.getByRole("button", { name: "Test NAS address" }).click()
-  await expect(dialog.getByText("Haku reached nas.lan:5001.")).toBeVisible()
+  await expect(dialog.getByText("Something answered at nas.lan:5001.")).toBeVisible()
   expect(tested.at(-1)).toEqual({ extensionId: nas.id, key: "address", value: "https://nas.lan:5001" })
   await dialog.getByLabel("API key").fill("fixture-api-key")
   await capture(page, info, "K12a-typed-settings")

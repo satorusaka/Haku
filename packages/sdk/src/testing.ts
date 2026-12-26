@@ -5,7 +5,7 @@ import { readAddresses } from '@haku/contracts'
 import type { PhotoImage, PhotoPick, V2CapabilityContract } from '@haku/contracts'
 import { standardRegistry } from '@haku/contracts/widgets'
 import type { CalendarRangeReport, HistoryReport, HistoryRequest, WidgetReportSettings } from '@haku/contracts/widgets'
-import { askAddressCheck, askCalendar, askHistory, askReport, askSignInCode, askSignInToken, checkCatalog, checkReports } from '@haku/extension-host/check'
+import { askAddressCheck, askCalendar, askHistory, askIdentity, askReport, askSignInCode, askSignInToken, checkCatalog, checkReports } from '@haku/extension-host/check'
 import type { Checked } from '@haku/extension-host/check'
 import { eventsForCall } from '@haku/extension-host/connections'
 import type { ConnectionEvent } from '@haku/extension-host/connections'
@@ -236,6 +236,16 @@ export async function startModule(options: StartModuleOptions = {}) {
       } }, { key: setting, id })
       if ('problem' in answer) throw new ModuleError(`check: ${answer.problem}`)
       return answer
+    },
+    /** Asks the module what answers at an `address` setting, as the Test button does. Throws what the Owner would read when it isn't the service. */
+    async identify(setting: string) {
+      const answer = await askIdentity({ broker: runner.broker, call: async (handler, args) => {
+        const result = await runner.call(handler, args, { [setting]: values[setting] ?? '' })
+        calls.push({ handler, cpuMs: result.cpuMs, wallMs: result.wallMs })
+        return result
+      } }, setting, release.manifest.title)
+      if ('problem' in answer) throw new ModuleError(`identify: ${answer.problem}`)
+      return answer.name
     },
     /** The steps of a sign-in with `oauth.flow: 'module'`. Throws when Haku would refuse an answer. */
     signIn: {

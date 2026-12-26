@@ -391,7 +391,7 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
     await connect.getByRole("textbox", { name: "Name (optional)" }).fill("Living room thermometer")
     await connect.getByRole("textbox", { name: "Thermometer address" }).fill(endpoint!)
     await connect.getByRole("button", { name: "Test Thermometer address" }).click()
-    await expect(connect.getByText(/Haku reached/)).toBeVisible()
+    await expect(connect.getByText(/Something answered at/)).toBeVisible()
     await capture(page, info, "extension-connect-tested")
     await connect.getByRole("button", { name: "Connect", exact: true }).click()
     await page.getByRole("dialog", { name: "Integration added" }).getByRole("link", { name: "Open integration" }).click()

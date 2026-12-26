@@ -95,6 +95,14 @@ test('blames the server, not the key, when the address is wrong or Immich is old
   await fails(busy.catalog(), /Immich answered 503\./)
 })
 
+test('says it is Immich before there is a key, and what is wrong when it isn’t', async () => {
+  await using module = await start()
+  assert.equal(await module.identify('address'), 'Immich 4.0.1')
+  assert.deepEqual(module.requests.map(({ url, headers }) => [url.pathname, headers['x-api-key']]), [['/api/server/version', undefined]])
+  await using other = await start({ 'GET /server/version': () => new Response('<html>') })
+  await fails(other.identify('address'), /There’s no Immich server at this address\./)
+})
+
 test('offers the library, albums newest first, named people and tags', async () => {
   const searches: object[] = []
   await using module = await start({ 'POST /search/metadata': (_, body) => { searches.push(body); return found([asset(body.isFavorite ? 'fav' : 'new')]) } })
