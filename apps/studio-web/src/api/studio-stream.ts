@@ -115,12 +115,13 @@ export function queriesFor(change: V1StudioChange): ((key: QueryKey) => boolean)
         overviewSummary,
       ]
     case "display":
-      // The display itself, its settings and pairings, and the lists that show its name. Not the draft: the editor
-      // owns its unsaved changes.
+      // The display itself, its draft, settings and pairings, and the lists that show its name. Calibrating changes the
+      // draft too. An open editor keeps its unsaved changes outside the query cache.
       return [
         ...(ids.length
           ? ids.flatMap(id => [
             (key: QueryKey) => key.length === 2 && startsWith(key, keys.display(id)),
+            (key: QueryKey) => startsWith(key, keys.draft(id)),
             (key: QueryKey) => startsWith(key, keys.settings(id)),
             (key: QueryKey) => startsWith(key, keys.pairings(id)),
           ])

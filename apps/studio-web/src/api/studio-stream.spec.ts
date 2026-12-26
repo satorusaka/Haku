@@ -19,12 +19,13 @@ describe("Studio stream topics", () => {
     expect(touched({ topic: "screen", ids: [] }, ["displays", "b", "screen"])).toBe(true)
   })
 
-  it("leaves the editor's draft alone when a display changes", () => {
+  it("refreshes a display with its draft when it changes, as calibrating does", () => {
     const change = { topic: "display" as const, ids: ["a"] }
     expect(touched(change, ["displays", "a"])).toBe(true)
     expect(touched(change, ["displays", "a", "settings"])).toBe(true)
     expect(touched(change, ["spaces", "s", "displays"])).toBe(true)
-    expect(touched(change, ["displays", "a", "draft-pages"])).toBe(false)
+    expect(touched(change, ["displays", "a", "draft-pages"])).toBe(true)
+    expect(touched(change, ["displays", "b", "draft-pages"])).toBe(false)
     expect(touched(change, ["displays", "b"])).toBe(false)
   })
 

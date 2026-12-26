@@ -17,6 +17,7 @@
 - **Integrations:** when a service can’t be reached, its page now says why, such as a service that gets too many requests.
 - **Displays:** long titles and lists that scroll by themselves now start from the beginning when you change to their page, instead of part of the way through.
 - **Editor:** Size, Zoom and Layouts are no longer cut off in the side panel of a display with two layouts.
+- **Editor:** always opens with the latest draft, such as the new size after you calibrate the display.
 - **Editor:** opens with the whole Home page in view, instead of the first page at 100%.
 - **Editor:** a widget with nothing to choose from yet links to the page that sets up its integration.
 - **Full Pages:** a higher zoom always makes a Full Page bigger. On some screens it used to make it smaller. At the same zoom, Full Pages now look smaller on an iPad or a larger screen: set the page’s Zoom to 125% on an iPad or 200% on a 1080p screen for about the size they had at 100%.
