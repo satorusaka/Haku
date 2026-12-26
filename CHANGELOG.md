@@ -9,6 +9,8 @@ Extensions have a new look, and show what an update brings before you install it
 - Back up first. This version changes the database, so going back to 0.1 needs the backup.
 - If you set `HAKU_HOME_ASSISTANT_EXTENSION=off`, remove it and start 0.1 once before you update. Home Assistant now connects only through its extension.
 - Replace `compose.yaml` with the one from this release. The earlier file stays on 0.1.
+- After the update, reload each display once with **Reload** on its page in Studio. From this version on, displays reload themselves after a Haku update.
+- Some widgets from extensions made for 0.1 need a newer version of the extension. Haku installs it right away where automatic updates are on, and otherwise the notifications name the extension.
 
 ### What’s new
 

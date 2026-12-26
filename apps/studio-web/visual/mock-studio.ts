@@ -41,7 +41,7 @@ const releaseOf = (repository: string) => ({ ...pin, version: "1.1.0", repositor
   widgets: [{ key: "example.bus.readout", title: "Arrivals", release: "1.1.0", package: { ...readout, key: "example.bus.readout", title: "Arrivals", release: "1.1.0" } }] })
 const installed = { id: id(80), packageKey: "example.bus", repository: repositories[0]!, curated: true, githubId: "9000", activeVersion: "1.0.0", previousVersion: null, testBuild: null,
   manifest: manifest(repositories[0]!, "1.0.0"), commit: pin.commit, manifestDigest: pin.manifestDigest,
-  update: { policy: "notify", override: null, checkedAt: ago(20), problem: null, skipped: [], candidate: { version: "1.1.0", seenAt: ago(20), waiting: null, appliesAfter: null }, watchUntil: null, lastEvent: null } }
+  update: { policy: "notify", override: null, outdated: false, checkedAt: ago(20), problem: null, skipped: [], candidate: { version: "1.1.0", seenAt: ago(20), waiting: null, appliesAfter: null }, watchUntil: null, lastEvent: null } }
 const source = (n: number, label: string) => ({ id: id(n), label, integrationName: "Google", enabled: true, color: "blue" })
 const calendars = [source(90, "Family"), source(91, "Work"), source(92, "School")]
 const release = { version: "0.2.0", publishedAt: ago(9_000), url: "https://github.com/satorusaka/Haku/releases", notes: ["Guided first-time setup", "Displays page as a grid", "Overview in ruled sections"], moreNotes: 0 }

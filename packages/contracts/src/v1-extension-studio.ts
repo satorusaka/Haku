@@ -143,6 +143,8 @@ export const v1ExtensionUpdatePolicySchema = z.enum(['automatic', 'notify'])
 export const v1ExtensionUpdateStateSchema = z.object({
   policy: v1ExtensionUpdatePolicySchema,
   override: v1ExtensionUpdatePolicySchema.nullable(),
+  /** This Haku can't draw some of the installed release's widgets (HAK-713). */
+  outdated: z.boolean(),
   checkedAt: z.iso.datetime().nullable(),
   problem: z.string().max(64).nullable(),
   skipped: z.array(version).max(20),
