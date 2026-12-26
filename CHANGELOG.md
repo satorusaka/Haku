@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+### Fixes
+
+- **Displays:** long titles and lists that scroll by themselves now start from the beginning when you change to their page, instead of part of the way through.
+
 ## 0.2.0
 
 Extensions have a new look, and show what an update brings before you install it.
