@@ -61,13 +61,13 @@ test('what came after the oldest Haku is found in a release that uses it', () =>
   const widget = settings => ({ inputs: { list: { capability: 'example.list.v1', ...settings } } })
   const problems = (manifest, widgets = []) => hakuVersionProblems({ manifest: { ...base, compatibility: { serverMajor: 1, haku: oldestHaku }, ...manifest }, widgets, capabilities: [] })
   assert.deepEqual(problems({ connection: { settings: [{ key: 'token', maxLength: 512 }] }, capabilities: Array(8).fill({}) }, [widget({})]), [])
-  assert.match(problems({}, [widget({ settings: ['sort'] })]).join(), /passes its settings to the module needs Haku 0\.2\.1/)
+  assert.match(problems({}, [widget({ settings: ['sort'] })]).join(), /passes its settings to the module needs Haku 0\.3\.0/)
   const drawn = root => problems({}, [{ ...widget({}), layouts: [{ footprint: '4x4', root }] }])
   assert.deepEqual(drawn({ type: 'text', typography: { trim: 'cap' } }), [])
-  assert.match(drawn({ type: 'text', modifiers: [{ op: 'over', content: { type: 'scene', marks: [{ type: 'line', trim: [0, 1] }] } }] }).join(), /drawing over a node.*needs Haku 0\.2\.1[^]*stroke drawn in part/)
+  assert.match(drawn({ type: 'text', modifiers: [{ op: 'over', content: { type: 'scene', marks: [{ type: 'line', trim: [0, 1] }] } }] }).join(), /drawing over a node.*needs Haku 0\.3\.0[^]*stroke drawn in part/)
   assert.match(drawn({ type: 'fitList', linger: 2, row: { type: 'toggle', args: { item: 'a' } } }).join(), /switch with arguments[^]*linger or wrap/)
-  assert.match(problems({ capabilities: Array(9).fill({}) }).join(), /More than 8 widgets or capabilities needs Haku 0\.2\.1/)
-  assert.match(problems({ connection: { settings: [{ key: 'token', maxLength: 4096 }] } }).join(), /longer than 512 characters needs Haku 0\.2\.1/)
+  assert.match(problems({ capabilities: Array(9).fill({}) }).join(), /More than 8 widgets or capabilities needs Haku 0\.3\.0/)
+  assert.match(problems({ connection: { settings: [{ key: 'token', maxLength: 4096 }] } }).join(), /longer than 512 characters needs Haku 0\.3\.0/)
 })
 
 /** Every distinct object and list of values an extension's files can hold. */
