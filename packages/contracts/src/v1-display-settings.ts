@@ -83,12 +83,14 @@ export type V1CalibrationRequest = z.input<typeof v1CalibrationRequestSchema>
 
 const version = z.int().min(0).max(2_147_483_646)
 
-/** What calibrating a display returns: the draft's new grid for the measured screen (ADR-028). */
+/** What calibrating a display returns: its pages' new grid for the measured screen (ADR-028). */
 export const v1CalibrationSchema = z.strictObject({
   version: z.int().min(0),
+  /** Whether the published pages were refitted and are live now; false for a display with nothing to publish again. */
+  live: z.boolean(),
   orientation: z.enum(['landscape', 'portrait']),
   profile: gridProfileSchema,
-  /** Placements that no longer fit and moved to Unplaced. */
+  /** Widgets that no longer fit and moved to the work board. */
   unplaced: z.int().min(0),
   /**
    * What happened to the layouts: `first` for a display with no screen size yet, `resized` for the shape it already

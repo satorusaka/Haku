@@ -100,7 +100,7 @@ describe("editor placement", () => {
     const after = insertWidget(next, "lights", { ...filler, id: "big2" }, [{ cols: 4, rows: 4 }])
     const second = after.parking.find(item => item.instanceId === "big2" && item.orientation === "landscape")!
     const width = gridRect(profile, { col: 0, row: 0, cols: 4, rows: 4 }).width
-    expect(second.x >= parked.x + width || second.y > parked.y).toBe(true)
+    expect(second.x! >= parked.x! + width || second.y! > parked.y!).toBe(true)
   })
 
   it("packs unplaced widgets in rows under their page, each as wide as its widget", () => {

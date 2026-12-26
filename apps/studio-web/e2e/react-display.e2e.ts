@@ -664,10 +664,11 @@ test("the display flags a different screen size, returns Home when idle, and say
     const calibration = display.getByRole("dialog", { name: "Check the edges" })
     await expect(calibration).toContainText("Measured 1024 × 600 · grid 12 × 7 · current 800 × 480")
     await capture(display, info, "display-calibration")
-    // It saves the screen to the draft; the display shows it after the next publish.
+    // It refits the draft and the published pages, which the display shows at once (HAK-731).
     await calibration.getByRole("button", { name: "Use this screen" }).click()
     const screenSaved = display.getByRole("dialog", { name: "Screen saved" })
-    await expect(screenSaved).toContainText("1024 × 600")
+    await expect(screenSaved).toContainText("Your pages now fit 1024 × 600")
+    await expect(settings.getByRole("region", { name: "Screen", exact: true })).toContainText("1024 × 600 · 12 × 7 grid")
     await screenSaved.getByRole("button", { name: "Done" }).click()
     await expect(screenSaved).toHaveCount(0)
     const calibrated = await send("GET", path + "/draft", 200) as { configuration: V1Configuration }

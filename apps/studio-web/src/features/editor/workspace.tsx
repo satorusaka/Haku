@@ -3,7 +3,7 @@ import { ParentCrumb } from "@/components/haku/parent-crumb"
 import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { Fragment, useEffect, useState, type KeyboardEvent, type FormEvent, type ReactNode } from "react"
 import { ReactFlowProvider } from "@xyflow/react"
-import { pageProfile, withoutWorkBoard, type Orientation, type V1Configuration } from "@haku/contracts"
+import { pageProfile, refitParking, withoutWorkBoard, type LeftOut, type Orientation, type V1Configuration } from "@haku/contracts"
 import { useStore } from "zustand"
 import { loadIconCatalog } from "./settings/icon-catalog"
 import { Add01Icon, ArrowLeft02Icon, ArrowMoveUpRightIcon, ArrowRight01Icon, ArrowRight02Icon, ClipboardPasteIcon, Copy01Icon, Copy02Icon, DashboardSquareRemoveIcon, DashboardSquareAddIcon, Delete02Icon, Home01Icon, Layers01Icon, MagicWand01Icon, PencilEdit02Icon, Redo02Icon, Settings02Icon, Undo02Icon } from "@hugeicons/core-free-icons"
@@ -299,8 +299,9 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     }))
   }
 
-  const change = (next: V1Configuration) => {
-    if (next !== configuration) commit({ ...draft, configuration: next })
+  const change = (next: V1Configuration, leftOut: LeftOut[] = []) => {
+    if (next === configuration) return
+    commit({ configuration: next, parking: leftOut.length ? refitParking(draft.parking, { configuration: next, leftOut }) : draft.parking })
   }
   /** Undo and Redo, first in every right-click menu; the next entry starts after a separator. */
   const history: EditorMenuEntry[] = readOnly ? [] : [
@@ -559,7 +560,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
                 ? { ...page, widgets: page.widgets.map(item => item.id === widget.id ? widget : item) } : page) })}
               onMove={() => undefined} />}
             page={<PageInspector embedded page={fullPageOf.page} index={pages.indexOf(fullPageOf.page)} orientation={orientation}
-              configuration={configuration} onChangeConfiguration={viewConfiguration ? undefined : next => change(next)}
+              configuration={configuration} onChangeConfiguration={viewConfiguration ? undefined : change}
               readOnly={readOnly} catalog={catalog} preview={displayStyle} onSelectWidget={() => undefined}
               onChangePage={viewConfiguration ? undefined : next => change({ ...configuration, pages: configuration.pages.map(page => page.id === next.id ? next : page) })} />} />
           : picked ? <WidgetInspector key={picked.widget.id}
@@ -574,7 +575,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
               ? { ...page, widgets: page.widgets.map(item => item.id === widget.id ? widget : item) } : page) })}
             onMove={target => move([{ id: picked.widget.id, target }])} />
           : selected ? <PageInspector page={selected} index={pages.indexOf(selected)} profile={pageProfile(configuration, selected, orientation)} orientation={orientation}
-            configuration={configuration} onChangeConfiguration={viewConfiguration ? undefined : next => change(next)}
+            configuration={configuration} onChangeConfiguration={viewConfiguration ? undefined : change}
             readOnly={readOnly} catalog={catalog} preview={displayStyle}
             onAddWidget={!readOnly && !viewConfiguration && catalog.size && !full ? () => setPicker(true) : undefined}
             onChangePage={viewConfiguration ? undefined : next => change({ ...configuration, pages: configuration.pages.map(page => page.id === next.id ? next : page) })}
@@ -584,7 +585,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
             }} />
           : <DisplayInspector name={name} configuration={configuration} orientation={orientation} pages={pages} onRevealPage={revealPage}
             readOnly={readOnly} reportedScreen={reportedScreen} displaySettings={displaySettings} preview={displayStyle}
-            onChangeConfiguration={viewConfiguration ? undefined : next => commit({ ...draft, configuration: next })} />}
+            onChangeConfiguration={viewConfiguration ? undefined : change} />}
       </aside>
     </div> : narrowContent}
     <PagePicker open={pagePicker} onOpenChange={setPagePicker} catalog={catalog}

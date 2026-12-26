@@ -246,4 +246,40 @@ test('extension modules serve their own capabilities and actions for linked conn
   assert.deepEqual(logs.filter(line => !wrong.includes(line)).map(line => JSON.parse(line.message)).map(item => [item.key, item.capability, item.action, item.args]), [
     ['octocat', graph.name, 'refresh', {}], ['octocat', graph.name, 'setRange', { weeks: 4 }],
   ])
+
+  // Calibrating refits the published pages and puts them live; edits nobody published stay in the draft (HAK-731).
+  const revision = async () => {
+    const { activeRevisionId } = await owner('GET', displayPath)
+    return { id: activeRevisionId, configuration: (await owner('GET', displayPath + '/publications/' + activeRevisionId)).configuration }
+  }
+  const calibrate = async screen => (await inject('POST', '/runtime/calibration', screen, device)).json()
+  const listed = async () => (await owner('GET', `/spaces/${space.id}/displays`)).items.find(item => item.id === display.id)
+  const edited = (await owner('GET', displayPath + '/draft'))
+  edited.configuration.pages[0].name = 'Not published'
+  await owner('PUT', displayPath + '/draft', { expectedVersion: edited.version, configuration: edited.configuration })
+  const larger = await calibrate({ widthCssPx: 1024, heightCssPx: 600 })
+  assert.deepEqual([larger.live, larger.change, larger.unplaced], [true, 'resized', 0])
+  const refitted = await revision()
+  assert.notEqual(refitted.id, revisionId)
+  assert.deepEqual(refitted.configuration.profiles.landscape, larger.profile)
+  assert.deepEqual(widgetsOf(refitted.configuration), [instanceId])
+  assert.notEqual(refitted.configuration.pages[0].name, 'Not published')
+  const refittedDraft = await owner('GET', displayPath + '/draft')
+  assert.deepEqual([refittedDraft.version, refittedDraft.activeRevisionId, refittedDraft.configuration.pages[0].name], [larger.version, refitted.id, 'Not published'])
+  assert.deepEqual(widgetsOf(refittedDraft.configuration), [boardId, instanceId])
+  assert.equal((await listed()).widgetsToPlace, 0, 'a widget someone left on the work board needs nothing')
+  // The same screen again publishes nothing.
+  assert.equal((await calibrate({ widthCssPx: 1024, heightCssPx: 600 })).live, true)
+  assert.equal((await revision()).id, refitted.id)
+
+  // A widget the new grid has no room for leaves the display and waits on the work board at its size.
+  const smaller = await calibrate({ widthCssPx: 200, heightCssPx: 160 })
+  assert.deepEqual([smaller.live, smaller.unplaced], [true, 1])
+  assert.deepEqual(widgetsOf((await revision()).configuration), [])
+  const left = await owner('GET', displayPath + '/draft')
+  assert.deepEqual(left.parking, [{ instanceId, orientation: 'landscape', cols: 4, rows: 2 }])
+  assert.equal((await listed()).widgetsToPlace, 1)
+  // Moving it on the board, like placing or removing it, settles it.
+  await owner('PUT', displayPath + '/draft', { expectedVersion: left.version, configuration: left.configuration, parking: [{ ...left.parking[0], x: 0, y: 400 }] })
+  assert.equal((await listed()).widgetsToPlace, 0)
 })

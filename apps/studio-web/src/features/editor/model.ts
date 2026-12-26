@@ -6,7 +6,8 @@ export type EditorPage = V1Configuration["pages"][number]
 export type DraftWidget = EditorPage["widgets"][number]
 export type GridPlacement = NonNullable<EditorPage["layouts"]["landscape"]>["placements"][number]
 export type Point = { x: number; y: number }
-export type ParkedPosition = Point & { instanceId: string; orientation: Orientation; cols?: number; rows?: number }
+/** A widget's spot and size on the work board. One a refit left out has no spot until someone gives it one. */
+export type ParkedPosition = Partial<Point> & { instanceId: string; orientation: Orientation; cols?: number; rows?: number }
 export type EditorDraft = { configuration: V1Configuration; parking: ParkedPosition[] }
 export const PAGE_ORIGIN_Y = 36
 // The Sketch reference scale defines the existing canvas distances.
