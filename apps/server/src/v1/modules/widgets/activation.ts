@@ -130,6 +130,8 @@ export type Republished = {
   affectedDisplayIds: string[]
   /** Displays that couldn't take a new version and kept their published revision, pinned to the old one (HAK-463). */
   heldDisplayIds: string[]
+  /** Those of them that would grow past what Haku can send to a display. */
+  tooLargeDisplayIds: string[]
   /** What displays lost, when the switch may remove widgets (HAK-659). */
   losses: DisplayLoss[]
 }
@@ -146,7 +148,7 @@ async function republishAffectedDisplays(
   db: PoolClient, targets: WidgetVersion<WidgetManifest>[], { outdatedOnly = false, tests, removal }: { outdatedOnly?: boolean; tests?: TestSwitch; removal?: { dropped: ReadonlySet<string> } } = {},
 ): Promise<Republished> {
   const definitionIds = [...targets.map(target => target.definitionId), ...removal?.dropped ?? []]
-  if (!definitionIds.length) return { affectedDisplayIds: [], heldDisplayIds: [], losses: [] }
+  if (!definitionIds.length) return { affectedDisplayIds: [], heldDisplayIds: [], tooLargeDisplayIds: [], losses: [] }
   const use = outdatedOnly ? outdatedUse : currentUse
   const parameters = outdatedOnly ? [definitionIds, targets.map(target => target.id)] : [definitionIds]
   const { rows: spaces } = await db.query<{ id: string }>(`
@@ -163,6 +165,7 @@ async function republishAffectedDisplays(
   const byDefinition = new Map(targets.map(target => [target.definitionId, target]))
   const republished: string[] = []
   const held: string[] = []
+  const tooLarge: string[] = []
   const losses: DisplayLoss[] = []
   const changing = new Set(definitionIds)
   for (const display of displays) {
@@ -216,7 +219,10 @@ async function republishAffectedDisplays(
       await db.query('DELETE FROM haku_v1.display_widget_holds WHERE display_id = $1 AND definition_id = ANY($2::uuid[])', [display.id, definitionIds])
       republished.push(display.id)
     } else {
-      const issues = (refusal.details?.issues ?? [{ path: '/configuration', code: refusal.code, message: 'Review this display configuration.' }]).slice(0, 20)
+      const oversize = refusal.code === 'PUBLICATION_TOO_LARGE'
+      if (oversize) tooLarge.push(display.id)
+      const issues = (refusal.details?.issues ?? [{ path: '/configuration', code: refusal.code,
+        message: oversize ? 'The display would be too big. Remove some widgets.' : 'Review this display configuration.' }]).slice(0, 20)
       for (const target of targets) {
         const from = previous.get(target.definitionId)
         if (!from || from === target.id) continue
@@ -230,7 +236,7 @@ async function republishAffectedDisplays(
       held.push(display.id)
     }
   }
-  return { affectedDisplayIds: republished, heldDisplayIds: held, losses }
+  return { affectedDisplayIds: republished, heldDisplayIds: held, tooLargeDisplayIds: tooLarge, losses }
 }
 
 /** The titles of what went, in page order. A widget that went takes its complications with it, unnamed. */
@@ -276,7 +282,7 @@ export async function activateWidgetVersion(
   const definition = await lockDefinition(db, id)
   if (definition.activeVersionId !== expectedActiveVersionId) throw new V1Problem(409, 'WIDGET_VERSION_CHANGED', 'Conflict')
   const target = await loadVersion(db, id, versionId)
-  let republished: Omit<Republished, 'losses'> = { affectedDisplayIds: [], heldDisplayIds: [] }
+  let republished: Pick<Republished, 'affectedDisplayIds' | 'heldDisplayIds'> = { affectedDisplayIds: [], heldDisplayIds: [] }
   if (definition.activeVersionId !== versionId) {
     const { affectedDisplayIds, heldDisplayIds } = await republishAffectedDisplays(db, [target])
     republished = { affectedDisplayIds, heldDisplayIds }

@@ -1,5 +1,7 @@
 import { AlertCircleIcon, Alert02Icon, ArrowDown01Icon, ArrowTurnBackwardIcon, Delete02Icon, ReloadIcon } from "@hugeicons/core-free-icons"
-import { useId, useRef, useState, type ReactNode } from "react"
+import { RequestError } from "@haku/browser"
+import { Fragment, useId, useRef, useState, type ReactNode } from "react"
+import { Link } from "react-router"
 import { useFleet } from "@/api/queries"
 import { problemMessage } from "@/api/errors"
 import { ActionMenu } from "@/components/haku/action-menu"
@@ -164,6 +166,24 @@ function UpdateWarning({ displays, active }: { displays: UpdateImpact["displays"
   </Alert>
 }
 
+/** Why an update can't run, with the displays that hold it back, each a way to its editor (HAK-709). */
+function UpdateRefused({ error, version, title }: { error: Error; version: string | undefined; title?: string }) {
+  const problem = error instanceof RequestError ? error.problem : undefined
+  const ids = problem?.affectedDisplayIds ?? []
+  const names = useDisplayNames(ids)
+  const links = ids.map((id, index) => <Fragment key={id}>{index > 0 && ", "}<Link to={`/displays/${id}/editor`} className="underline underline-offset-2">{names[index]}</Link></Fragment>)
+  const large = problem?.code === "EXTENSION_DISPLAY_TOO_LARGE" && ids.length > 0
+  const reason = large ? <>{links} would be too big with {version}.</> : problemMessage(error)
+  return <Alert variant="error" role="alert" className="mt-4">
+    <StudioIcon icon={AlertCircleIcon} aria-hidden />
+    <AlertTitle>{title ?? reason}</AlertTitle>
+    {(title || large || ids.length > 0) && <AlertDescription>
+      {title && <p>{reason}</p>}
+      {large ? <p>Remove some widgets there and publish, then update.</p> : ids.length > 0 && <p>{links}</p>}
+    </AlertDescription>}
+  </Alert>
+}
+
 /** Titles with how often each comes: "Train lines ×2, Container". */
 function tally(titles: string[]) {
   return [...new Set(titles)].map(title => {
@@ -267,19 +287,17 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
     </dl>
     {action === "update" && latest.data && <AccessRow manifest={latest.data.manifest} widened={latest.data.runtimeWidening.length > 0} />}
     {loses.data && !mutation.isError && <UpdateWarning displays={loses.data.displays} active={active} />}
-    {loses.isError && !mutation.isError && <Alert variant="error" role="alert" className="mt-4">
-      <StudioIcon icon={AlertCircleIcon} aria-hidden />
-      <AlertTitle>{problemMessage(loses.error)}</AlertTitle>
-    </Alert>}
+    {loses.isError && !mutation.isError && <UpdateRefused error={loses.error} version={target ?? undefined} />}
     {removes && <RemovalWarning removal={removal.data} />}
     {removal.isError && <Alert variant="error" role="alert" className="mt-4">
       <StudioIcon icon={AlertCircleIcon} aria-hidden />
       <AlertTitle>{problemMessage(removal.error)}</AlertTitle>
     </Alert>}
-    {mutation.isError && <Alert variant="error" role="alert" className="mt-4">
-      <StudioIcon icon={AlertCircleIcon} aria-hidden />
-      <AlertTitle>{action === "update" ? `The update didn’t finish. ${active} is still active.` : problemMessage(mutation.error)}</AlertTitle>
-      {action === "update" && <AlertDescription>{problemMessage(mutation.error)}</AlertDescription>}
-    </Alert>}
+    {mutation.isError && (action === "update"
+      ? <UpdateRefused error={mutation.error} version={target ?? undefined} title={`The update didn’t finish. ${active} is still active.`} />
+      : <Alert variant="error" role="alert" className="mt-4">
+        <StudioIcon icon={AlertCircleIcon} aria-hidden />
+        <AlertTitle>{problemMessage(mutation.error)}</AlertTitle>
+      </Alert>)}
   </ResponsiveOverlay>
 }

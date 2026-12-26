@@ -5,7 +5,11 @@ import { isIconName } from './icons.ts'
 import type { WidgetPackage } from './widgets/types.ts'
 import { displayEventKindNames, type DisplayEventKind } from './widgets/events.ts'
 
-export const v1SnapshotMaxBytes = 2 * 1024 * 1024
+/**
+ * The most one display may ever be sent, checked at publish as if every report were as long as its schema allows, so real
+ * snapshots are far smaller. It leaves room for a display's 100 widgets at about 80 KB each (HAK-709).
+ */
+export const v1SnapshotMaxBytes = 8 * 1024 * 1024
 export const v1DisplayFrameMaxBytes = 256 * 1024
 export const v1DisplaySubprotocol = 'haku.display.v1'
 /** Offered before v1 by displays that understand settings frames (ADR-030). Older displays never receive them. */
