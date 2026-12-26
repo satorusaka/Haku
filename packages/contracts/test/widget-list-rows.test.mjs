@@ -52,5 +52,5 @@ test('a paged list is plain, and a pager turns the one paged list of its layout 
   assert.deepEqual(codes(pager(), list(row), list(row)), ['PAGER_LIST'])
   assert.deepEqual(codes(pager(), pager(), list(row)), ['PAGER_LIST'])
   assert.deepEqual(codes(list(() => pager())), ['NESTED_CONTROL'])
-  assert.deepEqual(codes(list(row, { remainderNoun: { one: 'update', other: 'updates' } })), ['LIST_PAGE'])
+  assert.deepEqual(codes(list(row, { remainder: () => text('More') })), ['LIST_PAGE'])
 })

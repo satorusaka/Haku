@@ -5,6 +5,7 @@ import {
 import { keep } from './calendar-chip.ts'
 import { pageInset, pageLayouts, pageNumeral, palette } from './clock-date.ts'
 import { complicationLines, places } from './complication-line.ts'
+import { moreLine } from './more-line.ts'
 import { calendarRange, fullDay, moment } from './samples.ts'
 import { column, row, scaler } from './weather-pages.ts'
 
@@ -34,7 +35,7 @@ const list = (r: Scale, days: number) => modify(column({ align: 'stretch', fill:
   heading: day => value(day, { format: 'relativeDay', typography: { ...mono(r), transform: 'uppercase' } }),
   emptyDay: modify(level(text('No more events', 'label', { size: r(16) }), 'secondary'), padding({ horizontal: 0, vertical: r(7) })),
   empty: level(text('No upcoming events', 'label', { size: r(16) }), 'secondary'),
-  row: event(r), remainderBy: item => item.color, remainderTinted: 'keep', remainderSize: r(13), remainderNoun: { one: 'event', other: 'events' },
+  row: event(r), remainder: moreLine({ one: 'event', other: 'events', size: r(13), marks: 'color', tinted: 'keep' }),
 })), frame('fill'))
 
 const date = (r: Scale): WidgetNode => row({ gap: r(8), align: 'center', justify: 'start' }, pageNumeral(clock.day, r(112), { weight: 430 }, 'start', 1.16),

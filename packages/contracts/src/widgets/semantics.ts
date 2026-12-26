@@ -118,7 +118,7 @@ export function validateListFields(source: Schema, expected: Record<string, Expe
   return issues
 }
 
-type Scope = { /** Inside a repeat over this list input's entries (HAK-482): `$item` is one entry, and controls act on it. */ entries?: string; dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema; complication?: boolean; /** A repeat's scale (HAK-313): `$list.low` and `$list.high`. */ scale?: Schema; /** A repeat that counts (HAK-490): `$list.count`, in its items and its leading. */ counted?: boolean; /** Rows of a list with `mark` (HAK-705): `$list.marked`. */ marked?: boolean; /** Inside a fitted list's row (HAK-616): the input its rows come from, and whether a button may sit there. */ rows?: { input: string; keyed: boolean; scrolls: boolean } }
+type Scope = { /** Inside a repeat over this list input's entries (HAK-482): `$item` is one entry, and controls act on it. */ entries?: string; dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema; complication?: boolean; /** A repeat's scale (HAK-313): `$list.low` and `$list.high`. */ scale?: Schema; /** A repeat that counts (HAK-490): `$list.count`, in its items and its leading. */ counted?: boolean; /** Rows of a list with `mark` (HAK-705): `$list.marked`. */ marked?: boolean; /** The line for the rows that don't fit (HAK-706), and the list they are from. */ rest?: Schema; /** Inside a fitted list's row (HAK-616): the input its rows come from, and whether a button may sit there. */ rows?: { input: string; keyed: boolean; scrolls: boolean } }
 /** The longest key a list's row may have: a command names its row by it. */
 const maxRowKey = 256
 const boolean: Schema = {type:'boolean'}
@@ -302,7 +302,7 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
     // Every declared slot is placed exactly once in each page layout, and only there.
     const placed = new Map<string, number>()
 
-    /** A categorical paint (tone, strip, remainderBy): a slot 0–7, or a calendar colour (HAK-371), named or from a field. */
+    /** A categorical paint (tone, strip): a slot 0–7, or a calendar colour (HAK-371), named or from a field. */
     function resolvePaint(expr: WidgetExpr, path: string, scope: Scope): Schema | undefined {
       if (typeof expr === 'string' && !isCalendarColor(expr))
         return void fail('FIELD_TYPE',path,'integer or calendar colour',JSON.stringify(expr),`Use a slot 0–7 or a calendar colour: ${calendarColors.join(', ')}.`)
@@ -385,8 +385,11 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
           }
           case '$list': {
             const key = parts.shift()
-            available = !!scope.list || (['count','total','mean'].includes(key!) && !!scope.counted)
+            available = !!scope.list || !!scope.rest || (['count','total','mean'].includes(key!) && !!scope.counted)
             if (key === 'today') field = string
+            else if (key === 'text' && scope.rest) field = string
+            else if (key === 'remaining' && scope.rest) field = {type:'integer',minimum:1,nullable:true} as Schema
+            else if (key === 'rest' && scope.rest) field = scope.rest
             else if (key === 'marked' && scope.marked) field = boolean
             else if (key === 'count' && scope.counted) field = {type:'integer',minimum:0} as Schema
             else if ((key === 'total' || key === 'mean') && scope.counted) field = {type:'number',nullable:true} as Schema
@@ -905,6 +908,10 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
             if (!field || !['number','integer'].includes(String(field.type))) fail('SORT_FIELD',path+'/sort/by','numeric item field',n.sort.by,'Sort by a numeric field of the list items.')
             if (typeof n.sort.order === 'object') resolve(n.sort.order,path+'/sort/order',scope,['string'])
           }
+          if (n.distinct) {
+            const field = items.properties && Object.hasOwn(items.properties, n.distinct) ? items.properties[n.distinct] : undefined
+            if (!field || !['string','number','integer'].includes(String(field.type))) fail('DISTINCT_FIELD',path+'/distinct','a text or number field of the items',n.distinct,'Name a text or number field of the list items.')
+          }
           if (n.sum) {
             const field = items.properties && Object.hasOwn(items.properties, n.sum) ? items.properties[n.sum] : undefined
             if (!field || !['number','integer'].includes(String(field.type))) fail('SUM_FIELD',path+'/sum','numeric item field',n.sum,'Sum a numeric field of the list items.')
@@ -912,7 +919,7 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
           if (n.columns && n.axis === 'horizontal') fail('REPEAT_COLUMNS',path+'/columns','a vertical list','horizontal','Columns lay out a vertical list row by row.')
           const counted = !!(n.count || n.sum)
           if (n.count) conditions(n.count,'count',{...scope,list:true,item:source.items,entries:entriesOf(n.source)})
-          visit(n.item,path+'/item',{...scope,list:true,item:source.items,scale,entries:entriesOf(n.source),counted},copies * Math.min(source.maxItems,n.limit),depth+1)
+          visit(n.item,path+'/item',{...scope,list:true,rest:undefined,item:source.items,scale,entries:entriesOf(n.source),counted},copies * Math.min(source.maxItems,n.limit),depth+1)
           if (n.leading) visit(n.leading,path+'/leading',{...scope,counted},copies,depth+1)
           if (n.empty) visit(n.empty,path+'/empty',scope,copies,depth+1)
           // A separator reads the scope outside the list, like leading, and is drawn once between each pair of items.
@@ -932,11 +939,11 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
           }
           if (n.overflow === 'page') {
             pagedLists++
-            for (const key of ['groupBy','leading','emptyDay','remainder','remainderBy','remainderNoun','remainderSize'] as const)
+            for (const key of ['groupBy','leading','emptyDay','remainder'] as const)
               if (n[key] !== undefined) fail('LIST_PAGE',path+'/'+key,'a plain list',key,'A list with pages has no day headings and no "N more" line.')
           }
           if (n.sortBy) resolve(n.sortBy,path+'/sortBy',inner,['string'])
-          if (n.remainderBy) resolvePaint(n.remainderBy,path+'/remainderBy',inner)
+          if (n.remainder) visit(n.remainder,path+'/remainder',{...scope,rest:source},copies,depth+1)
           if (n.emptyDay && (!n.leading || !n.groupBy)) fail('GROUP_HEADING',path+'/emptyDay','leading and groupBy','missing field','Provide a date heading and group key.')
           if (n.leading) visit(n.leading,path+'/leading',{...scope,list:true},copies,depth+1)
           if (n.emptyDay) visit(n.emptyDay,path+'/emptyDay',{...scope,list:true},copies,depth+1)

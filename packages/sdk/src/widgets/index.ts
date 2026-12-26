@@ -365,6 +365,8 @@ type Select = (item: Fields) => WidgetRef
 export const pager = (options: { count?: false } = {}): WidgetNode => record({ type: 'pager', ...options })
 /** What Haku knows about a row besides its fields. With `mark`, `marked` is true for the first row that matches it. */
 type Row = { marked: WidgetRef }
+/** The rows that don't fit: `text` is "2 more" in the household's language, `count` how many, absent when Haku can't tell, and `items` the rows. */
+type Rest = { text: WidgetRef; count: WidgetRef; items: WidgetRef }
 /** Shows as many rows as fit, and "2 more" for the rest. */
 export function fitList(source: WidgetRef, options: {
   limit: number
@@ -384,16 +386,8 @@ export function fitList(source: WidgetRef, options: {
   /** Puts a `heading` over each run of rows with the same value. */
   groupBy?: Select
   sortBy?: Select
-  /** A colour field: "2 more" shows the colours of the rows it stands for. */
-  remainderBy?: Select
-  /** `keep`: the marks beside "2 more" keep their colour on tinted displays. */
-  remainderTinted?: 'keep'
-  /** What "2 more" counts, such as `{ one: 'event', other: 'events' }`. */
-  remainderNoun?: NodeOf<'fitList'>['remainderNoun']
-  /** How big "2 more" is. */
-  remainderSize?: number
-  /** `false` leaves out "2 more". */
-  remainder?: false
+  /** Draws the line for the rows that don't fit, in place of "2 more". `false` leaves it out. */
+  remainder?: false | ((rest: Rest) => WidgetNode)
   /** For rows that don't fit, in place of "2 more": `scroll` moves them past, and `page` adds arrows. */
   overflow?: 'scroll' | 'page'
   /** Only rows in this many days, with today, by `sortBy` or else `groupBy`. 1 to 31, or a setting, where 0 keeps all. */
@@ -417,13 +411,10 @@ export function fitList(source: WidgetRef, options: {
     ...(options.pin ? { pin: options.pin(item, about) } : {}),
     ...(options.filter ? { filter: options.filter(item, about) } : {}),
     ...(options.sortBy ? { sortBy: options.sortBy(item) } : {}),
-    ...(options.remainderNoun ? { remainderNoun:options.remainderNoun } : {}),
-    ...(options.remainderSize ? { remainderSize:options.remainderSize } : {}),
-    ...(options.remainder === false ? { remainder:false as const } : {}),
+    ...(options.remainder === false ? { remainder:false as const } : options.remainder ? { remainder:options.remainder({
+      text: reference('$list.text'), count: reference('$list.remaining'), items: reference('$list.rest') }) } : {}),
     ...(options.overflow ? { overflow:options.overflow } : {}),
     ...(options.days !== undefined ? { days:options.days } : {}),
-    ...(options.remainderBy ? { remainderBy: options.remainderBy(item) } : {}),
-    ...(options.remainderTinted === 'keep' ? { remainderTinted: 'keep' as const } : {}),
     ...(options.leading ? { leading: options.leading(reference('$list.today')) } : {}),
     ...(options.emptyDay ? { emptyDay:options.emptyDay } : {}),
     ...(options.groupBy ? { groupBy: options.groupBy(item) } : {}),
@@ -444,7 +435,7 @@ type ListSummary = { count: WidgetRef; total: WidgetRef; mean: WidgetRef }
  */
 export function repeatList(source: WidgetRef, options: { limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; justify?: 'start' | 'end' | 'between'
   fill?: boolean; fit?: boolean; separator?: WidgetNode; ahead?: boolean; scale?: { low: string; high: string }; empty?: WidgetNode
-  sort?: { by: string; order: 'ascending' | 'descending' | WidgetRef }; count?: (item: Fields) => WidgetPredicate[]; sum?: string; columns?: number
+  sort?: { by: string; order: 'ascending' | 'descending' | WidgetRef }; distinct?: string; count?: (item: Fields) => WidgetPredicate[]; sum?: string; columns?: number
   leading?: WidgetNode | ((list: ListSummary) => WidgetNode)
   item: (item: Fields, list: { low: WidgetRef; high: WidgetRef; today: WidgetRef } & ListSummary) => WidgetNode }): WidgetNode {
   const item = new Proxy<Fields>({}, { get: (_, name) => reference(`$item.${String(name)}`) })
