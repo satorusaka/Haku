@@ -116,6 +116,7 @@
 "dismiss"
 "dotOrbit" | "grainGradient" | "meshGradient" | "warp"
 "dots"
+"draw" | "move" | "none"
 "end" | "middle" | "start"
 "end" | "start"
 "eq" | "gt" | "gte" | "lt" | "lte"
@@ -168,7 +169,6 @@
 "minute"
 "mono" | "rounded" | "sans" | "serif"
 "more"
-"move" | "none"
 "next"
 "none" | "underline"
 "normal" | "relaxed" | "tight"
@@ -177,6 +177,7 @@
 "opensCover"
 "optionIcons"
 "optional" | "preferred" | "required"
+"over"
 "overlay"
 "padding"
 "page" | "scroll"
@@ -226,6 +227,7 @@
 "warmth"
 "weather"
 "widget"
+"wrap"
 "x" | "y"
 "y"
 1
@@ -237,9 +239,9 @@ true
 { above, field, not }
 { accent, action, appearance, arg, arrangement, exclude, icons, label, labels, limit, modifiers, options, owner, policy, priority, redact, reported, selected, show, type, value, when }
 { accent, action, arg, args, busy, color, confirm, disabled, emphasis, label, look, modifiers, outset, plain, policy, priority, redact, sendValue, shape, size, style, type, value, when }
+{ accent, action, arg, args, emphasis, label, modifiers, outset, plain, policy, priority, redact, style, type, value, when }
 { accent, action, arg, axis, chip, drag, ends, gradient, label, limits, max, meter, min, modifiers, policy, priority, redact, step, style, tap, tapStyle, track, travel, type, value, when }
 { accent, action, arg, axis, controls, decrement, domain, increment, label, modifiers, plain, policy, priority, redact, style, type, value, when }
-{ accent, action, arg, emphasis, label, modifiers, outset, plain, policy, priority, redact, style, type, value, when }
 { accent, ahead, axis, columns, count, distinct, empty, fill, filter, fit, gap, item, justify, leading, limit, modifiers, priority, redact, remainder, scale, separator, sort, source, sum, type, when }
 { accent, ahead, gap, item, limit, minWidth, modifiers, priority, redact, source, type, when }
 { accent, align, arrange, children, modifiers, priority, redact, type, when }
@@ -257,7 +259,7 @@ true
 { accent, command, label, modifiers, priority, redact, style, type, when }
 { accent, content, lit, modifiers, priority, redact, ring, type, when }
 { accent, count, modifiers, priority, redact, type, when }
-{ accent, days, empty, emptyDay, end, filter, groupBy, heading, key, leading, limit, mark, modifiers, overflow, pin, priority, redact, remainder, row, sortBy, source, type, when, where }
+{ accent, days, empty, emptyDay, end, filter, flow, gap, groupBy, heading, key, leading, limit, linger, mark, modifiers, overflow, pin, priority, redact, remainder, row, sortBy, source, type, when, where }
 { accent, filled, label, level, modifiers, name, paint, priority, redact, size, spin, transition, type, when }
 { accent, from, max, min, modifiers, priority, redact, to, type, when }
 { accent, index, modifiers, priority, redact, tinted, type, when }
@@ -290,14 +292,15 @@ true
 { baseline, cornerRadius, currentDot, dividers, emphasis, future, paint, source, squareBase, track, type, width, x, x2, y, y2 }
 { baseline, curve, gaps, paint, source, type, x, y }
 { before, field, not }
+{ behind, content, each, inset, op }
 { below, field, not }
 { blur, children, clip, opacity, rotate, shadow, sweep, transforms, transition, type }
 { body, count, max, type }
 { by, descending }
 { by, order }
-{ cap, center, dash, paint, radius, start, stroke, sweep, transition, type }
-{ cap, commands, dash, fill, fillRule, join, paint, stroke, transition, type }
-{ cap, dash, from, paint, stroke, to, transition, type }
+{ cap, center, dash, paint, radius, start, stroke, sweep, transition, trim, type }
+{ cap, commands, dash, fill, fillRule, join, paint, stroke, transition, trim, type }
+{ cap, dash, from, paint, stroke, to, transition, trim, type }
 { capability, history, historyByFootprint, multiple, optional, range, settings }
 { caseForms, family, italic, leading, lines, numerals, roundness, size, tracking, transform, trim, weight, width }
 { caseForms, family, italic, leading, numerals, roundness, size, tracking, transform, trim, weight, width }

@@ -32,12 +32,21 @@ The room the scene has. Use it in a `'fill'` scene to reach the edges.
 | `width` | How wide it is |
 | `height` | How tall it is |
 
+### sceneLine
+
+Which line of the text an `over` with `each: 'line'` draws over, from 0, and how many there are.
+
+| Name | |
+| --- | --- |
+| `index` | Which line, from 0 |
+| `count` | How many lines there are |
+
 ## Marks
 
 ### line
 
 ```ts
-line(x1: WidgetSceneNumber, y1: WidgetSceneNumber, x2: WidgetSceneNumber, y2: WidgetSceneNumber, stroke?: WidgetSceneNumber, paint?: string, style?: { cap?: 'square' | 'round' | 'butt'; dash?: WidgetSceneNumber[] })
+line(x1: WidgetSceneNumber, y1: WidgetSceneNumber, x2: WidgetSceneNumber, y2: WidgetSceneNumber, stroke?: WidgetSceneNumber, paint?: string, style?)
 ```
 
 A line.
@@ -61,7 +70,7 @@ A filled circle.
 ### arc
 
 ```ts
-arc(center: [WidgetSceneNumber, WidgetSceneNumber], radius: WidgetSceneNumber, start: WidgetSceneNumber, sweep: WidgetSceneNumber, paint?: string, stroke?: WidgetSceneNumber, style?: { cap?: 'square' | 'round' | 'butt'; dash?: WidgetSceneNumber[] })
+arc(center: [WidgetSceneNumber, WidgetSceneNumber], radius: WidgetSceneNumber, start: WidgetSceneNumber, sweep: WidgetSceneNumber, paint?: string, stroke?: WidgetSceneNumber, style?)
 ```
 
 Part of a circle, in degrees clockwise from three o'clock.
@@ -79,8 +88,9 @@ Any shape, as commands: `M`, `L`, `Q`, `C` and `Z`.
 | `join` | `'round' \| 'bevel'` | How corners meet |
 | `fill` | `string` | Fills it with a paint |
 | `cap` | `'square' \| 'round' \| 'butt'` | How a line ends |
-| `transition` | `WidgetSceneTransition` | `move` glides to new values |
+| `transition` | `WidgetSceneTransition` | `move` glides to new values, and `draw` is slower, for a `trim` |
 | `paint` | `string` | Its colour |
+| `trim` | `[WidgetSceneNumber, WidgetSceneNumber]` | Draw only the part of the stroke between these fractions of its length, 0 to 1, such as `[0, select(done, 1, 0)]` for a line that draws itself. Not with `dash` |
 | `stroke` | `WidgetSceneNumber` | How thick its line is |
 | `dash` | `WidgetSceneNumber[]` | The lengths of dashes and gaps, in turn |
 | `fillRule` | `'nonzero' \| 'evenodd'` | `evenodd` leaves holes where the path crosses itself |
@@ -137,7 +147,7 @@ Marks turned, moved, clipped or faded together.
 | `shadow` | `'soft'` | A soft shadow under it |
 | `sweep` | `WidgetSceneSweep` | Turns smoothly, as this hand. `rotate` must use the same angle of `clock` |
 | `clip` | `string` | The name of a clip, or `tile` for the tile's shape |
-| `transition` | `WidgetSceneTransition` | `move` glides to new values |
+| `transition` | `WidgetSceneTransition` | `move` glides to new values, and `draw` is slower |
 | `transforms` | `WidgetSceneTransform[]` | Moves, turns or resizes it |
 | `rotate` | `[WidgetSceneNumber, WidgetSceneNumber, WidgetSceneNumber]` | An angle, and the point it turns around |
 | `blur` | `number` | How much to blur it, at most 12. Draw lit marks again in a blurred group for a glow |
@@ -169,6 +179,14 @@ glide(mark: WidgetSceneMark)
 ```
 
 Moves a mark to its new place smoothly when its value changes.
+
+### pen
+
+```ts
+pen(mark: WidgetSceneMark)
+```
+
+Draws a stroke like a pen when its `trim` changes: a slower `glide`.
 
 ### transform
 

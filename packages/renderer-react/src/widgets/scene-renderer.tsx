@@ -74,9 +74,9 @@ function blurs(marks:WidgetSceneMark[],found=new Set<number>()):Set<number> {
 function usesText(marks:WidgetSceneMark[]):boolean {
   return marks.some(mark=>mark.type==='text'||(mark.type==='group'?usesText(mark.children):mark.type==='repeat'?usesText([mark.body]):false))
 }
-/** CSS px per scene unit, so scene text can take its optical size from the drawn size. */
 /** Whether the scene came after its tile was drawn, so its pen strokes draw themselves. */
 const LateContext=createContext(false)
+/** CSS px per scene unit, so scene text can take its optical size from the drawn size. */
 const SceneTextScale=createContext<number|undefined>(undefined)
 
 /**

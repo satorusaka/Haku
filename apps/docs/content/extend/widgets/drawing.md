@@ -24,7 +24,7 @@ export default widget('demo.watch', '1.0.0', 'Watch', [], { '2x2..4x4': face })
 
 | Mark | Draws |
 | --- | --- |
-| `line(x1, y1, x2, y2, stroke, paint)` | A line. `{ cap, dash }` as a last argument |
+| `line(x1, y1, x2, y2, stroke, paint)` | A line. `{ cap, dash, trim }` as a last argument |
 | `rect(x, y, width, height, fill, radius)` | A rectangle |
 | `circle(center, radius, fill)` | A disc |
 | `arc(center, radius, start, sweep, paint, stroke)` | Part of a circle, in degrees clockwise from three o'clock |
@@ -88,3 +88,38 @@ export default widget('demo.tank', '1.0.0', 'Water tank', [tank], {
 ```
 
 `sceneSize` is the room a `'fill'` scene has.
+
+## Strokes that draw themselves
+
+`trim: [0, 0.5]` draws the first half of a line, an arc or a path. Both ends take a reference or a calculation, from 0 to 1. `pen(mark)` is a `glide` at the pace of a pen, so the stroke draws itself when its `trim` changes.
+
+```ts example="pen" sizes="2x2"
+import { arc, circle, glide, input, path, pen, scene, select, widget } from 'haku-sdk/widgets'
+
+const door = input('door', 'control.power.v1')
+const locked = door.field('isOn')
+
+const tick = scene([24, 24], [
+  arc([12, 12], 10, 0, 360, 'track', 1.5),
+  glide(circle([12, 12], select(locked, 10.5, 0), 'accent')),
+  pen(path([['M', 7, 12.6], ['L', 10.4, 16], ['L', 17.2, 8.8]], { stroke: 2, paint: 'tick', cap: 'round', trim: [0, select(locked, 1, 0)] })),
+], { equivalent: 'Locked' })
+
+export default widget('demo.locked', '1.0.0', 'Locked', [door], { '2x2': tick }, {}, { tick: { light: '#ffffff', dark: '#131417' } })
+```
+
+A `select` on a yes-or-no field moves between its two numbers. With reduced motion, the old drawing fades into the new one instead.
+
+## Over other things
+
+`over(scene)` is a [modifier](layout.md#modifiers) that draws over a node, at the node's size. It takes no room and no taps. `inset` makes it smaller, or larger when negative, and `behind: true` puts it behind the node.
+
+`each: 'line'` draws it over each line of the node's text. `sceneLine.index` is the line it is on and `sceneLine.count` how many there are, so the lines can take turns.
+
+```ts
+modify(text(item.title), over(scene('fill', [
+  pen(line(0, div(sceneSize.height, 2), sceneSize.width, div(sceneSize.height, 2), 1.5, 'accent', {
+    trim: [0, clamp(sub(mul(select(item.done, 1, 0), sceneLine.count), sceneLine.index), 0, 1)],
+  })),
+], { equivalent: 'Crossed out' }), { each: 'line' }))
+```

@@ -29,7 +29,7 @@ const systemPaints = new Set<string>(sceneSystemPaints)
 
 export function checkScene(
   scene: WidgetScene, path: string, copies: number, cost: SceneCost, palette: readonly string[],
-  fail: ReportIssue, costFailure: ReportIssue, readField: ReadField,
+  fail: ReportIssue, costFailure: ReportIssue, readField: ReadField, lines = false,
 ): void {
   let exceeded = false
   function charge(dimension: keyof SceneCost, units: number, times: number, at: string) {
@@ -55,6 +55,10 @@ export function checkScene(
     }
     if (scope === '$index' && !indexed) {
       fail('SCOPE_INVALID',at,'repeat body',ref.ref,'Use the zero-based index inside a repeat body.')
+      return
+    }
+    if (ref.ref.startsWith('$scene.line') && !lines) {
+      fail('SCOPE_INVALID',at,"over with each: 'line'",ref.ref,'Only a drawing over each line of a text knows its line.')
       return
     }
     let kind: string | undefined = scope === '$clock' && ref.ref !== '$clock.secondAngle' ? clockField(ref.ref)?.type : undefined

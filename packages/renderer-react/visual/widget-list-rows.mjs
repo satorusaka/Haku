@@ -1,8 +1,8 @@
 // HAK-616. Buttons on a list's rows and paged lists in a real browser: which row a tap is for, state that follows its row,
-// turning pages and how they slide, and arrows below the rows or in a header. LIST_SHOTS=dir saves the boards; without it only the checks run.
+// turning pages and how they slide, arrows below the rows or in a header, and rows that are ticked off, close up and wrap (HAK-735). LIST_SHOTS=dir saves the boards; without it only the checks run.
 import { chromium } from 'playwright'
 import { build } from 'vite'
-import { button, fitList, frame, icon, input, level, modify, pager, paint, stack, text, value, widget } from '../../sdk/src/widgets/index.ts'
+import { background, button, fitList, frame, icon, input, level, line, modify, over, padding, pager, paint, pen, scene, sceneSize, select, stack, text, toggle, value, widget } from '../../sdk/src/widgets/index.ts'
 import { iconCatalog } from '../../../apps/studio-web/icon-catalog.plugin.ts'
 import { standardRegistry, validateManifest } from '../../contracts/src/widgets/index.ts'
 
@@ -34,6 +34,21 @@ const big = make('4x4', column(8, between(count, all()), list()))
 const small = make('4x2', column(4, between(title, pager()), list()))
 const confirming = make('4x4', column(8, between(count, all()), list({}, { confirm: true })))
 const bare = make('4x2', column(4, between(title, pager({ count: false })), list()))
+
+const task = { id: string, title: string, done: { type: 'boolean' } }
+registry['demo.tasks.v1'] = { report: { type: 'object', required: ['items'], properties: { items: { type: 'array', maxItems: 40, items: { type: 'object', required: Object.keys(task), properties: task } } } },
+  actions: { setDone: { args: { type: 'object', required: ['item', 'done'], properties: { item: string, done: { type: 'boolean' } } } } } }
+const tasks = input('tasks', 'demo.tasks.v1')
+const crossedOut = on => over(scene('fill', [pen(line(0, 10, sceneSize.width, 10, 1, 'accent', { trim: [0, select(on, 1, 0)] }))], { equivalent: 'Crossed out' }), { each: 'line' })
+const tick = item => stack({ axis: 'vertical', align: 'stretch' }, toggle(item.done, tasks.action('setDone'), { label: 'Done', arg: 'done', args: { item: item.id }, plain: true, policy: { send: 'release', feedback: 'optimistic' },
+  style: state => modify(stack({ axis: 'horizontal', align: 'center', gap: 8 }, icon('circle', undefined, 20, state.value), modify(text(item.title, 'name', { lines: 2 }), crossedOut(state.value))), padding({ horizontal: 0, vertical: 8 })) }))
+const makeTasks = (footprint, root) => { const manifest = widget('visual.tasks', '1.0.0', 'Tasks', [tasks], { [footprint]: root }), issues = validateManifest(manifest, registry); if (issues.length) throw new Error(JSON.stringify(issues)); return [manifest, footprint] }
+const todo = makeTasks('4x4', fitList(tasks.field('items'), { limit: 40, key: item => item.id, filter: item => [{ field: item.done, equals: false }], linger: 2, empty: text('All done', 'label'), row: tick }))
+const chips = makeTasks('4x2', fitList(tasks.field('items'), { limit: 40, key: item => item.id, flow: 'wrap', gap: 8, row: item => modify(text(item.title, 'name', { size: 14, lines: 1 }), padding({ horizontal: 14, vertical: 8 }), background('accentWash')) }))
+const jobs = ['Water the plants', 'Return the library books and pay what is still owed on them', 'Ring Mei', 'Buy stamps'].map((title, i) => ({ id: 'abcd'[i], title, done: false }))
+const shopping = ['Oat milk', 'Eggs', 'Spring onions', 'Rice', 'Dish soap', 'Coffee beans', 'Tomatoes', 'Yoghurt', 'Bread', 'Olive oil', 'Lemons', 'Butter'].map((title, i) => ({ id: String(i), title, done: false }))
+const taskTile = (made, items, env) => { const drawn = tile(made, '', [], env), policies = { setDone: [{ send: 'release', feedback: 'optimistic' }] }
+  return { ...drawn, resources: { tasks: { ...drawn.resources.updates, id: 'tasks', label: 'Tasks', capability: 'demo.tasks.v1', actions: ['setDone'], policies, report: { items } } } } }
 
 const names = [['jellyfin', 'Jellyfin', '10.11.4', '10.11.5'], ['immich', 'Immich', '3.2.0', '3.3.1'], ['postgres', 'Postgres', '16.11', '17.7'], ['vaultwarden', 'Vaultwarden', '1.35.0', '1.35.1'],
   ['paperless', 'Paperless', '2.20.1', '2.20.3'], ['kuma', 'Uptime Kuma', '2.0.2', '2.1.0']]
@@ -211,6 +226,51 @@ try {
     await page.clock.runFor(1000)
     check(await page.locator('.hw-list[data-overflow=true]').count() === 0, 'nothing is cut off')
     if (process.env.LIST_SHOTS) await page.locator('main').screenshot({ path: `${process.env.LIST_SHOTS}/lists-${theme}.png` })
+    await page.close()
+  }
+  for (const motion of ['full', 'reduced', 'off']) {
+    const { page, draw, sent } = await open()
+    const env = motion === 'reduced' ? { reducedMotion: true } : motion === 'off' ? { lowPower: true } : {}
+    const report = async (done = [], run = 0) => {
+      await page.evaluate(json => window.draw(json, 'dark'), JSON.stringify([[taskTile(todo, jobs.map(job => ({ ...job, done: done.includes(job.id) })), { ...env, theme: 'dark' })]]))
+      await page.clock.runFor(run)
+    }
+    const ids = () => page.locator('.hw-entry:not([data-leaving])').evaluateAll(rows => rows.map(row => row.querySelector('.hw-text').textContent.split(' ')[0]))
+    // What is moving or fading right now, by the first word of its row.
+    const moving = () => page.locator('.hw-entry').evaluateAll(rows => rows.flatMap(row => row.getAnimations().map(animation =>
+      row.querySelector('.hw-text').textContent.split(' ')[0] + (row.hasAttribute('data-leaving') ? ' leaves' : animation.effect.getKeyframes().some(frame => frame.transform && frame.transform !== 'none') ? ' moves' : ' fades'))).sort())
+    await draw([[taskTile(todo, jobs, env)]])
+    same(await moving(), [], motion + ': the first draw is still')
+    const lines = await page.locator('.hw-entry', { hasText: 'Return' }).locator('[data-over]').count()
+    check(lines === 2, `${motion}: a drawing over each of two lines, got ${lines}`)
+    await page.getByRole('switch').nth(1).click()
+    same(await sent(), ['b:true/b'], motion + ': a tick says which row')
+    await report(['b'], 1000)
+    same(await ids(), ['Water', 'Return', 'Ring', 'Buy'], motion + ': a ticked row stays a moment')
+    same(await page.getByRole('switch').nth(1).getAttribute('aria-checked'), 'true', motion + ': and shows its tick')
+    await report([], 4000)
+    same(await ids(), ['Water', 'Return', 'Ring', 'Buy'], motion + ': taken back, it stays')
+    await report(['b'], 1900)
+    same(await ids(), ['Water', 'Return', 'Ring', 'Buy'], motion + ': ticked again, it has its time again')
+    await page.clock.runFor(200)
+    same(await ids(), ['Water', 'Ring', 'Buy'], motion + ': then it leaves')
+    same(await moving(), { full: ['Buy moves', 'Return leaves', 'Ring moves'], reduced: ['Buy fades', 'Buy leaves', 'Return leaves', 'Ring fades', 'Ring leaves'], off: [] }[motion], motion + ': how the rows close up')
+    same(await page.locator('[data-leaving]').evaluateAll(rows => rows.every(row => row.inert && !row.id)), true, motion + ': leaving rows take no taps')
+    await page.waitForFunction(() => !document.querySelector('[data-leaving]') && !document.querySelector('.hw-entry')?.getAnimations().length, undefined, { polling: 50, timeout: 5000 })
+    await report(jobs.map(job => job.id), 2100)
+    check(await page.getByText('All done').isVisible(), motion + ': an empty list says so')
+    await page.close()
+  }
+  {
+    const { page, draw } = await open()
+    await draw([[taskTile(chips, shopping)]])
+    const box = await page.locator('.hw-list').boundingBox()
+    const rows = await page.locator('.hw-entry:not([hidden])').evaluateAll(rows => rows.map(row => row.getBoundingClientRect().toJSON()))
+    const more = page.locator('.hw-footer'), foot = await more.boundingBox()
+    check(new Set(rows.map(row => row.y)).size > 1 && rows.length < shopping.length, 'chips take several lines and leave out what does not fit')
+    same(await more.innerText(), `${shopping.length - rows.length} more`, 'and say how many')
+    check([...rows, foot].every(row => row.x >= box.x && row.x + row.width <= box.x + box.width + 1 && row.y + row.height <= box.y + box.height + 1), 'nothing leaves the list')
+    if (process.env.LIST_SHOTS) await page.locator('main').screenshot({ path: `${process.env.LIST_SHOTS}/chips.png` })
     await page.close()
   }
 } finally { await browser.close() }

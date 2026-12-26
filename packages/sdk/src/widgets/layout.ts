@@ -60,7 +60,8 @@ export const overlay = (content:WidgetNode,anchor:Extract<WidgetModifier,{op:'ov
   ({op:'overlay',content,anchor,inset})
 /**
  * Draws something over the whole node, at its size, or larger with a negative `inset`. `each: 'line'` draws it over each
- * line of the node's text instead, and `behind` draws it behind the node, such as a line through the words. A scene reads which one as `sceneLine`.
+ * line of the node's text instead, such as a line through the words, and a scene reads which one as `sceneLine`.
+ * `behind` draws it behind the node.
  */
 export const over = (content:WidgetNode, options:{inset?:number; each?:'line'; behind?:true} = {}):WidgetModifier =>
   ({op:'over',content,inset:options.inset ?? 0,...(options.each ? {each:options.each} : {}),...(options.behind ? {behind:true as const} : {})})

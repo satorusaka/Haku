@@ -25,6 +25,11 @@ export type HakuFeature = {
   used: (release: ReleaseContents) => boolean
 }
 
+/** Whether any node, modifier or mark of the widgets passes. */
+const holds = (value: unknown, test: (part: Record<string, unknown>) => boolean): boolean =>
+  Array.isArray(value) ? value.some(item => holds(item, test))
+    : !!value && typeof value === 'object' && (test(value as Record<string, unknown>) || Object.values(value).some(item => holds(item, test)))
+
 /**
  * What extensions can use that came after `oldestHaku`. Add an entry with every addition to the manifest, widgets or
  * capabilities, so `haku build` catches an extension that names an older Haku. Leave out a manifest setting that an
@@ -39,6 +44,10 @@ export const hakuFeatures: HakuFeature[] = [
     used: ({ manifest }) => !manifest.runtime?.oauth && !!manifest.connection?.settings?.some(setting => setting.key === manifest.connection!.apiKey?.setting && !setting.required) },
   { since: '0.2.1', name: 'A connection setting longer than 512 characters',
     used: ({ manifest }) => !!manifest.connection?.settings?.some(setting => setting.maxLength > 512) },
+  { since: '0.2.1', name: 'A drawing over a node or its lines of text', used: ({ widgets }) => holds(widgets, part => part.op === 'over') },
+  { since: '0.2.1', name: 'A stroke drawn in part, or by a pen', used: ({ widgets }) => holds(widgets, part => Array.isArray(part.trim) || part.transition === 'draw') },
+  { since: '0.2.1', name: 'A switch with arguments, such as on a list row', used: ({ widgets }) => holds(widgets, part => part.type === 'toggle' && !!part.args) },
+  { since: '0.2.1', name: 'A list with rows that linger or wrap', used: ({ widgets }) => holds(widgets, part => part.type === 'fitList' && (part.linger !== undefined || !!part.flow)) },
 ]
 
 /** Why the release doesn't work on the Haku its manifest names, one line each. */

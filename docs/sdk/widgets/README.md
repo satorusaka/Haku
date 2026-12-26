@@ -160,6 +160,9 @@ It is a soft guideline: nothing here blocks validation or publishing.
   to a time. With `trim: 'cap'` on both, `trailingTop` lines the mark up with the cap top. The node keeps its place
   whether or not the overlay shows, so a 12-hour time doesn't shift. Leave room for it: the fit check reports it once it
   leaves the tile.
+- `over(content, {inset, each, behind})` draws content over the node at the node's own size, or larger with a negative
+  `inset` (HAK-735). `each: 'line'` draws it over each line of the node's text, at the size of that line, where a scene
+  reads `sceneLine.index` and `sceneLine.count`; elsewhere those fail validation (`SCOPE_INVALID`). It is decoration.
 - A layout's `backdrop` is any node drawn under the content across the whole tile, for artwork, a gradient or a full-tile
   chart. It takes no input and is checked like decoration.
 - Text levels set emphasis apart from the role: `level(node, 'primary' | 'secondary' | 'tertiary')`. Tertiary is

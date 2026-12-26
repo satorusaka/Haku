@@ -104,7 +104,10 @@ export function glide(mark:WidgetSceneMark):WidgetSceneMark {
   return record({...mark,transition:'move'}) as WidgetSceneMark
 }
 /** Draws a stroke like a pen when its `trim` changes: a slower `glide`. */
-export function pen(mark:WidgetSceneMark):WidgetSceneMark { return record({...mark,transition:'draw'}) as WidgetSceneMark }
+export function pen(mark:WidgetSceneMark):WidgetSceneMark {
+  if (mark.type==='repeat') return record({...mark,body:pen(mark.body)}) as WidgetSceneMark
+  return record({...mark,transition:'draw'}) as WidgetSceneMark
+}
 /** Moves a group, in its `transforms`. */
 export const transform = (kind:'translate',x:WidgetSceneNumber,y:WidgetSceneNumber):WidgetSceneTransform => ['translate',x,y]
 /** Turns a group, in its `transforms`. */
