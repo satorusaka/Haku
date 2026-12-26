@@ -4,8 +4,10 @@
 
 ### What’s new
 
-- **Test an address:** Test now checks that the service itself answers, such as Home Assistant or Immich, and says what is wrong when it doesn’t. Other extensions do this once they are updated.
+- **Work board:** widgets without a place on a page no longer block publishing. They stay beside the pages in the editor, and the display doesn’t show them. A second layout now starts from the first one instead of empty.
+- **New screen size:** calibrating a display refits its pages and shows them at once, without publishing. Pages rearrange to keep as many widgets as they can, and the Overview says when some need a place.
 - **Discover:** Install now opens right there, so you can keep browsing. Clicking anywhere beside an extension’s widgets opens its page.
+- **Test an address:** Test now checks that the service itself answers, such as Home Assistant or Immich, and says what is wrong when it doesn’t. Other extensions do this once they are updated.
 - **Duet clock:** a 4×2 size, with the two dials side by side.
 - **Photos widget:** turn on **Widget label** to show the widget’s label on the photo.
 - **For extension developers:** a widget can pass its settings to its extension, for a list that is filtered or sorted as the widget asks. An extension can have 24 widgets, a longer secret, such as a long access token, and an API key that can be left out. What a tap changes in a list now shows at once, instead of up to 10 seconds later.

@@ -108,7 +108,7 @@ export function unplacedSpots(configuration: V1Configuration, parking: ParkedPos
   const spots = parkingSpots(configuration, page.id, orientation, widgets.map(widget => unplacedSize(catalog, parking, orientation, widget)))
   return new Map<string, Point>(widgets.map((widget, index) => {
     const parked = parking.find(item => item.orientation === orientation && item.instanceId === widget.id)
-    return [widget.id, parked ? { x: parked.x, y: parked.y } : spots[index]!]
+    return [widget.id, parked?.x !== undefined && parked.y !== undefined ? { x: parked.x, y: parked.y } : spots[index]!]
   }))
 }
 

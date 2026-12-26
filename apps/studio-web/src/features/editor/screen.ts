@@ -1,8 +1,7 @@
-import { generateGrid, pageZoomAvailable, remapPages, withProfile, type DisplayZoom, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
+import { generateGrid, leftOutWidgets, pageZoomAvailable, remapPages, switchedProfile, withProfile, type DisplayZoom, type GridProfile, type LeftOut, type Orientation, type V1Configuration } from "@haku/contracts"
 
 // Changing a display's screen size or zoom (ADR-028). The grid is generated from the size and zoom; placements move
-// with the grid and keep their footprint, and only widgets with no room left stay on their page unplaced, so the editor
-// asks for them before publishing. Calibrating the display does the same on the server.
+// with the grid and keep their footprint, and only widgets with no room left go to the work board. Calibrating the display does the same on the server.
 
 export type ScreenPreset = { id: string; label: string; widthCssPx: number; heightCssPx: number }
 
@@ -32,8 +31,8 @@ export function presetFor(screen: Screen | undefined) {
 
 export type ScreenChange = {
   configuration: V1Configuration
-  /** Placements moved to Unplaced, per orientation. */
-  unplaced: Partial<Record<Orientation, number>>
+  /** Widgets with no room left, per orientation. */
+  leftOut: LeftOut[]
   /** The new grid for each enabled orientation. */
   grids: Partial<Record<Orientation, GridProfile>>
 }
@@ -59,15 +58,14 @@ export function changeScreen(configuration: V1Configuration, screen: Screen, zoo
     const { zoom: _, ...rest } = page
     return rest
   })
-  const { configuration: next, unplaced } = remapPages(configuration, { ...configuration, profiles, pages })
-  return { configuration: next, unplaced, grids }
+  return { ...remapPages(configuration, { ...configuration, profiles, pages }), grids }
 }
 
-/** "2 widgets move to Unplaced" for the confirmation, or null when every widget keeps its place. */
-export function unplacedSummary(unplaced: ScreenChange["unplaced"]) {
-  const total = (unplaced.landscape ?? 0) + (unplaced.portrait ?? 0)
+/** "2 widgets no longer fit" for the confirmation, or null when every widget keeps its place. */
+export function unplacedSummary(leftOut: readonly LeftOut[]) {
+  const total = leftOutWidgets(leftOut)
   if (!total) return null
-  return `${total} ${total === 1 ? "placement moves" : "placements move"} to Unplaced`
+  return `${total} ${total === 1 ? "widget no longer fits" : "widgets no longer fit"}`
 }
 
 /**
@@ -92,29 +90,34 @@ export function firstScreen(configuration: V1Configuration, screen: Screen): V1C
 export const needsScreen = (configuration: V1Configuration) => !configuration.profiles.landscape && !configuration.profiles.portrait
 
 /**
- * Whether the server's newer draft is this one recalibrated (ADR-028): one orientation has a new grid and nothing
- * else changed. Returns that orientation and how many widgets the new grid unplaced, or null for any other change.
+ * Whether the server's newer draft is this one recalibrated (ADR-028): one orientation has a new grid, or the display
+ * switched to its other shape, and nothing else changed. Returns that orientation, how many widgets no longer fit, and
+ * the same refit for unsaved edits; or null for any other change.
  */
 export function recalibration(base: V1Configuration, next: V1Configuration, same: (a: V1Configuration, b: V1Configuration) => boolean) {
   for (const orientation of ["landscape", "portrait"] as const) {
     const profile = next.profiles[orientation]
     if (!profile || JSON.stringify(profile) === JSON.stringify(base.profiles[orientation])) continue
-    const applied = withProfile(base, orientation, profile)
-    if (same(applied.configuration, next)) return { orientation, profile, unplaced: applied.unplaced }
+    for (const refit of [withProfile, switchedProfile]) {
+      const applied = refit(base, orientation, profile)
+      if (same(applied.configuration, next)) {
+        return { orientation, profile, unplaced: leftOutWidgets(applied.leftOut), refit: (edited: V1Configuration) => refit(edited, orientation, profile) }
+      }
+    }
   }
   return null
 }
 
 /**
  * A display's layout for one orientation (doc: re-pair alternate layouts). Adding one generates its grid from the
- * display's screen turned to that shape, and gives every page an empty layout; removing one drops the grid and every
+ * display's screen turned to that shape, and starts every page's layout from its other one; removing one drops the grid and every
  * page's placements in it. The widgets stay on their pages. Removing the default makes the other one the default.
  */
-export function addOrientation(configuration: V1Configuration, orientation: Orientation): V1Configuration | null {
+export function addOrientation(configuration: V1Configuration, orientation: Orientation) {
   const other = configuration.profiles[orientation === "landscape" ? "portrait" : "landscape"]
   if (!other || configuration.profiles[orientation]) return null
   const grid = generateGrid(orientScreen(other, orientation), other.zoom ?? 100)
-  return grid ? withProfile(configuration, orientation, grid).configuration : null
+  return grid ? withProfile(configuration, orientation, grid) : null
 }
 
 export function removeOrientation(configuration: V1Configuration, orientation: Orientation): V1Configuration | null {

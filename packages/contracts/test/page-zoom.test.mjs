@@ -32,7 +32,7 @@ test('setting a page zoom moves its placements onto the new grid and leaves othe
   assert.deepEqual([grid.cols, grid.rows], [5, 3])
   // 10 × 6 → 5 × 3: the widget at column 9 moves in from the edge, or is unplaced where no room is left.
   for (const placement of page.layouts.landscape.placements) assert.ok(placement.col + placement.cols <= 5 && placement.row + placement.rows <= 3)
-  assert.equal(page.layouts.landscape.placements.length + (result.unplaced.landscape ?? 0), 2)
+  assert.equal(page.layouts.landscape.placements.length + result.leftOut.length, 2)
   assert.deepEqual(result.configuration.pages[1], configuration().pages[1])
   const back = setPageZoom(result.configuration, 'p', 100)
   assert.equal(back.configuration.pages[0].zoom, undefined, "the display's own zoom clears the page's")

@@ -166,7 +166,7 @@ function useNearView(ref: RefObject<HTMLElement | null>) {
 /**
  * Add widgets (Haku Flows E1): browse installed widgets by integration or by category, search them, pick several at once and add them
  * together. Each widget shows every size it offers, its default first; a widget is added at the size picked. New
- * widgets go on the target page where they fit; any that don't fit land in Unplaced.
+ * widgets go on the target page where they fit; any that don't fit land on the work board.
  */
 export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
   open: boolean

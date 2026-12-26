@@ -6,7 +6,7 @@ export { compareVersions, isNewerVersion } from './versions.ts'
 export { fieldIssues } from './messages.ts'
 export type { FieldIssue } from './messages.ts'
 
-export { builtInCoverId, isBuiltInCover, withBuiltInCovers, withoutBuiltInCovers, withoutRemovedWidgets, v1BackgroundSchema, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1ImageBlurSigma, v1ConfigurationSchema, v1DraftParkingSchema, v1InputEntriesSchema, v1PublicationIssues, v1ShaderPresets } from './v1-publication.ts'
+export { builtInCoverId, isBuiltInCover, withBuiltInCovers, withoutBuiltInCovers, withoutRemovedWidgets, withoutWorkBoard, workBoardWidgets, v1BackgroundSchema, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1ImageBlurSigma, v1ConfigurationSchema, v1DraftParkingSchema, v1InputEntriesSchema, v1PublicationIssues, v1ShaderPresets } from './v1-publication.ts'
 export type { V1Background, V1Binding, V1Configuration, V1DraftParking, V1InputEntries } from './v1-publication.ts'
 export {
   providerArgumentsSchema, providerBatchSize, providerCapabilityNameSchema, providerCapabilitySchema, providerFrameBytes, providerFrameSchema,
@@ -85,8 +85,9 @@ export type { RuntimeOAuth, V1ExtensionRuntime, V1RuntimeWidening } from './v1-e
 export {
   availableZooms, generateGrid, gridCellLimits, gridFits, gridGapCssPx, gridMetrics, gridPaddingCssPx, gridPitch, gridRect, isGeneratedGrid, referencePitchCssPx,
 } from './grid-geometry.ts'
-export { remapPlacements, switchedProfile, withProfile } from './recalibration.ts'
+export { calibratedConfiguration, leftOutWidgets, refitParking, remapPlacements, switchedProfile, withProfile } from './recalibration.ts'
 export { pageProfile, pageZoomAvailable, remapPages, setPageZoom } from './page-grid.ts'
+export type { LeftOut } from './page-grid.ts'
 export {
   v1ExtensionActivationSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema, v1ReleaseNoteSchema, v1ExtensionUpdateCheckSchema, v1ExtensionTestBuildCheckSchema, v1ExtensionDeveloperModeSchema, v1ExtensionUpdateStateSchema, v1ExtensionUpdateWaitingSchema, v1ExtensionUpdatePolicySchema, v1ExtensionHouseholdPolicySchema,
   v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1ExtensionSummarySchema, v1GitHubAccountSchema, v1GitHubDeviceFlowSchema, v1GitHubDeviceStatusSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1ExtensionRemovalSchema, v1ExtensionUpdateImpactSchema,

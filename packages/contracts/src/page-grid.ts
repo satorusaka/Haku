@@ -30,12 +30,15 @@ export function pageZoomAvailable(configuration: Pick<V1Configuration, 'profiles
   })
 }
 
+/** A widget a refit had no room for in one orientation, at the size it had there. */
+export type LeftOut = { instanceId: string; orientation: Orientation; cols: number; rows: number }
+
 /**
  * Moves each page's placements onto its grid in `next` from its grid in `before`, as a screen or zoom change makes them.
- * Placements keep their footprint; only a widget with no room left is unplaced. Returns the count per orientation.
+ * Placements keep their footprint; only widgets with no room left are left out, and returned.
  */
 export function remapPages(before: Pick<V1Configuration, 'profiles' | 'pages'>, next: V1Configuration) {
-  const unplaced: Partial<Record<Orientation, number>> = {}
+  const leftOut: LeftOut[] = []
   const previous = new Map(before.pages.map(page => [page.id, page]))
   const pages = next.pages.map(page => {
     const layouts: Page['layouts'] = { ...page.layouts }
@@ -46,12 +49,12 @@ export function remapPages(before: Pick<V1Configuration, 'profiles' | 'pages'>, 
       const to = pageProfile(next, page, orientation)
       if (!layout || !to || (from && from.cols === to.cols && from.rows === to.rows)) continue
       const result = remapPlacements(layout.placements, from, to)
-      if (result.unplaced.length) unplaced[orientation] = (unplaced[orientation] ?? 0) + result.unplaced.length
+      leftOut.push(...result.unplaced.map(({ instanceId, cols, rows }) => ({ instanceId, orientation, cols, rows })))
       layouts[orientation] = { ...layout, placements: result.placements }
     }
     return { ...page, layouts }
   })
-  return { configuration: { ...next, pages }, unplaced }
+  return { configuration: { ...next, pages }, leftOut }
 }
 
 /**

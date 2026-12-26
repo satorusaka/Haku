@@ -441,7 +441,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
         : state.ruleActive && rotationShown && !onSettings ? 'rotation' : mismatch && !(page && !state.ready) && !banners ? 'mismatch' : 'connection'}>{notice}</div>}
       <DisplayToolbar toolbar={toolbar} live={live} position={position} pages={order} onSettings={onSettings}
         onMove={step => move(step)} onHome={goHome} onOpenSettings={() => setOnSettings(true)} />
-      {calibrating && <Calibration profiles={config?.profiles ?? {}} bounds={bounds}
+      {calibrating && <Calibration configuration={config ?? undefined} bounds={bounds}
         onClose={() => setCalibrating(false)} />}
       {config && profile && <CoverLayer id={pill ? undefined : coverEvent?.id} motion={coverMotion}
         cover={coverEvent && !pill ? <EventCover event={coverEvent} configuration={config} packages={versions} registry={registry} frames={frames}

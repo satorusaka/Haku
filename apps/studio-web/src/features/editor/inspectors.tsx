@@ -22,7 +22,7 @@ import { orientationLabel, type DraftWidget, type EditorPage } from "./model"
 import { findPlacement } from "./placement"
 import { widgetName } from "./widget-inspector"
 import { isLight, pageBackgroundOf, type WidgetCatalog } from "./catalog"
-import { LayoutsControl, PageZoomControl, ScreenControls } from "./screen-inspector"
+import { LayoutsControl, PageZoomControl, ScreenControls, type ChangeScreen } from "./screen-inspector"
 import { InspectorCard, inspectorList, PageCards } from "./page-cards"
 import type { Screen } from "./screen"
 
@@ -108,7 +108,7 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
   onRevealPage: (id: string) => void
   readOnly?: boolean
   reportedScreen?: Screen | null
-  onChangeConfiguration?: (configuration: V1Configuration) => void
+  onChangeConfiguration?: ChangeScreen
   /** The display's look, such as "Dark · Solid", and how to open its settings. */
   displaySettings?: DisplaySettingsEntry
   preview?: PreviewStyle
@@ -149,7 +149,7 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
   page: EditorPage
   /** For the page's zoom, which moves its placements onto a new grid. */
   configuration?: V1Configuration
-  onChangeConfiguration?: (configuration: V1Configuration) => void
+  onChangeConfiguration?: ChangeScreen
   index: number
   profile?: GridProfile
   orientation: Orientation
