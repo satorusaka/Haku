@@ -1,6 +1,6 @@
 # ADR-010 · MVP backend, deployment, and display transport
 
-**Status:** Accepted
+**Status:** Accepted. [ADR-043](ADR-043-home-network-mode.md) (proposed) adds plain HTTP on a home network when no address is set.
 
 ## Context
 

@@ -43,6 +43,7 @@
 | [ADR-040 · Household time zone, formats and units](ADR-040-household-formats.md) | Proposed on 12 December 2026. Amends ADR-023 (Clock's hour cycle), ADR-027 (household location) and ADR-030 (runtime settings). |
 | [ADR-041 · Sandboxed extension code](ADR-041-sandboxed-extension-code.md) | Accepted on 14 December 2026. Implemented 15 December 2026; amended 22 December 2026 (one runner per runtime connection). Lets an extension ship a sandboxed runtime module; amends ADR-016. Amended on 15 December 2026 (HTTP JSON connector retired, HAK-235). |
 | [ADR-042 · One public widget contract for SDK v3](ADR-042-widget-sdk-v3.md) | Accepted on 14 December 2026. Format 3 only: supersedes ADR-031's package and primitive definitions for v3 and amends ADR-012, 016, 023, 030, 032, 033, 035 and 038. |
+| [ADR-043 · Plain HTTP on a home network](ADR-043-home-network-mode.md) | Proposed on 27 December 2026. Amends ADR-010: with no address set, Haku runs over plain HTTP on private addresses only. |
 
 **Proposed** awaits a decision. **Accepted** records a decision approved by the project owner. **Superseded** remains as history and links to its replacement. **Rejected** records a considered decision that was declined.
 
