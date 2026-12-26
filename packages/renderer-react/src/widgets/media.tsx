@@ -1,13 +1,13 @@
 // Media's pieces on (HAK-312), drawn as v2's: a title that loops when it is too long (HAK-342), the track position with its
 // times and a scrub, and the tile painted from the album artwork.
-import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { conditionMatches, type WidgetLayout, type WidgetNode } from '@haku/contracts/widgets'
 import { artworkTone, clampBackground } from '../display/style.ts'
 import { useImageColor } from '../display/image-color.ts'
 import { read, type Scope, type WidgetIntent, type WidgetResource } from './model.ts'
 import { marqueeCycle, marqueeFade, marqueeGap, marqueeKeyframes, marqueeOverflows, marqueePause, marqueeTravelTime, type MarqueeTrip } from './marquee-math.ts'
 import { useMotionHost } from './motion.tsx'
-import { useTitlesHeld } from './still.tsx'
+import { useScrollingHeld, useTitlesHeld } from './still.tsx'
 import { layoutRect, screenScale } from './measure.ts'
 
 /**
@@ -18,6 +18,7 @@ export class MarqueeGroup {
   private lines = new Map<object, MarqueeTrip>()
   private listeners = new Set<() => void>()
   private queued = false
+  private held = false
   /** The cycle's length in seconds; 0 while nothing moves. */
   cycle = 0
   /** The shared pause at the start of each cycle, in seconds. */
@@ -33,10 +34,19 @@ export class MarqueeGroup {
     this.queued = true
     queueMicrotask(() => {
       this.queued = false
-      ;({ cycle: this.cycle, pause: this.pause } = marqueeCycle(this.lines.values()))
-      this.origin = timelineNow()
-      for (const listener of this.listeners) listener()
+      this.restart()
     })
+  }
+  /** While held, everything stands at its start; letting go starts the cycle from its pause. */
+  hold(held: boolean) {
+    if (held === this.held) return
+    this.held = held
+    this.restart()
+  }
+  private restart() {
+    ;({ cycle: this.cycle, pause: this.pause } = marqueeCycle(this.held ? [] : this.lines.values()))
+    this.origin = timelineNow()
+    for (const listener of this.listeners) listener()
   }
   /** Milliseconds until the current cycle ends, or 0 while the cycle is still in its pause or nothing moves. */
   untilPause() {
@@ -54,8 +64,12 @@ const timelineNow = () => {
   return typeof now === 'number' ? now : performance.now()
 }
 const MarqueeContext = createContext<MarqueeGroup | undefined>(undefined)
-/** Give every marquee under it one shared cycle: one per tile. */
-export const MarqueeProvider = MarqueeContext.Provider
+/** Give every marquee under it one shared cycle: one per tile. It stands at its start while its page isn't shown. */
+export function MarqueeProvider({ group, children }: { group: MarqueeGroup; children: ReactNode }) {
+  const held = useScrollingHeld()
+  useLayoutEffect(() => group.hold(held), [group, held])
+  return <MarqueeContext.Provider value={group}>{children}</MarqueeContext.Provider>
+}
 export const useMarqueeGroup = () => useContext(MarqueeContext)
 
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)'

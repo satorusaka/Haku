@@ -51,14 +51,19 @@ export function ScrollingList({ node, rows, path, leading, empty, entry }: Props
   const signature = JSON.stringify(fresh.map(({ row }) => row.$item ?? null))
   const [held, setHeld] = useState({ rows: fresh, signature })
   const { rows: standing, now } = heldRows(held.rows, fresh, pins)
-  const waiting = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => {
-    clearTimeout(waiting.current)
     if (held.signature === signature) return
     const next = { rows: fresh, signature }
-    const wait = trip && !now ? group.untilPause() : 0
-    if (wait > 0) waiting.current = setTimeout(() => setHeld(next), wait); else setHeld(next)
-    return () => clearTimeout(waiting.current)
+    let waiting: ReturnType<typeof setTimeout> | undefined
+    const take = () => {
+      clearTimeout(waiting)
+      const wait = trip && !now ? group.untilPause() : 0
+      if (wait > 0) waiting = setTimeout(take, wait); else setHeld(next)
+    }
+    // A cycle that starts over, or stops because the page has gone, puts the list at the top early.
+    const stop = group.subscribe(take)
+    take()
+    return () => { stop(); clearTimeout(waiting) }
   }, [signature, held.signature, now, trip, group])
   const shown = held.signature === signature ? fresh : standing
   const pinned = shown.filter(pins.pinned).length
