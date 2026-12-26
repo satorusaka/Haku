@@ -18,7 +18,9 @@ const name = (ref: Parameters<typeof text>[0], size: number, weight = 550) => te
 const small = (r: Scale) => ({ size: r(14), weight: 550, numerals: 'proportional' }) as const
 
 /** An event as a block: its name, and with room when it starts and where. Its height shows when it ends. */
-const block = (r: Scale, tall: boolean) => (item: Item) => modify(row({ align: 'stretch', justify: 'start', gap: r(8) }, strip(item.color!, keep),
+const block = (r: Scale, tall: boolean) => (item: Item) => modify(row({ align: 'stretch', justify: 'start', gap: r(8) },
+  // A short event keeps its whole height for the name, so only the strip is set in from the top and bottom.
+  tall ? strip(item.color!, keep) : modify(strip(item.color!, keep), padding({ horizontal: 0, vertical: r(4) })),
   column({ align: 'stretch', justify: tall ? 'start' : 'center', gap: r(2), fill: true },
     { ...text(item.title!, 'title', { size: r(tall ? 15 : 12), weight: 550, lines: 1, numerals: 'proportional', ...(tall ? {} : { leading: 'tight' as const }) }), accent: true },
     ...(tall ? [row({ justify: 'start', gap: r(6) },
