@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import {
   extensionDigestSchema, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema,
-  extensionVersionSchema, hakuVersionSchema, v1ExtensionManifestSchema,
+  extensionPartsMax, extensionVersionSchema, hakuVersionSchema, v1ExtensionManifestSchema,
 } from './v1-extensions.ts'
 import { v2CapabilityDefinitionSchema } from './v2-capabilities.ts'
 import { v1StoredPackageSchema } from './v1-runtime.ts'
@@ -74,9 +74,9 @@ const releaseContents = z.object({
     key: z.string().min(1).max(128), title: extensionLabelSchema, release: z.string().min(1).max(64),
     /** A widget format 1 package (HAK-330). */
     package: v1StoredPackageSchema,
-  })).max(8),
+  })).max(extensionPartsMax),
   /** The capabilities this release defines (ADR-031), so Studio draws its widgets' previews before it is installed. */
-  capabilities: z.array(v2CapabilityDefinitionSchema).max(8).default([]),
+  capabilities: z.array(v2CapabilityDefinitionSchema).max(extensionPartsMax).default([]),
 })
 
 /** The release Discover shows for a repository that isn't installed (HAK-594). It can't be installed from: it carries no pin. */

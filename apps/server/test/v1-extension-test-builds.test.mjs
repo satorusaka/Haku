@@ -54,6 +54,19 @@ test('a check shows what the file holds and stores nothing', options, async t =>
   }
 })
 
+test('installs as many widgets and capabilities as an extension may have', options, async t => {
+  const { check, upload, developer } = await server(t)
+  await developer()
+  const numbers = Array.from({ length: 24 }, (_, index) => index + 1)
+  const most = release({
+    widgets: numbers.map(number => ({ ...widget(), key: `example.buses.board${number}` })),
+    capabilities: numbers.map(number => number === 1 ? arrivals() : { ...arrivals(), name: `example.buses.more${number}.v1` }),
+  })
+  const found = await check(most)
+  assert.deepEqual([found.widgets.length, found.capabilities.length], [24, 24])
+  await upload(most)
+})
+
 test('a test build changes freely under one version, until that version is published over it', options, async t => {
   const { github, check, upload, developer, list, call, takePublished, rows } = await server(t)
   await developer()
