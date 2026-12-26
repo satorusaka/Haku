@@ -150,8 +150,8 @@ export function createIntegrationLifecycle(
   /** Times a connection stopped by itself and was started again, since the server started (HAK-516). */
   const restarts = new Map<string, number>()
   const omittedResources = new Map<string, number>()
-  /** Why each extension's API key was refused, in the extension's words (HAK-540). Kept until its next session. */
-  const keyProblems = new Map<string, string>()
+  /** Why each connection last broke, in the extension's words, kept while it tries again (HAK-540). */
+  const problems = new Map<string, string>()
   /** Why each connection's module last stopped and what it had logged, until it runs again (HAK-619). */
   const stopped = new Map<string, Pick<RuntimeStatus, 'logs'> & { problem: string | null }>()
   /** When each connection's accounts last had their password refused (HAK-557), kept across its sessions. */
@@ -255,7 +255,7 @@ export function createIntegrationLifecycle(
       stopped.delete(id)
       restarts.delete(id)
       omittedResources.delete(id)
-      keyProblems.delete(id)
+      problems.delete(id)
       changed(id)
       wake(id)
     }
@@ -285,7 +285,7 @@ export function createIntegrationLifecycle(
     const onRejected = (count: number) => { rejected.set(id, Math.min((rejected.get(id) ?? 0) + count, Number.MAX_SAFE_INTEGER)) }
     let reachedBaseline = false
     let status: Status
-    keyProblems.delete(id)
+    let problem: string | undefined
     const pending: Connected['pending'] = new Map()
     try {
       const onUpdate = async (update: ProviderEvent, sessionSignal: AbortSignal) => {
@@ -351,15 +351,16 @@ export function createIntegrationLifecycle(
       const outcome = await session.closed
       signal.removeEventListener('abort', session.close)
       status = outcome === 'invalidCredentials' || outcome === 'incompatible' ? outcome : 'offline'
-      const problem = status === 'invalidCredentials' ? session.problem?.() : undefined
-      if (problem) keyProblems.set(id, problem)
+      problem = session.problem?.()
       if (session.status && !signal.aborted) {
         const { logs } = await session.status()
-        if (!signal.aborted) stopped.set(id, { problem: session.problem?.() ?? null, logs })
+        if (!signal.aborted) stopped.set(id, { problem: problem ?? null, logs })
       }
     } catch (error) {
       status = failure(error)
     } finally {
+      if (problem) problems.set(id, problem)
+      else problems.delete(id)
       if (connected.get(id)?.generation === generation) connected.delete(id)
       for (const finish of pending.values()) finish('unknown')
       observations.setConnected(id, generation, false)
@@ -991,9 +992,9 @@ export function createIntegrationLifecycle(
     restarts(id: string) {
       return restarts.get(id) ?? 0
     },
-    /** The reason a connection with refused credentials gives, when its extension has one. */
-    keyProblem(integration: { id: string; status: string }) {
-      return integration.status === 'invalidCredentials' ? keyProblems.get(integration.id) : undefined
+    /** The reason a broken connection gives, when its extension has one. */
+    problem({ id, status }: { id: string; status: string }) {
+      return status === 'offline' || status === 'invalidCredentials' || status === 'incompatible' ? problems.get(id) : undefined
     },
     resourcesOmitted(id: string) {
       return omittedResources.get(id)

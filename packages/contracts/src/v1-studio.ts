@@ -105,7 +105,7 @@ export const v1IntegrationSchema = z.object({
   rejectedReports: z.int().nonnegative().optional(),
   /** Resources left out to stay within the resource limit. */
   resourcesOmitted: z.int().nonnegative().optional(),
-  /** With `invalidCredentials`: the extension's reason, such as a permission its API key is missing (HAK-540). */
+  /** While the connection is broken: the extension's reason, such as a service that is busy or a permission its API key is missing. */
   problem: z.string().max(500).optional(),
 })
 export const v1IntegrationPageSchema = page(v1IntegrationSchema)

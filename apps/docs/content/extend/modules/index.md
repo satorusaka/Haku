@@ -79,7 +79,7 @@ Variables outside the handlers last until the module stops, so use `ctx.store` f
 
 ## Errors
 
-Throw when the service is down or answers nonsense. Haku logs the message, keeps the last values until they go stale, and tries again. After five failed refreshes in a row the connection shows as offline.
+Throw when the service is down or answers nonsense. Haku logs the message, keeps the last values until they go stale, and tries again. After five failed refreshes in a row the connection shows as offline. Its page then shows your message under “Couldn’t reach”, so write one sentence the Owner can act on.
 
 A report that doesn't match its capability is left out, and the log says why.
 

@@ -115,7 +115,7 @@ export function registerIntegrationRoutes(
     const owner = await requireOwner(pool, request)
     const page = readPage(`integrations:${owner.id}`, request)
     const items = await listIntegrations(pool, page.after, page.count)
-    return pageOf(page, items.map(item => ({ ...item, rejectedReports: lifecycle.rejectedReports(item.id), problem: lifecycle.keyProblem(item) })))
+    return pageOf(page, items.map(item => ({ ...item, rejectedReports: lifecycle.rejectedReports(item.id), problem: lifecycle.problem(item) })))
   })
 
   app.post('/api/v1/integrations', { bodyLimit: 32768 }, async (request, reply) => {
@@ -131,7 +131,7 @@ export function registerIntegrationRoutes(
     const integration = await readIntegration(pool, integrationId)
     return {
       ...integration,
-      problem: lifecycle.keyProblem(integration),
+      problem: lifecycle.problem(integration),
       rejectedReports: lifecycle.rejectedReports(integrationId),
       resourcesOmitted: lifecycle.resourcesOmitted(integrationId),
     }

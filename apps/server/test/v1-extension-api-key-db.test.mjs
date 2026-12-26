@@ -135,9 +135,9 @@ test('an API key is checked on connecting and on replacing, and waits for the Ow
   down = true
   keys.set('good-key-three', true)
   await replace('good-key-three', 200)
-  await status('offline')
+  assert.match((await status('offline')).problem, /answered 503/, 'and the page says why it can’t be reached')
   down = false
-  await status('ready')
+  assert.equal((await status('ready')).problem, undefined)
 
   const logs = JSON.stringify((await owner('GET', `/integrations/${id}/runtime`)).logs ?? [])
   for (const key of [...keys.keys(), 'good-key-one', 'unknown-key']) assert.ok(!answers.join().includes(key) && !logs.includes(key), `${key} never comes back`)

@@ -551,6 +551,20 @@ test('a module that stops while starting gives the Owner its own reason (HAK-363
   assert.equal(moduleProblem(undefined), undefined)
 })
 
+test('a module that keeps failing gives the last error as its reason once the connection goes offline (HAK-732)', async () => {
+  const code = `let reads = 0
+  globalThis.__module = {
+    catalog: async () => [{ key: 'one', label: 'One', capabilities: ['sensor.number.v1'] }],
+    refresh: async () => { throw new Error('The service answered 503, time ' + ++reads + '.') },
+  }`
+  const registry = new Map([['down', { name: 'down', code, runtime: runtimeDeclarationSchema.parse({}), trustedCertificates: {} }]])
+  const session = await connectRuntimeModule({
+    integrationId: randomUUID(), generation: randomUUID(), endpoint: 'haku-runtime://down', capabilities: v2StandardCapabilities, context: { settings: {} },
+  }, async () => {}, { runtimeModules: registry, runtimeTesting: { refreshMs: 10 } })
+  assert.equal(await session.closed, 'offline')
+  assert.match(session.problem(), /^The service answered 503, time \d\.$/)
+})
+
 test('an unregistered module, or the runtime turned off, is refused before anything starts', async () => {
   const connect = options => connectRuntimeModule({ integrationId: randomUUID(), generation: randomUUID(), endpoint: 'haku-runtime://missing' },
     async () => {}, options)
