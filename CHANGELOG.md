@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+### What’s new
+
+- **Duet clock:** a 4×2 size, with the two dials side by side.
+
 ## 0.2.0
 
 Extensions have a new look, and show what an update brings before you install it.
