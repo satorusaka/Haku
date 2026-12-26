@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+### Fixes
+
+- **Editor:** a widget with nothing to choose from yet links to the page that sets up its integration.
+
 ## 0.2.0
 
 Extensions have a new look, and show what an update brings before you install it.

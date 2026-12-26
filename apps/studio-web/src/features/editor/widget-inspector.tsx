@@ -16,6 +16,7 @@ import { builtInIcons, fieldDeclaration, fieldValue, placedSettings, settingDefa
 import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
 import { ComplicationCatalogContext, controlInputs, defaultFootprint, footprintsFor, presentedInput, presetEntry, sizeChoicesFor, type CatalogEntry, type SizeChoice, type WidgetCatalog } from "./catalog"
+import { NoResources } from "./no-resources"
 import { presetSuggests } from "./preset-suggestion"
 import { startingResource } from "./starting-resources"
 import { NumberField, NumberFieldDecrement, NumberFieldGroup, NumberFieldIncrement, NumberFieldInput } from "@/components/ui/number-field"
@@ -227,7 +228,8 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
             ? (inputs.length > 1 ? `${resourcesLabel(capability)} · ${key}` : resourcesLabel(capability))
             : (inputs.length > 1 ? `Resource · ${key}` : "Resource")}</FieldLabel>
           {source}
-          <p className="text-sm" role="status">{names || "None yet"}</p>
+          {items.length ? <p className="text-sm" role="status">{names || "None yet"}</p>
+            : <NoResources capability={capability} extension={entry?.extension} />}
         </Field>
       }
       if (multiple) {
@@ -245,9 +247,7 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
             mixedUnits={list && mixedUnitsOf(capability, bound, resources)}
             placeholder={`Add a ${capabilityLabel(capability) ?? "resource"}`} suggested={presetSuggests(entry, widget, key, capability)}
             onChange={({ ids, entries }) => onEdit(withEntries(bindResource(widget, started, resources, key, ids.length ? ids : null, iconSettings), key, entries))} />
-          {!items.length && <p className="text-xs text-haku-secondary" role="note">
-            No enabled {capabilityLabel(capability) ?? "matching"} resources yet. Add an integration, or ask the Owner to enable one.
-          </p>}
+          {!items.length && <NoResources capability={capability} extension={entry?.extension} />}
         </Field>
       }
       return <Field key={key} className="items-stretch gap-1 wrap-anywhere">
@@ -259,9 +259,7 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
           placeholder={optional ? "None" : `Choose a ${capabilityLabel(capability) ?? "resource"}`}
           onChange={id => onEdit(bindResource(widget, started, resources, key, id, iconSettings))} />
         {suggestion(key) && <p className="text-xs text-haku-secondary" role="note">{suggestion(key)}</p>}
-        {!items.length && <p className="text-xs text-haku-secondary" role="note">
-          No enabled {capabilityLabel(capability) ?? "matching"} resources yet. Add an integration, or ask the Owner to enable one.
-        </p>}
+        {!items.length && <NoResources capability={capability} extension={entry?.extension} />}
       </Field>
     })}
       {readOnlyControl && <p className="flex items-center gap-2 text-xs text-haku-secondary" role="note">
@@ -343,6 +341,7 @@ function SlotsSection({ widget, slots, resources, onEdit }: {
             <FieldLabel id={labelId} className={fieldLabel}>{`${slotLabel(slot)} · ${key}`}</FieldLabel>
             <ResourcePicker labelId={labelId} items={items} bound={typeof bound === "string" ? bound : null}
               placeholder={input.optional ? "None" : `Choose a ${capabilityLabel(input.capability) ?? "resource"}`} onChange={id => bind(slot, key, id)} />
+            {!items.length && <NoResources capability={input.capability} />}
           </Field>
         })}
       </div>
