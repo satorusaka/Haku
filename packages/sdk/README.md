@@ -16,4 +16,4 @@ npx haku-sdk init my-extension
 
 starts a new extension, and `npx haku help` lists the commands.
 
-Start with [Make an extension](https://haku-docs.satorusaka.com/docs/extend/make-an-extension). The guide and the reference also come with the package, in `docs`.
+Start with [Make an extension](https://docs.hakudisplay.dev/docs/extend/make-an-extension). The guide and the reference also come with the package, in `docs`.

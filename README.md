@@ -2,7 +2,7 @@
 
 An open-source, self-hosted platform for customizable smart displays and dashboards.
 
-**[Documentation](https://haku-docs.satorusaka.com)**
+**[Documentation](https://docs.hakudisplay.dev)**
 
 ## Install
 

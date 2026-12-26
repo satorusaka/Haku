@@ -31,7 +31,7 @@ The site looks like Studio: its colours, Geist, thin lines from edge to edge, an
 
 ## Host it
 
-The site is at [haku-docs.satorusaka.com](https://haku-docs.satorusaka.com).
+The site is at [docs.hakudisplay.dev](https://docs.hakudisplay.dev).
 
 [wrangler.jsonc](wrangler.jsonc) sets the site up as static files on Cloudflare Workers. In Cloudflare, import this repository as a Worker named `haku-docs`, with these build settings:
 

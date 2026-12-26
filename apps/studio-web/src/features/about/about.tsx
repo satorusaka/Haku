@@ -17,7 +17,7 @@ import { useAbout, useReleases } from "./data"
 
 const repository = "https://github.com/satorusaka/Haku"
 const links: { label: string; detail: string; icon: IconSvgElement; href: string }[] = [
-  { label: "Documentation", detail: "Set up, back up, update", icon: BookOpen01Icon, href: "https://haku-docs.satorusaka.com/docs/use" },
+  { label: "Documentation", detail: "Set up, back up, update", icon: BookOpen01Icon, href: "https://docs.hakudisplay.dev/docs/use" },
   { label: "Report a problem", detail: "Opens a GitHub issue", icon: Bug01Icon, href: `${repository}/issues/new` },
   { label: "Source code", detail: "satorusaka/Haku", icon: GithubIcon, href: repository },
   { label: "Licences", detail: "MIT, artwork and fonts", icon: LegalDocument01Icon, href: `${repository}/blob/main/THIRD_PARTY_NOTICES.md` },
