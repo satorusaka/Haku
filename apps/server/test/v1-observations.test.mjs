@@ -19,11 +19,11 @@ test('v1 observations are bounded by catalog identity, generation and receipt fr
   const read = (generation = 'a', id = resource) => observations.read(integration, generation, id, capability, true)
   observations.begin(integration, 'a')
   // record answers the resources whose reports it kept, for Studio's live values (doc 01, P-HAK-16).
-  assert.deepEqual([...observations.record(integration, 'a', [report({ value: 18 }, 1)])], [])
+  assert.deepEqual([...observations.record(integration, 'a', [report({ value: 18 }, 1)]).kept], [])
   assert.deepEqual(read(), unavailable)
   observations.setCatalog(integration, 'a', catalog)
-  assert.deepEqual([...observations.record(integration, 'a', [report({ value: 20 }, 3)])], [resource])
-  assert.deepEqual([...observations.record(integration, 'a', [report({ value: 19 }, 2)])], [])
+  assert.deepEqual([...observations.record(integration, 'a', [report({ value: 20 }, 3)]).kept], [resource])
+  assert.deepEqual([...observations.record(integration, 'a', [report({ value: 19 }, 2)]).kept], [])
   assert.deepEqual(read(), { availability: 'stale', value: { value: 20 }, receivedAt })
   observations.setConnected(integration, 'a', true)
   assert.deepEqual(read(), { availability: 'ready', value: { value: 20 }, receivedAt })
@@ -85,5 +85,30 @@ test('changing single resources leaves the reports of the others alone', () => {
   assert.equal(available('changed'), 'ready')
   assert.equal(available('changed', both[1]), 'unavailable', 'a capability it lost is forgotten')
   assert.equal(available('gone'), 'unavailable')
-  assert.deepEqual([...observations.record('house', 'a', [report('added', both[0]), report('gone', both[0])])], ['added-id'])
+  assert.deepEqual([...observations.record('house', 'a', [report('added', both[0]), report('gone', both[0])]).kept], ['added-id'])
+})
+
+test('record answers only the resources that now read differently', () => {
+  let now = 0
+  const observations = createObservationCache(() => now, () => new Date(Date.UTC(2026, 0, 1) + now))
+  const report = (key, value) => ({ key, capability: 'sensor.state.v1', value, availability: value ? 'ready' : 'unavailable', reportedAt: new Date(Date.UTC(2026, 0, 1) + now).toISOString() })
+  const record = (...reports) => [...observations.record('house', 'a', reports).changed]
+  observations.begin('house', 'a')
+  observations.setCatalog('house', 'a', ['door', 'lamp'].map(key => ({ id: key + '-id', key, capabilities: ['sensor.state.v1'] })))
+  observations.setConnected('house', 'a', true)
+  assert.deepEqual(record(report('door', { state: 'on', tags: ['a'] }), report('lamp', { state: 'on' })), ['door-id', 'lamp-id'])
+
+  now = 30_000
+  assert.deepEqual(record(report('door', { state: 'on', tags: ['a'] }), report('lamp', { state: 'off' })), ['lamp-id'])
+  // The unchanged report still counts as received: it is fresh for another minute.
+  assert.equal(observations.read('house', 'a', 'door-id', 'sensor.state.v1', true).receivedAt, '2026-01-01T00:00:30.000Z')
+  now = 80_000
+  assert.equal(observations.read('house', 'a', 'door-id', 'sensor.state.v1', true).availability, 'ready')
+
+  // The same value after it went stale is ready again, which Studio must hear.
+  now = 100_000
+  assert.equal(observations.read('house', 'a', 'door-id', 'sensor.state.v1', true).availability, 'stale')
+  assert.deepEqual(record(report('door', { state: 'on', tags: ['a'] })), ['door-id'])
+  assert.deepEqual(record(report('door', null)), ['door-id'])
+  assert.deepEqual(record(report('door', null)), [])
 })

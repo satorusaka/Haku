@@ -32,7 +32,7 @@
 .hw .hw-list[data-scroll] { flex:1 1 auto; overflow:hidden; }
 .hw-list[data-scroll] > .hw-entry { flex:none; }
 .hw-list-scroll { flex:1 1 0; min-height:0; overflow:hidden; }
-.hw-list[data-scroll="moving"] .hw-list-scroll {
+.hw-list:is([data-scroll="moving"], [data-scroll="held"]) .hw-list-scroll {
   -webkit-mask-image:linear-gradient(to bottom, #000 calc(100% - var(--hw-list-fade)), transparent);
   mask-image:linear-gradient(to bottom, #000 calc(100% - var(--hw-list-fade)), transparent); }
 .hw-list[data-scroll="moving"] .hw-list-edge { margin-block-start:calc(-1 * var(--hw-list-fade)); padding-block-start:var(--hw-list-fade);

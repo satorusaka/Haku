@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useReducer, useRef } from 'react'
 import { motionBudget, useMotionHost } from './motion.tsx'
+import { useStill } from './still.tsx'
 import type { SceneResolver } from './scene-geometry.ts'
 import { fixed, glideDuration, glideEnd, glideTarget, glideValue, retarget, type Glide } from './glide-math.ts'
 
@@ -16,6 +17,7 @@ import { fixed, glideDuration, glideEnd, glideTarget, glideValue, retarget, type
 /** Wrap a resolver so the numbers a mark reads glide between reported values. Returns the resolver to draw with. */
 export function useGlide(resolve: SceneResolver): SceneResolver {
   const { level, active, clock } = useMotionHost()
+  const still = useStill()
   const last = useRef(new Map<string, number>())
   const next = useRef(new Map<string, number>())
   const glides = useRef(new Map<string, Glide>())
@@ -31,8 +33,8 @@ export function useGlide(resolve: SceneResolver): SceneResolver {
     const value = resolve(ref)
     if (typeof value !== 'number' || !Number.isFinite(value) || fixed(ref)) return value
     next.current.set(ref, value)
-    // Low power or reduced motion switched on mid-glide lands the mark at once (HAK-256).
-    if (level !== 'full') { glides.current.delete(ref); return value }
+    // Low power, reduced motion or a preview going still mid-glide lands the mark at once (HAK-256, HAK-700).
+    if (level !== 'full' || still) { glides.current.delete(ref); return value }
     const running = glides.current.get(ref)
     const current = running ? glideValue(running, now) : last.current.get(ref)
     if (running && running.reported === value) return now >= glideEnd(running) ? value : current

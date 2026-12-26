@@ -1,8 +1,8 @@
 import { widgetFootprintCovers } from "@haku/contracts/widgets"
-import { ReactFlow, useReactFlow, useViewport, type Node, type NodeProps, type NodeChangeset, type OnNodeDrag, type Viewport } from "@xyflow/react"
+import { ReactFlow, useReactFlow, useViewportStore, useViewport, type Node, type NodeProps, type NodeChangeset, type OnNodeDrag, type Viewport } from "@xyflow/react"
 import { defaultDisplayStyle, DisplaySurface, PagePhotoContext, referenceCellPitch, useBackdropTone, squircleCornerBoost, supportsSquircleCorners, type DisplayStyle } from "@haku/renderer-react"
 import { gridPitch, gridRect, gridMetrics, pageProfile, type GridProfile, type Orientation, type V1Background, type V1Configuration } from "@haku/contracts"
-import { cloneElement, Fragment, memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
+import { cloneElement, createContext, Fragment, memo, useContext, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
 import type React from "react"
 import type { IconSvgElement } from "@hugeicons/react"
 import { Add01Icon, GridViewIcon, PencilEdit02Icon, ZoomInIcon, ZoomOutIcon, ZoomSquareIcon } from "@hugeicons/core-free-icons"
@@ -21,7 +21,8 @@ import { DisplayBezel } from "@/components/haku/display-bezel"
 import { defaultViewport, PAGE_BEZEL_SIZE, pageLabelSpace, pageOrigins, pageStyle, pageTop, pageTopInset, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
 import { findPlacement, findWidget, parkedFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
-import { showsBackground } from "@haku/renderer-react/widgets"
+import { showsBackground, StillWidgets } from "@haku/renderer-react/widgets"
+import { dotsTransform, WorkspaceDots } from "./workspace-dots"
 import { defaultFootprint, footprintsFor, fullPageWidgetOf, needsSetup, PageGrid, presentedInput, unplacedSize, unplacedSpots, useOwnResources, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import "./editor.css"
 
@@ -198,12 +199,40 @@ function PageName({ page, index, rename, editName, select }: { page: EditorPage;
   </div>
 }
 
+/** Sets the zoom on one part that keeps its screen size: see --editor-zoom in editor.css. */
+const zoomStyle = (zoom: number) => ({ "--editor-zoom": zoom }) as CSSProperties
+const useZoom = () => useViewportStore(state => state.transform[2])
+
+const SettledZoomContext = createContext(1)
+/**
+ * The zoom once it rests, for the widgets' rings. They are part of the pages' drawing, so in Safari a new stroke width at
+ * each step of a zoom would draw every page again; until it rests they scale with the pages (HAK-700).
+ */
+function SettledZoom({ children }: { children: ReactNode }) {
+  const zoom = useZoom()
+  const [settled, setSettled] = useState(zoom)
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(zoom), 300)
+    return () => clearTimeout(timer)
+  }, [zoom])
+  return <SettledZoomContext.Provider value={settled}>{children}</SettledZoomContext.Provider>
+}
+
+function PageLabel({ children }: { children: ReactNode }) {
+  return <div className="editor-page-label absolute inset-s-0 top-0 flex h-7 items-center gap-2" style={zoomStyle(useZoom())}>{children}</div>
+}
+
+/** A widget's selection, hover and attention rings, apart from its tile so a zoom restyles only them. */
+function WidgetRings() {
+  return <span aria-hidden className="editor-rings" style={zoomStyle(useContext(SettledZoomContext))} />
+}
+
 function PageFrame({ data }: NodeProps<PageNode>) {
   const { page, profile } = data
   const photo = useBackgroundPhoto(data.background, profile)
   return <NodeMenu label={`Actions for ${page.name}`} entries={data.menu} onOpen={data.select}
     trigger={<div className="relative" />}>
-    <div className="editor-page-label absolute inset-s-0 top-0 flex h-7 items-center gap-2">
+    <PageLabel>
       {data.rename ? <PageName page={page} index={data.index} rename={data.rename} editName={data.editName} select={data.select} />
         : <Button className="nodrag nopan h-7 min-w-0 justify-start px-0 font-normal hover:bg-transparent" variant="ghost" onClick={data.select}>
           {!page.cover && <span aria-hidden className="font-mono text-xs text-haku-secondary">{String(data.index + 1).padStart(2, "0")}</span>}
@@ -213,12 +242,12 @@ function PageFrame({ data }: NodeProps<PageNode>) {
       {/* A cover page (HAK-326) shows above the pages only while its event lasts. */}
       {page.cover && <LabelBadge>Cover</LabelBadge>}
       <div className="editor-page-actions nodrag nopan ms-auto">{data.actions}</div>
-    </div>
+    </PageLabel>
     <DisplayBezel size={PAGE_BEZEL_SIZE} selected={data.selected} style={{ marginInline: PAGE_BEZEL_SIZE, top: PAGE_BEZEL_SIZE }}>
       <DisplaySurface style={data.style}><PageGrid page={page} fullPage={data.fullPage} resources={data.resources} layout={undefined} profile={profile} background={data.background}
         imageUrl={backgroundImageUrl} photo={photo} blurInBrowser renderWidget={() => null}
         // Only the page being worked on runs its shader: one moving full-screen shader per page is too much at once.
-        backgroundPaused={!data.selected} /></DisplaySurface>
+        backgroundStill={!data.selected} /></DisplaySurface>
       {data.showGrid && <GridGuides profile={profile} />}
       {data.empty && <div className="pointer-events-none absolute inset-0 grid place-content-center gap-2 text-center text-white [text-shadow:0_1px_4px_#000]">
         <p className="text-2xl font-medium">Empty page</p>
@@ -234,6 +263,8 @@ type WidgetNode = Node<{
   widget: DraftWidget; rows: number; cols: number; entry?: CatalogEntry; resources: readonly BindableLight[]
   /** The page's grid: tiles draw at its real cell size, pitch and zoom (as the display does). */
   profile: GridProfile
+  /** On a page that isn't being worked on: nothing in the tile loops. */
+  still: boolean
   parked?: boolean; ghost?: boolean; dragging?: boolean
   /** Fills its page: clipped to the screen's rounded corners, not a tile's. */
   fullPage?: boolean
@@ -334,7 +365,7 @@ function ResizeHandle({ resize, offset, corner }: { resize: ResizeControl; offse
     if (commit) start.current = null
   }
 
-  return <button type="button" className="editor-resize nodrag nopan" aria-label="Resize widget"
+  return <button type="button" className="editor-resize nodrag nopan" aria-label="Resize widget" style={zoomStyle(zoom)}
     onPointerDown={event => {
       event.stopPropagation()
       event.currentTarget.setPointerCapture(event.pointerId)
@@ -394,7 +425,8 @@ function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<Widget
   return <NodeMenu label={`Actions for ${widgetName(data.widget, data.entry)}`} entries={data.ghost ? undefined : data.menu} onOpen={data.openMenu}
     trigger={<div className="editor-widget" data-full-page={data.fullPage || undefined} data-selected={showSelection} data-ghost={data.ghost} data-bare={bare || undefined} data-attention={data.attention && !data.ghost || undefined}
       style={{ "--editor-ring-offset": `${data.ringOffset ?? 4}px`, "--editor-widget-radius": `${corner.radius}px`, "--editor-corner-shape": corner.shape } as CSSProperties} />}>
-    <PagePhotoContext.Provider value={photo}><WidgetTile style={style} widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols} resources={own} profile={data.profile} /></PagePhotoContext.Provider>
+    <PagePhotoContext.Provider value={photo}><StillWidgets still={data.still}><WidgetTile style={style} widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols} resources={own} profile={data.profile} /></StillWidgets></PagePhotoContext.Provider>
+    <WidgetRings />
     {data.resize && showSelection && <ResizeHandle resize={data.resize} offset={data.ringOffset ?? 4} corner={corner} />}
     {data.parked && !data.ghost && <div aria-hidden className="editor-parked-outline" style={{ borderRadius: corner.radius + 13, cornerShape: corner.shape } as CSSProperties} />}
   </NodeMenu>
@@ -453,6 +485,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
 }) {
   const flow = useReactFlow<EditorNode>()
   const canvas = useRef<HTMLDivElement>(null)
+  const dots = useRef<HTMLDivElement>(null)
   const zoom = useCanvasZoom(chrome)
   const gestureViewport = useRef<Viewport | null>(null)
   const dragOrigin = useRef<{ pointer: Point; nodes: Map<string, Point> } | null>(null)
@@ -578,7 +611,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
           zIndex: 2, selected: !readOnly && selectedWidgets.includes(widget.id), draggable: !readOnly && !fullPage, selectable: !readOnly,
           data: { widget, rows: size.rows, cols: size.cols, profile: grid,
             entry, resources, parked: !placement, fullPage, dragging: Boolean(transient[widget.id]), attention: !readOnly && needsSetup(widget, entry, resources, presentedInput(page, widget, entry)),
-            menu: readOnly || !widgetMenu ? undefined : () => widgetMenu(widget.id), ringOffset: grid.gapCssPx / 2, style: styleFor(page),
+            menu: readOnly || !widgetMenu ? undefined : () => widgetMenu(widget.id), still: page.id !== selected, ringOffset: grid.gapCssPx / 2, style: styleFor(page),
             backdrop: placement || fullPage ? page.background ?? displayBackground : null,
             openMenu: () => { if (!selectedWidgets.includes(widget.id)) onSelectWidgets([widget.id]) } },
         }
@@ -705,12 +738,9 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
   }
 
   function styleViewport({ x, y, zoom }: Viewport) {
-    const style = canvas.current?.parentElement?.style
-    // The dots move with a plain property: a custom property here is inherited, so changing it on every pan made the
-    // browser restyle every page and widget on the canvas. The zoom, which the outlines read, changes far less often.
-    if (!style) return
-    style.backgroundPosition = `${x}px ${y}px`
-    if (style.getPropertyValue("--editor-zoom") !== String(zoom)) style.setProperty("--editor-zoom", String(zoom))
+    if (!dots.current) return
+    dots.current.style.transform = dotsTransform({ x, y, zoom })
+    dots.current.style.setProperty("--editor-zoom", String(zoom))
   }
 
   const menu: EditorMenuEntry[] = [
@@ -720,7 +750,8 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
   ]
   return <NodeMenu label="Canvas actions" entries={menu}
     trigger={<div ref={canvas} className="absolute inset-0 focus-visible:outline focus-visible:outline-ring" tabIndex={0} data-editor-canvas aria-label="Editor canvas" onPointerDownCapture={recordPointerDown} />}>
-    <ReactFlow key={orientation} nodes={nodes} edges={[]} nodeTypes={nodeTypes}
+    <WorkspaceDots ref={dots} />
+    <SettledZoom><ReactFlow key={orientation} nodes={nodes} edges={[]} nodeTypes={nodeTypes}
       defaultViewport={defaultViewport(chrome)} minZoom={0.15} maxZoom={2}
       onInit={instance => {
         styleViewport(instance.getViewport())
@@ -755,7 +786,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
       nodesConnectable={false} edgesFocusable={false} deleteKeyCode={null} disableKeyboardA11y
       // Dragging empty canvas pans; Shift-drag draws a selection box and Shift-click adds to the selection.
       panOnScroll panOnDrag zoomOnScroll={false} zoomActivationKeyCode={["Meta", "Control"]}
-      selectionKeyCode={readOnly ? null : "Shift"} multiSelectionKeyCode="Shift" onPaneClick={() => { onSelect(undefined); onSelectWidgets([]) }} proOptions={{ hideAttribution: true }} />
+      selectionKeyCode={readOnly ? null : "Shift"} multiSelectionKeyCode="Shift" onPaneClick={() => { onSelect(undefined); onSelectWidgets([]) }} proOptions={{ hideAttribution: true }} /></SettledZoom>
     {/* The floating tools keep the browser's own menu rather than the canvas's. */}
     <div className="contents" onContextMenu={event => event.stopPropagation()}>{toolbar}</div>
   </NodeMenu>

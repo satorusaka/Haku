@@ -1,0 +1,28 @@
+// Widgets that stand still: what never moves on its own while a page is only a small preview (HAK-700).
+import { createContext, useContext, type ReactNode } from 'react'
+
+const StillContext = createContext(false)
+/** Whether what is here stands still. */
+export const useStill = () => useContext(StillContext)
+
+const HeldTitlesContext = createContext(false)
+/** Whether long titles here hold their start: in a still preview, and in the rows of a scrolling list (HAK-347). */
+export const useTitlesHeld = () => useContext(HeldTitlesContext) || useStill()
+/** The rows of a scrolling list. Only their long titles hold still; numbers still flip and busy icons still turn. */
+export function HeldTitles({ children }: { children: ReactNode }) {
+  return <HeldTitlesContext.Provider value>{children}</HeldTitlesContext.Provider>
+}
+
+/**
+ * Widgets that stand still while `still`: long titles and scrolling lists hold their start, nothing turns, and a
+ * changed number shows at once. For previews where many pages show at once, since a browser redraws every tile that
+ * moves. Turning it on or off redraws only the parts that move, not the tiles.
+ */
+export function StillWidgets({ still, children }: { still: boolean; children: ReactNode }) {
+  return <StillContext.Provider value={still}>{children}</StillContext.Provider>
+}
+
+/** A part that turns for as long as it shows, and stands where it starts in a still preview. */
+export function Turning({ className, children, ...rest }: { className: string; children: ReactNode; 'data-indeterminate'?: boolean }) {
+  return <span className={className} data-still={useStill() || undefined} {...rest}>{children}</span>
+}

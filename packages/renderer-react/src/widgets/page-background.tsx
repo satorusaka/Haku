@@ -53,15 +53,17 @@ export function widgetBackground({ manifest, env, resources, settings, photo, re
 const themeCanvas = { dark: '#0b0c0e', light: '#f9fafb' }
 
 /** Draws a Full Page widget's background over its whole box, always opaque, in the surrounding display style. */
-export function WidgetBackgroundLayer({ background, paused }: {
+export function WidgetBackgroundLayer({ background, paused, still }: {
   background: WidgetBackground
   /** Holds a shader on its frame while the page moves or is off screen. */
   paused?: boolean
+  /** A picture of a shader while true, for previews (see DisplayBackground). */
+  still?: boolean
 }) {
   const style = useDisplayStyle()
   return <div className="hd-background" aria-hidden="true" data-widget-background={background.type}
     style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none', backgroundColor: themeCanvas[background.type === 'theme' ? style.appearance : 'dark'] }}>
-    {background.type === 'shader' ? <WidgetShader background={background} paused={paused} />
+    {background.type === 'shader' ? <WidgetShader background={background} paused={paused} still={still} />
       : background.type === 'photo' ? <PhotoLayers photo={background.photo} cut={style.lowPower} /> : null}
   </div>
 }
@@ -71,7 +73,7 @@ export function WidgetBackgroundLayer({ background, paused }: {
  * white text. A new palette (the next song) blends from the old one on the same canvas, so there is one WebGL context
  * and nothing flashes while a second one starts.
  */
-function WidgetShader({ background: { shader, image, seed }, paused }: { background: Extract<WidgetBackground, { type: 'shader' }>; paused?: boolean }) {
+function WidgetShader({ background: { shader, image, seed }, paused, still }: { background: Extract<WidgetBackground, { type: 'shader' }>; paused?: boolean; still?: boolean }) {
   const style = useDisplayStyle()
   const sampled = useImagePalette(image)
   // While the next artwork's palette is read (a song change), the previous one stays rather than flashing the key ramp.
@@ -84,7 +86,7 @@ function WidgetShader({ background: { shader, image, seed }, paused }: { backgro
   // The content on it draws in the dark theme, so the shader does too.
   const dark = useMemo(() => ({ ...style, appearance: 'dark' as const }), [style])
   return <StyleContext.Provider value={dark}>
-    <DisplayBackground background={{ type: 'shader', preset: shader.preset, colors: shown, speed: shader.speed ?? 1 }} screenCssPx={{ width: 0, height: 0 }} paused={paused} />
+    <DisplayBackground background={{ type: 'shader', preset: shader.preset, colors: shown, speed: shader.speed ?? 1 }} screenCssPx={{ width: 0, height: 0 }} paused={paused} still={still} />
   </StyleContext.Provider>
 }
 

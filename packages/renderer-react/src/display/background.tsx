@@ -25,7 +25,7 @@ export type BackgroundPhoto = {
  * way to load images it falls back to the canvas colour. A shader lies on a gradient of its colours, which shows on its
  * own without WebGL 2, so what is beneath never shows through.
  */
-export function DisplayBackground({ background, screenCssPx, imageUrl, photo, paused, blurInBrowser }: {
+export function DisplayBackground({ background, screenCssPx, imageUrl, photo, paused, still, blurInBrowser }: {
   background: V1Background | null | undefined
   /** The screen size, to choose an image rendition. */
   screenCssPx: ImageSize
@@ -34,6 +34,11 @@ export function DisplayBackground({ background, screenCssPx, imageUrl, photo, pa
   photo?: BackgroundPhoto
   /** Holds a shader on the frame it shows, for a page that is moving or off screen; it resumes from there. */
   paused?: boolean
+  /**
+   * For previews, where many pages show at once: `true` shows a picture of the shader instead of the shader, one for
+   * every page that has the same (HAK-700). `false` runs the shader, ready to become a picture.
+   */
+  still?: boolean
   /**
    * Blurs an image background with CSS instead of loading the server's blurred copy: for Studio, so a blur shows the
    * moment it changes. A display loads the copy, since a live blur over the whole screen is heavy on a Raspberry Pi.
@@ -47,7 +52,7 @@ export function DisplayBackground({ background, screenCssPx, imageUrl, photo, pa
     ? <PlayingPhotos photo={photo} dim={background.dim} />
     : photo ? <Picture kind="photos" src={photo.src} fit="fill" focus={photo.focus ?? { x: 0.5, y: 0.5 }} dim={background.dim} blur={background.blur} screenCssPx={screenCssPx} />
     : <KeyColorBackground dim={background.dim} />
-  return <ShaderLayer background={background} paused={paused} />
+  return <ShaderLayer background={background} paused={paused} still={still} />
 }
 
 /** How long a photo's fade can take before the one under it goes anyway: the CSS transition's 1.2 s and some room. */
@@ -168,16 +173,21 @@ function useReducedMotion() {
 // Paper Shaders load only on a display that shows one.
 const ShaderCanvas = lazy(() => import('./shader-canvas.tsx'))
 
-function ShaderLayer({ background, paused }: { background: ShaderBackground; paused?: boolean }) {
+const ShaderStill = lazy(() => import('./shader-still.tsx'))
+
+function ShaderLayer({ background, paused, still }: { background: ShaderBackground; paused?: boolean; still?: boolean }) {
   const style = useDisplayStyle()
   const reducedMotion = useReducedMotion()
   const colors = shaderColors(background, style.keyColor, style.appearance)
   // Always there: an animation that hasn't started, fails or loses its canvas still shows its colours, never what is behind.
   const gradient = <div className="hd-background" data-background="shader-gradient" style={{ position: 'absolute', inset: 0, backgroundImage: shaderFallback(colors) }} />
   if (!supportsWebGl2()) return gradient
+  const shader = {
+    background, colors, animates: shaderAnimates(background, style.lowPower, reducedMotion),
+    back: style.appearance === 'dark' ? '#050506' : '#f4f4f2', lowPower: style.lowPower,
+  }
   return <>{gradient}<ShaderBoundary><Suspense fallback={null}>
-    <ShaderCanvas background={background} colors={colors} animates={shaderAnimates(background, style.lowPower, reducedMotion)} paused={paused}
-      back={style.appearance === 'dark' ? '#050506' : '#f4f4f2'} lowPower={style.lowPower} />
+    {still === undefined ? <ShaderCanvas {...shader} paused={paused} /> : <ShaderStill {...shader} moving={!still} />}
   </Suspense></ShaderBoundary></>
 }
 

@@ -8,7 +8,8 @@ import { conditionMatches, type WidgetNode } from '@haku/contracts/widgets'
 import { read, type Scope } from './model.ts'
 import { listGap, listPause, listSpeed, marqueeFade, marqueeKeyframes, marqueeTravelTime } from './marquee-math.ts'
 import { heldRows, pinsOf } from './held-rows.ts'
-import { MarqueeGroup, MarqueeStill, useMarqueeGroup } from './media.tsx'
+import { MarqueeGroup, useMarqueeGroup } from './media.tsx'
+import { HeldTitles, useStill } from './still.tsx'
 import { layoutRect, screenScale } from './measure.ts'
 
 // How long a list's size must hold before it's measured again: longer than a value's roll (--hw-dur-base, 220 ms).
@@ -34,6 +35,8 @@ export function ScrollingList({ node, rows, path, leading, empty, entry }: Props
   const [own] = useState(() => new MarqueeGroup())
   const group = shared ?? own
   const [token] = useState(() => ({}))
+  // A still preview holds the list at its top, faded where it goes on.
+  const stands = useStill()
   // The trip in px (the unpinned rows and the gap) and the tile unit, or no trip while every row fits.
   const [trip, setTrip] = useState<{ travel: number; unit: number }>()
   const pins = {
@@ -92,7 +95,7 @@ export function ScrollingList({ node, rows, path, leading, empty, entry }: Props
   }, [group, drawnPins])
   useEffect(() => {
     const fading = edge.current, line = track.current
-    if (!trip || !fading || !line || typeof line.animate !== 'function') return
+    if (stands || !trip || !fading || !line || typeof line.animate !== 'function') return
     const time = marqueeTravelTime(trip.travel, trip.unit, listSpeed)
     let running: Animation[] = []
     const start = () => {
@@ -108,15 +111,15 @@ export function ScrollingList({ node, rows, path, leading, empty, entry }: Props
     group.set(token, { time, pause: listPause })
     start()
     return () => { stop(); group.set(token); for (const animation of running) animation.cancel() }
-  }, [trip, group, token])
-  const moving = !!trip
-  const style = moving ? { '--hw-list-fade': `${marqueeFade * trip.unit}px`, '--hw-list-gap': `${listGap * trip.unit}px` } as CSSProperties : undefined
-  return <MarqueeStill value={true}>
-    <div className="hw-list" data-path={path} data-scroll={moving ? 'moving' : 'still'} data-total={rows.length} data-visible={shown.length}
+  }, [stands, trip, group, token])
+  const moving = !!trip && !stands
+  const style = trip ? { '--hw-list-fade': `${marqueeFade * trip.unit}px`, '--hw-list-gap': `${listGap * trip.unit}px` } as CSSProperties : undefined
+  return <HeldTitles>
+    <div className="hw-list" data-path={path} data-scroll={moving ? 'moving' : trip ? 'held' : 'still'} data-total={rows.length} data-visible={shown.length}
       data-list-leading={!!node.leading}>
       {leading}
       {empty ?? <>
-        {shown.slice(0, pinned).map((row, index) => <div className="hw-entry" key={index} data-pinned-end={moving && index === pinned - 1 || undefined}>{entry(row, index)}</div>)}
+        {shown.slice(0, pinned).map((row, index) => <div className="hw-entry" key={index} data-pinned-end={!!trip && index === pinned - 1 || undefined}>{entry(row, index)}</div>)}
         <div className="hw-list-scroll" ref={viewport} style={style}>
           <div className="hw-list-edge" ref={edge}><div className="hw-list-track" ref={track}>
             <div className="hw-list-copy" ref={first}>
@@ -129,5 +132,5 @@ export function ScrollingList({ node, rows, path, leading, empty, entry }: Props
         </div>
       </>}
     </div>
-  </MarqueeStill>
+  </HeldTitles>
 }

@@ -482,6 +482,8 @@
 /* The glyph turns inside its still box, so the tile's layout (and its fit check) never sees the turned corners. */
 .hw .hw-spin { display: inline-flex; flex: none; overflow: clip; }
 .hw .hw-spin svg { animation: hw-ring-spin 2.4s linear infinite; }
+/* In a still preview (StillWidgets) nothing turns. */
+.hw :is(.hw-ring, .hw-spin)[data-still] svg { animation-play-state: paused; }
 .hw[data-quiet="true"] .hw-spin svg { animation: none; }
 @media (prefers-reduced-motion: reduce) { .hw .hw-spin svg { animation: none; } }
 

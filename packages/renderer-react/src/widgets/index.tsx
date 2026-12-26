@@ -43,6 +43,7 @@ import { DateGrid, DayColumns } from './calendar-views.tsx'
 import { Timeline } from './timeline.tsx'
 import { itemTone } from './tones.ts'
 import { Marquee, MarqueeGroup, MarqueeProvider, Progress, artworkSurface, artworkUrl, useArtworkColor } from './media.tsx'
+import { Turning } from './still.tsx'
 import { countdownText, environment, tilePaint, layoutFor, motionLevel, formatValue, read, valueOf, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, widgetHourCycle, type Scope, type WidgetEnvironment, type WidgetIntent, type WidgetProps } from './model.ts'
 import { SceneRenderer } from './scene-renderer.tsx'
 import { chosenBy, isLine, drawsOwnLoading, readsInputs, redacts, useLoadingPhase, type Redaction } from './skeleton.ts'
@@ -189,13 +190,13 @@ function render(node: WidgetNode, scope: Scope, context: Context, key: number|st
       const amount = read(node.ring,scope)
       const known = typeof amount === 'number' && Number.isFinite(amount)
       const filled = known ? Math.min(100,Math.max(0,amount)) : 28
-      return <span key={key} className="hw-ring" data-indeterminate={known ? undefined : true}>
+      return <Turning key={key} className="hw-ring" data-indeterminate={known ? undefined : true}>
         {disc}
         <svg viewBox="0 0 36 36" role={known ? 'meter' : 'progressbar'} aria-valuenow={known ? Math.round(filled) : undefined}
           aria-valuemin={known ? 0 : undefined} aria-valuemax={known ? 100 : undefined} aria-valuetext={known ? undefined : 'In progress'}>
           <circle cx="18" cy="18" r="15.5" pathLength="100" strokeDasharray={filled+' 100'}/>
         </svg>
-      </span>
+      </Turning>
     }
     case 'countdown':
       return context.cover?.endsAt === undefined ? null
@@ -277,7 +278,7 @@ function render(node: WidgetNode, scope: Scope, context: Context, key: number|st
       const glyph = node.transition==='none' ? <Fragment key={key}>{draw(identity,common)}</Fragment>
         : <SwappingIcon key={key} identity={identity} attributes={common}>{icon => draw(icon)}</SwappingIcon>
       // A turning glyph (a fan that is on, HAK-311) turns inside a wrapper, so the glyph keeps its own size and colour.
-      return node.spin !== undefined && read(node.spin,scope) === true ? <span key={key} className="hw-spin">{glyph}</span> : glyph
+      return node.spin !== undefined && read(node.spin,scope) === true ? <Turning key={key} className="hw-spin">{glyph}</Turning> : glyph
     }
     case 'text': {
       const value = typeof node.text === 'object' && 'join' in node.text
@@ -836,4 +837,5 @@ export { collapsedContent, inspectLayout } from './layout.ts'
 export { toneDark, toneLight } from './tones.ts'
 export { SceneRenderer, deriveSceneClock, deriveSweepAngles, sweepPeriods, type SceneRendererProps, type SweepAngles } from './scene-renderer.tsx'
 export { widgetBackground, type WidgetBackground } from './page-background.tsx'
+export { StillWidgets } from './still.tsx'
 export { WidgetPreview, previewResources, type WidgetPreviewProps } from './preview.tsx'

@@ -114,6 +114,7 @@ const testFailed = (probe: Exclude<Probe, { result: 'ready' }>) => new V1Problem
  * What changed about a connection: its state (status, settings, catalog, availability), or only the latest reports of
  * some resources. Displays hear both; Studio refetches its Integrations pages only for the first (doc 01, P-HAK-16).
  */
+/** `values`: reports came. `resourceIds` are the resources that now read differently, none when every report repeats the last. */
 export type IntegrationChange = { kind: 'state' } | { kind: 'values'; resourceIds: string[] }
 const stateChanged: IntegrationChange = { kind: 'state' }
 
@@ -301,8 +302,9 @@ export function createIntegrationLifecycle(
           identities = await inV1Transaction(pool, async db =>
             (await applyResourceChanges(db, id, generation, update.seq, { upserts, retiredKeys })) ? activeCatalogIdentities(db, id, upserts.map(resource => resource.key)) : null)
         } else if (update.type === 'observations') {
-          const resourceIds = observations.record(id, generation, update.observations)
-          if (resourceIds.size) changed(id, { kind: 'values', resourceIds: [...resourceIds] })
+          // A repeated report reaches displays, which show when it came, but gives Studio nothing new (HAK-700).
+          const recorded = observations.record(id, generation, update.observations)
+          if (recorded.kept.size) changed(id, { kind: 'values', resourceIds: [...recorded.changed] })
         } else if (update.type === 'result') {
           pending.get(update.invocationId)?.(update.outcome)
         } else if (update.type === 'baseline.end') {

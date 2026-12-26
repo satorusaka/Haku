@@ -337,8 +337,11 @@ export const v1OwnerOverviewSchema = z.object({
 })
 export type V1OwnerOverview = z.infer<typeof v1OwnerOverviewSchema>
 
-/** One display's active revision with live widget states, for the Overview display wall. Null before its first publication. */
-export const v1OwnerDisplayLiveSchema = z.object({ displayId: id, snapshot: v1RuntimeSnapshotSchema.nullable() })
+/**
+ * One display's active revision with live widget states, for Studio's previews. Null before its first publication. It has
+ * no definitions when the request named that revision as known: they are most of a snapshot, and a revision's never change.
+ */
+export const v1OwnerDisplayLiveSchema = z.object({ displayId: id, snapshot: v1RuntimeSnapshotSchema.partial({ definitions: true }).nullable() })
 
 /** An uploaded background image (HAK-126). Renditions are WebP widths the server made. */
 export const v1BackgroundImageSchema = z.object({

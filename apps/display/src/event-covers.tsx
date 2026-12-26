@@ -89,7 +89,7 @@ export function useEventCovers(events: readonly V1DisplayEvent[], configuration:
 export function EventCover({ event, configuration, packages, registry, frames, profile, host, returnTo, background, photoFor, imageUrl, resting = false, onDismiss, onIntent }: {
   event: V1DisplayEvent
   configuration: V1Configuration
-  packages: Map<string, WidgetManifest>
+  packages: ReadonlyMap<string, WidgetManifest>
   registry: WidgetRegistry | undefined
   frames: Map<string, V1RuntimeWidgetState>
   profile: GridProfile

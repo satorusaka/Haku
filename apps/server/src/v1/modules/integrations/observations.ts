@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { ProviderFrame, V1RuntimeInputState } from '@haku/contracts'
 
 export type ProviderObservation = Extract<ProviderFrame, { type: 'observations' }>['observations'][number]
@@ -104,11 +105,15 @@ export function createObservationCache(monotonic = () => performance.now(), wall
         for (const capability of reports?.keys() ?? []) if (!entry.capabilities.includes(capability)) reports!.delete(capability)
       }
     },
-    /** Keeps the newer reports and answers the resources whose reports it kept. */
+    /**
+     * Keeps the newer reports. Answers the resources whose reports it kept, and which of them now read differently:
+     * another value, or fresh again. A report that repeats the last one only keeps its resource fresh.
+     */
     record(integrationId: string, generation: string, observations: ProviderObservation[]) {
       const source = sources.get(integrationId)
-      const recorded = new Set<string>()
-      if (!source || source.generation !== generation || !observations.length) return recorded
+      const kept = new Set<string>()
+      const changed = new Set<string>()
+      if (!source || source.generation !== generation || !observations.length) return { kept, changed }
       const acceptedAt = monotonic()
       const receivedAt = wallClock().toISOString()
       for (const observation of observations) {
@@ -120,11 +125,14 @@ export function createObservationCache(monotonic = () => performance.now(), wall
         const sourceTime = chronologicalTime(observation.reportedAt)
         if (previous?.generation === generation && sourceTime < previous.sourceTime) continue
         const observationVersion = previous?.generation === generation && sourceTime === previous.sourceTime ? previous.version : ++version
+        const before = read(integrationId, generation, identity.id, observation.capability, true)
         reports.set(observation.capability, { value: observation.value, generation, sourceTime, receivedAt, acceptedAt, epoch: source.live?.epoch ?? 0, version: observationVersion })
         source.reports.set(identity.id, reports)
-        recorded.add(identity.id)
+        kept.add(identity.id)
+        const after = read(integrationId, generation, identity.id, observation.capability, true)
+        if (!previous || before.availability !== after.availability || !isDeepStrictEqual(before.value, after.value)) changed.add(identity.id)
       }
-      return recorded
+      return { kept, changed }
     },
     read,
     /** The latest report of one capability on a resource of the connection's generation, by its provider key. */

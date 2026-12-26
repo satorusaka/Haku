@@ -7,7 +7,7 @@ import { chromium } from 'playwright'
 import { build } from 'vite'
 import { validateManifest } from '@haku/contracts/widgets'
 import { column, icon, numberSetting, optional, row, snap, text, textSetting, toggleSetting, value, widget } from 'haku-sdk/widgets'
-import { arc, glide, group, line, mul, scene } from 'haku-sdk/widgets'
+import { arc, fitList, marquee, input, modify, frame, glide, group, line, mul, scene } from 'haku-sdk/widgets'
 import { chart, fit, historyInput, plot, windowTime, zeroBased } from 'haku-sdk/widgets'
 import { clock as historyClock, fixtures } from '../../../apps/server/dev/widgets/history-fixtures-bridge.mjs'
 import { registry as fixtureRegistry } from '../../../apps/server/dev/widgets/fixtures.mjs'
@@ -399,6 +399,50 @@ try {
       const end = await line()
       assert.equal(end.ghost, null, `${level}: the old line is gone`)
     }
+  }
+  // A still preview (HAK-700) shows the new number at once and lands one already flipping, and its scenes don't glide.
+  {
+    const env = { width: 220, height: 220, zoom: 100, timeZone: 'UTC', now: 0, theme: 'dark' }
+    const draw = (manifest, settings, still) => page.evaluate(d => window.show(d), { manifest, footprint: '2x2', env, settings, still })
+    const rolls = () => page.evaluate(() => document.querySelectorAll('.hw-roll').length)
+    await page.evaluate(() => window.reset())
+    await draw(manifest, first, true)
+    await draw(manifest, { ...first, n: 21.9 }, true)
+    assert.equal(await rolls(), 0, 'digits stand still in a still preview')
+    await draw(manifest, { ...first, n: 22.9 }, false)
+    assert.ok(await rolls() > 0, 'and flip once it moves again')
+    await draw(manifest, { ...first, n: 22.9 }, true)
+    assert.equal(await rolls(), 0, 'a number still flipping lands when the preview goes still')
+    const mark = widget('proof.stillglide', '1.0.0', 'Glide', [], { '2x2': { padding: 0, root: scene([100, 100], [glide(line(0, 50, n, 50, 2, 'accent'))], { equivalent: 'Glide' }) } }, { n: numberSetting('N', 10, 0, 100) })
+    const x2 = () => page.evaluate(() => Number(document.querySelector('line').getAttribute('x2')))
+    await page.evaluate(() => window.reset())
+    await draw(mark, { n: 10 }, true)
+    await draw(mark, { n: 90 }, true)
+    assert.equal(await x2(), 90, 'a mark lands at once in a still preview')
+  }
+  // A list that scrolls on a display keeps its long titles still (HAK-347), and its digits still flip and its busy icons still turn.
+  {
+    const registry = { 'proof.rows.v1': { report: { type: 'object', required: ['items'], properties: { items: { type: 'array', maxItems: 20, items: { type: 'object', required: ['id', 'name', 'n'],
+      properties: { id: { type: 'string', maxLength: 8 }, name: { type: 'string', maxLength: 200 }, n: { type: 'number' } } } } } } } }
+    const rows = input('rows', 'proof.rows.v1')
+    const list = widget('proof.list', '1.0.0', 'List', [rows], { '2x2': { root: fitList(rows.field('items'), { limit: 20, key: item => item.id, overflow: 'scroll',
+      row: item => modify(row(marquee(text(item.name, 'body')), value(item.n, { digits: 0 }), { type: 'icon', name: 'progress_activity', size: 14, spin: true }), frame({ width: 'fill', height: 40 })) }) } })
+    assert.deepEqual(validateManifest(list, registry), [])
+    const env = { width: 220, height: 220, zoom: 100, timeZone: 'UTC', now: 0, theme: 'dark', active: true }
+    const draw = (n, still) => page.evaluate(d => window.show(d), { manifest: list, footprint: '2x2', env, settings: {}, still, registry,
+      resources: { rows: { id: 'rows', label: 'Rows', capability: 'proof.rows.v1', availability: 'ready', complete: true, report: { items: Array.from({ length: 12 }, (_, i) => ({ id: `${i}`, name: 'A title far too long for the row it is in '.repeat(3), n: n + i })) } } } })
+    const look = () => page.evaluate(() => ({ scroll: document.querySelector('.hw-list').dataset.scroll, rolls: document.querySelectorAll('.hw-roll').length > 0,
+      turns: document.getAnimations().some(a => a.playState === 'running' && a.effect.target.closest?.('.hw-spin')), titles: document.getAnimations().filter(a => a.effect.target.closest?.('.hw-marquee')).length }))
+    await page.evaluate(() => window.reset())
+    await draw(10, false)
+    await page.waitForTimeout(600)
+    await draw(50, false)
+    await page.waitForFunction(() => document.querySelector('.hw-list .hw-roll'), null, { timeout: 5000 })
+    assert.deepEqual(await look(), { scroll: 'moving', rolls: true, turns: true, titles: 0 }, 'a scrolling list on a display')
+    await draw(50, true)
+    await draw(80, true)
+    await page.waitForFunction(() => document.querySelector('.hw-list .hw-value').textContent === '80', null, { timeout: 15000 })
+    assert.deepEqual(await look(), { scroll: 'held', rolls: false, turns: false, titles: 0 }, 'the same list in a still preview')
   }
   assert.deepEqual(errors, [])
   console.log('Motion proof: full, reduced and off levels, width held, numbers flip through quick changes, interrupted icons and text snap, budget of 24 holds and is released on unmount')

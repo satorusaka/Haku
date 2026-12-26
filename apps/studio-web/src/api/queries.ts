@@ -1,5 +1,5 @@
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
-import type { V1HouseholdDefaults, V1HouseholdDefaultsDocument } from "@haku/contracts"
+import type { V1HouseholdDefaults, V1HouseholdDefaultsDocument, V1RuntimeSnapshot } from "@haku/contracts"
 import { useMemo } from "react"
 import { householdFormats, type DisplayFormats } from "@haku/renderer-react"
 
@@ -121,12 +121,15 @@ export const useDisplayScreen = (displayId: string, enabled: boolean) =>
  * Owner only. A published display's revision with its live values, for previews. Pushed values for its Space refresh it
  * while the caller watches that Space (api/studio-stream.ts); the slow poll covers a dropped connection.
  */
-export const useDisplayLive = (display: Display | undefined, enabled = true) =>
-  useQuery({
-    queryKey: ["overview", "live", display?.id, display?.activeRevisionId], enabled: enabled && Boolean(display?.activeRevisionId),
+export const useDisplayLive = (display: Display | undefined, enabled = true) => {
+  const queryKey = ["overview", "live", display?.id, display?.activeRevisionId]
+  return useQuery({
+    queryKey, enabled: enabled && Boolean(display?.activeRevisionId),
     meta: { spaceId: display?.spaceId }, refetchInterval: fallbackPollMs,
-    queryFn: ({ signal }) => studioApi.ownerDisplayLive(display!.id, signal),
+    queryFn: ({ signal, client }) =>
+      studioApi.ownerDisplayLive(display!.id, client.getQueryData<{ snapshot: V1RuntimeSnapshot | null }>(queryKey)?.snapshot, signal),
   })
+}
 
 /** Asked only while the live connection is down, to tell a server that is offline from a connection that dropped. */
 export const useServerReady = (enabled: boolean) =>

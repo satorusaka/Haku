@@ -192,6 +192,11 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   assert.match(overviewArtwork, new RegExp(`^/api/v1/owner/pictures/${player.id}\\?v=[0-9a-f]{16}$`))
   assert.equal((await inject('GET', overviewArtwork, undefined, ownerCookie)).statusCode, 200)
   assert.equal((await inject('GET', overviewArtwork, undefined, device)).statusCode, 401)
+  // Studio names the revision whose packages it has, and gets the live values without them (HAK-700).
+  const { definitions, ...values } = live
+  assert.ok(definitions.length)
+  assert.deepEqual((await owner('GET', `/owner/displays/${display.id}/live?known=${live.revisionId}`)).snapshot, values)
+  assert.deepEqual((await owner('GET', `/owner/displays/${display.id}/live?known=${randomUUID()}`)).snapshot, live)
 
   // Media controls run through Home Assistant.
   const commandId = randomUUID()

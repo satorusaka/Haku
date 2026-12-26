@@ -12,6 +12,7 @@ const onlineWindow = "interval '2 minutes'"
 const ranges = { '24h': { hours: 24, bucketMinutes: 15 }, '7d': { hours: 168, bucketMinutes: 60 }, '30d': { hours: 720, bucketMinutes: 360 } } as const
 const rangeQuery = z.strictObject({ range: z.enum(['24h', '7d', '30d']).default('7d') })
 const displayParams = z.strictObject({ displayId: z.uuid().toLowerCase() })
+const liveQuery = z.strictObject({ known: z.uuid().toLowerCase().optional() })
 
 type Current = {
   displaysTotal: number; displaysOnline: number; integrationsTotal: number; integrationsReady: number
@@ -91,11 +92,16 @@ const categories = `CASE
   ELSE 'other' END`
 
 export function registerOwnerOverview(app: FastifyInstance, pool: Pool, observations?: ObservationCache) {
-  // The display wall: each display's active revision with live widget states, read-only.
+  // Studio's previews: a display's active revision with live widget states, read-only. Studio asks again with every value,
+  // naming the revision whose widget packages it has.
   app.get('/api/v1/owner/displays/:displayId/live', async request => {
     await requireOwner(pool, request)
     const { displayId } = validate(displayParams, request.params)
-    return { displayId, snapshot: await readOwnerDisplaySnapshot(pool, displayId, observations) }
+    const { known } = validate(liveQuery, request.query)
+    const snapshot = await readOwnerDisplaySnapshot(pool, displayId, observations)
+    if (!snapshot || snapshot.revisionId !== known) return { displayId, snapshot }
+    const { definitions: _, ...live } = snapshot
+    return { displayId, snapshot: live }
   })
 
   app.get('/api/v1/owner/overview', async request => {
