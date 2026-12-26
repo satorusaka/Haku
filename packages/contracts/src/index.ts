@@ -6,7 +6,7 @@ export { compareVersions, isNewerVersion } from './versions.ts'
 export { fieldIssues } from './messages.ts'
 export type { FieldIssue } from './messages.ts'
 
-export { builtInCoverId, isBuiltInCover, withBuiltInCovers, withoutBuiltInCovers, withoutRemovedWidgets, v1BackgroundSchema, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1ImageBlurSigma, v1ConfigurationSchema, v1DraftParkingSchema, v1InputEntriesSchema, v1PublicationIssues, v1ShaderPresets } from './v1-publication.ts'
+export { builtInCoverId, isBuiltInCover, withBuiltInCovers, withoutBuiltInCovers, withoutRemovedWidgets, withoutWorkBoard, workBoardWidgets, v1BackgroundSchema, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1ImageBlurSigma, v1ConfigurationSchema, v1DraftParkingSchema, v1InputEntriesSchema, v1PublicationIssues, v1ShaderPresets } from './v1-publication.ts'
 export type { V1Background, V1Binding, V1Configuration, V1DraftParking, V1InputEntries } from './v1-publication.ts'
 export {
   providerArgumentsSchema, providerBatchSize, providerCapabilityNameSchema, providerCapabilitySchema, providerFrameBytes, providerFrameSchema,

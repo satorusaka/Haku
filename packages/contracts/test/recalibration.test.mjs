@@ -55,3 +55,18 @@ test('switchedProfile moves every page to the other orientation and drops the ol
   assert.deepEqual(next.pages[0].layouts.portrait.placements, [at('a', 0, 0), at('b', portrait.cols - 2, 0)])
   assert.equal(unplaced, 0)
 })
+
+test('a second orientation starts from the first one, so it never publishes blank', () => {
+  const landscape = generateGrid({ widthCssPx: 1280, heightCssPx: 800 })
+  const configuration = {
+    formatVersion: 1, defaultOrientation: 'landscape', profiles: { landscape }, pageOrder: ['p'], homePageId: 'p',
+    pages: [{ id: 'p', name: 'Home', background: null, widgets: [], layouts: { landscape: { type: 'grid',
+      placements: [at('a', 0, 0), at('b', landscape.cols - 2, 0), at('wide', 0, 4, landscape.cols, 2)] } } }],
+  }
+  const portrait = generateGrid({ widthCssPx: 800, heightCssPx: 1280 })
+  const { configuration: next, unplaced } = withProfile(configuration, 'portrait', portrait)
+  assert.equal(next.defaultOrientation, 'landscape')
+  assert.deepEqual(next.pages[0].layouts.portrait.placements, [at('a', 0, 0), at('b', portrait.cols - 2, 0)])
+  assert.deepEqual(next.pages[0].layouts.landscape, configuration.pages[0].layouts.landscape)
+  assert.equal(unplaced, 1)
+})

@@ -109,7 +109,7 @@ export function removePage(draft: EditorDraft, id: string, spots: ParkedPosition
   const remaining = order.filter(item => item !== id)
   const index = order.indexOf(id)
   const heir = remaining[Math.min(index, remaining.length - 1)]!
-  // A widget unplaced in any orientation the display uses is in Unplaced, so it stays. Its placements go with the page.
+  // A widget unplaced in any orientation the display uses is on the work board, so it stays. Its placements go with the page.
   const used = (["landscape", "portrait"] as const).filter(direction => configuration.profiles[direction])
   // A Full Page page's widget is the page: it goes with it.
   const unplaced = (widget: DraftWidget) => page.fullPage?.instanceId !== widget.id && used.some(direction => !page.layouts[direction]?.placements.some(item => item.instanceId === widget.id))
@@ -146,8 +146,8 @@ export function reorderPage(configuration: V1Configuration, id: string, offset: 
 /**
  * Adds a copy of `page` to another display's configuration: new page and widget ids, the name suffixed " (copy)".
  * In each orientation the destination supports, placements that fit its grid keep their spot; the rest take the first
- * free spot on the copy at the same size, in reading order. A widget with no room left stays unplaced on the copy, so
- * the destination's editor asks for it to be placed before publishing. `unplaced` counts those widgets.
+ * free spot on the copy at the same size, in reading order. A widget with no room left goes to the
+ * destination's work board. `unplaced` counts those widgets.
  */
 export function copyPageInto(destination: V1Configuration, page: EditorPage, newId: () => string = () => crypto.randomUUID()): {
   configuration: V1Configuration; pageId: string; unplaced: number

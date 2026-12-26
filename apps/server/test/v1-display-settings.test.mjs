@@ -192,7 +192,7 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   assert.equal(bareDraft.configuration.defaultOrientation, 'landscape')
   assert.deepEqual(bareDraft.configuration.pages[0].layouts.landscape, { type: 'grid', placements: [] })
   // Recalibrating moves widgets with the grid: one at the right edge stays at the right edge of a smaller screen.
-  // A widget too big for the new grid moves to Unplaced.
+  // A widget too big for the new grid moves to the work board.
   const page = bareDraft.configuration.pages[0]
   const widgetId = '44444444-4444-4444-8444-444444444444'
   const bigId = '66666666-6666-4666-8666-666666666666'
@@ -219,7 +219,8 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   assert.deepEqual([rotated.orientation, rotated.change], ['landscape', 'added'])
   const both = (await body('GET', '/displays/' + bare.id + '/draft')).configuration
   assert.deepEqual([both.defaultOrientation, Object.keys(both.profiles).sort()], ['portrait', ['landscape', 'portrait']])
-  assert.deepEqual(both.pages[0].layouts.landscape, { type: 'grid', placements: [] })
+  // The new layout starts from the other one, so it never publishes blank.
+  assert.deepEqual(both.pages[0].layouts.landscape.placements.map(placement => placement.instanceId), [widgetId])
   const calibrations = await body('GET', '/owner/audit')
   assert.ok(calibrations.items.some(item => item.action === 'display.calibrate' && item.actorType === 'pairing'))
 

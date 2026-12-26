@@ -1,4 +1,4 @@
-import { v1BoundResourceIds, v1FollowsHousehold, v1PublicationIssues, type FieldIssue, type Orientation, type V1Configuration } from "@haku/contracts"
+import { v1BoundResourceIds, v1FollowsHousehold, v1PublicationIssues, withoutWorkBoard, workBoardWidgets, type FieldIssue, type Orientation, type V1Configuration } from "@haku/contracts"
 import { Upload04Icon } from "@hugeicons/core-free-icons"
 import { displayEventKinds } from "@haku/contracts/widgets"
 import { orderedPages } from "@/features/displays/page-order"
@@ -45,9 +45,11 @@ export function sameDraft(a: EditorDraft, b: EditorDraft) {
 
 const orientations = ["landscape", "portrait"] as const
 
-export function publicationChanges(next: V1Configuration, live?: V1Configuration, catalog?: WidgetCatalog) {
+/** What publishing `draft` would change. Its work board isn't published, so it is never a change (HAK-730). */
+export function publicationChanges(draft: V1Configuration, live?: V1Configuration, catalog?: WidgetCatalog) {
   const result: string[] = []
   if (!live) return ["First publication"]
+  const next = withoutWorkBoard(draft)
   const previousPages = new Map(live.pages.map(page => [page.id, page]))
   const newPageIds = new Set(next.pages.map(page => page.id))
   const previousWidgets = new Map(live.pages.flatMap(page => page.widgets.map(widget => [widget.id, { page, widget }] as const)))
@@ -169,23 +171,29 @@ function targetForIssue(config: V1Configuration, path: string): ReviewTarget | u
   return { pageId: page.id, ...(part === "landscape" || part === "portrait" ? { orientation: part } : {}) }
 }
 
+/** Widgets with a place in only one of the display's two layouts, counted by the layout they show in. */
+export function oneLayoutOnly(config: V1Configuration): Partial<Record<Orientation, number>> {
+  const result: Partial<Record<Orientation, number>> = {}
+  if (!config.profiles.landscape || !config.profiles.portrait) return result
+  for (const page of config.pages) {
+    if (page.fullPage) continue
+    for (const widget of page.widgets) {
+      const shown = orientations.filter(orientation => findPlacement(page, orientation, widget.id))
+      if (shown.length === 1) result[shown[0]!] = (result[shown[0]!] ?? 0) + 1
+    }
+  }
+  return result
+}
+
 /**
  * Publication problems Studio can see before the server checks. `published` is the display's active configuration:
  * a binding it already holds may stay even after the Owner disables that resource (ADR-025).
  */
-export function reviewIssues(config: V1Configuration, resources: readonly BindableLight[], catalog: WidgetCatalog, published?: V1Configuration): ReviewIssue[] {
+export function reviewIssues(draft: V1Configuration, resources: readonly BindableLight[], catalog: WidgetCatalog, published?: V1Configuration): ReviewIssue[] {
+  const config = withoutWorkBoard(draft)
   const available = new Map(resources.filter(item => item.availability !== "retired").map(item => [item.id, item]))
   const kept = new Set(published?.pages.flatMap(page => page.widgets.flatMap(widget => Object.values(widget.bindings).flatMap(v1BoundResourceIds))) ?? [])
-  const result: ReviewIssue[] = v1PublicationIssues(config, true).flatMap(issue => {
-    const target = targetForIssue(config, issue.path)
-    const page = config.pages.find(item => item.id === target?.pageId)
-    if (issue.code !== "MISSING_PLACEMENT" || !target?.orientation || !page) return [{ ...issue, target }]
-    const orientation = target.orientation
-    const placed = new Set(page.layouts[orientation]?.placements.map(placement => placement.instanceId))
-    return page.widgets.filter(widget => !placed.has(widget.id)).map(widget => ({
-      ...issue, message: `Place ${widgetName(widget, catalog)} on ${page.name} in ${orientation}.`, target: { ...target, widgetId: widget.id },
-    }))
-  })
+  const result: ReviewIssue[] = v1PublicationIssues(config, true).map(issue => ({ ...issue, target: targetForIssue(config, issue.path) }))
   for (const [pageIndex, page] of config.pages.entries()) {
     for (const [index, widget] of page.widgets.entries()) {
       const entry = catalog.get(widget.definitionId)
@@ -221,11 +229,14 @@ export function reviewIssues(config: V1Configuration, resources: readonly Bindab
   return result
 }
 
-export function PublishReview({ name, configuration, live, resources, catalog, issues, serverIssues, error, busy, blocked, onClose, onPublish, onGoTo }: {
+export function PublishReview({ name, configuration: draft, live, resources, catalog, issues, serverIssues, error, busy, blocked, onClose, onPublish, onGoTo }: {
   name: string; configuration: V1Configuration; live?: V1Configuration; catalog?: WidgetCatalog;
   resources: readonly BindableLight[]; issues: ReviewIssue[]; serverIssues: FieldIssue[];
   error: string; busy: boolean; blocked: boolean; onClose: () => void; onPublish: () => void; onGoTo: (target: ReviewTarget) => void;
 }) {
+  const configuration = withoutWorkBoard(draft)
+  const board = draft.pages.reduce((total, page) => total + workBoardWidgets(draft, page).length, 0)
+  const single = oneLayoutOnly(configuration)
   const pages = orderedPages(configuration)
   const rotating = pages.filter(page => !page.cover)
   const covers = pages.filter(page => page.cover && page.widgets[0])
@@ -260,7 +271,6 @@ export function PublishReview({ name, configuration, live, resources, catalog, i
     .filter(widget => !liveIds.has(widget.id))
     .flatMap(widget => { const entry = catalog?.get(widget.definitionId); return entry?.extension ? [[entry.id, entry] as const] : [] })).values()]
   const allIssues = [...issues, ...measurementIssues(configuration, serverIssues, catalog)]
-  const missingPlacement = allIssues.some(issue => issue.code === "MISSING_PLACEMENT")
   return <Dialog open onOpenChange={open => { if (!open && !busy) onClose() }}>
     <DialogPopup showCloseButton={!busy} className="max-w-[35rem]">
       <DialogHeader>
@@ -275,6 +285,10 @@ export function PublishReview({ name, configuration, live, resources, catalog, i
           </ReviewRow>
           <ReviewRow label="Changes">{changed.length ? <ul className="grid gap-1">{changed.map((line, index) => <li key={index}>{line}</li>)}</ul> : "No changes since the current publication"}</ReviewRow>
           <ReviewRow label="Controls">{controls.allowed} allowed · {controls.readOnly} read-only · {controls.unbound} unbound</ReviewRow>
+          {orientations.some(orientation => single[orientation]) && <ReviewRow label="One layout">
+            {orientations.flatMap(orientation => single[orientation] ? [<p key={orientation}>{single[orientation]} {single[orientation] === 1 ? "widget shows" : "widgets show"} only in {orientation}</p>] : [])}
+          </ReviewRow>}
+          {board > 0 && <ReviewRow label="Work board">{board} {board === 1 ? "widget" : "widgets"}, not published</ReviewRow>}
         </dl>
         {fromExtensions.length > 0 && <div className="px-4 pt-3">
           <Alert variant="info">
@@ -286,7 +300,6 @@ export function PublishReview({ name, configuration, live, resources, catalog, i
           {error && <Alert variant="error">{error}</Alert>}
           {allIssues.length > 0 && <Alert variant="warning">
             <p className="font-medium">Resolve these issues before publishing.</p>
-            {missingPlacement && <p>Place or remove every unplaced widget in each enabled orientation before publishing.</p>}
             <ul className="grid gap-1">
               {allIssues.map((issue, index) => <li key={index}>
                 {issue.target ? <Button variant="link" className="h-auto min-h-0 p-0 text-start whitespace-normal text-inherit underline sm:h-auto" disabled={busy}

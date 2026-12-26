@@ -13,7 +13,7 @@ import { addOrientation, changeScreen, firstScreen, orientScreen, placementsIn, 
 import { LabelBadge } from "@/shell/status-badge"
 
 // The Display inspector's Screen rows (ADR-028): the screen size and zoom are part of the draft, so a change shows on
-// the display after publishing. A change that moves placements to Unplaced asks first.
+// the display after publishing. A change that leaves placements without room asks first.
 
 const zoomLabel = (zoom: DisplayZoom) => `${zoom}%`
 
@@ -94,8 +94,7 @@ export function ScreenControls({ configuration, orientation, reportedScreen, rea
         <AlertDialogHeader>
           <AlertDialogTitle>Change the screen?</AlertDialogTitle>
           <AlertDialogDescription>
-            The grid becomes {gridLine(pending)}. {unplacedSummary(pending.unplaced)}. Unplaced widgets stay on their pages, so you can
-            place them again before publishing.
+            The grid becomes {gridLine(pending)}. {unplacedSummary(pending.unplaced)}. Widgets without a place go to the work board.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -211,7 +210,7 @@ export function PageZoomControl({ configuration, pageId, readOnly, labelClassNam
         <AlertDialogHeader>
           <AlertDialogTitle>Change this page's zoom?</AlertDialogTitle>
           <AlertDialogDescription>
-            {unplacedSummary(pending.unplaced)}. Unplaced widgets stay with the display, so you can place them again before publishing.
+            {unplacedSummary(pending.unplaced)}. Widgets without a place go to the work board.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

@@ -2,7 +2,7 @@ import type { GridProfile, Placement } from './display.ts'
 import { overlaps } from './display.ts'
 import { gridFits } from './grid-geometry.ts'
 import type { V1Configuration } from './v1-publication.ts'
-import { pageZoomAvailable, remapPages } from './page-grid.ts'
+import { pageProfile, pageZoomAvailable, remapPages } from './page-grid.ts'
 
 type Orientation = V1Configuration['defaultOrientation']
 
@@ -59,9 +59,6 @@ export function withProfile(configuration: V1Configuration, orientation: Orienta
     // A display calibrated in its other orientation keeps its default.
     defaultOrientation: configuration.profiles[configuration.defaultOrientation] ? configuration.defaultOrientation : orientation,
     profiles: { ...configuration.profiles, [orientation]: profile },
-    // A page without a layout for a newly measured orientation gets an empty one.
-    pages: configuration.pages.map(page => page.layouts[orientation] ? page
-      : { ...page, layouts: { ...page.layouts, [orientation]: { type: 'grid' as const, placements: [] } } }),
   }
   // A page zoom the new screen has no grid for is dropped, so the page follows the display.
   next.pages = next.pages.map(page => {
@@ -69,8 +66,19 @@ export function withProfile(configuration: V1Configuration, orientation: Orienta
     const { zoom: _, ...rest } = page
     return rest
   })
+  // A page without a layout for a newly measured orientation starts from its other one, so it never publishes blank.
+  const other: Orientation = orientation === 'landscape' ? 'portrait' : 'landscape'
+  let left = 0
+  next.pages = next.pages.map((page, index) => {
+    if (page.layouts[orientation]) return page
+    const to = pageProfile(next, page, orientation)!
+    const from = pageProfile(configuration, configuration.pages[index]!, other)
+    const { placements, unplaced } = remapPlacements(from ? page.layouts[other]?.placements ?? [] : [], from, to)
+    left += unplaced.length
+    return { ...page, layouts: { ...page.layouts, [orientation]: { type: 'grid' as const, placements } } }
+  })
   const result = remapPages(configuration, next)
-  return { configuration: result.configuration, unplaced: result.unplaced[orientation] ?? 0 }
+  return { configuration: result.configuration, unplaced: left + (result.unplaced[orientation] ?? 0) }
 }
 
 /**

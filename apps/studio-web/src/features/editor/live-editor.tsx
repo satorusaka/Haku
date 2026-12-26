@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { withProfile, type FieldIssue } from "@haku/contracts"
+import { withoutWorkBoard, withProfile, type FieldIssue } from "@haku/contracts"
 import { Link, useBeforeUnload, useBlocker, useHref, useNavigate, useParams } from "react-router"
 import { ArrowLeft02Icon as ArrowLeftIcon, ReloadIcon as ArrowsClockwiseIcon, Upload04Icon as UploadSimpleIcon } from "@hugeicons/core-free-icons"
 import { RequestError } from "@haku/browser"
@@ -196,7 +196,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
   }, [displayId, unsupported, waitingForScreen])
   function announce(change: { orientation: "landscape" | "portrait"; profile: { cols: number; rows: number }; unplaced: number }, kept = false) {
     const parts = [`The ${change.orientation} grid is now ${change.profile.cols} × ${change.profile.rows}.`,
-      change.unplaced ? `${change.unplaced} ${change.unplaced === 1 ? "widget is" : "widgets are"} in Unplaced.` : "",
+      change.unplaced ? `${change.unplaced} ${change.unplaced === 1 ? "widget is" : "widgets are"} on the work board.` : "",
       kept ? "Your unsaved changes were kept." : "", "Publish to show it on the display."]
     toastManager.add({ type: "info", title: "Display recalibrated", description: parts.filter(Boolean).join(" ") })
   }
@@ -286,7 +286,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
       const current = await studioApi.display(displayId)
       if (current.activeRevisionId && current.activeRevisionId !== attempt.expectedRevision) {
         const revision = await studioApi.revision(displayId, current.activeRevisionId)
-        if (sameConfiguration(revision.configuration, attempt.document.configuration)) {
+        if (sameConfiguration(revision.configuration, withoutWorkBoard(attempt.document.configuration))) {
           markPublished(revision)
           return
         }

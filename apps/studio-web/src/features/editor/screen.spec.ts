@@ -53,7 +53,7 @@ describe("changing a display's screen", () => {
     ] } } }] }
     const squeezed = changeScreen(tiny, { widthCssPx: 800, heightCssPx: 480 }, 150)!
     expect(squeezed.unplaced).toEqual({ landscape: 1 })
-    expect(unplacedSummary(squeezed.unplaced)).toBe("1 placement moves to Unplaced")
+    expect(unplacedSummary(squeezed.unplaced)).toBe("1 placement no longer fits")
   })
 
   it("recognises a draft the display recalibrated, and nothing else", () => {
@@ -105,12 +105,13 @@ describe("a display's layouts", () => {
     expect(removeOrientation(next, "portrait")).toBeNull()
   })
 
-  it("adds the other layout from the display's screen turned, with empty pages", () => {
+  it("adds the other layout from the display's screen turned, started from the one it has", () => {
     const portraitOnly = removeOrientation(configuration(), "landscape")!
     const next = addOrientation(portraitOnly, "landscape")!
     expect(next.defaultOrientation).toBe("portrait")
     expect(next.profiles.landscape).toMatchObject({ widthCssPx: 800, heightCssPx: 480 })
-    expect(next.pages[0]!.layouts.landscape).toEqual({ type: "grid", placements: [] })
+    expect(next.pages[0]!.layouts.landscape!.placements.map(item => item.instanceId))
+      .toEqual(portraitOnly.pages[0]!.layouts.portrait!.placements.map(item => item.instanceId))
     expect(addOrientation(next, "landscape")).toBeNull()
   })
 })

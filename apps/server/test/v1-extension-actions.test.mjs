@@ -210,8 +210,15 @@ test('extension modules serve their own capabilities and actions for linked conn
   assert.deepEqual(refused.issues.map(issue => [issue.code, issue.message]), [
     ['INCOMPATIBLE_RESOURCE', 'Choose a resource from a connection linked to the extension that defines this capability.'],
   ])
-  await owner('PUT', displayPath + '/draft', { expectedVersion: 1, configuration: placeWidget(resource.id) })
+  // A widget on the work board doesn't block publishing, whatever is wrong with it: it stays in the draft (HAK-730).
+  const withBoard = placeWidget(resource.id)
+  const boardId = randomUUID()
+  withBoard.pages[0].widgets.unshift({ id: boardId, definitionId: definition.id, bindings: { contrib: plain.id }, settings: {} })
+  await owner('PUT', displayPath + '/draft', { expectedVersion: 1, configuration: withBoard })
   const revisionId = (await owner('POST', displayPath + '/publications', { expectedVersion: 2, expectedRevisionId: null }, 201)).id
+  const widgetsOf = configuration => configuration.pages[0].widgets.map(item => item.id)
+  assert.deepEqual(widgetsOf((await owner('GET', displayPath + '/publications/' + revisionId)).configuration), [instanceId])
+  assert.deepEqual(widgetsOf((await owner('GET', displayPath + '/draft')).configuration), [boardId, instanceId])
 
   const paired = await pairDisplay(app, { origin, ownerCookie, displayId: display.id })
   const device = paired.headers['set-cookie'].split(';')[0]

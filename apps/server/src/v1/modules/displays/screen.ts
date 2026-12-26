@@ -10,7 +10,7 @@ type Screen = { widthCssPx: number; heightCssPx: number }
  * generated for that screen, in the orientation its shape suggests, at that orientation's zoom (100% for a new one).
  * A screen of a shape the display has no layout for, while it has one for the other shape, switches the display to the
  * new shape by default: its pages move onto the new grid and the old layout goes. `add` keeps both layouts instead, for
- * a screen that rotates. Placements move with the grid, and only widgets with no room left go to Unplaced. Nothing goes
+ * a screen that rotates, and the new one starts from the old. Placements move with the grid, and only widgets with no room left go to the work board. Nothing goes
  * live until someone publishes in Studio, where an open editor picks the new grid up.
  */
 export function calibratedConfiguration(configuration: V1Configuration, screen: Screen, layouts: 'switch' | 'add' = 'switch') {

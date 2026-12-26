@@ -60,13 +60,13 @@ export function CalibrationDialog({ profiles, bounds, state, onUse, onClose }: {
   let body: React.ReactNode
   if (state.kind === 'done') {
     const { profile, unplaced, change } = state.result
-    const moved = unplaced > 0 ? ` ${unplaced} ${unplaced === 1 ? 'widget' : 'widgets'} no longer fit and moved to Unplaced.` : ''
+    const moved = unplaced > 0 ? ` ${unplaced} ${unplaced === 1 ? 'widget' : 'widgets'} no longer fit and moved to the work board.` : ''
     body = <>
       <h2 id="react-display-calibration-title">{change === 'switched' ? `Switched to ${names[shape]}` : change === 'added' ? `Added a ${names[shape]} layout` : 'Screen saved'}</h2>
       <p>{change === 'switched'
         ? `Your pages moved from the ${names[other]} layout onto a ${profile.cols} × ${profile.rows} grid for ${size(profile)}. The ${names[other]} layout was removed.`
         : change === 'added'
-          ? `Every page now has an empty ${names[shape]} layout, a ${profile.cols} × ${profile.rows} grid for ${size(profile)}. The ${names[other]} layout stays as it is.`
+          ? `Every page now has a ${names[shape]} layout too, on a ${profile.cols} × ${profile.rows} grid for ${size(profile)}. The ${names[other]} layout stays as it is.`
           : `The draft now lays out pages for ${size(profile)}, a ${profile.cols} × ${profile.rows} grid.`}
         {moved} Publish in Studio to show it here.</p>
       <div className="react-display-settings-actions"><button type="button" autoFocus onClick={close}>Done</button></div>
@@ -75,7 +75,7 @@ export function CalibrationDialog({ profiles, bounds, state, onUse, onClose }: {
     body = <>
       <h2 id="react-display-calibration-title">This screen is {names[shape]}</h2>
       <ShapeChange from={switching} to={screen} grid={grid} />
-      <p>Your pages are laid out for {names[other]}. Switching moves them onto this screen’s grid, like a new screen size. Widgets that don’t fit go to Unplaced in Studio.</p>
+      <p>Your pages are laid out for {names[other]}. Switching moves them onto this screen’s grid, like a new screen size. Widgets that don’t fit go to the work board in Studio.</p>
       {state.kind === 'failed' && <p role="alert">{state.message}</p>}
       <div className="react-display-settings-actions" data-stack>
         <button type="button" data-primary disabled={saving || !grid} onClick={() => onUse('switch')}>

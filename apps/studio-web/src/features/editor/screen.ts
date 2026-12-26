@@ -1,8 +1,7 @@
 import { generateGrid, pageZoomAvailable, remapPages, withProfile, type DisplayZoom, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
 
 // Changing a display's screen size or zoom (ADR-028). The grid is generated from the size and zoom; placements move
-// with the grid and keep their footprint, and only widgets with no room left stay on their page unplaced, so the editor
-// asks for them before publishing. Calibrating the display does the same on the server.
+// with the grid and keep their footprint, and only widgets with no room left go to the work board. Calibrating the display does the same on the server.
 
 export type ScreenPreset = { id: string; label: string; widthCssPx: number; heightCssPx: number }
 
@@ -32,7 +31,7 @@ export function presetFor(screen: Screen | undefined) {
 
 export type ScreenChange = {
   configuration: V1Configuration
-  /** Placements moved to Unplaced, per orientation. */
+  /** Placements with no room left, per orientation. */
   unplaced: Partial<Record<Orientation, number>>
   /** The new grid for each enabled orientation. */
   grids: Partial<Record<Orientation, GridProfile>>
@@ -63,11 +62,11 @@ export function changeScreen(configuration: V1Configuration, screen: Screen, zoo
   return { configuration: next, unplaced, grids }
 }
 
-/** "2 widgets move to Unplaced" for the confirmation, or null when every widget keeps its place. */
+/** "2 placements no longer fit" for the confirmation, or null when every widget keeps its place. */
 export function unplacedSummary(unplaced: ScreenChange["unplaced"]) {
   const total = (unplaced.landscape ?? 0) + (unplaced.portrait ?? 0)
   if (!total) return null
-  return `${total} ${total === 1 ? "placement moves" : "placements move"} to Unplaced`
+  return `${total} ${total === 1 ? "placement no longer fits" : "placements no longer fit"}`
 }
 
 /**
@@ -107,7 +106,7 @@ export function recalibration(base: V1Configuration, next: V1Configuration, same
 
 /**
  * A display's layout for one orientation (doc: re-pair alternate layouts). Adding one generates its grid from the
- * display's screen turned to that shape, and gives every page an empty layout; removing one drops the grid and every
+ * display's screen turned to that shape, and starts every page's layout from its other one; removing one drops the grid and every
  * page's placements in it. The widgets stay on their pages. Removing the default makes the other one the default.
  */
 export function addOrientation(configuration: V1Configuration, orientation: Orientation): V1Configuration | null {
