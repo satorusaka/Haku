@@ -1,14 +1,15 @@
-import { CheckmarkCircle02Icon, PuzzleIcon, ReloadIcon, Rocket01Icon } from "@hugeicons/core-free-icons"
-import { Fragment, useState, type ReactNode } from "react"
+import { CheckmarkCircle02Icon, PuzzleIcon, ReloadIcon, UnfoldMoreIcon } from "@hugeicons/core-free-icons"
+import { Fragment, useId, useState, type ReactNode } from "react"
 import { Link } from "react-router"
 import { problemMessage } from "@/api/errors"
 import { DottedGap } from "@/components/haku/dotted"
 import { EmptyState } from "@/components/haku/empty-state"
 import { StudioIcon } from "@/components/haku/icon"
 import { PageHeader } from "@/components/haku/page-header"
-import { SettingsSelectRow } from "@/components/haku/settings-card"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { Select, SelectItem, SelectPopup, SelectPrimitive } from "@/components/ui/select"
+import { Fact, Facts, SideSection } from "@/features/integrations/side-section"
 import { cn } from "@/lib/utils"
 import {
   extensionPath, useCheckForUpdates, useGitHubAccount, useInstalledExtensions, useSetExtensionUpdatePolicy,
@@ -195,30 +196,47 @@ function AllowAgain({ extension, version }: { extension: InstalledExtension; ver
   return <Button variant="ghost" size="sm" aria-label={`Allow ${version} again`} loading={skip.isPending} onClick={() => skip.mutate({ version, skip: false })}>Allow again</Button>
 }
 
-/** An installed extension's own update rule, when Haku last looked, and what it skipped. */
+/** An installed extension's own update rule, when Haku last looked, and what it skipped, as facts like the release below it. */
 export function UpdateRule({ extension }: { extension: InstalledExtension }) {
   const { update } = extension
   const household = useUpdatePolicy()
   const setPolicy = useSetExtensionUpdatePolicy(extension.id)
   const check = useCheckForUpdates()
+  const labelId = useId()
   // Catalog extensions follow the household's rule; ones from the Owner's own repositories notify (HAK-514).
   const fallback = extension.curated ? household.data : "notify"
   const last = recent(update)
-  return <>
-    <SettingsSelectRow icon={Rocket01Icon} className="-mx-3.5" label="Install" disabled={setPolicy.isPending} value={update.override ?? "household"}
-      items={[{ value: "household", label: fallback ? `Default (${policyLabels[fallback]})` : "Default" },
-        { value: "automatic", label: policyLabels.automatic }, { value: "notify", label: policyLabels.notify }]}
-      onChange={next => setPolicy.mutate(next === "household" ? null : next)} />
-    <div className="flex items-center justify-between gap-3">
-      <p role="status" className="text-xs text-haku-secondary">
-        {check.isPending ? "Checking…" : update.problem || check.data?.length ? "Check failed" : update.checkedAt ? `Checked ${when(update.checkedAt)}` : "Not checked yet"}
-      </p>
-      <Button variant="ghost" size="sm" className="-me-2" loading={check.isPending} onClick={() => check.mutate([extension.id])}>Check now</Button>
-    </div>
-    {last && <p className="mt-2 text-xs text-haku-secondary">{eventLabel(last)} · {when(last.at)}</p>}
-    {update.skipped.length > 0 && <ul className="mt-2">{update.skipped.map(version => <li key={version} className="flex items-center justify-between gap-3 text-sm">
-      {version} skipped<span className="-me-2"><AllowAgain extension={extension} version={version} /></span>
-    </li>)}</ul>}
+  const items: { value: UpdatePolicy | "household"; label: string }[] = [
+    { value: "household", label: fallback ? `Default (${policyLabels[fallback]})` : "Default" },
+    { value: "automatic", label: policyLabels.automatic }, { value: "notify", label: policyLabels.notify }]
+  return <SideSection title="Updates" action={
+    <Button variant="ghost" size="sm" className="-me-2" loading={check.isPending} onClick={() => check.mutate([extension.id])}>Check now</Button>}>
+    <Facts>
+      <div className="contents">
+        <dt id={labelId} className="text-haku-secondary">Install</dt>
+        <dd className="min-w-0">
+          <Select<UpdatePolicy | "household"> items={items} value={update.override ?? "household"} disabled={setPolicy.isPending}
+            onValueChange={next => { if (next) setPolicy.mutate(next === "household" ? null : next) }}>
+            {/* The text lines up with the other facts; the hover shape reaches past it on both sides. */}
+            <SelectPrimitive.Trigger aria-labelledby={labelId} className="relative -mx-2 -my-1 flex max-w-[calc(100%+1rem)] cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-left outline-none transition-colors pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:top-1/2 pointer-coarse:after:h-11 pointer-coarse:after:-translate-y-1/2 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-disabled:pointer-events-none data-disabled:opacity-64 data-popup-open:bg-accent">
+              <SelectPrimitive.Value className="truncate" />
+              <StudioIcon icon={UnfoldMoreIcon} size={16} className="shrink-0 text-haku-secondary" />
+            </SelectPrimitive.Trigger>
+            <SelectPopup align="start" alignItemWithTrigger={false}>{items.map(item =>
+              <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup>
+          </Select>
+        </dd>
+      </div>
+      <Fact label="Last check"><span role="status">
+        {check.isPending ? "Checking…" : update.problem || check.data?.length ? "Failed" : update.checkedAt ? when(update.checkedAt) : "Not yet"}
+      </span></Fact>
+      {last && <Fact label={last.kind === "rolledBack" ? "Rolled back" : "Updated"}>
+        {last.from} → {last.to}<span className="block text-xs text-haku-secondary">{when(last.at)}</span>
+      </Fact>}
+      {update.skipped.map(version => <Fact key={version} label="Skipped">
+        <span className="flex items-center justify-between gap-3">{version}<span className="-my-1.5 -me-2 flex"><AllowAgain extension={extension} version={version} /></span></span>
+      </Fact>)}
+    </Facts>
     {setPolicy.isError && <Alert variant="error" role="alert" className="mt-3">{problemMessage(setPolicy.error)}</Alert>}
-  </>
+  </SideSection>
 }

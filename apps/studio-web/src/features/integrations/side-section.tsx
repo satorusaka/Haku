@@ -1,9 +1,12 @@
 import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
-/** One titled part of the narrow column on an integration's page. */
-export const SideSection = ({ title, children }: { title: string; children: ReactNode }) => <section aria-label={title} className="border-b border-haku-divider-subtle px-4 py-6 last:border-b-0 sm:px-6">
-  <h2 className="mb-3 text-sm font-medium">{title}</h2>{children}
+/** One titled part of the narrow column on an integration's or extension's page. */
+export const SideSection = ({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) => <section aria-label={title} className="border-b border-haku-divider-subtle px-4 py-6 last:border-b-0 sm:px-6">
+  <div className="mb-3 flex items-center justify-between gap-3">
+    <h2 className="text-sm font-medium">{title}</h2>
+    {action && <span className="-my-1.5 flex">{action}</span>}
+  </div>{children}
 </section>
 
 export const Facts = ({ children }: { children: ReactNode }) => <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 text-sm">{children}</dl>
