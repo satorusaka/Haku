@@ -5024,12 +5024,21 @@
           }
         ],
         "x-authorization": "Owner",
-        "description": "Read-only: widgets carry no available actions and there is no Smart rotate navigation.",
+        "description": "Read-only: widgets carry no available actions and there is no Smart rotate navigation. The snapshot has no definitions when known names its revision.",
         "parameters": [
           {
             "name": "displayId",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "known",
+            "in": "query",
+            "description": "The revision whose definitions the caller has.",
             "schema": {
               "type": "string",
               "format": "uuid"

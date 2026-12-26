@@ -1,6 +1,6 @@
 import { api, apiNoContent, apiV1, RequestError } from "@haku/browser"
 import type { CalendarColor } from "@haku/contracts/widgets"
-import type { LabelledPick, V1IntegrationProvider } from "@haku/contracts"
+import type { LabelledPick, V1IntegrationProvider, V1RuntimeSnapshot } from "@haku/contracts"
 import {
   v1AboutSchema,
   v1AboutReleasesSchema,
@@ -340,7 +340,11 @@ export const studioApi = {
   /** Haku's own releases, which the server reads from GitHub. */
   aboutReleases: (signal?: AbortSignal) => apiV1("/about/releases", v1AboutReleasesSchema, { signal }),
   ownerOverview: (range: "24h" | "7d" | "30d", signal?: AbortSignal) => apiV1(`/owner/overview?range=${range}`, v1OwnerOverviewSchema, { signal }),
-  ownerDisplayLive: (displayId: string, signal?: AbortSignal) => apiV1(`/owner/displays/${path(displayId)}/live`, v1OwnerDisplayLiveSchema, { signal }),
+  /** A display's revision with its live values. With the snapshot Studio has, the server leaves out that revision's widget packages. */
+  ownerDisplayLive: async (displayId: string, known?: V1RuntimeSnapshot | null, signal?: AbortSignal): Promise<{ displayId: string; snapshot: V1RuntimeSnapshot | null }> => {
+    const { snapshot } = await apiV1(`/owner/displays/${path(displayId)}/live${known ? `?known=${known.revisionId}` : ""}`, v1OwnerDisplayLiveSchema, { signal })
+    return { displayId, snapshot: snapshot && { ...snapshot, definitions: snapshot.definitions ?? known!.definitions } }
+  },
   /** The audit log, newest first; with target, only events that name that display, Space or other record. */
   ownerActivity: (cursor: string | null, signal?: AbortSignal) => {
     const params = new URLSearchParams({ limit: "20" })

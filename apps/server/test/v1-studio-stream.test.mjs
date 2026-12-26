@@ -233,9 +233,9 @@ test('the Studio stream tells each signed-in tab what changed, as it commits', {
   let tick = 0
   const reportLamp = isOn => {
     tick++
-    const ids = observations.record(integration, generation, [{ key: 'lamp', capability: 'light.power.v1', availability: 'ready',
+    const { kept } = observations.record(integration, generation, [{ key: 'lamp', capability: 'light.power.v1', availability: 'ready',
       value: { isOn }, reportedAt: new Date(Date.now() + tick).toISOString() }])
-    noticeStudioValues([...ids])
+    noticeStudioValues([...kept])
   }
   const valuesOf = frames => frames.filter(frame => frame.type === 'values')
   const watcher = open(ownerCookie)

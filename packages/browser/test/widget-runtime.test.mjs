@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { afterEach, test } from 'node:test'
-import { checkWidgetFormat, historyFreshUntil, isFormatMismatch, policiesFor, readCalendarRange, readHistory, registryOf, serverAsset, spacePaths, widgetResources, WidgetFormatMismatch } from '../src/widget-runtime.ts'
+import { checkWidgetFormat, historyFreshUntil, isFormatMismatch, packagesOf, policiesFor, readCalendarRange, readHistory, registryOf, serverAsset, spacePaths, widgetResources, WidgetFormatMismatch } from '../src/widget-runtime.ts'
 
 const builtins = JSON.parse(readFileSync(new URL('../../../apps/server/src/v1/modules/widgets/builtins.json', import.meta.url), 'utf8'))
 const builtin = key => builtins.find(item => item.key === key)
@@ -96,4 +96,21 @@ test('a list input gets each entry\'s grants, and reads each entry\'s history na
     [['Kitchen', 'teal', 'ready', '°C'], ['Hall', 'blue', 'unavailable', undefined]])
   assert.equal(read.availability, 'ready')
   assert.equal(historyFreshUntil(read), Date.parse(history.freshUntil))
+})
+
+test('the packages of one set of definitions are checked once, however often its values change', () => {
+  let reads = 0
+  const light = builtin('haku.light')
+  // Checking a package reads its layouts; the count shows whether it was checked again.
+  const manifest = { ...light, get layouts() { reads++; return light.layouts } }
+  const definitions = [{ definitionId: 'haku.light', package: manifest }]
+  const first = packagesOf({ definitions, widgets: [] })
+  assert.equal(first.get('haku.light'), manifest)
+  assert.ok(reads > 0)
+  reads = 0
+  assert.equal(packagesOf({ definitions, widgets: [{ instanceId: 'a' }] }), first)
+  assert.equal(reads, 0)
+  // Other definitions, or other extension capabilities to check them against, are checked anew.
+  assert.notEqual(packagesOf({ definitions: [...definitions], widgets: [] }), first)
+  assert.notEqual(packagesOf({ definitions, widgets: [], capabilities: [] }), first)
 })

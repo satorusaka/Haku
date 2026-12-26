@@ -82,8 +82,20 @@ export function serverAsset(source: unknown): string | undefined {
   return typeof source === 'string' && /^\/api\/v1\/[\w\-./?=&%]+$/.test(source) && !source.includes('..') ? source : undefined
 }
 
-/** Each placed widget's package, checked. A package that fails validation is left out, and its tile shows unavailable. */
-export function packagesOf(snapshot: V1RuntimeSnapshot, registry = registryOf(snapshot)) {
+type CheckedAgainst = WidgetRegistry | V1RuntimeSnapshot['capabilities']
+/** The checked packages of each set of definitions, and what they were checked against. */
+const checkedPackages = new WeakMap<V1RuntimeSnapshot['definitions'], { against: CheckedAgainst; packages: ReadonlyMap<string, WidgetManifest> }>()
+
+/**
+ * Each placed widget's package, checked. A package that fails validation is left out, and its tile shows unavailable.
+ * Checking is slow, so every snapshot with the same definitions shares one check (HAK-700): Studio draws each page of a
+ * display from the snapshot, and gets a new one with every value.
+ */
+export function packagesOf(snapshot: Pick<V1RuntimeSnapshot, 'definitions' | 'capabilities'>, given?: WidgetRegistry): ReadonlyMap<string, WidgetManifest> {
+  const against = given ?? snapshot.capabilities
+  const known = checkedPackages.get(snapshot.definitions)
+  if (known && known.against === against) return known.packages
+  const registry = given ?? registryOf(snapshot)
   const packages = new Map<string, WidgetManifest>()
   for (const version of snapshot.definitions) {
     const manifest = version.package
@@ -91,6 +103,7 @@ export function packagesOf(snapshot: V1RuntimeSnapshot, registry = registryOf(sn
     if (validateManifest(manifest, registry).some(item => item.severity === 'error')) continue
     packages.set(version.definitionId, manifest)
   }
+  checkedPackages.set(snapshot.definitions, { against, packages })
   return packages
 }
 
