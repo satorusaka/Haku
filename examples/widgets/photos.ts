@@ -1,5 +1,6 @@
 import { type WidgetNode, type WidgetPredicate, artwork, backgroundPhoto, clock, icon, level, photo, photosSetting, setting, stack, text, textSetting, toggleSetting, when, widget } from 'haku-sdk/widgets'
 import { pageInset, pageLayouts } from './clock-date.ts'
+import { complicationLines, places } from './complication-line.ts'
 
 // Photos (HAK-548): the Owner's photos from a connection such as Immich, played as a Photos background is. A tile is only
 // the photo, with its place and date along the bottom if the Owner wants them. Full Page is the Photo frame: the place and
@@ -39,11 +40,12 @@ const frame = (k: number, portrait: boolean) => {
   return {
     padding: pageInset(k, 28, 28),
     ...artwork(stack({ axis: 'vertical', align: 'stretch', justify: 'end', fill: true },
-      stack({ axis: 'horizontal', align: 'end', justify: 'between', gap: Math.round(20 * k) },
+      stack({ axis: 'horizontal', justify: 'between', gap: Math.round(20 * k) }, ...complicationLines(2, Math.round(17 * k), true)),
+      stack({ axis: 'vertical', align: 'stretch', justify: 'end', fill: true }, stack({ axis: 'horizontal', align: 'end', justify: 'between', gap: Math.round(20 * k) },
         stack({ axis: 'vertical' },
           caption(photo, chosen(true)), caption(backgroundPhoto, chosen(false)),
           when(level(text('Choose photos', 'body', { size: Math.round(date * k) }), 'secondary'), chosen(false), { field: backgroundPhoto(), present: false })),
-        text(clock.shortTime, 'title', { size: Math.round(time * k), weight: 300, numerals: 'proportional', trim: 'cap', lines: 1 }))),
+        text(clock.shortTime, 'title', { size: Math.round(time * k), weight: 300, numerals: 'proportional', trim: 'cap', lines: 1 })))),
     { image: photo('image'), fill: 'image', scrim: [{ any: [{ field: photo('image'), present: true }, { field: backgroundPhoto(), present: true }] }], tap: 'next' }),
   }
 }
@@ -51,4 +53,4 @@ const frame = (k: number, portrait: boolean) => {
 export default widget('haku.photos', '1.0.0', 'Photos', [], {
   '2x2..8x6': tile,
   ...pageLayouts(k => frame(k, false), k => frame(k, true)),
-}, settings)
+}, settings, undefined, undefined, places(2))

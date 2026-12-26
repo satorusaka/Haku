@@ -1,8 +1,9 @@
 import {
   type WidgetNode, background, backgroundSetting, textSetting, caption, cell, clip, clock, clockWeekDay, flex, frame, grid, intrinsic, level, modify,
-  paint, stack, text, value, when, widget,
+  padding, paint, stack, text, value, when, widget,
 } from 'haku-sdk/widgets'
 import { pageNumeral, pageCaption, pageInset, pageLayouts, palette } from './clock-date.ts'
+import { complicationLines, places } from './complication-line.ts'
 
 // This week (HAK-273): today inside its week. A strip of seven days in the household's week order, today in a key-colour
 // capsule, the weekend quieter. It moves to the next week when the week starts. `big` scales the strip (a number on pages).
@@ -58,12 +59,13 @@ export default widget('haku.this-week', '1.0.0', 'This week', [], {
       stack({ axis: 'vertical', gap: Math.round(2 * k) },
         stack({ axis: 'horizontal', gap: Math.round(14 * k) }, name(clock.weekdayLong, Math.round(56 * k)), name(clock.day, Math.round(56 * k))),
         paint(name(clock.monthLong, Math.round(56 * k)), 'accentSecondary')),
-      weekLine(k)),
+      stack({ axis: 'vertical', align: 'end', gap: Math.round(10 * k) }, weekLine(k), ...complicationLines(3, Math.round(17 * k)))),
     strip(2.8 * k)) }),
   k => ({ padding: pageInset(k, 56, 36), root: stack(fill,
     stack({ axis: 'vertical', align: 'stretch', gap: Math.round(12 * k) }, weekLine(k),
       stack({ axis: 'vertical', gap: Math.round(2 * k) }, name(clock.weekdayLong, Math.round(64 * k)), paint(name(clock.monthLong, Math.round(64 * k)), 'accentSecondary')),
       // In a row of its own: a framed scene in a column centres across it.
-      stack({ axis: 'horizontal', justify: 'start' }, pageNumeral(clock.dayPadded, 200 * k, { weight: 430 }, 'start'))),
+      stack({ axis: 'horizontal', justify: 'start' }, pageNumeral(clock.dayPadded, 200 * k, { weight: 430 }, 'start')),
+      modify(stack({ axis: 'vertical', align: 'start', gap: Math.round(10 * k) }, ...complicationLines(3, Math.round(17 * k))), padding({ horizontal: 0, vertical: Math.round(10 * k) }))),
     strip(1.9 * k)) })),
-}, { label: textSetting('Name', 'This week'), background: backgroundSetting() }, palette)
+}, { label: textSetting('Name', 'This week'), background: backgroundSetting() }, palette, undefined, places(3))

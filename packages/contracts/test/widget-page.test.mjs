@@ -19,12 +19,15 @@ test('the watch face publishes as a page in both orientations with two slots', (
   assert.deepEqual(Object.keys(watchFace.slots), ['top', 'bottom'])
 })
 
-test('Agenda fills a page at each size with two optional places, and the built-in complications fit both', async () => {
-  const { default: agenda } = await import('../../../examples/widgets/agenda.ts')
-  const pages = agenda.layouts.filter(layout => layout.footprint === 'page')
-  assert.equal(pages.length, 6)
-  assert.equal(pages.length, agenda.layouts.length)
-  assert.deepEqual(Object.values(agenda.slots).map(slot => [slot.accepts, Boolean(slot.required)]), [[['inline', 'text'], false], [['inline', 'text'], false]])
+test('the calendar day pages fill a page at each size with optional places, and the built-in complications fit them', async () => {
+  for (const [name, places] of [['agenda', 2], ['day-timeline', 2], ['programme', 3]]) {
+    const { default: page } = await import(`../../../examples/widgets/${name}.ts`)
+    assert.deepEqual(validateManifest(page), [], name)
+    const pages = page.layouts.filter(layout => layout.footprint === 'page')
+    assert.equal(pages.length, 6, name)
+    assert.equal(pages.length, page.layouts.length, name)
+    assert.deepEqual(Object.values(page.slots).map(slot => [slot.accepts, Boolean(slot.required)]), Array(places).fill([['inline', 'text'], false]), name)
+  }
   for (const name of ['outside-temperature', 'sunset']) {
     const { default: complication } = await import(`../../../examples/widgets/${name}.ts`)
     assert.deepEqual(validateManifest(complication), [], name)
@@ -46,6 +49,15 @@ test('the Clock and Date designs fill a page at each size class and orientation,
   const marks = JSON.stringify(stacked.layouts.filter(layout => layout.footprint === 'page').map(layout => layout.root))
   assert.match(marks, /"text":\{"ref":"\$clock.hours"\},"size":\d+,"paint":"ink"/)
   assert.match(marks, /"text":\{"ref":"\$clock.minutes"\},"size":\d+,"paint":"accent"/)
+})
+
+test('the clock, date, photo and weather pages have optional places for complications', async () => {
+  for (const [name, places] of [['stacked', 4], ['big-date', 3], ['day-dial', 3], ['date-page', 3], ['this-week', 3], ['year', 3], ['words', 3],
+    ['serif-date', 2], ['photos', 2], ['weather-1', 2], ['weather-2', 2]]) {
+    const { default: page } = await import(`../../../examples/widgets/${name}.ts`)
+    assert.deepEqual(validateManifest(page).filter(item => item.severity === 'error'), [], name)
+    assert.deepEqual(Object.values(page.slots).map(slot => [slot.accepts, Boolean(slot.required)]), Array(places).fill([['inline', 'text'], false]), name)
+  }
 })
 
 test('page layouts take an orientation, once each', () => {

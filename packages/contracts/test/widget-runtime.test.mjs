@@ -48,7 +48,7 @@ test('built-ins keep what their v2 versions offered: Name, Days, Clock, level me
   const named = ['haku.up-next', 'haku.up-next-month', 'haku.month', 'haku.two-months', 'haku.week', 'haku.three-days',
     'haku.stacked', 'haku.words', 'haku.day-dial', 'haku.big-date', 'haku.date-page', 'haku.this-week', 'haku.serif-date', 'haku.year',
     'haku.dress-clock', 'haku.rail-clock', 'haku.drift-clock', 'haku.duet-clock', 'haku.ceramic-clock', 'haku.sweep-clock', 'haku.photos',
-    'haku.weather-1', 'haku.weather-2', 'haku.weather-3', 'haku.now-playing', 'haku.agenda', 'haku.light']
+    'haku.weather-1', 'haku.weather-2', 'haku.weather-3', 'haku.now-playing', 'haku.agenda', 'haku.day-timeline', 'haku.programme', 'haku.light']
   for (const key of named) {
     const { settings, title } = builtin(key)
     assert.deepEqual(settings.label, { kind: 'text', label: 'Name', default: title }, key)

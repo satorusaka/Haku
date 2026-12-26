@@ -1,5 +1,6 @@
 import { type WidgetNode, backgroundSetting, textSetting, caption, clock, level, modify, padding, paint, stack, text, widget } from 'haku-sdk/widgets'
 import { pageCaption, pageInset, pageLayouts, palette, pin } from './clock-date.ts'
+import { complicationLines, places } from './complication-line.ts'
 
 // Serif date (HAK-273): the date in Fraunces, set like a letterhead, the month in the key's secondary tone. Words only, so the serif's
 // proportional figures never shift; it crossfades at midnight.
@@ -24,7 +25,9 @@ const page = (...children: WidgetNode[]) => stack({ axis: 'vertical', justify: '
   stack({ axis: 'vertical', gap: 2 }, ...children))
 
 const letterhead = (k: number, vertical: number, side: number, size: number) => ({ padding: pageInset(k, vertical, side),
-  root: stack({ axis: 'vertical', justify: 'between', gap: 0, fill: true }, level(pageCaption(clock.year, 22 * k), 'tertiary'),
+  root: stack({ axis: 'vertical', justify: 'between', gap: 0, fill: true },
+    stack({ axis: 'horizontal', justify: 'between', align: 'start', gap: Math.round(20 * k) }, level(pageCaption(clock.year, 22 * k), 'tertiary'),
+      stack({ axis: 'vertical', align: 'end', gap: Math.round(4 * k) }, ...complicationLines(2, Math.round(16 * k)))),
     stack({ axis: 'vertical', gap: Math.round(4 * k) }, serif(clock.dateWordsDay, Math.round(size * k), 380, 2),
       paint(serif(clock.dateWordsMonth, Math.round(size * k), 300, 1), 'accentSecondary'))) })
 
@@ -36,5 +39,5 @@ export default widget('haku.serif-date', '1.0.0', 'Serif date', [], {
   '4x2..8x4': { padding: shallow, root: pin(year, stack({ axis: 'vertical', gap: 2 },
     serif(clock.dateWordsDay, 30, 380, 1), paint(serif(clock.dateWordsMonth, 30, 300, 1), 'accentSecondary')), 3, 0.6) },
   // Full Page: the 4x2's letterhead large, the year in quiet mono at the top.
-  ...pageLayouts(k => letterhead(k, 48, 64, 84), k => letterhead(k, 56, 32, 56)),
-}, { label: textSetting('Name', 'Serif date'), background: backgroundSetting() }, palette)
+  ...pageLayouts(k => letterhead(k, 40, 64, 84), k => letterhead(k, 56, 32, 56)),
+}, { label: textSetting('Name', 'Serif date'), background: backgroundSetting() }, palette, undefined, places(2))

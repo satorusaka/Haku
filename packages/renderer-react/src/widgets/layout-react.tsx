@@ -140,7 +140,7 @@ export function Modified({node,path,render,tone,opener}:{node:WidgetNode;path:st
     }
     const button = open ? {role:'button',tabIndex:0,'aria-label':'Open cover',onClick:(event:MouseEvent)=>{event.stopPropagation();open()},
       onKeyDown:(event:KeyboardEvent)=>{if (event.key==='Enter'||event.key===' ') {event.preventDefault();open()}}} : {}
-    output = <div {...button} {...offer} className="hw-modifier" data-image={node.type === 'image' || undefined} data-aspect={aspect ? true : undefined} data-flex-content={['fitList','dateGrid','dayColumns'].includes(node.type) || undefined}
+    output = <div {...button} {...offer} className="hw-modifier" data-image={node.type === 'image' || undefined} data-aspect={aspect ? true : undefined} data-flex-content={['fitList','dateGrid','dayColumns','dayTimeline'].includes(node.type) || undefined}
         data-graphic={node.type === 'scene' || node.type === 'chart' || undefined} data-op={m.op} data-path={pointer}
         style={{...appearance(m,tone), ...(aspect ? {'--hw-aspect':aspect, ...unsized(m)} : {})} as CSSProperties}
         data-concentric={(m.op==='clip' && m.radius==='concentric') || undefined}

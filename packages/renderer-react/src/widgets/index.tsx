@@ -40,6 +40,7 @@ import { Control } from './control.tsx'
 import { ListPages, Pager, PagesContext } from './paged-list.tsx'
 import { FittedList } from './fitted-list.tsx'
 import { DateGrid, DayColumns } from './calendar-views.tsx'
+import { DayTimeline } from './day-timeline.tsx'
 import { itemTone } from './tones.ts'
 import { Marquee, MarqueeGroup, MarqueeProvider, Progress, artworkSurface, artworkUrl, useArtworkColor } from './media.tsx'
 import { countdownText, environment, tilePaint, layoutFor, motionLevel, formatValue, read, valueOf, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, widgetHourCycle, type Scope, type WidgetEnvironment, type WidgetIntent, type WidgetProps } from './model.ts'
@@ -137,8 +138,17 @@ function ImageOrFallback({ src, alt, fallback }: { src: string | undefined; alt:
   </>
 }
 
+/** Whether a node only holds places for complications, and rules between them, and none is filled (HAK-694). */
+function emptyPlaces(node: WidgetNode, context: Context): boolean {
+  if (node.type === 'slot') return !!context.cover || !context.complications?.[node.slot]
+  if (node.type !== 'row' && node.type !== 'column' && node.type !== 'alternatives') return false
+  return node.children.some(child => child.type !== 'rule') && node.children.every(child => child.type === 'rule' || emptyPlaces(child, context))
+}
+
 function render(node: WidgetNode, scope: Scope, context: Context, key: number|string = 0, path = ''): ReactNode {
   if (!conditionMatches(node.when,scope)) return null
+  // Left out with its gaps and padding, so a page without complications looks as it does without places. Studio shows them.
+  if ((context.cover || !context.slotTargets) && emptyPlaces(node,context)) return null
   const chosen = chosenBy(context.redaction,node.when)
   if (chosen !== context.redaction) context = {...context, redaction:chosen}
   const child = (n:WidgetNode,i:number,p:string) => render(n,scope,context,i,p)
@@ -336,6 +346,9 @@ function render(node: WidgetNode, scope: Scope, context: Context, key: number|st
         render={(item,itemScope,itemPath)=>render(item,itemScope,rows(node.source,context),itemPath,itemPath)}/>
     case 'dayColumns':
       return <DayColumns key={key} {...{node,scope,path}} env={context.env}
+        render={(item,itemScope,itemPath)=>render(item,itemScope,rows(node.source,context),itemPath,itemPath)}/>
+    case 'dayTimeline':
+      return <DayTimeline key={key} {...{node,scope,path}} env={context.env}
         render={(item,itemScope,itemPath)=>render(item,itemScope,rows(node.source,context),itemPath,itemPath)}/>
     case 'columns':
       return <Columns key={key} {...{node,scope,path}} env={context.env}

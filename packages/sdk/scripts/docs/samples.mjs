@@ -1,5 +1,5 @@
 // Made-up data for the pictures of the guide's widgets, by example. The code on a page stays about its subject.
-import { calendarRange, energyToday, forecast, indoor, moment, nowPlaying, tasks } from '../../../../examples/widgets/samples.ts'
+import { calendarRange, energyToday, forecast, fullDay, indoor, moment, nowPlaying, tasks } from '../../../../examples/widgets/samples.ts'
 
 const player = { ...nowPlaying, title: 'La mer', artist: 'Claude Debussy', artwork: 'demo.picture.1' }
 const number = (value, unit, digits = 0) => ({ value, unit, digits })
@@ -22,6 +22,7 @@ export const samples = {
   icons: sample({ lamp: { isOn: true } }),
   picture: sample({ player }),
   'fit-list': sample({ calendar: { events: tasks } }),
+  'now-next': sample({ calendar: calendarRange(fullDay) }),
   'page-list': sample({ updates: { items: [
     { id: 'a', name: 'Immich', updating: false }, { id: 'b', name: 'Paperless', updating: true }, { id: 'c', name: 'Home Assistant', updating: false },
     { id: 'd', name: 'Jellyfin', updating: false }, { id: 'e', name: 'Uptime Kuma', updating: false },

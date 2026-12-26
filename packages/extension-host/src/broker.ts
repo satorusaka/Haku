@@ -124,17 +124,28 @@ export function createBroker(options: BrokerOptions) {
   }
 
   /** Puts secret values in place of handles, refusing any handle this destination may not receive. */
-  function substitute(text: string, destination: string, inUrl = false) {
+  function substitute(text: string, destination: string, encode = (value: string) => value) {
     const out = text.replace(handle, (_match, key: string) => {
       const secret = secrets.get(key)
       if (secret?.value === undefined) {
         throw new Refused(key === 'oauth' && signIn ? `Not signed in to ${signIn.provider}: the Owner signs in on the connection's page.` : `There is no secret setting "${key}".`)
       }
       if (!secret.sendTo.has(destination)) throw new Refused(`The "${key}" setting can't be sent to ${destination}.`)
-      return inUrl ? encodeURIComponent(secret.value) : secret.value
+      return encode(secret.value)
     })
     if (/⁣haku-secret/i.test(out) || /%E2%81%A3haku-secret/i.test(out)) throw new Refused('The request has a malformed secret handle.')
     return out
+  }
+
+  /** Percent-encoded text, a URL or a form, encodes the handle's separator too: decodes the handle, then encodes the value. */
+  const substituteEncoded = (text: string, destination: string) =>
+    substitute(text.replace(encodedHandle, (_match, key: string) => `\u2063haku-secret:${nonce}:${key}\u2063`), destination, encodeURIComponent)
+
+  /** Encodes a value the way the body's type needs, so a password with `&` or `"` arrives as the Owner typed it. */
+  function substituteBody(body: string, type: string, destination: string) {
+    if (/^\s*application\/x-www-form-urlencoded\b/i.test(type)) return substituteEncoded(body, destination)
+    if (/^\s*application\/([\w.+-]+\+)?json\b/i.test(type)) return substitute(body, destination, value => JSON.stringify(value).slice(1, -1))
+    return substitute(body, destination)
   }
 
   /** Takes one request from the module's rate budget, shared by requests and connections. */
@@ -218,8 +229,7 @@ export function createBroker(options: BrokerOptions) {
       const to = saved ? undefined : await devices.check(url)
       if (carriesSignIn(raw)) await useSignIn()
       const destination = to?.destination ?? `address:${saved![1]}`
-      // URL parsing percent-encodes the handle's separator, so decode it before substituting, then encode the value.
-      const path = saved ? url.pathname + url.search : substitute((url.pathname + url.search).replace(encodedHandle, (_match, key: string) => `⁣haku-secret:${nonce}:${key}⁣`), destination, true)
+      const path = saved ? url.pathname + url.search : substituteEncoded(url.pathname + url.search, destination)
       const headers: Record<string, string> = {}
       const sent = request.headers && typeof request.headers === 'object' ? request.headers as Record<string, unknown> : {}
       for (const [name, value] of Object.entries(sent)) {
@@ -229,7 +239,8 @@ export function createBroker(options: BrokerOptions) {
         if (/[\r\n\0]/.test(text)) throw new Refused(`Header ${name} has a line break.`)
         headers[name] = text
       }
-      const body = typeof request.body === 'string' ? substitute(request.body, destination) : undefined
+      const type = Object.entries(headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1] ?? ''
+      const body = typeof request.body === 'string' ? substituteBody(request.body, type, destination) : undefined
       const ask = (at: URL, to: Destination, path = at.pathname + at.search) => {
         const cookies = jar.get(at.origin)
         const cookie: Record<string, string> = cookies?.size ? { cookie: [...cookies].map(([key, value]) => `${key}=${value}`).join('; ') } : {}

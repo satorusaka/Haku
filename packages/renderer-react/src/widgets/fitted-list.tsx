@@ -142,7 +142,7 @@ export function FittedList({node,scope,env,path,complete,until,render,live}:Prop
           </div>}
           {render(node.row,row,path+'/row')}
         </div>)}
-        <div className="hw-footer" ref={footer} hidden={node.remainder === false || remaining === 0}>
+        <div className="hw-footer" ref={footer} style={node.remainderSize ? {fontSize:`calc(${node.remainderSize} * var(--u))`} : undefined} hidden={node.remainder === false || remaining === 0}>
           {tones.length > 0 && <span className="hw-more-tones" aria-hidden="true">
             {tones.map(tone=><i key={String(tone)} style={{background:itemTone(tone,env,node.remainderTinted === 'keep')}}/>)}
           </span>}

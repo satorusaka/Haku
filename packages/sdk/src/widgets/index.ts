@@ -363,18 +363,23 @@ type Fields = Readonly<Record<string, WidgetRef>>
 type Select = (item: Fields) => WidgetRef
 /** Where a paged list draws its arrows, such as in a header. Takes no room while every row fits. */
 export const pager = (options: { count?: false } = {}): WidgetNode => record({ type: 'pager', ...options })
+/**
+ * What Haku knows about a row besides its fields. With `end`, `phase` is `now` while the row is under way, `next` for what
+ * starts next, and otherwise `later`. A row that takes whole days is never `next`.
+ */
+type Row = { phase: WidgetRef }
 /** Shows as many rows as fit, and "2 more" for the rest. */
 export function fitList(source: WidgetRef, options: {
   limit: number
   /** What tells rows apart, such as an id. A row with buttons needs it. */
   key?: Select
-  row: (item: Fields) => WidgetNode
+  row: (item: Fields, row: Row) => WidgetNode
   /** Only rows where this is true. */
   where?: Select
   /** Rows that match come first, such as favourites. */
-  pin?: (item: Fields) => WidgetPredicate[]
+  pin?: (item: Fields, row: Row) => WidgetPredicate[]
   /** Only rows that match. */
-  filter?: (item: Fields) => WidgetPredicate[]
+  filter?: (item: Fields, row: Row) => WidgetPredicate[]
   /** When a row ends, so one that is over drops out. */
   end?: Select
   /** Puts a `heading` over each run of rows with the same value. */
@@ -386,6 +391,8 @@ export function fitList(source: WidgetRef, options: {
   remainderTinted?: 'keep'
   /** What "2 more" counts, such as `{ one: 'event', other: 'events' }`. */
   remainderNoun?: NodeOf<'fitList'>['remainderNoun']
+  /** How big "2 more" is. */
+  remainderSize?: number
   /** `false` leaves out "2 more". */
   remainder?: false
   /** For rows that don't fit, in place of "2 more": `scroll` moves them past, and `page` adds arrows. */
@@ -401,15 +408,17 @@ export function fitList(source: WidgetRef, options: {
   empty?: WidgetNode
 }): WidgetNode {
   const item = new Proxy<Fields>({}, { get: (_, name) => reference(`$item.${String(name)}`) })
+  const about: Row = { phase: reference('$list.phase') }
   return record({
-    type: 'fitList', source, limit: options.limit, row: options.row(item),
+    type: 'fitList', source, limit: options.limit, row: options.row(item, about),
     ...(options.key ? { key: options.key(item) } : {}),
     ...(options.end ? { end: options.end(item) } : {}),
     ...(options.where ? { where: options.where(item) } : {}),
-    ...(options.pin ? { pin: options.pin(item) } : {}),
-    ...(options.filter ? { filter: options.filter(item) } : {}),
+    ...(options.pin ? { pin: options.pin(item, about) } : {}),
+    ...(options.filter ? { filter: options.filter(item, about) } : {}),
     ...(options.sortBy ? { sortBy: options.sortBy(item) } : {}),
     ...(options.remainderNoun ? { remainderNoun:options.remainderNoun } : {}),
+    ...(options.remainderSize ? { remainderSize:options.remainderSize } : {}),
     ...(options.remainder === false ? { remainder:false as const } : {}),
     ...(options.overflow ? { overflow:options.overflow } : {}),
     ...(options.days !== undefined ? { days:options.days } : {}),

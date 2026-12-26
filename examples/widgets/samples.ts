@@ -201,6 +201,21 @@ export const round3 = [
   timed(22, 'Book club', '2027-01-20', '20:00', '21:30', 0),
 ]
 
+/** A full preview day and the two after it, for the pages about today. */
+export const fullDay = [
+  timed(1, 'Haircut', '2026-12-12', '08:00', '09:00', 0),
+  timed(2, 'Piano lesson', '2026-12-12', '09:30', '10:30', 1, 'Music room'),
+  timed(3, 'Lunch with Mei Lin', '2026-12-12', '12:30', '14:00', 4, 'Tiong Bahru Bakery'),
+  timed(4, 'Dentist', '2026-12-12', '15:00', '15:45', 0, 'Level 3'),
+  timed(5, 'Swim class', '2026-12-12', '17:00', '18:00', 1, 'Katong Pool'),
+  timed(6, 'Grocery delivery', '2026-12-12', '18:30', '19:30', 0),
+  timed(7, "Dinner at Grandma's", '2026-12-12', '19:00', '21:00', 1, 'Bedok'),
+  timed(8, 'Farmers market', '2026-12-13', '09:00', '10:30', 0, 'Loewen Road'),
+  timed(9, 'Badminton', '2026-12-13', '16:00', '18:00', 4, 'Kallang Sports Hall 2'),
+  timed(10, 'Standup', '2026-12-14', '10:00', '10:15', 2),
+  timed(11, 'Quarterly planning', '2026-12-14', '14:00', '15:30', 2, 'Meeting room 4'),
+]
+
 /** A calendar.range.v1 report over the wide range, with the Round 3 events unless given others. */
 export function calendarRange(events: Report[] = round3, maxItems = 80): Report {
   return { zone: moment.zone, range: wide, coverage: [wide], truncated: false, maxItems, asOf: clock, calendars, events }

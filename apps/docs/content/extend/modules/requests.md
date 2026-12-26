@@ -55,7 +55,7 @@ runtime: {
 },
 ```
 
-For a device, write `local:` and its setting, such as `['local:address']`. A stand-in works in the URL, the headers and a text body. `ctx.hasSecret('token')` says whether the Owner filled in one they may leave out.
+For a device, write `local:` and its setting, such as `['local:address']`. A stand-in works in the URL, the headers and a text body. Haku encodes the value for a URL, a form (`URLSearchParams`) or JSON, going by the body's `content-type`, so a password with `&` or `"` arrives as typed. `ctx.hasSecret('token')` says whether the Owner filled in one they may leave out.
 
 If the service signs people in with that key, declare [`apiKey`](sign-in.md#api-keys) too.
 

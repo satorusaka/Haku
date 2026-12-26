@@ -1,6 +1,7 @@
 import { clock, colorFrom, level, preview, repeatList, shader, text, value, widget } from 'haku-sdk/widgets'
 import type { WidgetNode } from 'haku-sdk/widgets'
 import { forecast, moment } from './samples.ts'
+import { complicationLines, places } from './complication-line.ts'
 import { column, conditionText, credit, daily, degrees, field, glyph, pageLayouts, row, scaler, settings, weather } from './weather-pages.ts'
 
 // Weather 1 (HAK-460): the weather as iOS StandBy shows it, on a slow sky. The condition and today's high and low sit top
@@ -25,7 +26,8 @@ function page(k: number, portrait: boolean) {
       row({ gap: r(7), align: 'center' },
         level(text('H:', 'title', { size: r(18), weight: 'semibold' }), 'secondary'), degrees(field('high'), { size: r(18), weight: 'semibold' }, 'secondary'),
         level(text('L:', 'title', { size: r(18), weight: 'semibold' }), 'secondary'), degrees(field('low'), { size: r(18), weight: 'semibold' }, 'secondary'))),
-    column({ gap: r(2), align: 'end' }, text(clock.shortTime, 'title', { size: r(32), weight: 'bold', numerals: 'tabular' }), credit({ size: r(11) }, 'secondary')))
+    column({ gap: r(2), align: 'end' }, text(clock.shortTime, 'title', { size: r(32), weight: 'bold', numerals: 'tabular' }), credit({ size: r(11) }, 'secondary'),
+      column({ gap: r(6), align: 'end' }, ...complicationLines(2, r(16)))))
   const temperature = degrees(field('temperature'), { size: Math.min(200, r(portrait ? 150 : 104)), weight: 'semibold', leading: 'tight' }, 'secondary')
   const root: WidgetNode = portrait
     ? column({ justify: 'between', align: 'stretch', fill: true }, header, column({ gap: r(24), align: 'start' }, temperature, days))
@@ -33,6 +35,6 @@ function page(k: number, portrait: boolean) {
   return { padding: { vertical: r(24), start: r(34), end: r(34) }, background: sky, root }
 }
 
-const base = widget('haku.weather-1', '1.0.0', 'Weather 1', [weather], pageLayouts(k => page(k, false), k => page(k, true)), settings('Weather 1'))
+const base = widget('haku.weather-1', '1.0.0', 'Weather 1', [weather], pageLayouts(k => page(k, false), k => page(k, true)), settings('Weather 1'), undefined, undefined, places(2))
 
 export default preview(base, { ...moment, reports: { weather: forecast() } })
