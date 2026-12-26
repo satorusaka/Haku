@@ -14,6 +14,8 @@ export const extensionLabelSchema = z.string().min(1).max(120).refine(text => !/
 /** What a setting holds, and so how Studio asks for it and the server checks it (HAK-233). */
 export const v1ExtensionConnectionSettingTypes = ['text', 'choice', 'number', 'toggle', 'address', 'choices', 'location', 'addresses'] as const
 export type V1ExtensionConnectionSettingType = typeof v1ExtensionConnectionSettingTypes[number]
+/** The longest value a text setting may take, such as a service's token. The same as a connection's credential. */
+const settingTextMax = 4096
 const settingOptionSchema = z.strictObject({
   value: z.string().min(1).max(64).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value) && value.trim() === value),
   label: extensionLabelSchema.max(64),
@@ -93,7 +95,7 @@ export function v1ExtensionConnectionSettingSchema() {
     /** Stored encrypted and never returned: a password field in Studio. Only for `text`. */
     secret: z.boolean().default(false),
     required: z.boolean().default(true),
-    maxLength: z.int().min(1).max(512).default(256),
+    maxLength: z.int().min(1).max(settingTextMax).default(256),
     options: z.array(settingOptionSchema).min(2).max(32).optional(),
     min: z.number().finite().optional(),
     max: z.number().finite().optional(),
@@ -306,6 +308,8 @@ export function readLocation(value: string): V1LocationSettingValue | undefined 
 }
 /** The most settings an extension declares. */
 export const connectionSettingsMax = 24
+/** The most widgets, and the most capabilities, in one release. */
+export const extensionPartsMax = 24
 const distinctKeys = (settings: { key: string }[]) => new Set(settings.map(setting => setting.key)).size === settings.length
 /** The scheme of an address typed without one: the first of http and https that the module uses there. */
 export const apiKeyScheme = (local: { setting: string; protocols: string[] }[], setting: string) =>
@@ -348,9 +352,9 @@ export const v1ExtensionManifestSchema = z.strictObject({
   }),
   /** The haku-sdk version that built the release. For information: Haku doesn't check it. */
   sdk: extensionVersionSchema.optional(),
-  widgets: z.array(artifact).max(8),
+  widgets: z.array(artifact).max(extensionPartsMax),
   /** Capability definitions (ADR-031) the extension adds; each name starts with the extension id. */
-  capabilities: z.array(artifact).max(8).optional(),
+  capabilities: z.array(artifact).max(extensionPartsMax).optional(),
   /**
    * What a connection to this extension gives its module: the household location, and the values of
    * the settings the Owner fills in when adding the connection, such as a service's API key. Secret values are stored
@@ -392,8 +396,8 @@ export const v1ExtensionManifestSchema = z.strictObject({
   if (apiKey) {
     const refuse = (path: string[], message: string) => context.addIssue({ code: 'custom', path: ['connection', 'apiKey', ...path], message })
     const key = settings.get(apiKey.setting)
-    // A service that also takes a sign-in can do without the key.
-    if (!key?.secret || (!key.required && !runtime.oauth)) refuse(['setting'], `Declare ${apiKey.setting} in connection.settings as a required secret.`)
+    // An optional key adds to what the module does without one.
+    if (!key?.secret) refuse(['setting'], `Declare ${apiKey.setting} in connection.settings as a secret.`)
     else if (!runtime.sendTo[apiKey.setting]?.length) refuse(['setting'], `Say in runtime.sendTo where ${apiKey.setting} may go.`)
     if (apiKey.create && 'path' in apiKey.create && !apiKeyScheme(runtime.local, apiKey.create.setting)) {
       refuse(['create', 'setting'], `${apiKey.create.setting} is not a runtime.local address the module reaches over http or https.`)

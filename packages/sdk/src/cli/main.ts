@@ -27,6 +27,7 @@ const usage = `haku ${sdkVersion}: build and test Haku extensions
                           --refreshes 2  --key <resource>  --search <setting>:<query>
                           --history sample:6h:raw:72  --photos <path, or '' for the top>
                           --calendar 2026-12-01:2027-01-01  --check
+                          --report '<capability>:{"sort":"title"}'
                           --server https://haku.local  Send each save to your own Haku
                           instead, and follow it on your displays
   haku pack [folder]      Write one .haku file, to try the extension on your own Haku

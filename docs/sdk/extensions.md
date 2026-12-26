@@ -20,7 +20,7 @@ For the Studio acceptance flow, the catalog lists the sample storage metrics bun
 
 ## Capabilities
 
-An extension can define capabilities under [ADR-031](../decisions/ADR-031-widget-sdk-and-style-system.md). List up to 8 capability files under `capabilities` in `haku-extension.json`, each with its path and SHA-256 digest like a widget. A capability file holds one definition in the [capability schema language](presentation.md#capability-schemas): its `name`, its `report` schema and its `actions`. Start the name with the package ID and a dot, and end it with a version, such as `example.github.contributions.v1`. A standard capability name can't be redefined.
+An extension can define capabilities under [ADR-031](../decisions/ADR-031-widget-sdk-and-style-system.md). List up to 24 capability files under `capabilities` in `haku-extension.json`, each with its path and SHA-256 digest like a widget. A capability file holds one definition in the [capability schema language](presentation.md#capability-schemas): its `name`, its `report` schema and its `actions`. Start the name with the package ID and a dot, and end it with a version, such as `example.github.contributions.v1`. A standard capability name can't be redefined.
 
 Haku checks the extension's widgets against the standard capabilities and the release's own when it opens a release. An extension's widgets can't read a capability that another extension defines; dependencies between extensions are deferred (decided 22 December 2026). Widgets imported in Studio can use the capabilities of any installed extension.
 
@@ -61,7 +61,7 @@ An extension can ask Studio for what its module needs, so each household enters 
 }
 ```
 
-- `settings` lists up to 24 fields. Each has a `key` (a lowercase letter, then letters and digits, up to 32), a `label` (up to 64 characters), and optional `secret` (default false), `required` (default true) and `maxLength` (1 to 512, default 256). When the Owner adds the extension as an integration, Studio shows each one, a secret one as a password field. Haku stores the values encrypted and returns only whether a secret one is set. An edit may leave a setting out to keep its stored value. Values that don't fit the declaration are refused with `INVALID_CONNECTION_SETTINGS` (422), whose `issues` name each setting.
+- `settings` lists up to 24 fields. Each has a `key` (a lowercase letter, then letters and digits, up to 32), a `label` (up to 64 characters), and optional `secret` (default false), `required` (default true) and `maxLength` (1 to 4,096, default 256). When the Owner adds the extension as an integration, Studio shows each one, a secret one as a password field. Haku stores the values encrypted and returns only whether a secret one is set. An edit may leave a setting out to keep its stored value. Values that don't fit the declaration are refused with `INVALID_CONNECTION_SETTINGS` (422), whose `issues` name each setting.
 - A setting's `type` (HAK-233) decides how Studio asks for it and how the server checks it. Every type can have a `help` line shown under the field.
 
   | `type` | Studio shows | Extra fields | Value sent |

@@ -17,6 +17,8 @@ apiKey: { setting: 'apiKey', create: { setting: 'address', path: '/settings/api-
 
 Studio links to that page. For one on the web, use `create: { url: 'https://example.com/keys' }`.
 
+When most of your extension works without a key, give the setting `required: false`. The Owner can add the key later in the connection's settings. `ctx.hasSecret('apiKey')` says whether there is one.
+
 Check the key in `catalog`, so a wrong one shows in the form:
 
 ```ts

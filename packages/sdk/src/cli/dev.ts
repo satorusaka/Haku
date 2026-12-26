@@ -2,7 +2,8 @@
 // checker and limits Haku uses (HAK-214). It prints the catalog, each report and whether Haku would accept it, the
 // requests refused and the module's log. --history asks every listed key for a profile
 // (kind:window:resolution:maxItems), --search runs the module's `options` for a choices setting, and
-// --calendar asks every listed key for its events between two dates, --check names every saved link, and
+// --calendar asks every listed key for its events between two dates, --report asks for the report a widget's settings call
+// for (capability:{…}), --check names every saved link, and
 // --photos browses a photo source and resolves its first collection. Nothing is installed and no Haku server is needed. The settings file is a JSON object of the values an Owner would type, secrets
 // included; they stay on this machine.
 import { readFileSync } from 'node:fs'
@@ -11,8 +12,8 @@ import { parseArgs } from 'node:util'
 import { shownAddresses } from '@haku/contracts'
 import type { V2CapabilityContract } from '@haku/contracts'
 import { calendarCaps, isCivilDate, standardRegistry, summarizeHistory } from '@haku/contracts/widgets'
-import type { HistoryRequest } from '@haku/contracts/widgets'
-import { askAddressCheck, askCalendar, askHistory, checkCatalog, checkReports } from '@haku/extension-host/check'
+import type { HistoryRequest, WidgetReportSettings } from '@haku/contracts/widgets'
+import { askAddressCheck, askCalendar, askHistory, askReport, checkCatalog, checkReports } from '@haku/extension-host/check'
 import { startRunner } from '@haku/extension-host/host'
 import type { Runner, RunnerStore } from '@haku/extension-host/host'
 import { keysPerCall } from '@haku/extension-host/protocol'
@@ -28,7 +29,7 @@ type Out = (line: string) => void
 export async function runDev(argv: string[], out: Out = line => console.log(line)) {
   const { values: flags, positionals } = parseArgs({
     args: argv, allowPositionals: true,
-    options: { settings: { type: 'string' }, household: { type: 'string' }, refreshes: { type: 'string', default: '1' }, key: { type: 'string', multiple: true }, history: { type: 'string', multiple: true }, search: { type: 'string', multiple: true }, photos: { type: 'string' }, calendar: { type: 'string', multiple: true }, check: { type: 'boolean' } },
+    options: { settings: { type: 'string' }, household: { type: 'string' }, refreshes: { type: 'string', default: '1' }, key: { type: 'string', multiple: true }, history: { type: 'string', multiple: true }, search: { type: 'string', multiple: true }, photos: { type: 'string' }, calendar: { type: 'string', multiple: true }, report: { type: 'string', multiple: true }, check: { type: 'boolean' } },
   })
   const folder = resolve(positionals[0] ?? '.')
   const { manifest, module: code, capabilities } = await openRelease(folder)
@@ -111,6 +112,20 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
         if (!report) { problems++; out(`history ${text} ${key}: ✗ ${issue!.code} at ${issue!.path || '/'}: ${issue!.message}`); continue }
         const count = 'samples' in report ? report.samples.length : 'buckets' in report ? report.buckets.length : report.intervals.length
         out(`history ${text} ${key}: ✓ ${count} items, ${report.gaps.length} gaps${summarizeHistory(report, now).complete ? '' : ', incomplete'} in ${cpuMs} ms CPU`)
+      }
+    }
+    for (const text of flags.report ?? []) {
+      const split = text.indexOf(':')
+      const capability = split < 0 ? text : text.slice(0, split)
+      let given: WidgetReportSettings
+      try { given = split < 0 ? {} : JSON.parse(text.slice(split + 1)) as WidgetReportSettings }
+      catch { problems++; out(`report ${text}: ✗ give the settings as JSON, such as ${capability}:{"sort":"title"}`); continue }
+      const having = resources.filter(({ value }) => keys.includes(String(value?.key)) && (value.capabilities as string[] | undefined)?.includes(capability))
+      if (!having.length) { problems++; out(`report ${capability}: ✗ no resource has it`); continue }
+      for (const { value: { key } } of having) {
+        const { value, error, problem, cpuMs } = await askReport(runner, { key: String(key), capability, settings: given }, contracts.get(capability))
+        if (error ?? problem) { problems++; out(`report ${key}: ✗ ${error ?? problem}`); continue }
+        out(value ? `report ${key}: ✓ ${JSON.stringify(value).slice(0, 160)} in ${cpuMs} ms CPU` : `report ${key}: the resource's own report serves`)
       }
     }
     for (const text of flags.calendar ?? []) {

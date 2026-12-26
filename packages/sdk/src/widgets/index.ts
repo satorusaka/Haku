@@ -23,12 +23,14 @@ const reference = <T extends string>(ref: T) => record({ ref })
  * Something the Owner picks for the widget: a resource with this capability. `optional` lets them leave it out.
  * `multiple` lets them pick several, read as the list `entries`: each has the capability's fields and `entry` (`key`,
  * `name`, `icon`, `color`, `index`, `availability`). `combine` also reads them as one, under `all`.
+ * `settings` names the widget's settings its module needs, such as a filter. The module then makes this widget's report
+ * in its `report` handler.
  */
 export function input<const Alias extends string, const C extends string>(alias: Alias, capability: C,
-  options: boolean | { optional?: boolean; multiple?: WidgetMultipleInput } = false) {
-  const { optional = false, multiple } = typeof options === 'boolean' ? { optional: options } : options
+  options: boolean | { optional?: boolean; multiple?: WidgetMultipleInput; settings?: readonly string[] } = false) {
+  const { optional = false, multiple, settings } = typeof options === 'boolean' ? { optional: options } : options
   return {
-    alias, capability, optional, ...(multiple ? { multiple: record({ ...multiple }) } : {}),
+    alias, capability, optional, ...(multiple ? { multiple: record({ ...multiple }) } : {}), ...(settings ? { settings: [...settings] } : {}),
     /** With `multiple`: what the Owner picked, in order. */
     entries: reference(`${alias}.entries` as const),
     /** With `combine`: a field of everything picked. An item of a joined list also has `entry`. */
@@ -137,7 +139,7 @@ type Footprint = `${number}x${number}` | `${number}x${number}..${number}x${numbe
 export function widget(
   key: string, release: string, title: string,
   inputs: readonly (Pick<ReturnType<typeof input>, 'alias' | 'capability' | 'optional'> & { multiple?: WidgetMultipleInput; history?: WidgetManifest['inputs'][string]['history']
-    historyByFootprint?: WidgetManifest['inputs'][string]['historyByFootprint']; range?: WidgetManifest['inputs'][string]['range'] })[],
+    historyByFootprint?: WidgetManifest['inputs'][string]['historyByFootprint']; range?: WidgetManifest['inputs'][string]['range']; settings?: string[] })[],
   layouts: Partial<Record<Footprint, WidgetNode | Variant>>,
   settings: WidgetManifest['settings'] = {}, palette?: WidgetManifest['palette'],
   /** What the More button opens. See `drawer()`. */
@@ -147,8 +149,8 @@ export function widget(
   /** The events it shows for as a cover. See `presents()`. */
   presents?: WidgetManifest['presents'],
 ): WidgetManifest {
-  const declarations = Object.fromEntries(inputs.map(({ alias, capability, optional, multiple, history, historyByFootprint, range }) =>
-    [alias, { capability, ...(optional ? { optional } : {}), ...(multiple ? { multiple } : {}), ...(history ? { history } : {}),
+  const declarations = Object.fromEntries(inputs.map(({ alias, capability, optional, multiple, history, historyByFootprint, range, settings }) =>
+    [alias, { capability, ...(optional ? { optional } : {}), ...(settings ? { settings } : {}), ...(multiple ? { multiple } : {}), ...(history ? { history } : {}),
       ...(historyByFootprint ? { historyByFootprint } : {}), ...(range ? { range } : {}) }]))
   if (Object.keys(declarations).length !== inputs.length) throw new Error('Duplicate input alias')
   return record({

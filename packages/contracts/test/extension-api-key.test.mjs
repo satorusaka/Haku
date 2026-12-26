@@ -24,8 +24,9 @@ test('an extension names the setting that holds its API key, and where to create
   assert.deepEqual(issues(manifest({ setting: 'key', create: { setting: 'address', path: '/user-settings?isOpen=api-keys' } })), [])
 })
 
-test('the key is a required secret the module can send somewhere', () => {
-  for (const setting of ['missing', 'address', 'spare']) assert.deepEqual(issues(manifest({ setting })), ['connection/apiKey/setting'], setting)
+test('the key is a secret the module can send somewhere', () => {
+  assert.deepEqual(issues(manifest({ setting: 'spare' })), [], 'an optional one')
+  for (const setting of ['missing', 'address']) assert.deepEqual(issues(manifest({ setting })), ['connection/apiKey/setting'], setting)
   assert.deepEqual(issues(manifest({ setting: 'key' }, { sendTo: {} })), ['connection/apiKey/setting'])
   const { runtime: _, ...withoutCode } = manifest({ setting: 'key' })
   assert.deepEqual(issues(withoutCode), ['connection/apiKey'])

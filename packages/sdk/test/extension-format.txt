@@ -298,7 +298,7 @@ true
 { cap, center, dash, paint, radius, start, stroke, sweep, transition, type }
 { cap, commands, dash, fill, fillRule, join, paint, stroke, transition, type }
 { cap, dash, from, paint, stroke, to, transition, type }
-{ capability, history, historyByFootprint, multiple, optional, range }
+{ capability, history, historyByFootprint, multiple, optional, range, settings }
 { caseForms, family, italic, leading, lines, numerals, roundness, size, tracking, transform, trim, weight, width }
 { caseForms, family, italic, leading, numerals, roundness, size, tracking, transform, trim, weight, width }
 { center, fill, radius, transition, type }

@@ -55,6 +55,14 @@ history(ctx: RuntimeContext, request: RuntimeHistoryRequest): RuntimeHistory | n
 
 A resource's past, for a chart, or null when it has none. Needs a `history` offer.
 
+### report
+
+```ts
+report(ctx: RuntimeContext, request: RuntimeReportRequest): Record<string, unknown> | null
+```
+
+One widget's own report, for an input that passes its `settings`, such as a list filtered and sorted as the widget asks. Return the value alone, in the capability's shape, or null when what `refresh` reports will do. Haku asks about once a minute while the widget shows, and whenever the resource reports something new, so answer from what you fetched before where you can.
+
 ### calendar
 
 ```ts
@@ -502,6 +510,18 @@ type RuntimeHistoryRequest = {
   resolution: 'raw' | 'minute' | 'hour' | 'day'
   maxItems: number
   zone: string
+}
+```
+
+### RuntimeReportRequest
+
+What `report` is asked for: one resource, one of its capabilities, and the settings the widget passes, by name.
+
+```ts
+type RuntimeReportRequest = {
+  key: string
+  capability: string
+  settings: Record<string, string | number | boolean | null | string[]>
 }
 ```
 

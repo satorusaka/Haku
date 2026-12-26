@@ -4,11 +4,13 @@ import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { providerBatchSize, v2StandardCapabilities } from '@haku/contracts'
 import { historyWindowSpan, negotiateHistory } from '@haku/contracts/widgets'
-import type { CivilRange, HistoryRequest } from '@haku/contracts/widgets'
+import type { CivilRange, HistoryRequest, WidgetReportSettings } from '@haku/contracts/widgets'
 import { shapeCalendarRange } from '@haku/extension-host/calendar-dates'
 import type { CalendarDatesOutcome } from '@haku/extension-host/calendar-dates'
 import { shapeHistory } from '@haku/extension-host/history'
 import type { RuntimeHistoryOutcome } from '@haku/extension-host/history'
+import { askReport } from '@haku/extension-host/check'
+import type { ReportOutcome } from '../../runtime/reports.ts'
 import type { PhotoImage, PhotoPick, ProviderFrame, ProviderInvocation, ProviderResource, V2CapabilityRegistry } from '@haku/contracts'
 import { ProviderProtocolError, createProviderIngress } from '../provider-ingress.ts'
 import { EndpointError } from '../endpoint-policy.ts'
@@ -188,7 +190,7 @@ export async function connectRuntimeModule(
   let emitting: Promise<unknown> = Promise.resolve()
   const startedAt = new Date().toISOString()
   let lastRefreshAt: string | null = null
-  const calls: RuntimeStatus['calls'] = { catalog: 0, refresh: 0, follow: 0, invoke: 0, message: 0, history: 0, calendar: 0, options: 0, check: 0, browse: 0, search: 0, resolve: 0 }
+  const calls: RuntimeStatus['calls'] = { catalog: 0, refresh: 0, follow: 0, invoke: 0, message: 0, history: 0, calendar: 0, report: 0, options: 0, check: 0, browse: 0, search: 0, resolve: 0 }
   let failedCalls = 0
   let budgetHits = 0
   let droppedTotal = 0
@@ -270,6 +272,9 @@ export async function connectRuntimeModule(
   let listAgain = false
   /** The same, from a `message` call that hasn't finished. */
   let listAfter = false
+  /** Taps the module is handling. What it asks for then needn't wait: the gap is for a module that asks all the time by itself. */
+  let taps = 0
+  let listAtOnce = false
   /** Resources the service doesn't push are due for a reading. */
   let timedDue = false
   let wake = () => {}
@@ -284,6 +289,7 @@ export async function connectRuntimeModule(
   }
   function reload() {
     if (list.listing) return 'The resources are being listed already.'
+    if (taps) listAtOnce = true
     if (delivering) listAfter = true
     else {
       listAgain = true
@@ -487,10 +493,11 @@ export async function connectRuntimeModule(
   /** One whole list at a time: the module's pages for one must not end up in another. */
   let listing: Promise<unknown> = Promise.resolve()
   let listedAt = 0
+  const listGapLeft = () => listAtOnce ? 0 : Math.max(0, listedAt + (options.runtimeTesting?.relistMs ?? relistGapMs) - performance.now())
   /** Has the module list its resources again. The ones it no longer lists retire, and the ones it keeps stay bound. */
   function relist(): Promise<boolean> {
     const done = listing.then(async () => {
-      listAgain = false
+      listAgain = listAtOnce = false
       listedAt = performance.now()
       const { resources } = await readCatalog()
       if (!resources) return false
@@ -679,7 +686,7 @@ export async function connectRuntimeModule(
       aborted.catch(() => {})
       while (live && !signal.aborted) {
         // A module that asks for new lists all the time gets one now and then. When everything is to be read anyway, the list comes first.
-        const listIn = listAgain && !unread ? listedAt + (options.runtimeTesting?.relistMs ?? relistGapMs) - performance.now() : 0
+        const listIn = listAgain && !unread ? listGapLeft() : 0
         if (!unread && !useChanged && !timedDue && (!listAgain || !up || listIn > 0)) {
           let due: NodeJS.Timeout | undefined
           const woken = new Promise<void>(resolve => {
@@ -710,7 +717,10 @@ export async function connectRuntimeModule(
       while (!signal.aborted) {
         const asked = new Promise<void>(resolve => { wake = () => { if (listAgain) resolve() } })
         await Promise.race([sleep(intervalMs, undefined, { signal }), listAgain ? undefined : asked, exited, refusal])
-        if (listAgain) await Promise.race([sleep(Math.max(0, listedAt + (options.runtimeTesting?.relistMs ?? relistGapMs) - performance.now()), undefined, { signal }), exited, refusal])
+        if (listAgain) {
+          const tapped = new Promise<void>(resolve => { wake = () => { if (listAtOnce) resolve() } })
+          await Promise.race([sleep(listGapLeft(), undefined, { signal }), tapped, exited, refusal])
+        }
         if (listAgain && !await Promise.race([relist(), exited, refusal])) {
           listAgain = true
           if (++failures >= breakerFailures) return 'offline'
@@ -742,7 +752,8 @@ export async function connectRuntimeModule(
     invoke(invocation: ProviderInvocation) {
       if (!baseline || signal.aborted || !definition.runtime.actions || Date.parse(invocation.expiresAt) <= Date.now()) return false
       void (async () => {
-        const result = await call('invoke', [{ key: invocation.key, capability: invocation.capability, action: invocation.action, args: invocation.args }])
+        taps++
+        const result = await call('invoke', [{ key: invocation.key, capability: invocation.capability, action: invocation.action, args: invocation.args }]).finally(() => { taps-- })
         const outcome = result.error ? 'unknown' : result.value === 'accepted' || result.value === 'declined' ? result.value : 'unknown'
         if (!signal.aborted) await emit({ type: 'result', invocationId: invocation.invocationId, outcome }).catch(() => lifetime.abort())
       })()
@@ -807,6 +818,17 @@ export async function connectRuntimeModule(
         return { issue: { ...outcome.issue, code: 'HISTORY_INVALID' } }
       }
       return outcome
+    },
+    /** One widget's own report, made from its settings (HAK-723). Undefined while the module can't answer. */
+    async report(key: string, capability: string, settings: WidgetReportSettings): Promise<ReportOutcome | undefined> {
+      if (!baseline || signal.aborted || !runner || runner.exited) return undefined
+      const answer = await askReport(runner, { key, capability, settings }, connection.capabilities?.[capability])
+      calls.report++
+      if (answer.keyRejected !== undefined) stopForOwner(answer.keyRejected)
+      const problem = answer.error ?? answer.problem
+      if (problem === undefined) return { value: answer.value ?? null }
+      wrong('report', [`${key}: ${problem}`])
+      return undefined
     },
     ...definition.runtime.calendar ? { calendarRange: answerCalendar } : {},
     /**
