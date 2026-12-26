@@ -1,6 +1,6 @@
 # Haku v1 self-hosted deployment
 
-Each [release](https://github.com/satorusaka/Haku/releases) is one image with the server and its matching Studio and Display Runtime, and a `compose.yaml` that runs it. The pages for people who run Haku are on the [documentation site](https://haku-docs.satorusaka.com): [install](../../apps/docs/content/use/install.md), [settings](../../apps/docs/content/use/settings.md), [update](../../apps/docs/content/use/update.md) and [back up](../../apps/docs/content/use/back-up.md). This page is for people who work on Haku.
+Each [release](https://github.com/satorusaka/Haku/releases) is one image with the server and its matching Studio and Display Runtime, and a `compose.yaml` that runs it. The pages for people who run Haku are on the [documentation site](https://docs.hakudisplay.dev): [install](../../apps/docs/content/use/install.md), [settings](../../apps/docs/content/use/settings.md), [update](../../apps/docs/content/use/update.md) and [back up](../../apps/docs/content/use/back-up.md). This page is for people who work on Haku.
 
 [ADR-010](../decisions/ADR-010-mvp-platform.md) defines one Haku application service, a separate PostgreSQL service, and a stable HTTPS address through the owner's reverse proxy. The Compose reference publishes Haku's HTTP upstream on the Docker host. The default binding is loopback, and an off-host proxy can use a private host address.
 
