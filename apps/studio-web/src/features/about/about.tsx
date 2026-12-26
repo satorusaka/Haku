@@ -1,5 +1,5 @@
 import type { V1About, V1AboutReleases } from "@haku/contracts"
-import { ArrowUpRight01Icon, BookOpen01Icon, Bug01Icon, Copy01Icon, GithubIcon, LegalDocument01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
+import { ArrowUpRight01Icon, BookOpen01Icon, Bug01Icon, Copy01Icon, GithubIcon, LegalDocument01Icon, SourceCodeIcon, Tick02Icon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 import { useEffect, useState } from "react"
 import { problemMessage } from "@/api/errors"
@@ -20,7 +20,9 @@ const links: { label: string; detail: string; icon: IconSvgElement; href: string
   { label: "Documentation", detail: "Set up, back up, update", icon: BookOpen01Icon, href: "https://haku-docs.satorusaka.com/docs/use" },
   { label: "Report a problem", detail: "Opens a GitHub issue", icon: Bug01Icon, href: `${repository}/issues/new` },
   { label: "Source code", detail: "satorusaka/Haku", icon: GithubIcon, href: repository },
-  { label: "Licences", detail: "MIT, and what Haku uses", icon: LegalDocument01Icon, href: `${repository}/blob/main/THIRD_PARTY_NOTICES.md` },
+  { label: "Licences", detail: "MIT, artwork and fonts", icon: LegalDocument01Icon, href: `${repository}/blob/main/THIRD_PARTY_NOTICES.md` },
+  // The build writes this list, so it is on the server and not in the repository.
+  { label: "Library licences", detail: "Code built into Haku", icon: SourceCodeIcon, href: `${import.meta.env.BASE_URL}LIBRARY_LICENSES.md` },
 ]
 const newTab = { target: "_blank", rel: "noreferrer" }
 const line = "border-haku-divider-subtle"
@@ -75,7 +77,7 @@ export default function About() {
     {about.isPending && <Loading label="server"><ServerSkeleton /></Loading>}
     {about.data?.server && <Band title="Server"><Facts facts={serverFacts(about.data.server)} /></Band>}
     <nav aria-label="More about Haku" className={cn("border-b", line)}>
-      <ul className="grid overflow-hidden sm:grid-cols-2 xl:grid-cols-4 xl:[&>li:first-child>a]:ps-10">
+      <ul className="grid overflow-hidden sm:grid-cols-2 xl:grid-cols-5 sm:max-xl:[&>li:last-child]:col-span-2 xl:[&>li:first-child>a]:ps-10">
         {links.map(link => <li key={link.label} className={cn("-mr-px -mb-px border-r border-b", line)}>
           <a href={link.href} {...newTab} className="group flex h-full items-start gap-3 px-4 py-5 outline-none transition-colors hover:bg-haku-raised focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-6">
             <StudioIcon icon={link.icon} strokeWidth={1.5} aria-hidden className="mt-0.5 size-[18px] shrink-0 text-haku-secondary" />
