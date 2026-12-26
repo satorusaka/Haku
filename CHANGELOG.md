@@ -5,6 +5,7 @@
 ### What’s new
 
 - **Test an address:** Test now checks that the service itself answers, such as Home Assistant or Immich, and says what is wrong when it doesn’t. Other extensions do this once they are updated.
+- **Photos widget:** turn on **Widget label** to show the widget’s label on the photo.
 
 ### Fixes
 
