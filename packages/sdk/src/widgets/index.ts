@@ -14,6 +14,7 @@ type Standard = {
   'sensor.number.v1': { fields: 'value' | 'digits' | 'unit' | 'deviceClass'; actions: never }
   'light.power.v1': { fields: 'isOn' | 'level'; actions: 'setPower' | 'setLevel' }
   'control.mode.v1': { fields: 'mode' | 'modes' | 'icons' | 'labels'; actions: 'setMode' }
+  'tasks.list.v1': { fields: 'items' | 'open'; actions: 'setDone' }
   'calendar.events.v1': { fields: 'events' | 'calendars'; actions: never }
   'calendar.range.v1': { fields: 'events' | 'calendars' | 'range' | 'coverage' | 'truncated' | 'zone'; actions: never }
 }

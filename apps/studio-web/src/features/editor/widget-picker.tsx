@@ -4,7 +4,7 @@ import { SearchField } from "@/components/haku/search-field"
 import { hakuCapabilities, referenceProfile, type V1WidgetIntegration } from "@haku/contracts"
 import { DisplaySurface } from "@haku/renderer-react"
 import { StillWidgets, WidgetPreview as PackagePreview } from "@haku/renderer-react/widgets"
-import { BulbIcon, Cancel01Icon, Clock01Icon, SlidersHorizontalIcon, DashboardSquare01Icon, GridViewIcon, MusicNote01Icon, ServerStack01Icon, SnowflakeIcon, SunCloud01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
+import { BulbIcon, Cancel01Icon, CheckListIcon, Clock01Icon, SlidersHorizontalIcon, DashboardSquare01Icon, GridViewIcon, MusicNote01Icon, ServerStack01Icon, SnowflakeIcon, SunCloud01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { useWidgetIntegrations } from "@/api/queries"
@@ -28,6 +28,7 @@ export const categories: Category[] = [
   { id: "controls", label: "Controls", icon: SlidersHorizontalIcon },
   { id: "lights", label: "Lights", icon: BulbIcon },
   { id: "time", label: "Time & date", icon: Clock01Icon },
+  { id: "tasks", label: "To-do lists", icon: CheckListIcon },
   { id: "media", label: "Media", icon: MusicNote01Icon },
   { id: "climate", label: "Climate", icon: SnowflakeIcon },
   { id: "weather", label: "Weather", icon: SunCloud01Icon },
@@ -77,6 +78,7 @@ export function categoryOf(entry: CatalogEntry) {
   if (capabilities.includes("weather.forecast.v1")) return "weather"
   if (capabilities.some(capability => capability === "sensor.number.v1" || capability === "sensor.state.v1")) return "sensors"
   if (capabilities.includes("media.playback.v1") || isPhotoWidget(entry.manifest)) return "media"
+  if (capabilities.includes("tasks.list.v1")) return "tasks"
   if (capabilities.includes("calendar.events.v1") || capabilities.includes("calendar.range.v1")) return "time"
   if (isTimeWidget(entry.manifest)) return "time"
   if (capabilities.some(capability => hakuCapabilities.has(capability))) return "haku"

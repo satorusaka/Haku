@@ -247,6 +247,7 @@ The time and date where the household is, in its language and clock.
 | `weekdayLong` | Tuesday |
 | `day` | The day of the month |
 | `month` | The month, 1 to 12 |
+| `today` | Today, to compare a day with in a condition |
 | `hourAngle` | The angle of the hour hand, 0 at 12 |
 | `minute` | The minutes as a number |
 | `minuteAngle` | The angle of the minute hand |

@@ -12,6 +12,7 @@ export const kinds = {
   kindMedia: ['media_player'],
   kindSensors: ['sensor', 'binary_sensor'],
   kindCalendars: ['calendar'],
+  kindTasks: ['todo'],
   kindWeather: ['weather'],
 }
 type Kind = keyof typeof kinds

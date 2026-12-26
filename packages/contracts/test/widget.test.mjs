@@ -202,6 +202,25 @@ test('drawer rows check as the controls they draw, with their own budget (ADR-03
   assert.deepEqual(withDrawer(one({...power,label:'x'.repeat(widgetDrawerBudgets.maxLabel+1)})).map(d=>d.code),['INVALID_SHAPE'])
 })
 
+test('a condition finds what is due by one of the next days, and what is overdue (HAK-736)', async () => {
+  const { conditionMatches } = await import('@haku/contracts/widgets')
+  // 1 AM on 13 December in Singapore, still the 12th in UTC.
+  const scope = (due,show) => ({ $clock:{now:'2026-12-12T17:00:00.000Z',today:'2026-12-13'}, $env:{timeZone:'Asia/Singapore'}, $settings:{show}, task:{due} })
+  const by = (days,due,show) => conditionMatches([{field:ref('task.due'),days}],scope(due,show))
+  const dates = ['2026-12-12','2026-12-13T23:00:00+08:00','2026-12-14','2026-12-15T00:30:00+08:00']
+  assert.deepEqual([1,2,3].map(days=>dates.map(due=>by(days,due))),[[true,true,false,false],[true,true,true,false],[true,true,true,true]])
+  assert.deepEqual([1,0].map(show=>by(ref('$settings.show'),'2026-12-20',show)),[false,true])
+  // No date, or one that makes no sense, is by any day.
+  assert.deepEqual([null,undefined,'soon'].map(due=>by(1,due)),[true,true,true])
+  assert.ok(conditionMatches([{field:ref('task.due'),days:1,not:true},{field:ref('task.due'),days:2}],scope('2026-12-14')))
+  const overdue = due => conditionMatches([{field:ref('task.due'),before:ref('$clock.today')}],scope(due))
+  assert.deepEqual(['2026-12-12','2026-12-12T23:59:00+08:00','2026-12-13','2026-12-13T00:30:00+08:00'].map(overdue),[true,true,false,false])
+  const { default:programme } = await import('../../../examples/widgets/programme.ts')
+  const attention = condition => validateManifest({...programme,layouts:[{...programme.layouts[0],attention:[condition]}]}).filter(d=>d.path.includes('/attention')).map(d=>[d.code,d.path])
+  assert.deepEqual(attention({field:ref('$sun.setting'),days:2}),[])
+  assert.deepEqual(attention({field:ref('$sun.setting'),days:ref('$clock.now')}),[['FIELD_TYPE','/layouts/0/attention/0/days']])
+})
+
 test('a condition compares a time with now or another time (HAK-705)', async () => {
   const { conditionMatches } = await import('@haku/contracts/widgets')
   // 1 AM on 13 December in Singapore, still the 12th in UTC.

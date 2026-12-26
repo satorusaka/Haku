@@ -9,6 +9,7 @@ it("names a resource by what it is, not by every control it has", () => {
   expect(kindOf(["control.power.v1", "light.power.v1"]).label).toBe("Lights")
   expect(kindOf(["control.power.v1"]).label).toBe("Switches and controls")
   expect(kindOf(["haku.immich.library.v1"]).label).toBe("Library")
+  expect(kindOf(["tasks.list.v1"]).label).toBe("To-do lists")
   expect(kindOf([]).label).toBe("Other")
 })
 

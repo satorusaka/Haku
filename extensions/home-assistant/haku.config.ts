@@ -11,18 +11,19 @@ const kinds = [
   { key: 'kindMedia', icon: 'speaker', label: 'Media players' },
   { key: 'kindSensors', icon: 'sensors', label: 'Sensors' },
   { key: 'kindCalendars', icon: 'calendar_month', label: 'Calendars' },
+  { key: 'kindTasks', icon: 'checklist', label: 'To-do lists' },
   { key: 'kindWeather', icon: 'partly_cloudy_day', label: 'Weather' },
 ] as const
 
 export default defineExtension({
   id: 'haku.home-assistant',
   title: 'Home Assistant',
-  description: 'Lights, climate, media, sensors and calendars from your Home Assistant server.',
+  description: 'Lights, climate, media, sensors, calendars and to-do lists from your Home Assistant server.',
   icon: 'home',
   iconFile: 'icon.png',
   repository: 'satorusaka/haku',
   version: '1.0.0',
-  haku: '0.2.0',
+  haku: '0.3.0',
   settings: [
     { key: 'url', label: 'Address', type: 'address', placeholder: 'http://192.168.1.20:8123', maxLength: 512 },
     { key: 'token', label: 'Long-lived access token', help: 'Create one under Security in your Home Assistant profile.', secret: true, required: false, maxLength: 512 },

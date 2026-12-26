@@ -617,6 +617,9 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
         } else if ('after' in condition || 'before' in condition) {
           resolve(condition.field,at,scope,['string'])
           resolve('after' in condition ? condition.after : condition.before,path+'/'+key+('after' in condition ? '/after' : '/before'),scope,['string'])
+        } else if ('days' in condition) {
+          resolve(condition.field,at,scope,['string'])
+          if (typeof condition.days === 'object') resolve(condition.days,path+'/'+key+'/days',scope,['integer'])
         } else if ('equals' in condition) {
           const type = typeof condition.equals
           resolve(condition.field,at,scope,type === 'number' ? numeric : [type])

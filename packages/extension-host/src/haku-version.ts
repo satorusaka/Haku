@@ -30,6 +30,8 @@ const holds = (value: unknown, test: (part: Record<string, unknown>) => boolean)
   Array.isArray(value) ? value.some(item => holds(item, test))
     : !!value && typeof value === 'object' && (test(value as Record<string, unknown>) || Object.values(value).some(item => holds(item, test)))
 
+const isRef = (value: unknown) => !!value && typeof value === 'object' && 'ref' in value
+
 /**
  * What extensions can use that came after `oldestHaku`. Add an entry with every addition to the manifest, widgets or
  * capabilities, so `haku build` catches an extension that names an older Haku. Leave out a manifest setting that an
@@ -48,6 +50,9 @@ export const hakuFeatures: HakuFeature[] = [
   { since: '0.3.0', name: 'A stroke drawn in part, or by a pen', used: ({ widgets }) => holds(widgets, part => Array.isArray(part.trim) || part.transition === 'draw') },
   { since: '0.3.0', name: 'A switch with arguments, such as on a list row', used: ({ widgets }) => holds(widgets, part => part.type === 'toggle' && !!part.args) },
   { since: '0.3.0', name: 'A list with rows that linger or wrap', used: ({ widgets }) => holds(widgets, part => part.type === 'fitList' && (part.linger !== undefined || !!part.flow)) },
+  { since: '0.3.0', name: 'A condition on the next few days', used: ({ widgets }) => holds(widgets, part => part.days !== undefined && isRef(part.field)) },
+  { since: '0.3.0', name: 'clock.today', used: ({ widgets }) => holds(widgets, part => part.ref === '$clock.today') },
+  { since: '0.3.0', name: 'A to-do list (tasks.list.v1)', used: ({ widgets }) => widgets.some(widget => Object.values(widget.inputs).some(input => input.capability === 'tasks.list.v1')) },
 ]
 
 /** Why the release doesn't work on the Haku its manifest names, one line each. */

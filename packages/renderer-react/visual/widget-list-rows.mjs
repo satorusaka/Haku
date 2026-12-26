@@ -271,6 +271,15 @@ try {
     same(await more.innerText(), `${shopping.length - rows.length} more`, 'and say how many')
     check([...rows, foot].every(row => row.x >= box.x && row.x + row.width <= box.x + box.width + 1 && row.y + row.height <= box.y + box.height + 1), 'nothing leaves the list')
     if (process.env.LIST_SHOTS) await page.locator('main').screenshot({ path: `${process.env.LIST_SHOTS}/chips.png` })
+    // A font that loads after the first draw makes the chips wider and moves some to another line, without a redraw.
+    const few = shopping.slice(0, 5), spots = () => page.locator('.hw-entry').evaluateAll(rows => rows.map(row => [row.offsetLeft, row.offsetTop].join()))
+    await draw([[taskTile(chips, few)]])
+    const first = await spots()
+    await page.addStyleTag({ content: '.hw-entry .hw-text { letter-spacing: 2px }' })
+    await page.waitForTimeout(100)
+    check((await spots()).join() !== first.join(), 'wider chips move')
+    await page.evaluate(json => window.draw(json, 'dark'), JSON.stringify([[taskTile(chips, few.map((item, index) => ({ ...item, done: index === 1 })), { theme: 'dark' })]]))
+    same(await page.locator('.hw-entry').evaluateAll(rows => rows.flatMap(row => row.getAnimations().flatMap(animation => animation.effect.getKeyframes().flatMap(frame => frame.transform ?? [])))), [], 'a redraw after that starts from where the chips are')
     await page.close()
   }
 } finally { await browser.close() }

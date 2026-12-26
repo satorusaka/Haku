@@ -48,16 +48,22 @@ A widget without inputs is fine too, such as a clock.
 
 Anything else belongs in the module. Have it report the finished value.
 
-A condition is one of `equals`, `present`, `above`, `below`, `after`, `before`, `includes` or `among`. Add `not: true` to turn any but `present` and `includes` around. Several conditions must all hold, and `{ any: [...] }` holds when one does.
+A condition is one of `equals`, `present`, `above`, `below`, `after`, `before`, `days`, `includes` or `among`. Add `not: true` to turn any but `present` and `includes` around. Several conditions must all hold, and `{ any: [...] }` holds when one does.
 
 ```ts
 when(text('Low battery'), { field: battery.field('value'), below: 20 })
 ```
 
-`after` and `before` compare two times, often with [`clock.now`](../reference/widgets.md), which moves on every minute. A whole day, such as `2026-12-26`, starts at midnight.
+`after` and `before` compare two times, often with [`clock.now`](../reference/widgets.md), which moves on every minute, or `clock.today`. A whole day, such as `2026-12-26`, starts at midnight.
 
 ```ts
-when(text('Overdue'), { field: task.field('due'), before: clock.now })
+when(text('Overdue'), { field: task.field('due'), before: clock.today })
+```
+
+`days` holds when a time's day is over or among the next few: 1 is by today, 2 by tomorrow. It can read a setting, where 0 takes every day. Something without a time is by any day.
+
+```ts
+filter: task => [{ field: task.due, days: setting(settings, 'show') }]
 ```
 
 ## Sizes

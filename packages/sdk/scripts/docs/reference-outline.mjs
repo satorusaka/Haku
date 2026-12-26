@@ -90,6 +90,7 @@ export const capabilityPage = {
     { title: 'Lights, fans and blinds', names: ['light.control.v1', 'light.power.v1', 'light.warmth.v1', 'fan.control.v1', 'cover.position.v1'] },
     { title: 'Climate and media', names: ['climate.control.v1', 'media.playback.v1'] },
     { title: 'Weather and calendars', names: ['weather.forecast.v1', 'calendar.events.v1', 'calendar.range.v1'] },
+    { title: 'To-do lists', names: ['tasks.list.v1'] },
     { title: 'History', names: ['history.sample.v1', 'history.envelope.v1', 'history.delta.v1', 'history.state.v1'] },
     { title: 'Haku itself', names: ['haku.status.v1', 'haku.integrations.v1', 'haku.displays.v1', 'haku.updates.v1'] },
   ],
@@ -111,6 +112,7 @@ export const capabilityPage = {
     'weather.forecast.v1': 'The weather now, with the coming hours and days.',
     'calendar.events.v1': 'What is next in a calendar.',
     'calendar.range.v1': 'Events between two dates. A widget reads it with [`calendarInput`](../widgets/time-and-weather.md#calendars), and a module answers it from [`calendar`](../modules/history-and-calendars.md).',
+    'tasks.list.v1': 'The tasks of a to-do list, in its order. `due` is a date, or a time with the household’s offset when `timed` is true. `open` counts every unfinished task, also those that don’t fit.',
     'history.sample.v1': 'Readings at a moment. A widget reads history with [`historyInput`](../widgets/charts.md), and a module answers it from [`history`](../modules/history-and-calendars.md).',
     'history.envelope.v1': 'The lowest and highest in each period.',
     'history.delta.v1': 'How much was added in each period, such as energy used.',
@@ -161,7 +163,7 @@ export const optionDocs = {
   // Values
   'event.kind': 'Which event, such as `calendar.starting`', 'event.title': 'Its title', 'event.at': 'When it started', 'event.source': 'The name of what it came from',
 
-  'clock.secondAngle': "For the angle of a group with `sweep: 'second'`", 'clock.now': 'Now, to compare a time with in a condition', 'clock.shortTime': 'The time, such as 10:42 or 3:42 pm', 'clock.hours': 'The hour, such as 09 on a 24-hour clock or 9 on a 12-hour one', 'clock.minutes': 'The minutes, 00 to 59', 'clock.minute': 'The minutes as a number', 'clock.minuteOfDay': 'Minutes since midnight', 'clock.hourAngle': 'The angle of the hour hand, 0 at 12', 'clock.minuteAngle': 'The angle of the minute hand',
+  'clock.secondAngle': "For the angle of a group with `sweep: 'second'`", 'clock.now': 'Now, to compare a time with in a condition', 'clock.today': 'Today, to compare a day with in a condition', 'clock.shortTime': 'The time, such as 10:42 or 3:42 pm', 'clock.hours': 'The hour, such as 09 on a 24-hour clock or 9 on a 12-hour one', 'clock.minutes': 'The minutes, 00 to 59', 'clock.minute': 'The minutes as a number', 'clock.minuteOfDay': 'Minutes since midnight', 'clock.hourAngle': 'The angle of the hour hand, 0 at 12', 'clock.minuteAngle': 'The angle of the minute hand',
   'clock.words': '"Just after twenty to eleven". In English only, else the time', 'clock.wordsSentence': '"It’s just after twenty to eleven". In English only, else the time', 'clock.hour': 'The hour as a number, 0 to 23', 'clock.pm': 'True from noon', 'clock.dayPeriod': 'Such as am or pm. Show it with `h12`', 'clock.h12': 'True on a 12-hour clock',
   'clock.weekdayIndex': "Where today is in the household's week, from 0", 'clock.dayPadded': 'The day of the month, 01 to 31', 'clock.day': 'The day of the month', 'clock.dateWords': '"Tuesday, the fifteenth of December"', 'clock.dateWordsDay': '"Tuesday, the fifteenth"', 'clock.dateWordsMonth': '"of December". Empty in other languages', 'clock.week': 'The seven days of this week, for a `fitList`. Each has the fields of `clockWeekDay`',
   'clock.weekday': 'Tue', 'clock.weekdayLong': 'Tuesday', 'clock.month': 'The month, 1 to 12', 'clock.monthShort': 'Dec', 'clock.monthLong': 'December', 'clock.year': 'The year', 'clock.daysInMonth': 'How many days this month has', 'clock.weekNumber': 'The ISO week', 'clock.weeksInYear': 'How many ISO weeks this year has', 'clock.dayOfYear': 'The day of the year, from 1', 'clock.daysInYear': '365 or 366',
