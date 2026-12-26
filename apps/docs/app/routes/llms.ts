@@ -1,3 +1,3 @@
-import { docsLlms } from '../source.ts'
+import { serveText } from '../source.ts'
 
-export const loader = async ({ request }: { request: Request }) => (await docsLlms.serve(new URL(request.url).pathname))!
+export const loader = async ({ request }: { request: Request }) => (await serveText(new URL(request.url).pathname))!

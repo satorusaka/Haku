@@ -13,6 +13,23 @@ Pages are Markdown files in [content](content). `use` is the guide to running Ha
 
 [Make an extension](content/extend/make-an-extension.md) is also a test: CI compares its code blocks with what `haku init` makes.
 
+## Versions
+
+The site has each release that [versions.json](versions.json) lists, newest first, and **Next**, which is main. The newest release has the plain address, such as `/docs/extend`. The others have their name in it, such as `/docs/extend/next`. A guide without a release has main at the plain address.
+
+| Guide | Follows |
+| --- | --- |
+| `use` | Haku's tags, such as `v0.2.0` |
+| `extend` | `haku-sdk`'s tags, such as `haku-sdk-v0.6.0` |
+
+The build takes the pages of a release, and the pictures of its examples, from its tag. So a change here is in Next at once, and in the default pages with the next release.
+
+After a release, change `versions.json` in a pull request. Merging it puts the version online.
+
+- **Minor release:** add it at the top, as in `{ "version": "0.2", "tag": "v0.2.0" }`.
+- **Patch release:** change the `tag` of its version.
+- **Candidate:** leave it out.
+
 ## Run it
 
 The site has its own `package.json` and lock file, apart from the rest of the repository, so Haku's Docker image doesn't include it.
@@ -23,7 +40,7 @@ npm install
 npm run dev
 ```
 
-`npm run build` writes the site to `build/client`, and fails on a link that leads nowhere. `npm run preview` serves that folder as Cloudflare does.
+`npm run dev` and `npm run build` first get the release tags that aren't in your clone. `npm run build` writes the site to `build/client`, and fails on a link that leads nowhere. `npm run preview` serves that folder as Cloudflare does.
 
 ## Change the look
 

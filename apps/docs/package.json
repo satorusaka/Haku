@@ -6,8 +6,8 @@
     "node": "^22.18.0 || >=24.0.0"
   },
   "scripts": {
-    "dev": "react-router dev --host 127.0.0.1 --port 5177",
-    "build": "react-router build && node scripts/finish.ts",
+    "dev": "node scripts/versions.ts && react-router dev --host 127.0.0.1 --port 5177",
+    "build": "node scripts/versions.ts && react-router build && node scripts/finish.ts",
     "preview": "wrangler dev",
     "typecheck": "react-router typegen && tsc"
   },
