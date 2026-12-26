@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+### What’s new
+
+- **Discover:** Install now opens right there, so you can keep browsing. Clicking anywhere beside an extension’s widgets opens its page.
+
 ## 0.2.0
 
 Extensions have a new look, and show what an update brings before you install it.
