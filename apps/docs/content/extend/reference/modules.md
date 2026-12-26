@@ -79,6 +79,14 @@ check(ctx: RuntimeContext, request: { key: string; id: string }): RuntimeAddress
 
 Reads a link the Owner pasted for an `addresses` setting, before Haku saves it. `label` is the name to save it under, and `detail` says what it holds, such as "42 events". Throw a sentence the Owner can act on when it is wrong.
 
+### identify
+
+```ts
+identify(ctx: RuntimeContext, key: string): string | null
+```
+
+Says what answers at the address the Owner typed in an `address` setting, such as "Jellyfin 10.11.6", for its Test button. Return null when it isn't your service, or throw a sentence the Owner can act on. `ctx.settings` holds only that address, and no secret is filled in yet, so ask for something the service tells anyone.
+
 ### browse
 
 ```ts

@@ -60,7 +60,7 @@ Runs the module in Haku's sandbox against the real service. It prints what the m
 | `--history` | Asks for history, as kind, window, resolution and most items: `--history sample:6h:raw:72` |
 | `--calendar` | Asks for events between two dates: `--calendar 2026-12-01:2027-01-01` |
 | `--photos` | Opens a path of a photo source, or `''` for the top |
-| `--check` | Asks the module what each saved link is |
+| `--check` | Asks the module what each saved link is, and what answers at each address |
 
 ### On your own Haku
 

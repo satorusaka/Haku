@@ -47,6 +47,7 @@ test('sends the key, and says when it is wrong', async t => {
 | `follow(keys)` | The resources in use |
 | `history(key, request)`, `calendar(key, start, end)` | |
 | `search(setting, query)`, `check(setting, id)` | The Owner searching, or pasting a link |
+| `identify(setting)` | The Owner testing an address |
 | `photos.browse()`, `photos.search(query)`, `photos.resolve(picks)` | |
 
 `requests`, `refused`, `logs`, `events`, `resources` and `calls` show what happened.

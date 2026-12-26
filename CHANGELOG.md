@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+### What’s new
+
+- **Test an address:** Test now checks that the service itself answers, such as Home Assistant or Immich, and says what is wrong when it doesn’t. Other extensions do this once they are updated.
+
 ## 0.2.0
 
 Extensions have a new look, and show what an update brings before you install it.

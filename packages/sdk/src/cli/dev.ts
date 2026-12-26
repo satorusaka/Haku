@@ -12,7 +12,7 @@ import { shownAddresses } from '@haku/contracts'
 import type { V2CapabilityContract } from '@haku/contracts'
 import { calendarCaps, isCivilDate, standardRegistry, summarizeHistory } from '@haku/contracts/widgets'
 import type { HistoryRequest } from '@haku/contracts/widgets'
-import { askAddressCheck, askCalendar, askHistory, checkCatalog, checkReports } from '@haku/extension-host/check'
+import { askAddressCheck, askCalendar, askHistory, askIdentity, checkCatalog, checkReports } from '@haku/extension-host/check'
 import { startRunner } from '@haku/extension-host/host'
 import type { Runner, RunnerStore } from '@haku/extension-host/host'
 import { keysPerCall } from '@haku/extension-host/protocol'
@@ -137,6 +137,12 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
       for (const option of options.slice(0, 10)) out(`  ${option?.group ? `[${option.group}] ` : ''}${option?.value} · ${option?.label}${option?.detail ? ` · ${option.detail}` : ''}${option?.meta ? ` · ${option.meta}` : ''}`)
     }
     if (flags.check) {
+      for (const { key } of runtime.settings.filter(({ type }) => type === 'address')) {
+        if (!settings[key]) continue
+        const answer = await askIdentity(runner, key, manifest.title)
+        if ('problem' in answer) { problems++; out(`check ${key}: ✗ ${answer.problem}`) }
+        else out(answer.name ? `check ${key}: ✓ ${answer.name}` : `check ${key}: the module has no identify handler`)
+      }
       for (const { key } of runtime.settings.filter(({ type }) => type === 'addresses')) {
         for (const { id, label, host } of shownAddresses(settings[key] ?? '[]')) {
           const answer = await askAddressCheck(runner, { key, id })

@@ -359,7 +359,7 @@ export type RuntimeSignInAnswer = 'waiting' | 'denied' | 'expired' | { token: st
 /**
  * The handlers a module's entry exports. `invoke` needs `actions: true`; `message` hears its connections; `follow` needs
  * `live: 'used'`; `history` needs a `runtime.history` offer and returns null for a resource without history; `options`
- * searches a `choices` setting; `check` names a link pasted for an `addresses` setting; `calendar` needs `runtime.calendar`; `browse`, `search` and `resolve` need `runtime.photos`;
+ * searches a `choices` setting; `check` names a link pasted for an `addresses` setting; `identify` says what answers at an `address`; `calendar` needs `runtime.calendar`; `browse`, `search` and `resolve` need `runtime.photos`;
  * `signIn` needs `oauth.flow: 'module'`.
  */
 export type RuntimeModule<Settings extends Record<string, RuntimeSettingValue> = Record<string, RuntimeSettingValue>> = {
@@ -391,6 +391,12 @@ export type RuntimeModule<Settings extends Record<string, RuntimeSettingValue> =
    * under, and `detail` says what it holds, such as "42 events". Throw a sentence the Owner can act on when it is wrong.
    */
   check?(ctx: RuntimeContext<Settings>, request: { key: string; id: string }): RuntimeAddressCheck | Promise<RuntimeAddressCheck>
+  /**
+   * Says what answers at the address the Owner typed in an `address` setting, such as "Jellyfin 10.11.6", for its Test
+   * button. Return null when it isn't your service, or throw a sentence the Owner can act on. `ctx.settings` holds only
+   * that address, and no secret is filled in yet, so ask for something the service tells anyone.
+   */
+  identify?(ctx: RuntimeContext<Settings>, key: string): string | null | Promise<string | null>
   /** What the Owner can pick: the top of the source for a null `path`, or what a collection's `path` holds. `today` is the household's date, such as 2026-12-22. */
   browse?(ctx: RuntimeContext<Settings>, request: { path: string | null; cursor: string | null; today: string }): RuntimePhotoPage | Promise<RuntimePhotoPage>
   /** Finds photos by text, with `runtime.photos.search`. */

@@ -51,7 +51,7 @@ export type { RuntimeHistoryOutcome } from '@haku/extension-host/history'
 import type { EventSink } from '@haku/extension-host/events'
 
 /** What a session calls. The steps of a sign-in run apart from it (module-sign-in.ts). */
-type SessionHandler = Exclude<RunnerHandler, `signIn.${string}`>
+type SessionHandler = Exclude<RunnerHandler, `signIn.${string}` | 'identify'>
 
 export type RuntimeOptions = {
   /** The kill switch: HAKU_EXTENSION_RUNTIME=off refuses every module, installed or registered. */

@@ -1,5 +1,11 @@
 # haku-sdk changelog
 
+## 0.7.0
+
+### What’s new
+
+- **A Test button that knows your service:** export `identify` to say what answers at an `address` setting, such as “Jellyfin 10.11.6”. Haku tells the Owner when it is something else.
+
 ## 0.6.0
 
 ### Breaking changes

@@ -24,6 +24,7 @@ var __module = (() => {
     catalog: () => catalog,
     follow: () => follow,
     history: () => history,
+    identify: () => identify,
     invoke: () => invoke,
     message: () => message,
     options: () => options2,
@@ -2708,6 +2709,10 @@ var __module = (() => {
     await ctx.oauth.renew();
   }
   var authenticate = (ctx) => ctx.connections.send(socket, JSON.stringify({ type: "auth", access_token: ctx.secret(credential(ctx)) }));
+  async function whatAnswers(ctx) {
+    const answer = await ctx.fetch(`${baseOf(ctx.settings)}/manifest.json`);
+    return answer.ok && (await answer.json())?.short_name === "Home Assistant" ? "Home Assistant" : null;
+  }
   async function connect(ctx) {
     const check = () => ctx.fetch(`${baseOf(ctx.settings)}/api/`, { headers: { authorization: `Bearer ${ctx.secret(credential(ctx))}` } });
     let answer = await check();
@@ -3546,7 +3551,8 @@ var __module = (() => {
       if (item.resource.capabilities[0] === sensorState) pulses.push(...await reportsOf(ctx, item, used));
     }
   }
-  var { catalog, refresh, follow, message, invoke, history, calendar: calendar2, options: options2 } = defineRuntimeModule({
+  var { identify, catalog, refresh, follow, message, invoke, history, calendar: calendar2, options: options2 } = defineRuntimeModule({
+    identify: whatAnswers,
     // Empty until the Owner signs in. The connection saves without it.
     catalog: async (ctx) => canSignIn(ctx) ? list(ctx) : [],
     async refresh(ctx, keys) {

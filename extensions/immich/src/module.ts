@@ -71,6 +71,7 @@ async function checkServer(ctx: Context) {
   if (typeof version?.major !== 'number') throw new Error('There’s no Immich server at this address.')
   // Before 3, searching a shared album leaves out the photos other people added.
   if (version.major < 3) throw new Error(`Haku needs Immich 3 or later. This server has ${version.major}.${version.minor}.${version.patch}.`)
+  return `${version.major}.${version.minor}.${version.patch}`
 }
 
 const image = (ctx: Context, path: string) => ({ url: `${new URL(server(ctx)).origin}/api${path}`, headers: { 'x-api-key': ctx.secret('apiKey') } })
@@ -233,7 +234,8 @@ async function chosenPage(ctx: Context, picks: RuntimePhotoPick[], start: number
   }
 }
 
-export const { catalog, refresh, browse, search, resolve } = defineRuntimeModule<Settings>({
+export const { identify, catalog, refresh, browse, search, resolve } = defineRuntimeModule<Settings>({
+  identify: async ctx => `Immich ${await checkServer(ctx)}`,
   // Checks the address and the key while the Owner is adding them. Photos need every permission here; the library's counts
   // need more, and its widgets say so, so a key made for photos keeps working.
   async catalog(ctx) {

@@ -10,7 +10,7 @@
     "serverMajor": 1,
     "haku": "0.2.0"
   },
-  "sdk": "0.6.0",
+  "sdk": "0.7.0",
   "iconFile": {
     "path": "release/icon.png",
     "sha256": "2e15ef4c3bfa62f62166f92a24c6815f94b3950ff821bc1a829353162852ecaf"
@@ -257,7 +257,7 @@
   "runtime": {
     "module": {
       "path": "release/runtime.js",
-      "sha256": "95afa0fa711b59ed6e0b3aecfb50ec9dfff96b6bcd9461302f6ce785a2c8a71b"
+      "sha256": "2c34c3e7c1e9a2cbcd445425dbf994b33ffec14bbe8e18b9d7dfede9024574cb"
     },
     "live": "used",
     "refreshSeconds": 300,
