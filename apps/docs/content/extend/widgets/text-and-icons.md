@@ -75,6 +75,7 @@ export default widget('demo.values', '1.0.0', 'Values', [power, weather], {
 | `relativeDay` | Today, Tomorrow, then the date |
 | `relativeTime` | Today 15:00 |
 | `minutes` | Whole minutes from now, counting down |
+| `until` | The time left in words: 2 hrs 21 mins, or days from a day on |
 | `elapsed` | 12 min, 3 hr or 2 days since then |
 | `day`, `weekday`, `hour`, `hourOfDay` | One part of it |
 

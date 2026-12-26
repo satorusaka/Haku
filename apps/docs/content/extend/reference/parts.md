@@ -277,7 +277,7 @@ A number, a time or a date, which rolls when it changes.
 | `fallback` | `string` | Shown when there is no value |
 | `fallbackDigits` | `WidgetExpr` | How many decimals when `digits` is -1 |
 | `magnitude` | `boolean` | Leaves out the minus sign |
-| `format` | `'number' \| 'weekday' \| 'day' \| 'minutes' \| 'hour' \| 'time' \| 'relativeDay' \| 'relativeTime' \| 'elapsed' \| 'hourOfDay'` | How to read the value. [Values](../widgets/text-and-icons.md#values) lists them |
+| `format` | `'number' \| 'weekday' \| 'day' \| 'minutes' \| 'hour' \| 'time' \| 'relativeDay' \| 'relativeTime' \| 'elapsed' \| 'hourOfDay' \| 'until'` | How to read the value. [Values](../widgets/text-and-icons.md#values) lists them |
 | `allDay` | `WidgetExpr` | With `relativeTime`: true shows "All day" for the time |
 | `pad` | `2` | `2` lines up one-digit numbers with two-digit ones |
 
@@ -388,17 +388,18 @@ Shows as many rows as fit, and "2 more" for the rest.
 | Option | Type | |
 | --- | --- | --- |
 | `limit` * | `number` | The most to show |
-| `row` * | `(item) => WidgetNode` | Draws an item |
+| `row` * | `(item, row: Row) => WidgetNode` | Draws an item. `row.phase` says where it is in time: see [Now and next](../widgets/lists.md#now-and-next) |
 | `key` | `(item) => WidgetRef` | What tells rows apart, such as an id. A row with buttons needs it |
 | `where` | `(item) => WidgetRef` | Only rows where this is true |
-| `pin` | `(item) => WidgetPredicate[]` | Rows that match come first, such as favourites |
-| `filter` | `(item) => WidgetPredicate[]` | Only rows that match |
+| `pin` | `(item, row: Row) => WidgetPredicate[]` | Rows that match come first, such as favourites |
+| `filter` | `(item, row: Row) => WidgetPredicate[]` | Only rows that match |
 | `end` | `(item) => WidgetRef` | When a row ends, so one that is over drops out |
 | `groupBy` | `(item) => WidgetRef` | Puts a `heading` over each run of rows with the same value |
 | `sortBy` | `(item) => WidgetRef` | The field to sort by |
 | `remainderBy` | `(item) => WidgetRef` | A colour field: "2 more" shows the colours of the rows it stands for |
 | `remainderTinted` | `'keep'` | `keep`: the marks beside "2 more" keep their colour on tinted displays |
 | `remainderNoun` | `{ one: string; other: string }` | What "2 more" counts, such as `{ one: 'event', other: 'events' }` |
+| `remainderSize` | `number` | How big "2 more" is |
 | `remainder` | `false` | `false` leaves out "2 more" |
 | `overflow` | `'scroll' \| 'page'` | For rows that don't fit, in place of "2 more": `scroll` moves them past, and `page` adds arrows |
 | `days` | `number \| WidgetRef` | Only rows in this many days, with today, by `sortBy` or else `groupBy`. 1 to 31, or a setting, where 0 keeps all |
@@ -573,6 +574,24 @@ This week in columns, from the household's first weekday.
 | `empty` | `WidgetNode` | Drawn on a day without events |
 | `slots` | `number` | The most events in a day |
 | `header` | `boolean` | Shows the names of the days |
+
+### dayTimeline
+
+```ts
+dayTimeline(events: WidgetRef, options)
+```
+
+Today against the hours. Haku draws the hours, a line for now, and each event's place and length, side by side where they overlap. `item` draws an event, and `brief` one whose block is lower than `tall`. `chip` draws the events that take the whole day, in a line above.
+
+| Option | Type | |
+| --- | --- | --- |
+| `item` * | `(item) => WidgetNode` | Draws an event |
+| `brief` | `(item) => WidgetNode` | Draws an event whose block is lower than `tall` |
+| `chip` | `(item) => WidgetNode` | Draws an all-day event, in a line above |
+| `hours` | `[number, number]` | The first and last hour it always covers. `[8, 21]` if left out |
+| `size` | `number` | The size of the hour labels |
+| `slots` | `number` | The most all-day events to show |
+| `tall` | `number` | The height that `item` needs. 44 if left out |
 
 ## Controls
 

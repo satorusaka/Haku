@@ -72,4 +72,4 @@ export default defineComplication({
 })
 ```
 
-`short` shows in small slots, and while there is no value. A page declares its slots after the drawer, `{ top: slotDeclaration(['inline', 'text']) }`, and places one with `slot('top')`.
+`short` shows in small slots, and while there is no value. A page declares its slots after the drawer, `{ top: slotDeclaration(['inline', 'text']) }`, and places one with `slot('top')`. A row or column that holds only empty slots is left out, so the page closes up.

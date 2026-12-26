@@ -87,8 +87,10 @@ export const builtinSources = {
   'haku.weather-2': 'examples/widgets/weather-2.ts',
   'haku.weather-3': 'examples/widgets/weather-3.ts',
   'haku.now-playing': 'examples/widgets/now-playing.ts',
-  // The day as a page, and the complications Haku ships to fill its places (HAK-692).
+  // The day as a page, and the complications Haku ships to fill its places (HAK-692, HAK-693).
   'haku.agenda': 'examples/widgets/agenda.ts',
+  'haku.day-timeline': 'examples/widgets/day-timeline.ts',
+  'haku.programme': 'examples/widgets/programme.ts',
   'haku.outside-temperature': 'examples/widgets/outside-temperature.ts',
   'haku.sunset': 'examples/widgets/sunset.ts',
 }

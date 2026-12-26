@@ -82,6 +82,6 @@ export default widget('demo.month', '1.0.0', 'Month', [calendar], {
 | `week` | This week |
 | `month`, `twoMonths` | The month's grid, and the next one |
 
-`minical` is a small month with a mark under busy days. `dayColumns(events, 3, …)` and `weekColumns(events, …)` draw days side by side. For an agenda, use `fitList` over `calendar.events`.
+`minical` is a small month with a mark under busy days. `dayColumns(events, 3, …)` and `weekColumns(events, …)` draw days side by side. `dayTimeline(events, …)` draws today against the hours, with a line for now. For an agenda, use `fitList` over `calendar.events`: with `end` and `sortBy`, its rows know [what is on now and next](lists.md#now-and-next).
 
 Each event has its calendar's colour, which the Owner sets once for every widget. Use `item.color` with `tone` or `strip`, and `tinted: 'keep'` to hold on to it when the display's tiles are tinted.

@@ -44,7 +44,7 @@ export const widgetPages = {
       section('Icons and pictures', 'icon weatherCondition disc image strip'),
       section('Lists', 'fitList repeatList columns pager'),
       section('Bars', 'progress span gauge'),
-      section('Calendars', 'monthGrid minical dayColumns weekColumns'),
+      section('Calendars', 'monthGrid minical dayColumns weekColumns dayTimeline'),
       section('Controls', 'button toggle range stepper choice more'),
       section('Drawer', 'drawer section toggleRow levelRow stepperRow choiceRow pairRow togglesRow'),
     ],
@@ -195,7 +195,7 @@ export const optionDocs = {
 
   // Lists
   limit: 'The most to show', count: 'Conditions. `list.count` is how many items meet them',
-  'fitList.row': 'Draws an item', 'fitList.sortBy': 'The field to sort by', 'fitList.heading': 'Draws the heading of a group',
+  'fitList.row': 'Draws an item. `row.phase` says where it is in time: see [Now and next](../widgets/lists.md#now-and-next)', 'fitList.sortBy': 'The field to sort by', 'fitList.heading': 'Draws the heading of a group',
   item: 'Draws an item', gap: 'The space between items', ahead: 'Leaves out today and earlier days', empty: 'Drawn when there are none',
   'repeatList.axis': 'Down or across', 'repeatList.justify': 'Where the items sit along it', 'repeatList.fill': 'Shares the room equally', 'repeatList.fit': 'Shows as many whole items as fit', 'repeatList.separator': 'Drawn between items', 'repeatList.leading': 'Drawn before the first, when there are any',
   'repeatList.scale': "Two fields. `list.low` and `list.high` are their lowest and highest, for a `span`", 'repeatList.sort': 'Sorts by a number, before `limit`', 'repeatList.sum': 'A number field. `list.total` and `list.mean` are about it', 'repeatList.columns': 'Lays a list out in this many columns',
@@ -208,6 +208,7 @@ export const optionDocs = {
 
   // Calendars
   slots: 'The most events in a day', month: '0 for this month, 1 for the next', header: 'Shows the names of the days', chip: 'Draws an event',
+  'dayTimeline.item': 'Draws an event', 'dayTimeline.brief': 'Draws an event whose block is lower than `tall`', 'dayTimeline.tall': 'The height that `item` needs. 44 if left out', 'dayTimeline.chip': 'Draws an all-day event, in a line above', 'dayTimeline.slots': 'The most all-day events to show', 'dayTimeline.hours': 'The first and last hour it always covers. `[8, 21]` if left out', 'dayTimeline.size': 'The size of the hour labels',
   'monthGrid.rows': '`six` keeps the same height every month', 'monthGrid.outside': 'The days of other months', 'monthGrid.marks': 'Marks days that have events', 'dayColumns.chip': 'Draws an all-day event', 'weekColumns.chip': 'Draws an all-day event', 'dayColumns.item': 'Draws an event with a time', 'weekColumns.item': 'Draws an event with a time', 'dayColumns.empty': 'Drawn on a day without events', 'weekColumns.empty': 'Drawn on a day without events',
 
   // Controls and drawer rows

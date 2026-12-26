@@ -332,7 +332,7 @@ export function minutesUntil(value: unknown, now: number) {
 export function valueOf(node: Extract<WidgetNode,{ type:'value' }>, scope: Scope, env: WidgetEnvironment) {
   const value = read(node.value, scope)
   if (node.magnitude && typeof value === 'number') return Math.abs(value)
-  return node.format === 'minutes' ? minutesUntil(value, env.now) : value
+  return node.format === 'minutes' || node.format === 'until' ? minutesUntil(value, env.now) : value
 }
 
 /** A number that rounds to zero as zero, so -0.4 reads 0 and never -0. Intl shows up to 3 digits by default. */
@@ -345,6 +345,13 @@ export function formatValue(node: Extract<WidgetNode,{ type:'value' }>, scope: S
   if (value == null) return fallback
   if (typeof value==='boolean') return (value ? node.words?.on : node.words?.off) ?? String(value)
   if (value===0 && node.words?.zero!==undefined) return node.words.zero
+  if (node.format === 'until') {
+    const part = (amount: number, unit: 'day' | 'hour' | 'minute') =>
+      new Intl.NumberFormat(env.locale, { style: 'unit', unit, unitDisplay: unit === 'day' ? 'long' : 'short' }).format(amount)
+    const minutes = Number(value), hours = Math.floor(minutes / 60)
+    if (minutes >= 1440) return part(Math.floor(minutes / 1440), 'day')
+    return [...(hours ? [part(hours, 'hour')] : []), ...(minutes % 60 || !hours ? [part(minutes % 60, 'minute')] : [])].join(' ')
+  }
   if (node.format === 'elapsed') {
     // As v2: whole minutes under an hour, whole hours under a day, then days, in the locale's short units: "12 min".
     const instant = Date.parse(String(value))
@@ -413,6 +420,21 @@ export function columnCount(width:number, minimum:number, gap:number, limit:numb
   return Math.max(1, Math.min(limit, Math.floor((width + gap) / (minimum + gap))))
 }
 
+/**
+ * Where each row is in time (HAK-693): `now` while under way, `next` for whatever starts next (every row that starts then),
+ * otherwise `later`. A row of whole days is `now` on its days and never `next`.
+ */
+export function rowPhases(rows: [start: unknown, end: unknown][], env: WidgetEnvironment): ('now' | 'next' | 'later')[] {
+  const today = localDay(env.now,env)!
+  const starts = rows.map(([start]) => typeof start === 'string' && !civilDate.test(start) ? Date.parse(start) : NaN)
+  const next = Math.min(...starts.filter(start => start > env.now))
+  return rows.map(([start, end], i) => {
+    if (typeof start !== 'string' || typeof end !== 'string') return 'later'
+    if (civilDate.test(start)) return start <= today && today < end ? 'now' : 'later'
+    return starts[i]! <= env.now ? 'now' : starts[i] === next ? 'next' : 'later'
+  })
+}
+
 export function entries(node: Extract<WidgetNode,{type:'fitList'}>, scope: Scope, env: WidgetEnvironment) {
   const values = read(node.source, scope)
   if (!Array.isArray(values)) return []
@@ -420,8 +442,9 @@ export function entries(node: Extract<WidgetNode,{type:'fitList'}>, scope: Scope
   // HAK-354: the next `days` days only, counting a row under way as today's; 0 keeps every day.
   const days = typeof node.days === 'number' ? node.days : read(node.days,scope)
   const until = typeof days === 'number' && Number.isInteger(days) && days > 0 ? addDays(today,days) : undefined
-  const rows = values.map(($item, $index) => ({ ...scope, $item, $index }))
-    .filter(row => !node.where || read(node.where, row) === true)
+  const candidates = values.map(($item, $index): Scope => ({ ...scope, $item, $index })).filter(row => !node.where || read(node.where, row) === true)
+  const phases = node.end && (node.sortBy ?? node.groupBy) ? rowPhases(candidates.map(row => [read(node.sortBy ?? node.groupBy,row),read(node.end,row)]),env) : undefined
+  const rows = candidates.map((row, i): Scope => phases ? { ...row, $list: { ...(row.$list as Scope | undefined), phase: phases[i] } } : row)
     .filter(row => {
       if (!until) return true
       const stamp = read(node.sortBy ?? node.groupBy,row)
@@ -440,7 +463,7 @@ export function entries(node: Extract<WidgetNode,{type:'fitList'}>, scope: Scope
       const day = typeof group === 'string' ? localDay(group,env) : undefined
       const key = day && node.leading && node.end && day<today ? today : day ?? group
       return {
-        row:{...row,$group:{key}},
+        row:{...row,$group:{key}} as Scope,
         key,
         sortDay:typeof stamp === 'string' ? localDay(stamp,env) : undefined,
         time:typeof stamp === 'string' ? Date.parse(stamp) : NaN,

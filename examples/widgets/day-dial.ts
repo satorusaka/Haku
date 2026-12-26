@@ -1,9 +1,10 @@
 import {
   type WidgetNode, type WidgetSceneMark, type WidgetSceneNumber, add, arc, backgroundSetting, hourCycleSetting, textSetting, caption, circle, clock, coalesce, compare, cosDeg,
-  div, glide, group, level, line, modify, mul, paint, path, rect, scale, scene, sceneSize, sceneText, select, stack, sub, sun, text,
+  div, frame, glide, group, level, line, modify, mul, paint, path, rect, scale, scene, sceneSize, sceneText, select, stack, sub, sun, text,
   transform, value, when, widget,
 } from 'haku-sdk/widgets'
 import { MONO_ADVANCE, TERTIARY, dayPeriod, frameScene, pageCaption, pageInset, pageLayouts, palette } from './clock-date.ts'
+import { complicationDials, places } from './complication-line.ts'
 
 // Day dial (HAK-273): the day as a 24-hour picture with the sun on it. 2x1 is a ruler, 2x2 a dial with noon at the top
 // and midnight at the bottom, 4x2 the sun's path over the horizon. The daylight span is one even warm tone, the sun
@@ -178,6 +179,10 @@ const pageSun = (k: number, align: 'start' | 'end') => {
     when(stack({ axis: 'horizontal', gap }, cap('Sunrise'), cap(sun.riseTime)), { field: sun.daylight, equals: false }))
 }
 
+/** The time and the sun, with the complications under them. */
+const pageHead = (k: number, time: WidgetNode, gap: number) => modify(stack({ axis: 'vertical', align: 'stretch', gap: Math.round(20 * k) }, time,
+  complicationDials(3, k, { justify: 'start', gap })), frame({ width: 'fill' }))
+
 export default widget('haku.day-dial', '1.0.0', 'Day dial', [], {
   // A 12-hour sunrise or sunset ("↑ 6:58 AM") is three characters longer, so the time steps down beside it.
   '2x1': { padding: { vertical: 11, start: 14, end: 14 }, root: column(header(
@@ -190,7 +195,8 @@ export default widget('haku.day-dial', '1.0.0', 'Day dial', [], {
   '4x2': column(header(when(time(52, 350), { field: clock.h12, equals: false }),
     when(modify(time(46, 350), dayPeriod(11, 5)), { field: clock.h12, equals: true }), sunCaptions), curve(70)),
   // Full Page: the 4x2's sun path across the page under a large time, its marks scaled up with the page.
-  ...pageLayouts(k => ({ padding: pageInset(k, 32, 48), root: column(header(pageTime(k, 120, 104), pageSun(k, 'end')), curve(Math.round(170 * k), 2 * k)) }),
+  ...pageLayouts(k => ({ padding: pageInset(k, 32, 48), root: column(
+    pageHead(k, header(pageTime(k, 120, 104), pageSun(k, 'end')), 44), curve(Math.round(170 * k), 2 * k)) }),
     k => ({ padding: pageInset(k, 48, 36), root: column(
-      stack({ axis: 'vertical', align: 'start', gap: Math.round(14 * k) }, pageTime(k, 104, 92), pageSun(k, 'start')), curve(Math.round(220 * k), 2 * k)) })),
-}, { label: textSetting('Name', 'Day dial'), hourCycle: hourCycleSetting(), background: backgroundSetting() }, palette)
+      pageHead(k, stack({ axis: 'vertical', align: 'start', gap: Math.round(14 * k) }, pageTime(k, 104, 92), pageSun(k, 'start')), 32), curve(Math.round(220 * k), 2 * k)) })),
+}, { label: textSetting('Name', 'Day dial'), hourCycle: hourCycleSetting(), background: backgroundSetting() }, palette, undefined, places(3))

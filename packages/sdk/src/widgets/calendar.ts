@@ -47,6 +47,18 @@ export function dayColumns(events: WidgetRef, days: 3 | 7, options: { item?: (it
 /** This week in columns, from the household's first weekday. */
 export const weekColumns = (events: WidgetRef, options: Parameters<typeof dayColumns>[2]) => dayColumns(events, 7, options)
 
+/**
+ * Today against the hours. Haku draws the hours, a line for now, and each event's place and length, side by side where
+ * they overlap. `item` draws an event, and `brief` one whose block is lower than `tall`. `chip` draws the events that take
+ * the whole day, in a line above.
+ */
+export function dayTimeline(events: WidgetRef, options: { item: (item: Fields) => WidgetNode; brief?: (item: Fields) => WidgetNode; chip?: (item: Fields) => WidgetNode }
+  & Pick<Extract<WidgetNode, { type: 'dayTimeline' }>, 'tall' | 'slots' | 'hours' | 'size'>): WidgetNode {
+  const { item: draw, brief, chip, ...rest } = options
+  return record({ type: 'dayTimeline', source: events, ...rest, item: draw(item()), ...(brief ? { brief: brief(item()) } : {}),
+    ...(chip ? { chip: chip(item()) } : {}) })
+}
+
 /** One of a few options, all text or all numbers. */
 export const choiceSetting = <const T extends string | number>(label: string, initial: T, options: readonly { value: T; label: string }[]) =>
   record({ kind: 'choice' as const, label, default: initial as string | number, options: options.map(option => ({ ...option })) })
