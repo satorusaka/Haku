@@ -118,13 +118,13 @@ export function validateListFields(source: Schema, expected: Record<string, Expe
   return issues
 }
 
-type Scope = { /** Inside a repeat over this list input's entries (HAK-482): `$item` is one entry, and controls act on it. */ entries?: string; dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema; complication?: boolean; /** A repeat's scale (HAK-313): `$list.low` and `$list.high`. */ scale?: Schema; /** A repeat that counts (HAK-490): `$list.count`, in its items and its leading. */ counted?: boolean; /** Rows with a start and an end (HAK-693): `$list.phase`. */ phased?: boolean; /** Inside a fitted list's row (HAK-616): the input its rows come from, and whether a button may sit there. */ rows?: { input: string; keyed: boolean; scrolls: boolean } }
+type Scope = { /** Inside a repeat over this list input's entries (HAK-482): `$item` is one entry, and controls act on it. */ entries?: string; dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema; complication?: boolean; /** A repeat's scale (HAK-313): `$list.low` and `$list.high`. */ scale?: Schema; /** A repeat that counts (HAK-490): `$list.count`, in its items and its leading. */ counted?: boolean; /** Rows of a list with `mark` (HAK-705): `$list.marked`. */ marked?: boolean; /** Inside a fitted list's row (HAK-616): the input its rows come from, and whether a button may sit there. */ rows?: { input: string; keyed: boolean; scrolls: boolean } }
 /** The longest key a list's row may have: a command names its row by it. */
 const maxRowKey = 256
 const boolean: Schema = {type:'boolean'}
 const string: Schema = {type:'string',maxLength:4096}
 const instantField: Schema = {type:'string',maxLength:64}
-const clockSchema = (field: {type:string; minimum?:number; maximum?:number}) => (field.type === 'string' ? string
+const clockSchema = (field: {type:string; minimum?:number; maximum?:number}) => (field.type === 'instant' ? instantField : field.type === 'string' ? string
   : { type:field.type, ...(field.minimum !== undefined ? { minimum:field.minimum, maximum:field.maximum } : {}) }) as Schema
 const words = (maxLength: number): Schema => ({type:'string',maxLength,nullable:true})
 const photoFields = { date:words(64), place:words(200), album:words(200) }
@@ -387,7 +387,7 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
             const key = parts.shift()
             available = !!scope.list || (['count','total','mean'].includes(key!) && !!scope.counted)
             if (key === 'today') field = string
-            else if (key === 'phase' && scope.phased) field = {type:'string',enum:['now','next','later']} as Schema
+            else if (key === 'marked' && scope.marked) field = boolean
             else if (key === 'count' && scope.counted) field = {type:'integer',minimum:0} as Schema
             else if ((key === 'total' || key === 'mean') && scope.counted) field = {type:'number',nullable:true} as Schema
             else if ((key === 'low' || key === 'high') && scope.scale) field = scope.scale
@@ -573,6 +573,9 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
           resolve(condition.field,at,scope,['string',...numeric])
           // A text of words, or a list setting's items (HAK-388).
           resolve(condition.among,path+'/'+key+'/among',scope,['string','array'])
+        } else if ('after' in condition || 'before' in condition) {
+          resolve(condition.field,at,scope,['string'])
+          resolve('after' in condition ? condition.after : condition.before,path+'/'+key+('after' in condition ? '/after' : '/before'),scope,['string'])
         } else if ('equals' in condition) {
           const type = typeof condition.equals
           resolve(condition.field,at,scope,type === 'number' ? numeric : [type])
@@ -920,7 +923,7 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
           if (scope.control || scope.list || scope.decoration) fail('NESTED_LIST',path,'standalone list',n.type,'Move the list outside repeated or styled content.')
           const source = read(n.source,'source',['array'])
           if (source?.type !== 'array') break
-          const inner = {...scope,list:true,item:source.items,entries:entriesOf(n.source),phased:!!n.end && !!(n.sortBy ?? n.groupBy)}
+          const inner = {...scope,list:true,item:source.items,entries:entriesOf(n.source),marked:!!n.mark}
           const repetitions = copies * Math.min(source.maxItems,n.limit)
           if (n.key) {
             const key = n.key.ref.startsWith('$item.') ? resolve(n.key,path+'/key',inner,['string','integer']) : undefined
@@ -938,6 +941,7 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
           if (n.leading) visit(n.leading,path+'/leading',{...scope,list:true},copies,depth+1)
           if (n.emptyDay) visit(n.emptyDay,path+'/emptyDay',{...scope,list:true},copies,depth+1)
           if (n.where) resolve(n.where,path+'/where',inner,['boolean'])
+          conditions(n.mark,'mark',{...inner,marked:false})
           conditions(n.pin,'pin',inner)
           conditions(n.filter,'filter',inner)
           if (n.days !== undefined) {

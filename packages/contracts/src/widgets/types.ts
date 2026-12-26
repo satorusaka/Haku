@@ -141,7 +141,12 @@ export type WidgetFieldPredicate = { field:WidgetRef } & ({ equals:WidgetScalar;
    * The field's value is one of the words in a text, usually a text setting the Owner types, such as favourite bus
    * services "858, 85": words split on commas, semicolons and spaces, compared without case (HAK-346).
    */
-  | { among:WidgetRef; not?:boolean })
+  | { among:WidgetRef; not?:boolean }
+  /**
+   * A time later or earlier than another (HAK-705), usually `$clock.now`. A time is an instant, or a whole day such as
+   * 2026-12-26, which starts at midnight where the field comes from. A time that is missing is neither.
+   */
+  | { after:WidgetRef; not?:boolean } | { before:WidgetRef; not?:boolean })
 /** A condition list holds when all of its conditions do; `any` holds when one of its field conditions does (HAK-291). */
 export type WidgetPredicate = WidgetFieldPredicate | { any: WidgetFieldPredicate[] }
 export type WidgetCommon = {
@@ -324,7 +329,7 @@ export type WidgetNode = WidgetCommon & (
   | { type: 'pager'; /** Leave out the "1–4 of 6" beside the arrows. */ count?: false }
   | { type: 'fitList'; source: WidgetRef; limit: number; row: WidgetNode;
     /** The field that tells rows apart, such as `$item.id`: a row with buttons needs one, so their state follows the row (HAK-616). */
-    key?: WidgetRef; groupBy?: WidgetRef; heading?: WidgetNode; empty?: WidgetNode; where?: WidgetRef; end?: WidgetRef; sortBy?:WidgetRef; leading?:WidgetNode; emptyDay?:WidgetNode; remainderBy?:WidgetRef; /** `keep`: the "N more" marks keep their paints when tinted, as `tone`'s (HAK-439). */ remainderTinted?:'keep'; remainderNoun?:{one:string; other:string}; /** The size of the "N more" line, for a page's larger type (HAK-693). */ remainderSize?:number; /** Rows matching these conditions come first, in their order (HAK-346). */ pin?:WidgetPredicate[]; /** Only rows matching these conditions (HAK-346). */ filter?:WidgetPredicate[]; /** `false` leaves out the "N more" line, for a face too small to spare it, such as a 2×1 board. */ remainder?:false;
+    key?: WidgetRef; groupBy?: WidgetRef; heading?: WidgetNode; empty?: WidgetNode; where?: WidgetRef; end?: WidgetRef; sortBy?:WidgetRef; leading?:WidgetNode; emptyDay?:WidgetNode; remainderBy?:WidgetRef; /** `keep`: the "N more" marks keep their paints when tinted, as `tone`'s (HAK-439). */ remainderTinted?:'keep'; remainderNoun?:{one:string; other:string}; /** The size of the "N more" line, for a page's larger type (HAK-693). */ remainderSize?:number; /** The first row matching these conditions, and any at the same time, reads `$list.marked` as true (HAK-705). */ mark?:WidgetPredicate[]; /** Rows matching these conditions come first, in their order (HAK-346). */ pin?:WidgetPredicate[]; /** Only rows matching these conditions (HAK-346). */ filter?:WidgetPredicate[]; /** `false` leaves out the "N more" line, for a face too small to spare it, such as a 2×1 board. */ remainder?:false;
     /**
      * Only rows whose day (of `sortBy`, else `groupBy`; one under way counts as today) is within this many days from
      * today, 1–31, such as v2's Calendar agenda of the next 1, 3 or 7 days (HAK-354). A ref that reads 0 keeps every day.

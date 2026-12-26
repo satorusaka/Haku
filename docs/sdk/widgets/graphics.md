@@ -125,6 +125,7 @@ so the face needs no other change. A second `hourCycle` setting fails with `HOUR
 
 | Field | Type | Example (Tue 15 Dec 2026, 15:42, en-GB) | Changes |
 | --- | --- | --- | --- |
+| `now` | instant | `2026-12-15T15:42:00.000Z`, for `after` and `before` conditions | minute |
 | `hourAngle`, `minuteAngle`, `secondAngle` | number, scenes only | 30·(h mod 12 + m/60), 6·m | minute |
 | `shortTime` | string | `15:42` (`3:42 pm` on a 12-hour household) | minute |
 | `hours` | string | `15`; two digits on a 24-hour clock (`09`), none on a 12-hour clock (`3`) | minute |

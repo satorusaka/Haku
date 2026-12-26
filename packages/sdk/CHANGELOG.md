@@ -5,11 +5,14 @@
 ### Breaking changes
 
 - `flow: 'plex'` is gone from `oauth`. Use `flow: 'module'` and write Plex’s steps in the module.
+- A list row no longer has `phase`. Compare its times with `clock.now`, and find what comes next with `mark`.
 
 ### What’s new
 
 - **Your own code sign-in:** for a service with its own way to sign in by code, such as Plex or Jellyfin, set `flow: 'module'` and export `signIn`. Haku shows the code and keeps the token.
 - **Lasting tokens:** a sign-in may come without a refresh token. It lasts until the service refuses it, so `flow: 'device'` now works with GitHub OAuth apps.
+- **Times in conditions:** `after` and `before` compare a time with another, such as `{ field: item.due, before: clock.now }`.
+- **The first row that matches:** `mark` on a `fitList` finds one row, such as the next event, and `row.marked` lets it look different.
 
 ## 0.5.0
 

@@ -363,11 +363,8 @@ type Fields = Readonly<Record<string, WidgetRef>>
 type Select = (item: Fields) => WidgetRef
 /** Where a paged list draws its arrows, such as in a header. Takes no room while every row fits. */
 export const pager = (options: { count?: false } = {}): WidgetNode => record({ type: 'pager', ...options })
-/**
- * What Haku knows about a row besides its fields. With `end`, `phase` is `now` while the row is under way, `next` for what
- * starts next, and otherwise `later`. A row that takes whole days is never `next`.
- */
-type Row = { phase: WidgetRef }
+/** What Haku knows about a row besides its fields. With `mark`, `marked` is true for the first row that matches it. */
+type Row = { marked: WidgetRef }
 /** Shows as many rows as fit, and "2 more" for the rest. */
 export function fitList(source: WidgetRef, options: {
   limit: number
@@ -376,6 +373,8 @@ export function fitList(source: WidgetRef, options: {
   row: (item: Fields, row: Row) => WidgetNode
   /** Only rows where this is true. */
   where?: Select
+  /** Marks the first row that matches, such as what starts next, and any at the same time. Read it as `row.marked`. */
+  mark?: (item: Fields) => WidgetPredicate[]
   /** Rows that match come first, such as favourites. */
   pin?: (item: Fields, row: Row) => WidgetPredicate[]
   /** Only rows that match. */
@@ -408,12 +407,13 @@ export function fitList(source: WidgetRef, options: {
   empty?: WidgetNode
 }): WidgetNode {
   const item = new Proxy<Fields>({}, { get: (_, name) => reference(`$item.${String(name)}`) })
-  const about: Row = { phase: reference('$list.phase') }
+  const about: Row = { marked: reference('$list.marked') }
   return record({
     type: 'fitList', source, limit: options.limit, row: options.row(item, about),
     ...(options.key ? { key: options.key(item) } : {}),
     ...(options.end ? { end: options.end(item) } : {}),
     ...(options.where ? { where: options.where(item) } : {}),
+    ...(options.mark ? { mark: options.mark(item) } : {}),
     ...(options.pin ? { pin: options.pin(item, about) } : {}),
     ...(options.filter ? { filter: options.filter(item, about) } : {}),
     ...(options.sortBy ? { sortBy: options.sortBy(item) } : {}),

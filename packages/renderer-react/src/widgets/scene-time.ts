@@ -79,7 +79,7 @@ export function deriveSceneClock(now:number,timeZone:string,locale='en-GB',hourC
     const daysInMonth=new Date(Date.UTC(year,month,0)).getUTCDate()
     const leap=(year%4===0&&year%100!==0)||year%400===0
     const dayOfYear=Math.round((Date.UTC(year,month-1,day)-Date.UTC(year,0,1))/86_400_000)+1
-    return { hourAngle:30*(hour%12+minute/60),minuteAngle:6*minute,secondAngle:6*second,shortTime:time.format(now),hour,pm:hour>=12,
+    return { now:new Date(now).toISOString(),hourAngle:30*(hour%12+minute/60),minuteAngle:6*minute,secondAngle:6*second,shortTime:time.format(now),hour,pm:hour>=12,
       hours:part(timeParts,'hour'),minutes:part(timeParts,'minute'),...(dayPeriod?{dayPeriod}:{}),h12:hourCycle==='h12',
       weekday:name({weekday:'short',day:'numeric'},'weekday'),weekdayLong,weekdayIndex:index,
       minute,minuteOfDay:hour*60+minute,words:english ? clockWords(hour,minute) : time.format(now),

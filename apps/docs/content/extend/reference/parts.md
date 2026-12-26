@@ -388,9 +388,10 @@ Shows as many rows as fit, and "2 more" for the rest.
 | Option | Type | |
 | --- | --- | --- |
 | `limit` * | `number` | The most to show |
-| `row` * | `(item, row: Row) => WidgetNode` | Draws an item. `row.phase` says where it is in time: see [Now and next](../widgets/lists.md#now-and-next) |
+| `row` * | `(item, row: Row) => WidgetNode` | Draws an item. `row.marked` is true for the row that `mark` found |
 | `key` | `(item) => WidgetRef` | What tells rows apart, such as an id. A row with buttons needs it |
 | `where` | `(item) => WidgetRef` | Only rows where this is true |
+| `mark` | `(item) => WidgetPredicate[]` | Marks the first row that matches, and any at the same time: see [Now and next](../widgets/lists.md#now-and-next) |
 | `pin` | `(item, row: Row) => WidgetPredicate[]` | Rows that match come first, such as favourites |
 | `filter` | `(item, row: Row) => WidgetPredicate[]` | Only rows that match |
 | `end` | `(item) => WidgetRef` | When a row ends, so one that is over drops out |

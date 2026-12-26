@@ -202,6 +202,24 @@ test('drawer rows check as the controls they draw, with their own budget (ADR-03
   assert.deepEqual(withDrawer(one({...power,label:'x'.repeat(widgetDrawerBudgets.maxLabel+1)})).map(d=>d.code),['INVALID_SHAPE'])
 })
 
+test('a condition compares a time with now or another time (HAK-705)', async () => {
+  const { conditionMatches } = await import('@haku/contracts/widgets')
+  // 1 AM on 13 December in Singapore, still the 12th in UTC.
+  const scope = at => ({ $clock:{now:'2026-12-12T17:00:00.000Z'}, $env:{timeZone:'Asia/Singapore'}, sun:{at}, abroad:{at,timeZone:'UTC'} })
+  const is = (word,at,alias='sun',not) => conditionMatches([{field:ref(alias+'.at'),[word]:ref('$clock.now'),...(not ? {not:true} : {})}],scope(at))
+  assert.deepEqual(['2026-12-13T02:00:00+08:00','2026-12-13T00:30:00+08:00'].map(at=>[is('after',at),is('before',at)]),[[true,false],[false,true]])
+  // A whole day is its midnight, in the zone of the report it comes from.
+  assert.deepEqual([is('before','2026-12-13'),is('after','2026-12-14'),is('after','2026-12-13','abroad')],[true,true,true])
+  // The same instant, or no time at all, is neither.
+  for (const at of ['2026-12-12T17:00:00Z',null,'soon']) assert.deepEqual([is('after',at),is('before',at),is('after',at,'sun',true)],[false,false,true])
+  const { default:programme } = await import('../../../examples/widgets/programme.ts')
+  assert.deepEqual(validateManifest(programme),[])
+  const attention = condition => validateManifest({...programme,layouts:[{...programme.layouts[0],attention:[condition]}]}).filter(d=>d.path.includes('/attention')).map(d=>[d.code,d.path])
+  assert.deepEqual(attention({field:ref('$clock.now'),after:ref('$sun.setting')}),[])
+  assert.deepEqual(attention({field:ref('$clock.now'),after:ref('$clock.minute')}),[['FIELD_TYPE','/layouts/0/attention/0/after']])
+  assert.equal(attention({field:ref('$list.marked'),equals:true}).length,1)
+})
+
 test('switches light the tile, pick their icon and count a group partly on (HAK-291)', async () => {
   const { conditionMatches } = await import('@haku/contracts/widgets')
   const [{ default:sw }, { default:chip }, { default:lamp }] = await Promise.all(['switch','icon-switch','lamp'].map(name=>import('../../../examples/widgets/'+name+'.ts')))
