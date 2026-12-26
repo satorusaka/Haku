@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { afterEach, test } from 'node:test'
-import { checkWidgetFormat, historyFreshUntil, isFormatMismatch, packagesOf, policiesFor, readCalendarRange, readHistory, registryOf, serverAsset, spacePaths, widgetResources, WidgetFormatMismatch } from '../src/widget-runtime.ts'
+import { checkWidgetFormat, historyFreshUntil, isFormatMismatch, packagesOf, policiesFor, readCalendarRange, readHistory, registryOf, serverAsset, spacePaths, undrawnName, widgetResources, WidgetFormatMismatch } from '../src/widget-runtime.ts'
 
 const builtins = JSON.parse(readFileSync(new URL('../../../apps/server/src/v1/modules/widgets/builtins.json', import.meta.url), 'utf8'))
 const builtin = key => builtins.find(item => item.key === key)
@@ -113,4 +113,13 @@ test('the packages of one set of definitions are checked once, however often its
   // Other definitions, or other extension capabilities to check them against, are checked anew.
   assert.notEqual(packagesOf({ definitions: [...definitions], widgets: [] }), first)
   assert.notEqual(packagesOf({ definitions, widgets: [], capabilities: [] }), first)
+})
+
+test('a widget left out of the packages keeps a name: the household\'s, else its package title', () => {
+  const definitions = [{ definitionId: 'seerr.recent', package: { formatVersion: 1, kind: 'widget', key: 'seerr.recent', release: '1', title: 'Recent requests', layouts: 'from a newer Haku' } }]
+  assert.equal(packagesOf({ definitions, widgets: [] }).size, 0)
+  assert.equal(undrawnName(definitions, { definitionId: 'seerr.recent', settings: {} }), 'Recent requests')
+  assert.equal(undrawnName(definitions, { definitionId: 'seerr.recent', settings: { label: ' Films ' } }), 'Films')
+  assert.equal(undrawnName(definitions, { definitionId: 'seerr.recent', settings: { label: ' ' } }), 'Recent requests')
+  assert.equal(undrawnName(definitions, { definitionId: 'gone', settings: {} }), 'Widget')
 })

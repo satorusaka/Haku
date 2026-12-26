@@ -1,6 +1,6 @@
 // Tile states in Chrome (Linear doc 27, HAK-246 and HAK-247). The host draws no captions, dots or badges: a stale or
-// unavailable required input fades the tile once and is spoken; an optional input never fades it; host fallbacks share
-// the faded look; a widget can read $status to say more. TILE_SHOTS=dir saves the evidence board.
+// unavailable required input fades the tile once and is spoken; an optional input never fades it; a widget
+// that can't draw is named and says so; a widget can read $status to say more. TILE_SHOTS=dir saves the evidence board.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { build } from 'vite'
@@ -51,7 +51,7 @@ try {
     assert.deepEqual([at('optional missing').faded, at('optional missing').spoken], [false, null], look + ' optional missing')
     assert.match(at('last heard').text, /^OUTDOOR 18.1 °C UPDATED 06:42/, look + ': $status drives the widget\'s own caption')
     assert.equal(at('last heard').faded, true)
-    assert.deepEqual([at('unsupported size').fallback, at('unsupported size').faded, at('unsupported size').text], [true, true, 'Unsupported size'], look + ' fallback')
+    assert.deepEqual([at('unsupported size').fallback, at('unsupported size').faded, at('unsupported size').text], [true, false, 'Readout Can’t be shown at this size'], look + ' fallback')
     for (const t of tiles) assert.equal(t.caption, null)
   }
   assert.deepEqual(errors, [])

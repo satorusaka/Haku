@@ -110,9 +110,24 @@
 .hw-failure-mark { position: absolute; z-index: 2; top: calc(8 * var(--u)); inset-inline-end: calc(8 * var(--u)); display: grid; color: #e8a33d; pointer-events: none; }
 .hw-failure-mark[data-tone="danger"] { color: #f0647a; }
 .hw[data-shape="capsule"] > .hw-failure-mark { top: 50%; translate: 0 -50%; inset-inline-end: calc(6 * var(--u)); }
-/* Host fallbacks (render failed, incompatible binding, unsupported size) share the fade: centred secondary text. */
-.hw-fallback { align-self: center; text-align: center; color: var(--hw-secondary); font-size: max(11px, calc(13 * var(--u))); }
-.hw > .hw-fallback { opacity: 0.45; }
+/* In place of a widget that can't be drawn (cannot-show.tsx): its name, then what is wrong. */
+.hw-cannot-show { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(10 * var(--u)); text-align: center; color: var(--hw-primary); }
+.hw-cannot-show-icon { flex: none; width: calc(28 * var(--u)); height: calc(28 * var(--u)); color: var(--hw-secondary); }
+.hw-cannot-show-words { min-width: 0; max-width: 100%; display: grid; gap: calc(2 * var(--u)); }
+.hw-cannot-show-words > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-wrap: balance; }
+.hw-cannot-show-words > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-weight: 500; font-size: max(11px, calc(14 * var(--u))); line-height: 1.25; }
+.hw-cannot-show-words > span { font-size: max(10px, calc(12 * var(--u))); line-height: 1.35; color: var(--hw-secondary); }
+/* A 2×1 at the usual pitch has just enough room for "Can't be shown" beside the icon. */
+.hw[data-fallback][data-footprint$="x1"] { --hw-inset-base: 12; }
+.hw-cannot-show[data-arrangement="row"] { gap: calc(8 * var(--u)); flex-direction: row; justify-content: flex-start; text-align: start; }
+.hw-cannot-show[data-arrangement="row"] > .hw-cannot-show-icon { width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
+.hw-cannot-show[data-arrangement="row"] .hw-cannot-show-words { gap: 0; }
+.hw-cannot-show[data-arrangement="row"] .hw-cannot-show-words > * { display: block; white-space: nowrap; }
+.hw-cannot-show[data-arrangement="icon"] > .hw-cannot-show-icon { width: calc(26 * var(--u)); height: calc(26 * var(--u)); }
+.hw-cannot-show[data-arrangement="icon"] > .hw-cannot-show-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.hw-cannot-show[data-arrangement="page"] > .hw-cannot-show-icon { width: calc(44 * var(--u)); height: calc(44 * var(--u)); }
+.hw-cannot-show[data-arrangement="page"] .hw-cannot-show-words > b { font-size: calc(22 * var(--u)); }
+.hw-cannot-show[data-arrangement="page"] .hw-cannot-show-words > span { font-size: calc(16 * var(--u)); }
 .hw-tile-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
 /* Families are designs of three variable fonts. Weight and width arrive as inline font-weight and font-stretch, and
    optical size follows the font size, so none of them is set here. Axis changes snap: nothing transitions a font. */

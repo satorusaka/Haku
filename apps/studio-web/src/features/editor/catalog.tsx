@@ -5,7 +5,7 @@ import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, v1FollowsHou
 import { alignListUnits, combineList, calendarRangeCapability, chosenPhotos, findPreset, presetManifest, civilDateOf, isListInput, listAvailability, listReport, widgetFootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, widgetGridScale, widgetPageSize, type ComplicationManifest, type WidgetManifest, type WidgetPackage, type WidgetPreset, type WidgetRegistry } from "@haku/contracts/widgets"
 import { useSelectionPhoto } from "@/features/backgrounds/photo-data"
 import { DisplayGrid, displayFirstWeekday, useDisplayStyle, usePagePhoto } from "@haku/renderer-react"
-import { Widget, widgetBackground, type WidgetEnvironment } from "@haku/renderer-react/widgets"
+import { CannotShowTile, Widget, widgetBackground, type WidgetEnvironment } from "@haku/renderer-react/widgets"
 import { useHousehold, useHouseholdDefaults, useHouseholdFormats } from "@/api/queries"
 import type { DraftWidget, EditorPage, ParkedPosition, Point } from "./model"
 import { lightFootprint, parkedFootprint, parkingSpots, unplacedWidgets, type Footprint } from "./placement"
@@ -477,6 +477,15 @@ export function HouseholdTile({ manifest, settings, cols, rows, profile, resourc
     ? slotTexts(slots, { now: env.now!, locale, timeZone, hourCycle: env.hourCycle! }) : undefined
   return <Widget manifest={manifest} footprint={footprintKey(cols, rows)} resources={resources} settings={settings} env={env}
     photo={photo} backgroundPhoto={pagePhoto} registry={registry} resolveAsset={serverAsset} {...(complications ? { complications } : {})} />
+}
+
+/** The tile of a published widget that can't be drawn, as the display shows it. */
+export function UndrawnTile({ name, cols, rows, profile }: { name: string; cols: number; rows: number; profile: GridProfile }) {
+  const style = useDisplayStyle()
+  return <CannotShowTile title={name} footprint={footprintKey(cols, rows)} env={{
+    ...tileEnvironment(profile, cols, rows), theme: style.appearance, backdrop: style.backdrop ?? style.appearance, tinted: style.rendering === "tinted",
+    surface: style.surface, cornerScale: style.cornerScale, keyColor: style.keyColor, lowPower: style.lowPower,
+  }} />
 }
 
 /** Whether the widget plays the Owner's photos (HAK-548). */

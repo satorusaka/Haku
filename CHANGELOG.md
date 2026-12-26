@@ -20,7 +20,7 @@ Extensions have a new look, and show what an update brings before you install it
 - **Integrations:** a new list puts connections with a problem first, with a button that fixes them. Adding one shows its widgets and what it asks for first, and each integration has its own page for its devices and settings. Parts of a Home Assistant device, such as one outlet of a power strip, now take the device’s area.
 - **Haku status:** four new widgets show whether your integrations and displays are working, and what has an update. About shows the database version, and replaces the Diagnostics page together with Overview and Integrations.
 - **Studio:** the top bar and sidebar stay put from page to page, sidebar sections slide open, and every page shows its own outline while it loads. Each page also names its browser tab. A new widget picks its resource by itself when only one fits, or when its extension names one to start with.
-- **Numbers on widgets:** a number that changes quickly, by taps or a live sensor, now flips through each value instead of jumping.
+- **Numbers on widgets:** a number that changes quickly, by taps or a live sensor, now flips through each value instead of jumping. A widget that a display can’t show now says which one it is.
 
 ## 0.1.0
 

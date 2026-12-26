@@ -87,7 +87,7 @@ type CheckedAgainst = WidgetRegistry | V1RuntimeSnapshot['capabilities']
 const checkedPackages = new WeakMap<V1RuntimeSnapshot['definitions'], { against: CheckedAgainst; packages: ReadonlyMap<string, WidgetManifest> }>()
 
 /**
- * Each placed widget's package, checked. A package that fails validation is left out, and its tile shows unavailable.
+ * Each placed widget's package, checked. A package that fails validation is left out, and its tile says that it can't be shown (`undrawnName`).
  * Checking is slow, so every snapshot with the same definitions shares one check (HAK-700): Studio draws each page of a
  * display from the snapshot, and gets a new one with every value.
  */
@@ -105,6 +105,16 @@ export function packagesOf(snapshot: Pick<V1RuntimeSnapshot, 'definitions' | 'ca
   }
   checkedPackages.set(snapshot.definitions, { against, packages })
   return packages
+}
+
+/**
+ * What to call a placed widget `packagesOf` left out: the name the household gave it, else the title its package
+ * carries, which reads even when the rest of the package doesn't check out.
+ */
+export function undrawnName(definitions: V1RuntimeSnapshot['definitions'], widget: { definitionId: string; settings: Record<string, unknown> }) {
+  const title = (definitions.find(item => item.definitionId === widget.definitionId)?.package as { title?: unknown } | undefined)?.title
+  for (const name of [widget.settings.label, title]) if (typeof name === 'string' && name.trim()) return name.trim()
+  return 'Widget'
 }
 
 /** Each complication's package by definition id (doc 29), for the slots of the revision's Full Page widgets. */
