@@ -32,6 +32,7 @@
 - **Numbers:** a changing number no longer sits a little too high until it settles, such as on clocks and large readings.
 - **Integrations:** when a service can’t be reached, its page now says why, such as a service that gets too many requests.
 - **Displays:** long titles and lists that scroll by themselves now start from the beginning when you change to their page, instead of part of the way through.
+- **Loading placeholders:** the grey bars no longer show “…” where the text would be cut off.
 - **Lists with pages:** rows you can tap, such as songs, no longer grow a little while the page turns.
 - **Displays:** a display whose widgets use many extensions no longer gets stuck on “Reload this page to update the Haku client.” after you publish.
 - **Displays:** a display that can’t read its pages tries again by itself, so it recovers after your next publish or a Haku update without a reload.
