@@ -1,4 +1,4 @@
-import { assetSource } from '@haku/browser/widget-lab'
+import { assetSource } from '@haku/browser/sample-pictures'
 // Only imported in the isolated development mode. No pairing or live device adapter.
 import { memo, useCallback, useEffect, useState, useRef, useSyncExternalStore, type RefObject } from 'react'
 import { createRoot } from 'react-dom/client'

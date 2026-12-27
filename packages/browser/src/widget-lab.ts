@@ -229,4 +229,3 @@ export async function offlineSnapshot() {
   const cached = await cache.load(Object.values(revision.resources).map(resource => resource.id)).catch(() => ({}))
   return { session, revision: { ...revision, resources: offlineResources(revision.resources, cached) } }
 }
-export { assetSource } from './widgets/dev-assets.ts'

@@ -381,7 +381,7 @@ A picture field may sit anywhere in a report, lists and maps included. `media.pl
 - **Size.** Haku accepts an answer of up to 10 MB with status 200 and an `image/` type, or one that doesn't say what it is. It re-encodes the picture as WebP of at most 512 pixels a side and keeps it for an hour after its last use. Ask the provider for a small version when it has one.
 - **Report a new URL when the picture changes.** Only pictures in the current report load.
 
-The bytes never pass through the sandbox. In previews, `demo.picture.1` to `demo.picture.8` and `demo.cover` name sample pictures; a preview Haku makes from the schema uses them.
+The bytes never pass through the sandbox. In previews, `demo.picture.1` to `demo.picture.8` and `demo.cover` name sample pictures, which are photos of Japan and an abstract cover; a preview Haku makes from the schema uses them.
 
 ### History from the provider
 

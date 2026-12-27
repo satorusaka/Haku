@@ -151,7 +151,7 @@ export function Discover({ catalog, installed, addButton }: {
   // One that's installed from here stays where it is until Discover is left.
   const added = justAdded.flatMap(repository => visible.find(item => item.repository === repository && (!item.installed || install.asked.includes(repository))) ?? [])
   const rest = visible.filter(item => !added.includes(item))
-  const list = view === "grid" ? <Grid entries={rest} /> : view === "table" ? <ExtensionTable entries={rest} install={install} /> : <Rows entries={rest} install={install} />
+  const list = view === "grid" ? <Grid entries={rest} install={install} /> : view === "table" ? <ExtensionTable entries={rest} install={install} /> : <Rows entries={rest} install={install} />
   const empty = catalog.isError ? <EmptyState icon={<StudioIcon icon={PuzzleIcon} />} title="Couldn’t load extensions" description={problemMessage(catalog.error)}
     action={<Button variant="outline" onClick={() => void catalog.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
     : catalog.data && !entries.length ? <EmptyState icon={<StudioIcon icon={PuzzleIcon} />} title="No extensions to browse"
@@ -217,9 +217,9 @@ function Rows({ entries, install, label = "Extensions", added }: { entries: Entr
 }
 
 /** Install, or after installing from here, the next step. */
-function EntryAction({ entry: { installed, manifest, repository, title }, install, added }: { entry: Entry; install: InstallHere; added?: boolean }) {
+function EntryAction({ entry: { installed, manifest, repository, title }, install, added, short }: { entry: Entry; install: InstallHere; added?: boolean; short?: boolean }) {
   if (installed) return installed.manifest.runtime && install.asked.includes(repository)
-    ? <Button variant="outline" render={<Link to={`/integrations/new?extension=${installed.id}`} />}><StudioIcon icon={Add01Icon} />Set up connection</Button> : null
+    ? <Button variant="outline" aria-label="Set up connection" render={<Link to={`/integrations/new?extension=${installed.id}`} />}>{!short && <StudioIcon icon={Add01Icon} />}{short ? "Set up" : "Set up connection"}</Button> : null
   return manifest ? <Button variant={added ? "jade" : "outline"} aria-label={`Install ${title}`} loading={install.checking === repository}
     onClick={event => install.ask(repository, event.currentTarget)}>Install</Button> : null
 }
@@ -295,28 +295,32 @@ function ExtensionTable({ entries, install }: { entries: Entry[]; install: Insta
 const columns = "grid sm:grid-cols-2 xl:grid-cols-3", ruled = "border-e border-haku-divider-subtle"
 
 /** The same cells as Displays, with lines that run to the canvas edges. */
-function Grid({ entries }: { entries: Entry[] }) {
+function Grid({ entries, install }: { entries: Entry[]; install: InstallHere }) {
   const missing = (count: number) => (count - entries.length % count) % count
   return <div className="flex flex-1 flex-col overflow-x-clip border-t border-haku-divider-subtle">
     <ul aria-label="Extensions" className={cn("-me-px", columns)}>
-      {entries.map(entry => <Cell key={entry.repository} entry={entry} />)}
+      {entries.map(entry => <Cell key={entry.repository} entry={entry} install={install} />)}
       {[0, 1].map(index => <li key={index} aria-hidden className={cn("hidden border-b", ruled, index < missing(2) && "sm:block", index < missing(3) ? "xl:block" : "xl:hidden")} />)}
     </ul>
     <div aria-hidden className={cn("-me-px flex-1 max-sm:hidden", columns)}><div className={ruled} /><div className={ruled} /><div className={cn(ruled, "max-xl:hidden")} /></div>
   </div>
 }
 
-function Cell({ entry }: { entry: Entry }) {
+function Cell({ entry, install }: { entry: Entry; install: InstallHere }) {
   const widgets = useEntryWidgets(entry)
+  const problem = !entry.installed && install.problem?.repository === entry.repository && install.problem.line
   return <li className={cn("relative isolate flex min-w-0 flex-col border-b transition-colors hover:bg-haku-raised", ruled)}>
     {entry.read && <WhenSeen onSeen={() => entry.read!(entry.repository)} />}
-    <div className="flex items-center gap-3 px-4 pt-4 sm:ps-6">
+    <div className="flex items-center gap-3 px-4 pt-4 sm:px-6">
       <ExtensionIcon size={40} manifest={iconOf(entry)} />
       <div className="min-w-0 flex-1">
-        <h2 className="text-sm leading-5"><Link to={extensionPath(entry.repository)} className="block truncate outline-none after:absolute after:inset-0 after:z-10 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">{entry.title}</Link></h2>
+        <h2 className="text-sm leading-5"><Link id={titleId(entry.repository)} to={extensionPath(entry.repository)} className="block truncate outline-none after:absolute after:inset-0 after:z-10 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">{entry.title}</Link></h2>
         {entry.installed ? <Status tone="positive">Installed</Status> : <span className="block truncate text-xs leading-4 text-haku-secondary">{entry.author ?? entry.repository.split("/")[0]}</span>}
       </div>
+      {/* Above the link, like in Row. */}
+      <div className="relative z-20 shrink-0 empty:hidden"><EntryAction entry={entry} install={install} short /></div>
     </div>
+    {problem && <p role="alert" className="px-4 pt-2 text-xs leading-4 text-destructive-foreground sm:px-6">{problem}</p>}
     <div className="grid h-60 place-items-center overflow-hidden px-4">
       <Previews entry={entry} widgets={widgets}><WidgetRegistryContext.Provider value={entry.registry}><Thumbnail widgets={widgets ?? []} /></WidgetRegistryContext.Provider></Previews>
     </div>
