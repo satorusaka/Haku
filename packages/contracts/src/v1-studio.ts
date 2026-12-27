@@ -107,6 +107,8 @@ export const v1IntegrationSchema = z.object({
   resourcesOmitted: z.int().nonnegative().optional(),
   /** While the connection is broken: the extension's reason, such as a service that is busy or a permission its API key is missing. */
   problem: z.string().max(500).optional(),
+  /** Why the community catalog blocked its extension, which then doesn't run (HAK-764). */
+  blocked: z.string().max(200).nullable().optional(),
 })
 export const v1IntegrationPageSchema = page(v1IntegrationSchema)
 /**

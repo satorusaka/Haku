@@ -30,7 +30,7 @@ const preview = (version: string, extra: Record<string, unknown> = {}) => ({
   widgets: [{ key: widget.key, title: widget.title, release: version, package: { ...widget, release: version, ...extra } }],
 })
 // Update state (HAK-399): 1.1.0 found under "Notify me", so it waits for the Owner.
-const updateState = (extra: Record<string, unknown> = {}) => ({ policy: "notify", override: null, outdated: false, checkedAt: date, problem: null, skipped: [],
+const updateState = (extra: Record<string, unknown> = {}) => ({ policy: "notify", override: null, outdated: false, blocked: null, checkedAt: date, problem: null, skipped: [],
   candidate: { version: "1.1.0", seenAt: date, waiting: null, appliesAfter: null }, watchUntil: null, lastEvent: null, ...extra })
 const installed = {
   id: uuid("61"), packageKey: "example.temperature", repository, origin: "official", githubId: pin.githubId,
@@ -827,6 +827,24 @@ test("an extension that a Haku update left behind says it needs an update (HAK-7
   await expect(tray).toContainText("Bus arrivals needs an update")
   await expect(tray).toContainText("Some of its widgets in 1.2.0 don’t work with this version of Haku.")
   await capture(page, info, "K29e-outdated")
+})
+
+test("a blocked extension says why, and offers to remove it (HAK-764)", async ({ page }) => {
+  const reason = "Sends your account key to another server."
+  const blocked = { ...busInstalled, origin: "community", update: updateState({ blocked: reason, candidate: null }) }
+  const notifications = [{ id: "extension-blocked:1", at: new Date(Date.now() - 5 * 60_000).toISOString(), unread: true, kind: "extensionBlocked",
+    extension: { id: busInstalled.id, label: "Bus arrivals", repository: busRepository }, reason }]
+  await mockExtensions(page, { installed: true, extensions: [blocked], notifications })
+  await page.goto("extensions/installed")
+  await expect(page.getByRole("table", { name: "Installed extensions" }).getByText("Blocked", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Notifications, 1 unread" }).click()
+  await page.getByRole("list", { name: "Notifications" }).getByRole("link", { name: /Bus arrivals is blocked/ }).click()
+  await expect(page).toHaveURL(new RegExp(busRepository))
+  const alert = page.getByRole("alert").filter({ hasText: "is blocked" })
+  await expect(alert).toContainText(reason)
+  await expect(page.getByRole("link", { name: "Set up connection" })).toHaveCount(0)
+  await alert.getByRole("button", { name: "Remove" }).click()
+  await expect(page.getByRole("dialog", { name: /Remove/ })).toBeVisible()
 })
 
 test("the tray says what Haku did with updates, and why one waits (HAK-400)", async ({ page }, info) => {

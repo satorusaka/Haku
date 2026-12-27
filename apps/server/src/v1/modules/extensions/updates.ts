@@ -10,6 +10,7 @@ import { noticeStudio } from '../studio/changes.ts'
 import { compareVersions, isNewerVersion } from '@haku/contracts'
 import type { createGitHubExtensions, StagedExtension } from './github.ts'
 import type { ExtensionRelease } from './icons.ts'
+import { markBlockedExtensions } from './blocked.ts'
 import { outdatedSql } from './outdated.ts'
 import { adoptCommunityExtensions, communityState, getInstalledExtension, getExtensionRelease, lockExtensions, rollbackExtension, runsTestBuild, updateExtension } from './store.ts'
 
@@ -28,6 +29,8 @@ export type UpdateWaiting = 'major' | 'minor' | 'permissions' | 'settings' | 're
 
 export const coolingOffMs = 24 * 60 * 60_000
 export const checkEveryMs = 24 * 60 * 60_000
+/** How often Haku reads which community releases are blocked, while any is installed (HAK-764). One small file, not GitHub's API. */
+export const blocksEveryMs = 60 * 60_000
 /** After a check that failed; sooner for an extension that doesn't work until it updates. */
 const retryMs = 6 * 60 * 60_000
 const outdatedRetryMs = 15 * 60_000
@@ -103,6 +106,8 @@ export type ExtensionUpdateOptions = {
   github: Github
   /** Sends what an activation changed to displays and connections. */
   notify: (result: Activation) => Activation
+  /** Starts connections again, so a blocked extension's code stops and an unblocked one's runs. */
+  restart: (integrationIds: string[]) => void
   now?: () => number
   /** False keeps checking and notifying but never applies on its own (HAKU_EXTENSION_AUTO_UPDATES=off). */
   autoApply?: boolean
@@ -117,8 +122,9 @@ export const rejectedReportLimit = 10
 /** A module that keeps running out of its CPU or time budget after an update is broken, even if it still connects. */
 export const budgetHitLimit = 5
 
-export function createExtensionUpdates({ pool, github, notify, now = Date.now, autoApply = true, health }: ExtensionUpdateOptions) {
+export function createExtensionUpdates({ pool, github, notify, restart, now = Date.now, autoApply = true, health }: ExtensionUpdateOptions) {
   let running: Promise<void> | undefined
+  let blocksReadAt = -Infinity
   // Each watched connection's dropped-report count when its update applied. Lost on restart, like the counts themselves.
   const rejectedAtUpdate = new Map<string, number>()
 
@@ -225,9 +231,31 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
   /** Waiting reasons that stay until the Owner updates or skips: the release itself changed under Haku. */
   const sticky = (waiting: UpdateWaiting | null) => waiting === 'releaseChanged' || waiting === 'releaseRemoved'
 
+  /** Stops community releases that were blocked, and starts those that no longer are. While GitHub doesn't answer, nothing changes. */
+  async function syncBlocks() {
+    const { rows } = await pool.query("SELECT FROM haku_v1.extensions WHERE origin = 'community' AND active_version IS NOT NULL LIMIT 1")
+    if (!rows.length) return
+    const { status, blocked: blocks } = await github.browseCommunity(true)
+    if (status !== 'ready') return
+    blocksReadAt = now()
+    const { blocked, unblocked } = await inV1Transaction(pool, async db => {
+      await lockExtensions(db)
+      const marked = await markBlockedExtensions(db, blocks)
+      for (const id of marked.blocked) await recordAudit(db, systemAudit(), 'extension.block', [id])
+      for (const id of marked.unblocked) await recordAudit(db, systemAudit(), 'extension.unblock', [id])
+      return marked
+    })
+    for (const id of [...blocked, ...unblocked]) {
+      const { rows: connections } = await pool.query<{ id: string }>('SELECT id FROM haku_v1.integrations WHERE extension_id = $1 AND retired_at IS NULL', [id])
+      restart(connections.map(connection => connection.id))
+      changed(id)
+    }
+  }
+
   /** Looks for an update now and records what it found. Throws only for a missing extension. */
   async function check(id: string) {
     if (await communityState(pool) === 'on') await adoptCommunityExtensions(pool, (await github.browseCommunity()).items.map(item => item.repository))
+    if ((await getInstalledExtension(pool, id)).origin === 'community') await syncBlocks()
     const extension = await getInstalledExtension(pool, id)
     const state = await row(id)
     if (!state) return
@@ -415,6 +443,7 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
     if (running) return running
     running = (async () => {
       const at = new Date(now())
+      if (at.getTime() >= blocksReadAt + blocksEveryMs) await syncBlocks()
       await updateOutdated(at)
       const { rows: [due] } = await pool.query<{ id: string }>(`
         SELECT id FROM haku_v1.extensions WHERE active_version IS NOT NULL AND NOT bundled AND active_version NOT LIKE '%+%' AND (next_check_at IS NULL OR next_check_at <= $1)

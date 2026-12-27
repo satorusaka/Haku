@@ -103,7 +103,7 @@ function Row({ integration, resources, onNotice }: {
   const reconnect = useReconnectIntegration(integration.id)
   const kinds = resources && countKinds(resources)
   const count = kinds?.reduce((total, kind) => total + kind.count, 0)
-  const status = <ConnectionStatus status={integration.status} apiKey={Boolean(provider?.apiKey)} />
+  const status = <ConnectionStatus status={integration.status} blocked={integration.blocked} apiKey={Boolean(provider?.apiKey)} />
   const { id, name } = integration
   const askAgain = () => reconnect.mutate(undefined, {
     onSuccess: () => onNotice(`Reconnecting ${name}.`), onError: error => onNotice(problemMessage(error)),

@@ -104,7 +104,7 @@ export default function AddIntegration() {
         {show !== "install" && ready.length > 0 && <OfferGrid label="Integrations to add">{ready.map(({ item, offer }) => {
           const own = worst(item)
           return <OfferCell key={item.id} icon={<IconTile size={40} src={item.iconUrl} icon={item.icon} />} title={item.title} description={item.description}
-            badge={own && urgent(own) ? <ConnectionStatus status={own.status} apiKey={Boolean(item.apiKey)} />
+            badge={own && urgent(own) ? <ConnectionStatus status={own.status} blocked={own.blocked} apiKey={Boolean(item.apiKey)} />
               : item.connections ? <StatusBadge tone="positive">{item.connections === 1 ? "Connected" : `${item.connections} connected`}</StatusBadge>
               : <SourceBadge builtIn={item.builtIn} />}
             offer={offer} asks={asksFor(item)}

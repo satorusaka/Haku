@@ -62,6 +62,19 @@ export function RollbackButton({ extension, onDone }: { extension: InstalledExte
   </>
 }
 
+/** "Remove", for an extension that is blocked. */
+export function RemoveButton({ extension, onDone }: { extension: InstalledExtension; onDone: (message: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [shown, setShown] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  return <>
+    <Button ref={trigger} variant="destructive-outline" onClick={() => { setShown(true); setOpen(true) }}>Remove</Button>
+    {shown && <LifecycleDialog action="remove" extension={extension} open={open} onOpenChange={setOpen}
+      finalFocus={() => trigger.current} onDismissed={() => setShown(false)}
+      onDone={message => { setOpen(false); onDone(message) }} />}
+  </>
+}
+
 /** Update, roll back or remove an installed extension (K30–K34). Each switches in one step and reports back through onDone. */
 export function ExtensionActions({ extension, onDone, variant = "ghost" }: {
   extension: InstalledExtension; onDone: (message: string) => void; variant?: "ghost" | "outline"

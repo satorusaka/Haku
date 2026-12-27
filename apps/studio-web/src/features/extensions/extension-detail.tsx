@@ -14,6 +14,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { Link, useLocation, useParams, useSearchParams } from "react-router"
 import { dotted } from "@/components/haku/dotted"
 import { StudioIcon } from "@/components/haku/icon"
+import { ProblemBand } from "@/components/haku/problem-band"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -33,7 +34,7 @@ import { WaitingBuildAlert } from "./computers"
 import { ExtensionConnections } from "./connections"
 import { ExtensionIcon } from "./extension-icon"
 import { InstallDialog, releaseProblem } from "./install-dialog"
-import { ExtensionActions, RollbackButton, UpdateNowButton, useDisplayNames } from "./lifecycle"
+import { ExtensionActions, RemoveButton, RollbackButton, UpdateNowButton, useDisplayNames } from "./lifecycle"
 import { GitHubReleaseLink, releaseDate, ReleaseNotes, Version, VersionLine, VersionsBetween } from "./release-notes"
 import { candidateNote, inset, SkipButton, UpdateRule } from "./updates"
 import { PublishedVersion, UploadButton, uploadedAt } from "./test-build"
@@ -82,6 +83,7 @@ export default function ExtensionDetail() {
   const installedList = useInstalledExtensions()
   const installed = installedList.data?.find(item => item.repository === repository)
   const testBuild = installed?.testBuild
+  const blocked = installed?.update.blocked
   const live = useLiveComputer(installed)
   const detail = useExtensionDetail(installed?.id)
   const installedWidgets = useInstalledWidgets(installed?.packageKey)
@@ -124,10 +126,19 @@ export default function ExtensionDetail() {
     }
   }, [installAfterCheck, preview.data, installed, state, params, setParams])
 
+  function changed(message: string) {
+    setNotice(message)
+    // After removal the page shows the catalog release again.
+    if (message.endsWith("was removed.")) setParams({}, { replace: true })
+  }
+
   return <>
     <PageName title={title} page={installed ? "installed" : "discover"}
       parentLabel={installed ? "Installed" : "Discover"} parentTo={installed ? "/extensions/installed" : "/extensions"} />
     <div className="flex-1 pb-10">
+      {blocked && <ProblemBand title={`${installed.manifest.title} ${installed.activeVersion} is blocked`} reason={blocked}>
+        <RemoveButton extension={installed} onDone={changed} />
+      </ProblemBand>}
       {((justInstalled && installed) || problem || notice) && <div className={cn("grid gap-3 border-b border-haku-divider-subtle py-4", inset)}>
         {justInstalled && installed && <Alert variant="success" role="status">
           <StudioIcon icon={CircleCheckIcon} aria-hidden />
@@ -169,7 +180,8 @@ export default function ExtensionDetail() {
           <div className="mt-8 flex flex-wrap items-baseline gap-x-3 gap-y-1 font-mono tabular-nums lg:mt-auto lg:pt-8">
             <div className="text-3xl leading-none">{view?.version ?? version ?? installed?.activeVersion ?? (loading ? <TextSkeleton className="w-28" /> : "—")}</div>
             {testBuild && !inspecting && <StatusBadge tone={live ? "positive" : "info"}>{live ? "Live" : "Test build"}</StatusBadge>}
-            {installed?.update.outdated && !inspecting && <StatusBadge tone="warning">Needs an update</StatusBadge>}
+            {blocked && !inspecting && <StatusBadge tone="danger">Blocked</StatusBadge>}
+            {installed?.update.outdated && !blocked && !inspecting && <StatusBadge tone="warning">Needs an update</StatusBadge>}
             {installed && inspecting ? <span className="text-sm text-haku-secondary">{testBuild ? "Test build" : installed.activeVersion} installed</span>
               : candidate && candidate.waiting !== "releaseRemoved" ? <span className="text-sm text-haku-secondary">→ {candidate.version} available</span> : null}
           </div>
@@ -178,14 +190,10 @@ export default function ExtensionDetail() {
               {inspecting ? <Button variant="outline" render={<Link to={extensionPath(repository)} />}>Back to {testBuild ? "test build" : installed.activeVersion}</Button>
                 : candidate && candidate.waiting !== "releaseRemoved" && <UpdateNowButton extension={installed} onDone={setNotice} />}
               {testBuild && !inspecting && !live && <UploadButton onDone={setNotice} />}
-              {installed.manifest.runtime && <Button variant={testBuild || candidate || inspecting ? "outline" : "jade"} className={cn((candidate || inspecting) && "max-sm:hidden")} render={<Link to={`/integrations/new?extension=${installed.id}`} />}>
+              {installed.manifest.runtime && !blocked && <Button variant={testBuild || candidate || inspecting ? "outline" : "jade"} className={cn((candidate || inspecting) && "max-sm:hidden")} render={<Link to={`/integrations/new?extension=${installed.id}`} />}>
                 <StudioIcon icon={Add01Icon} />Set up connection
               </Button>}
-              <ExtensionActions extension={installed} variant="outline" onDone={message => {
-                setNotice(message)
-                // After removal the page shows the catalog release again.
-                if (message.endsWith("was removed.")) setParams({}, { replace: true })
-              }} />
+              <ExtensionActions extension={installed} variant="outline" onDone={changed} />
             </> : installedList.isPending ? <ButtonSkeleton className="w-32" /> : <>
               <Button ref={installTrigger} variant="jade" disabled={!preview.data} onClick={() => setInstalling(true)}>
                 <StudioIcon icon={Add01Icon} />{preview.data ? `Install ${preview.data.version}` : version ? `Install ${version}` : "Install"}

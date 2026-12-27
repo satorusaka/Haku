@@ -29,6 +29,17 @@ Community extensions then show in Discover with a **Community** label. Choose **
 - **Updates:** Haku tells you about an update and waits for you. To let one extension update by itself, change **Updates** on its page.
 - **Turn it off:** use the switch in **Sources**. What you installed keeps working and still gets updates.
 
+### When one is blocked
+
+If a community extension turns out to be harmful, Haku stops it within about an hour, even if you turned the catalog off. **Overview** and your notifications say so, with the reason.
+
+Its settings and widgets stay, but the widgets show no new data. On the extension's page:
+
+- Choose **Update** when there is a fixed version. It works again right away.
+- Choose **Remove** if you don't want to wait. If it had a password or key, change it at the service too.
+
+Haku doesn't block extensions from repositories you added yourself.
+
 ## Your own repositories
 
 Choose **Add repository** and paste the address of a public GitHub repository. Only add ones from people you trust.

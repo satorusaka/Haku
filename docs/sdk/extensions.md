@@ -22,7 +22,7 @@ The community catalog lists extensions other people make and support (HAK-763). 
 { "formatVersion": 1, "extensions": [{
   "repository": "kai-lab/haku-buses", "title": "Bus arrivals", "author": "Kai", "description": "When the next bus comes.",
   "version": "1.2.0", "commit": "<40 hex>", "manifestDigest": "<64 hex>"
-}] }
+}], "blocked": [{ "repository": "someone/haku-harmful", "versions": ["1.0.0"], "reason": "Sends your API key to another server." }] }
 ```
 
 - Every entry has a pin, checked like the official catalog's. Fields Haku doesn't know are ignored. The file holds up to 500 extensions and 512 KB, and a description up to 160 characters.
@@ -30,6 +30,14 @@ The community catalog lists extensions other people make and support (HAK-763). 
 - A repository in several places counts as the Owner's own first, then official, then community. An installed extension joins the community catalog once the Owner no longer lists its repository and the catalog does.
 - Community extensions default to **Notify me** for updates, whatever the household's rule.
 - Turning the catalog off hides what isn't installed. Installed extensions keep working and keep following their pins.
+
+`blocked` names releases found harmful (HAK-764), with a reason of up to 160 characters that the Owner reads. Without `versions` it covers every one. Haku reads it every hour while a community extension is installed, also with the catalog turned off:
+
+- An installed release that is blocked stops: Haku no longer runs its code, for its connections, a sign-in or a test. Its settings, connections and widgets stay. Widgets are drawn by Haku and hold no code, so they show as unavailable.
+- Studio tells the Owner in Overview, notifications and on the extension's page. `GET /installed` has the reason as `update.blocked`, and `GET /api/v1/integrations` as `blocked`.
+- Discover doesn't list a blocked release, and previewing, installing, updating to or rolling back to one is refused (`EXTENSION_BLOCKED`, 409, with `reason`). A newer release that isn't blocked is offered as usual, and starts everything again.
+- Taking the entry out starts the release again. While GitHub doesn't answer, nothing changes.
+- An extension installed from the Owner's own repository, or as a test build, isn't blocked.
 
 Haku reads file contents (the catalog, manifests and release files) from `raw.githubusercontent.com` and uses GitHub's API only for a repository's id, its release list and a tag's commit, each cached. Without an account GitHub allows 60 API calls an hour for the whole network; when they run out, Studio says when to try again. The Owner can connect a GitHub account under Extensions › Sources. It uses Haku's GitHub OAuth app unless `HAKU_GITHUB_CLIENT_ID` names another one with device flow enabled, or is `off`. Its token, sealed with the server's key, goes only with API calls, and Haku drops it if GitHub refuses it.
 

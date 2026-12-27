@@ -212,14 +212,18 @@ test('a release must match the commit and manifest digest the catalog pinned (HA
 
 test('the community catalog may gain fields, and is refused whole when an entry is wrong or listed twice (HAK-763)', async () => {
   const entry = { repository, title: 'Buses', author: 'Kai', description: 'Bus times.', version: '1.1.0', commit: 'a'.repeat(40), manifestDigest: 'b'.repeat(64) }
-  const read = async extensions => createGitHubExtensions({
+  const read = async (extensions, blocked) => createGitHubExtensions({
     communityRepository: 'example-public/community',
     raw: async (_repository, _ref, path) => {
       assert.equal(path, 'haku-community.json')
-      return Buffer.from(JSON.stringify({ formatVersion: 1, addedLater: true, extensions }))
+      return Buffer.from(JSON.stringify({ formatVersion: 1, addedLater: true, extensions, blocked }))
     },
   }).browseCommunity()
-  assert.deepEqual(await read([{ ...entry, addedAt: '2026-12-27' }]), { status: 'ready', items: [entry] })
+  assert.deepEqual(await read([{ ...entry, addedAt: '2026-12-27' }]), { status: 'ready', items: [entry], blocked: [] })
+  // A blocked release isn't listed (HAK-764).
+  const block = { repository, versions: ['1.1.0'], reason: 'Harmful.' }
+  assert.deepEqual(await read([entry], [block]), { status: 'ready', items: [], blocked: [block] })
+  assert.deepEqual((await read([entry], [{ ...block, versions: ['1.0.0'] }])).items, [entry])
   assert.equal((await read([entry, entry])).status, 'unavailable')
   assert.equal((await read([{ ...entry, commit: 'main' }])).status, 'unavailable')
 })

@@ -26,6 +26,9 @@ export function releaseProblem(error: unknown, version: string | undefined) {
       description: needs ? "Update Haku to install it." : "It uses settings this version doesn’t support yet.",
     }
   }
+  if (code === "EXTENSION_BLOCKED") {
+    return { tone: "error" as const, incompatible: false, title: `${version ? `Version ${version}` : "This release"} is blocked.`, description: problem?.reason ?? problemMessage(error) }
+  }
   if (code === "EXTENSION_ARTIFACT_MISMATCH") {
     const artifact = problem?.artifact
     return {

@@ -156,7 +156,7 @@ export function registerExtensionRoutes(
   }
 
   const updates = createExtensionUpdates({
-    pool, github, notify, now: options.updates?.now, autoApply: options.updates?.autoApply,
+    pool, github, notify, restart: ids => integrations?.refreshExtension(ids), now: options.updates?.now, autoApply: options.updates?.autoApply,
     health: options.updates?.health ?? (integrations && (async id => {
       const status = await integrations.runtimeStatus(id)
       return { rejectedReports: integrations.rejectedReports(id), budgetHits: status?.budgetHits ?? 0 }
@@ -239,6 +239,7 @@ export function registerExtensionRoutes(
     const source = await sourceFor(repository)
     // newestRelease throws rather than answer null when it isn't given a current version.
     const resolvedVersion = version ?? (source.origin !== 'own' ? source.version : (await github.newestRelease(repository))!)
+    if (source.origin === 'community') await github.refuseBlocked(repository, resolvedVersion)
     const staged = await github.stage(repository, resolvedVersion)
     if (source.origin === 'own' && source.githubId !== staged.source.githubId) throw conflict()
     if (staged.pin === 'mismatch') throw pinMismatch()
@@ -350,6 +351,7 @@ export function registerExtensionRoutes(
     const owner = await requireOwner(pool, request)
     const input = validate(installRequest, request.body)
     const source = await sourceFor(input.repository)
+    if (source.origin === 'community') await github.refuseBlocked(input.repository, input.version)
     const staged = await github.stage(input.repository, input.version, input.manifestDigest)
     verifyApproval(staged, input, await wideningFor(staged))
     if (source.origin === 'own' && source.githubId !== staged.source.githubId) throw conflict()
@@ -394,10 +396,12 @@ export function registerExtensionRoutes(
   }
 
   async function presentInstalled(extension: Awaited<ReturnType<typeof getInstalledExtension>>, version: string) {
+    const origin = await originOf(extension)
+    if (origin === 'community' && version !== extension.activeVersion) await github.refuseBlocked(extension.repository, version)
     const staged = await github.stage(extension.repository, version)
     if (extension.githubId !== null && staged.source.githubId !== extension.githubId || staged.manifest.id !== extension.packageKey) throw conflict()
     if (staged.pin === 'mismatch') throw pinMismatch()
-    return presentRelease(staged, await originOf(extension), await codeNoticeSeen(), await wideningFor(staged, extension))
+    return presentRelease(staged, origin, await codeNoticeSeen(), await wideningFor(staged, extension))
   }
 
   app.get(base + '/installed/:packageId/update', async request => {
@@ -437,9 +441,10 @@ export function registerExtensionRoutes(
     const input = validate(updateRequest, request.body)
     const extension = await getInstalledExtension(pool, packageId)
     const active = expectActive(extension, input.expectedVersion)
+    const origin = await originOf(extension)
+    if (origin === 'community') await github.refuseBlocked(extension.repository, input.version)
     const staged = await github.stage(extension.repository, input.version, input.manifestDigest)
     verifyApproval(staged, input, await wideningFor(staged, extension))
-    const origin = await originOf(extension)
     return switched(await auditedChange(pool, humanAudit(owner, request.id), 'extension.update', [packageId],
       async db => {
         await recordCodeNotice(db, staged)
@@ -456,6 +461,7 @@ export function registerExtensionRoutes(
     const { expectedVersion } = validate(expected, request.body)
     const extension = await getInstalledExtension(pool, packageId)
     const active = expectActive(extension, expectedVersion)
+    if (extension.origin === 'community' && extension.previousVersion) await github.refuseBlocked(extension.repository, extension.previousVersion)
     return switched(await auditedChange(pool, humanAudit(owner, request.id), 'extension.rollback', [packageId], async db => {
       const rolled = await rollbackExtension(db, packageId, active)
       // The release rolled back from isn't offered again until a newer one comes (HAK-398). A test build was no release.

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { displaysShowingPhotosSql } from '../photos/playlists.ts'
+import { blockedSql } from '../extensions/blocked.ts'
 import { V1Problem } from '../../problem.ts'
 import { registerIntegration } from './catalog.ts'
 import type { IntegrationEnrollment, IntegrationKind } from './catalog.ts'
@@ -13,9 +14,11 @@ export type Status = 'connecting' | 'ready' | 'offline' | 'invalidCredentials' |
 type Integration = {
   id: string; name: string; kind: IntegrationKind; enabled: boolean; allowDeviceControl: boolean; status: Status; lastGoodAt: Date | null
   extensionId: string | null
+  /** Why its extension was blocked (HAK-764). */
+  blocked: string | null
 }
 const summary = `id, name, kind, enabled, write_policy_id IS NOT NULL AS "allowDeviceControl", status, last_good_at AS "lastGoodAt",
-  extension_id AS "extensionId"`
+  extension_id AS "extensionId", (SELECT extension.blocked_reason FROM haku_v1.extensions AS extension WHERE extension.id = extension_id AND ${blockedSql}) AS blocked`
 const maxIntegrations = 16
 /** Haku's own connection is never listed, counted or changed here: to the Owner it doesn't exist. */
 const managed = managedIntegrationSql()
