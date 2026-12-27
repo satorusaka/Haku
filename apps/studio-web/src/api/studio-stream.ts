@@ -155,9 +155,10 @@ export function queriesFor(change: V1StudioChange): ((key: QueryKey) => boolean)
     case "extensions":
       // Installed extensions, their update state and the household's update rule. An activation also changes the
       // editor's widget catalog.
-      // Not the catalog or release lists: those come from GitHub, not from this server.
+      // Release lists too, which the server keeps. Not the catalog: that can wait for GitHub.
       return [
         key => startsWith(key, ["extensions", "installed"]),
+        key => startsWith(key, ["extensions", "releases"]),
         key => startsWith(key, ["extensions", "computers"]),
         key => startsWith(key, ["extensions", "update-policy"]),
         key => startsWith(key, ["editor", "widgets"]),

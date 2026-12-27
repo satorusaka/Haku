@@ -29,14 +29,14 @@ describe("Studio stream topics", () => {
     expect(touched(change, ["displays", "b"])).toBe(false)
   })
 
-  it("refreshes installed extensions but not what comes from GitHub", () => {
+  it("refreshes installed extensions and their releases but not the catalog", () => {
     const change = { topic: "extensions" as const, ids: ["x"] }
     expect(touched(change, ["extensions", "installed"])).toBe(true)
     expect(touched(change, ["extensions", "installed", "x", "update"])).toBe(true)
     expect(touched(change, ["extensions", "update-policy"])).toBe(true)
     expect(touched(change, ["editor", "widgets"])).toBe(true)
     expect(touched(change, ["extensions", "catalog"])).toBe(false)
-    expect(touched(change, ["extensions", "releases", "o/r"])).toBe(false)
+    expect(touched(change, ["extensions", "releases", "o/r"])).toBe(true)
   })
 
   it("maps the tray's topics", () => {

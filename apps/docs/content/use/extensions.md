@@ -40,6 +40,12 @@ Its settings and widgets stay, but the widgets show no new data. On the extensio
 
 Haku doesn't block extensions from repositories you added yourself.
 
+## Updates
+
+Haku looks for updates once a day. **Extensions**, **Updates** shows each one with its release notes.
+
+Choose **Update all** to install them together. It skips an update that asks for more access, changes settings, or takes something off a display. Those stay on the page, each with its own button.
+
 ## Your own repositories
 
 Choose **Add repository** and paste the address of a public GitHub repository. Only add ones from people you trust.
