@@ -14,6 +14,7 @@ import { resolveIdentity, type Identity } from './identity.ts'
 import { PairingScreen } from './pairing-screen.tsx'
 import { Calibration } from './calibration.tsx'
 import { useScreenBounds } from './screen-bounds.ts'
+import { screenProfile } from './screen-profile.ts'
 import { clearV1Display } from './v1Cache.ts'
 import { fullPageBackground, DisplayTile, UndrawnTile, type TileHost } from './display-tile.tsx'
 import { useInUse, useResting } from './resting.ts'
@@ -302,10 +303,15 @@ function ReactDisplay({ displayId, onUnpaired }: {
     if (!send) intents.set(instanceId, send = intent => controller.command({ instanceId, inputKey: intent.input, action: intent.action, args: intent.args, ...(intent.entry ? { resourceId: intent.entry } : {}), ...(intent.row ? { row: intent.row } : {}) }))
     return send
   }
-  const profiles = useMemo(() => new Map<string, GridProfile | undefined>(), [config, orientation])
+  const profiles = useMemo(() => new Map<string, GridProfile>(), [config, orientation, bounds])
+  /** What a page is drawn on: its grid at the calibrated size, or for a Full Page or cover the screen as it is (HAK-758). */
   const profileFor = (shown: NonNullable<typeof page>) => {
-    if (!profiles.has(shown.id)) profiles.set(shown.id, pageProfile(config!, shown, orientation))
-    return profiles.get(shown.id) ?? profile!
+    let found = profiles.get(shown.id)
+    if (!found) {
+      const own = pageProfile(config!, shown, orientation) ?? profile!
+      profiles.set(shown.id, found = shown.fullPage ? screenProfile(own, bounds) : own)
+    }
+    return found
   }
   // Photos backgrounds and widgets play while they are on screen and the pages rest (HAK-546, HAK-548).
   const photosOnDisplay = useMemo(() => config && screenWidth && screenHeight ? photosShown({
@@ -359,8 +365,8 @@ function ReactDisplay({ displayId, onUnpaired }: {
     document.documentElement.dataset.hdUi = style.appearance
     document.documentElement.style.setProperty('--hd-ui-key', style.keyColor)
   }, [style.appearance, style.keyColor])
-  // Backgrounds fill the whole screen, also when it isn't the calibrated size (HAK-753); only the grid keeps to its
-  // profile. Their images are still asked for at the profile's size, the one saved for offline use.
+  // Backgrounds fill the whole screen, also when it isn't the calibrated size (HAK-753), as Full Pages and covers do;
+  // only a grid keeps to its profile. Their images are still asked for at the profile's size, the one saved for offline use.
   // Pages on the display default background share one layer behind the pager, so it stays put while their content
   // slides; a page with its own background carries it along.
   const fixedBackground = Boolean(settings.background && profile)
@@ -375,10 +381,9 @@ function ReactDisplay({ displayId, onUnpaired }: {
     if (!shown?.layouts[orientation]) return null
     const own = ownBackground(shown)
     if (!own && !blends(shown.background)) return null
-    const shownProfile = profileFor(shown)
     return <DisplaySurface style={paneStyle(shown)}>
       <div style={{ position: 'absolute', inset: 0, background: 'var(--hd-canvas)' }}>
-        {own ? <HeldWidgetBackground motion={paging.motion} background={own} paused={!current} /> : <HeldBackground motion={paging.motion} background={shown.background} screenCssPx={{ width: shownProfile.widthCssPx, height: shownProfile.heightCssPx }}
+        {own ? <HeldWidgetBackground motion={paging.motion} background={own} paused={!current} /> : <HeldBackground motion={paging.motion} background={shown.background} screenCssPx={{ width: screenWidth, height: screenHeight }}
           imageUrl={displayV1.imageUrl} photo={photoFor(shown.id)} paused={!current} />}
       </div>
     </DisplaySurface>
@@ -408,7 +413,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
     const solid = !own && shown.background?.type === 'solid' ? shown.background : null
     return <>
       {solid && <DisplayBackground background={solid} screenCssPx={bounds} />}
-      <Viewport profile={profile!} bounds={bounds}>
+      <Viewport profile={profileFor(shown)} bounds={bounds}>
         <DisplayGrid page={shown} layout={shownLayout} profile={profileFor(shown)} background={null} backdrop={pageBackground(settings, shown)}
           widgetBackground={own} transparent imageUrl={displayV1.imageUrl} photo={pagePhoto(shown)} renderWidget={(widget, rows, cols) => {
           const live = frames.get(widget.id)
@@ -453,7 +458,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
         onClose={() => setCalibrating(false)} />}
       {config && profile && <CoverLayer id={pill ? undefined : coverEvent?.id} motion={coverMotion}
         cover={coverEvent && !pill ? <EventCover event={coverEvent} configuration={config} packages={versions} registry={registry} frames={frames}
-          profile={profile} host={host} returnTo={page?.name ?? 'Home'} background={settings.background} photoFor={photoFor} imageUrl={displayV1.imageUrl} resting={!inUse} onDismiss={() => minimiseCover(coverEvent.id)}
+          profile={profile} profileFor={profileFor} host={host} returnTo={page?.name ?? 'Home'} background={settings.background} photoFor={photoFor} imageUrl={displayV1.imageUrl} resting={!inUse} onDismiss={() => minimiseCover(coverEvent.id)}
           onIntent={state.ready ? (instanceId, intent) => controller.command({ instanceId, inputKey: intent.input, action: intent.action, args: intent.args, ...(intent.entry ? { resourceId: intent.entry } : {}), ...(intent.row ? { row: intent.row } : {}) }) : undefined} /> : null} />}
       <div className="react-display-notices">
         {pill && coverEvent && <CoverPill key={coverKey} kind={coverEvent.kind} title={coverEvent.title} source={coverEvent.source} motion={coverMotion}

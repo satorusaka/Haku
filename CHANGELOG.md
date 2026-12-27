@@ -39,7 +39,7 @@
 - **Displays:** a display whose widgets use many extensions no longer gets stuck on “Reload this page to update the Haku client.” after you publish.
 - **Displays:** a display that can’t read its pages tries again by itself, so it recovers after your next publish or a Haku update without a reload.
 - **Displays:** a notice such as “Screen size changed” now sits below an event such as “Media playing” instead of behind it.
-- **Displays:** backgrounds fill the whole screen, even when its size differs from the calibrated one.
+- **Displays:** backgrounds, Full Pages and covers fill the whole screen, even when its size differs from the calibrated one.
 - **Studio on a phone:** the page of a display with many pages takes much less memory with the Glass surface. Safari could run out of it and give up on the page.
 - **Studio on a phone:** a display’s Pages keep to the width of the screen, and Full Pages show there instead of “Can’t be shown at this size”.
 - **Studio on a phone:** rows of tabs and filters scroll sideways only.
