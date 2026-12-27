@@ -5,7 +5,14 @@ description: What goes in .env, and the files Haku keeps beside it.
 
 ## Settings
 
-Settings go in a file named `.env`, beside `compose.yaml`. All are optional. Each release has an `example.env` to start from. Run `docker compose up -d --wait` after you change one.
+Settings go in a file named `.env`, beside `compose.yaml`. All are optional. Run `docker compose up -d --wait` after you change one.
+
+Each release has an `example.env` to start from.
+
+```sh
+curl -fLO https://github.com/satorusaka/Haku/releases/latest/download/example.env
+cp -n example.env .env
+```
 
 | Setting | What it does |
 | --- | --- |

@@ -1,1 +1,12 @@
-{ "title": "Use Haku", "root": true, "pages": ["index", "---Set up---", "install", "reverse-proxy", "settings", "single-sign-on", "---Look after it---", "update", "back-up", "---Connect---", "extensions", "to-do-lists", "integrations"] }
+{
+  "title": "Use Haku",
+  "root": true,
+  "pages": [
+    "index",
+    "---Start---", "install", "first-setup",
+    "---Studio---", "studio", "pages", "widgets", "full-pages", "household", "people",
+    "---Displays---", "add-a-display", "use-a-display", "display-settings",
+    "---Integrations---", "add-an-integration", "...integrations", "extensions", "to-do-lists",
+    "---Run Haku---", "reverse-proxy", "settings", "single-sign-on", "update", "back-up"
+  ]
+}
