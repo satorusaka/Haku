@@ -25,15 +25,23 @@ let current: string | null = null
 /** Promises that can never settle, released when their call ends. */
 let unresolved: { callId: string; deferred: QuickJSDeferredPromise }[] = []
 let sliceStart = 0
+/**
+ * The CPU time this process has used, in milliseconds. Time on the clock would charge a call for its wait while other
+ * programs use the processor. Node 22 only counts the whole process.
+ */
+const cpuNow = () => {
+  const { user, system } = process.threadCpuUsage?.() ?? process.cpuUsage()
+  return (user + system) / 1000
+}
 
 function enter(callId: string) {
   current = callId
-  sliceStart = performance.now()
+  sliceStart = cpuNow()
 }
 
 function leave() {
   const call = current === null ? undefined : calls.get(current)
-  if (call) call.cpuMs += performance.now() - sliceStart
+  if (call) call.cpuMs += cpuNow() - sliceStart
   current = null
 }
 
@@ -310,7 +318,7 @@ async function load(code: string, given: RunnerLimits, givenNonce: string) {
   runtime.setMaxStackSize(limits.stackBytes)
   runtime.setInterruptHandler(() => {
     const call = current === null ? undefined : calls.get(current)
-    return call ? call.cpuMs + (performance.now() - sliceStart) > call.budgetMs : false
+    return call ? call.cpuMs + (cpuNow() - sliceStart) > call.budgetMs : false
   })
   vm = runtime.newContext()
   installHost()
