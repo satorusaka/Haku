@@ -78,7 +78,7 @@ export default widget('demo.door', '1.0.0', 'Door', [door], {
 | Modifier | Does |
 | --- | --- |
 | `padding(8)` | Space around the node. `padding({ horizontal, vertical })` for two sizes |
-| `frame({ width, height })` | A fixed size, or `'fill'` for all the room there is |
+| `frame({ width, height })` | A fixed size, or `'fill'` for all the room there is. `maxWidth: '50%'` is the most of its stack's width it takes |
 | `background('surface')` | A colour behind it: `surface`, `accent`, `accentWash` or `primary` |
 | `clip(8)` | Round corners. `clip('concentric')` follows the tile's own corner |
 | `bleed('all')` | Reaches past the padding to the tile's edge, for pictures, charts and controls |

@@ -138,6 +138,12 @@
   flex: none; align-self: flex-start; aspect-ratio: var(--hw-aspect); width: auto; height: calc(100% + 4 * var(--u));
   margin: calc(-2 * var(--u)); margin-inline-end: 0;
 }
+/* With a `maxWidth` (HAK-749) its frame stops there while staying as tall as the row, and the picture is the largest box
+   of its ratio inside, centred, as in a column. */
+.hw .hw-row > .hw-modifier[data-aspect][data-frame-max] { container-type: size; display: grid; place-items: center; }
+.hw .hw-row > .hw-modifier[data-aspect][data-frame-max] > [data-aspect] {
+  width: min(100cqw, 100cqh * var(--hw-aspect)); height: min(100cqh, 100cqw / var(--hw-aspect));
+}
 /* A corner More or Power is at least 26 px tall, its glyph at the top, so at small zooms its 44 px target still stops
    short of the tile's edges. */
 .hw .hw-row > :is(.hw-more[data-outset="true"], .hw-control[role="switch"][data-outset="true"]) { min-width: 26px; min-height: 26px; justify-content: flex-start; }

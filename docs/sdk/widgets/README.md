@@ -127,6 +127,9 @@ It is a soft guideline: nothing here blocks validation or publishing.
   that axis, like SwiftUI's `.frame(maxWidth: .infinity)`: a grid cell, or a share of a stack beside other filling
   children. The modifiers before it and the node stretch to the filled box, so a tile built from `padding`, `background`
   and `clip` fills its cell: `modify(content, padding(20), background('surface'), clip(24), frame('fill'))` (HAK-455).
+- `frame({ maxWidth: '50%' })` is the most of its stack's width a node may take, a whole percentage. A picture with an
+  `aspect` in a row is as tall as the row; with a `maxWidth` it stops there, keeps its ratio and is centred in the row's
+  height, so the words beside it keep their room on a squarer page (HAK-749). Put it after `clip`.
 - Offered width ([doc 37](https://linear.app/haku-displays/document/37-offered-width-text-that-always-fits-its-stack-0f3ff4f3c66f)):
   every stack offers its children its own width, and text never grows past it. Text, words in a value (a date) and a
   number's unit shrink to what they are offered: text ends in an ellipsis, a unit drops out whole ("3,000 K" becomes

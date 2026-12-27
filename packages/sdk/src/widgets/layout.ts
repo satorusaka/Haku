@@ -35,8 +35,8 @@ export const bleed = (sides:Extract<WidgetModifier,{op:'bleed'}>['sides']='all')
 export const clip = (radius:number | 'concentric'):WidgetModifier => ({op:'clip',radius})
 /** Brings back a cover someone closed, when the node is tapped. */
 export const opensCover = (event:string, input:{alias:string}):WidgetModifier => ({op:'opensCover',event,input:input.alias})
-/** A size in units, or `fill` for all the room there is. */
-export const frame = (size:{width?:number | 'fill';height?:number | 'fill'} | 'fill'):WidgetModifier =>
+/** A size in units, or `fill` for all the room there is. `maxWidth`, such as `50%`, is the most of its stack's width it takes. */
+export const frame = (size:{width?:number | 'fill';height?:number | 'fill';maxWidth?:`${number}%`} | 'fill'):WidgetModifier =>
   size === 'fill' ? {op:'frame',width:'fill',height:'fill'} : {op:'frame',...size}
 /**
  * Grows the node, type included, until it fills its room. Draw it at its smallest size. `max` is 4 times unless you

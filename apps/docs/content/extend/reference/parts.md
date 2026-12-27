@@ -114,10 +114,10 @@ Space around the node, the same on every side or different across and down.
 ### frame
 
 ```ts
-frame(size: { width?:number | 'fill';height?:number | 'fill' } | 'fill')
+frame(size: { width?:number | 'fill';height?:number | 'fill';maxWidth?:string } | 'fill')
 ```
 
-A size in units, or `fill` for all the room there is.
+A size in units, or `fill` for all the room there is. `maxWidth`, such as `50%`, is the most of its stack's width it takes.
 
 ### background
 
