@@ -25,12 +25,13 @@
 - **New screen size:** calibrating a display refits its pages and shows them at once, without publishing. Pages rearrange to keep as many widgets as they can, and the Overview says when some need a place.
 - **Community extensions:** turn them on in **Discover** to browse extensions other people make and support. They are off until you do. If one turns out to be harmful, Haku stops it and tells you why.
 - **Discover as a table:** a third view beside rows and grid, with one line for each extension.
-- **Discover:** Install now opens right there, so you can keep browsing. Clicking anywhere beside an extension’s widgets opens its page.
+- **Discover:** Install now opens right there in every view, so you can keep browsing. Clicking anywhere beside an extension’s widgets opens its page.
 - **Test an address:** Test now checks that the service itself answers, such as Home Assistant or Immich, and says what is wrong when it doesn’t. Other extensions do this once they are updated.
 - **Gutters:** set the space between widgets in **Display settings**, or on the display, from 4 to 24 px. It shows at once and no widget moves.
 - **Duet clock:** a 4×2 size, with the two dials side by side.
 - **Extension updates:** **Update all** updates every extension at once. Updates that ask for more access or change a display are left for you.
 - **Logs:** download the last 7 days from **About**, or one integration’s from its page. They now say why something failed.
+- **Widget previews:** photos of Japan stand in for your pictures when you browse widgets that show some, such as Photos and news.
 - **Photos widget:** turn on **Widget label** to show the widget’s label on the photo.
 - **For extension developers:** a widget can pass its settings to its extension, for a list that is filtered or sorted as the widget asks. An extension can have 24 widgets, a longer secret, such as a long access token, and an API key that can be left out. What a tap changes in a list now shows at once, instead of up to 10 seconds later. Rows of a list can be ticked off, and drawings can draw themselves.
 

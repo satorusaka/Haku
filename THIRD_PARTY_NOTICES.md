@@ -274,13 +274,16 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Photos of Japan
+
+The photos in `packages/browser/src/photos`, which the widget previews in Studio and the pictures in the documentation show, are © satorusaka. They may be copied and shared as part of Haku. The MIT License of the code does not cover them, so ask before using them elsewhere.
+
 ## Documentation home page picture
 
-`apps/docs/public/displays-dark.webp` and `displays-light.webp` show Haku widgets with these pictures inside, scaled down and cropped. The docs home page carries the same credits. The pictures of example widgets in `apps/docs/public/examples` use the Hokusai print.
+`apps/docs/public/displays-dark.webp` and `displays-light.webp` show Haku widgets with these pictures inside, scaled down and cropped. The docs home page carries the same credits.
 
 - *Sintel* poster © Blender Foundation, durian.blender.org, and *Big Buck Bunny* poster © Blender Foundation, www.bigbuckbunny.org: [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 - *Cosmos Laundromat* poster by Andy Goralczyk and the Blender Foundation: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-- [Ferry](https://unsplash.com/photos/KpYBmd4Z3YQ) by Vidar Nordli-Mathisen and [mountain lake](https://unsplash.com/photos/gjI-YoxuFys) by Intricate Explorer: [Unsplash License](https://unsplash.com/license).
 - *Under the Wave off Kanagawa* by Katsushika Hokusai, about 1831, as the album cover: public domain, from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Tsunami_by_hokusai_19th_century.jpg).
 
 ## Fonts

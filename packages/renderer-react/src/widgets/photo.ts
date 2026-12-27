@@ -21,5 +21,5 @@ const picture = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" p
 <path fill="#6c6a90" d="M0 340 150 230l90 70 130-120 120 130 90-60 220 130v40H0z"/><path fill="#3f4a73" d="M0 380l180-70 160 60 180-50 280 70v30H0z"/>
 <path fill="url(#w)" d="M0 400h800v200H0z"/></svg>`
 
-/** What a preview shows in place of the household's photos. */
-export const samplePhoto: WidgetPhoto = { src: 'data:image/svg+xml,' + encodeURIComponent(picture), takenAt: '2026-04-08T18:20:00', place: 'Hokkaido, Japan', album: 'Japan 2026' }
+/** What a preview shows in place of the household's photos: a photo where the host has `demo.photo`, else this drawing. */
+export const samplePhoto: WidgetPhoto = { src: 'data:image/svg+xml,' + encodeURIComponent(picture), takenAt: '2026-08-08T16:20:00', place: 'Fujiyoshida, Japan', album: 'Japan 2026' }
