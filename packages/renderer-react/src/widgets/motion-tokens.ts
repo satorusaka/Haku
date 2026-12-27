@@ -16,6 +16,8 @@ export const drawDuration = 480
 export const travelDuration = 1000
 /** --hw-dur-turn: a list's page turn (HAK-674) */
 export const turnDuration = 420
+/** --hw-dur-glyph: a glyph button that joins a drawn tile springs in (HAK-752) */
+export const glyphDuration = 360
 /** --hw-dur-reveal */
 export const revealDuration = 600
 /** --hw-ease-out */
