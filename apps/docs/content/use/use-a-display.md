@@ -12,7 +12,7 @@ description: Swipe between pages, control devices, and find the settings.
 
 ![The toolbar](pictures/display-toolbar-dark.webp)
 
-After a minute without a touch, the display goes back to its Home page.
+After a minute without a touch, the display goes back to its Home page. Change the time, or turn this off, with **Return to Home** in [Display settings](display-settings.md#behaviour).
 
 ## Control things
 
