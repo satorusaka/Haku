@@ -71,7 +71,7 @@ Keys marked * are needed. [Settings and secrets](../modules/settings.md) and [Re
 | `steps` | `string[]` | Up to 6. They take `**bold**` and links |
 | `field` | `string` | The label of the box. `Address` unless you say |
 | `note` | `string` | One line under the box |
-| `account` | `{ server?: string; title?: string; username?: string; password?: string; note?: string; refused?: string }` | For CalDAV calendars: Haku signs in to the server, and the Owner picks from its calendars |
+| `account` | `{ server?: string; title?: string; username?: string; password?: string; note?: string; tasks?: boolean; refused?: string }` | For CalDAV calendars: Haku signs in to the server, and the Owner picks from its calendars |
 | `link` | `{ label: string; steps: string[]; field?: string; note?: string }` | With `account.server`: how to paste a link instead |
 
 ## Runtime

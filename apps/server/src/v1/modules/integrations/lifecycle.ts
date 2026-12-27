@@ -1059,7 +1059,7 @@ export function createIntegrationLifecycle(
       addressCheck(extensionId, key, (module, setting, options) => checkPastedAddress(module, setting, url, options)),
     /** Signs in to a calendar server the Owner typed, before anything is saved (HAK-557). */
     checkAccount: (extensionId: string, key: string, account: { url: string; username: string; password: string }) =>
-      addressCheck(extensionId, key, (module, setting, options) => checkAccount(module, setting.key, account, options)),
+      addressCheck(extensionId, key, (module, setting, options) => checkAccount(module, setting, account, options)),
     /**
      * Lists a saved account's calendars with its stored password, or a new one the Owner typed. Each says which saved
      * one it is.
@@ -1071,10 +1071,13 @@ export function createIntegrationLifecycle(
       if (!account || !current.extensionId) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
       const certificates = (await runtimeConnection(id))?.certificates
       const answer = await addressCheck(current.extensionId, key, (module, setting, options) =>
-        checkAccount(module, setting.key, { ...account, ...password === undefined ? {} : { password } }, options, certificates))
+        checkAccount(module, setting, { ...account, ...password === undefined ? {} : { password } }, options, certificates))
       if (answer.result !== 'found') return answer
-      const saved = new Map(readAddresses(stored[key]!).filter(item => item.account === accountId).map(item => [item.url, item.id]))
-      return { ...answer, calendars: answer.calendars.map(calendar => ({ ...calendar, ...saved.has(calendar.url) ? { id: saved.get(calendar.url) } : {} })) }
+      const saved = readAddresses(stored[key]!).filter(item => item.account === accountId)
+      return { ...answer, calendars: answer.calendars.map(calendar => {
+        const known = saved.find(({ url, tasks }) => url === calendar.url && tasks === calendar.tasks)
+        return { ...calendar, ...known ? { id: known.id } : {} }
+      }) }
     },
     /** The accounts whose server no longer takes the saved password, by id. */
     refusedAccounts: (id: string, key: string) => new Set([...refusedAccounts.get(id)?.keys() ?? []].filter(at => at.startsWith(`${key}.`)).map(at => at.slice(key.length + 1))),

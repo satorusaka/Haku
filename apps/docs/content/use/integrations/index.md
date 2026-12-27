@@ -15,7 +15,7 @@ These come with Haku. Connect them in Studio under **Integrations**, **Add integ
 | [Immich](immich.md) | Your photos as widgets, backgrounds and frames |
 | [Feeds](feeds.md) | Headlines from RSS and Atom |
 
-[To-do lists](../to-do-lists.md) come from Home Assistant.
+[To-do lists](../to-do-lists.md) come from Home Assistant, and from CalDAV servers through Calendar.
 
 ## Official extensions
 

@@ -11,7 +11,7 @@ beforeAll(() => { vi.stubGlobal("ResizeObserver", class { observe() {} unobserve
 beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }) })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks() })
 
-const provider = { id: "c", kind: "extension", extensionId: "c", title: "Calendar", endpoint: "haku-runtime://haku.calendar-links", settings: [{
+const provider = { id: "c", kind: "extension", extensionId: "c", title: "Calendar", endpoint: "haku-runtime://haku.calendar-links", controls: true, settings: [{
   key: "calendars", label: "Calendars", help: "Haku only reads it.", type: "addresses", maxItems: 2, required: true, secret: false, maxLength: 256,
   addresses: { item: "calendar", guides: [{ title: "Google", field: "Secret address", steps: ["Copy it"] }] },
 }] } as unknown as IntegrationProvider
@@ -36,7 +36,7 @@ it("connects with the first calendar", async () => {
   expect(screen.getByText("Google, Apple, Outlook and more")).toBeInTheDocument()
   await addSchool("Add a calendar")
   await waitFor(() => expect(create).toHaveBeenCalledOnce())
-  expect(create).toHaveBeenCalledWith({ kind: "extension", extensionId: "c", endpoint: provider.endpoint, allowDeviceControl: false, settings: { calendars: JSON.stringify([{ label: "School", url: link }]) } })
+  expect(create).toHaveBeenCalledWith({ kind: "extension", extensionId: "c", endpoint: provider.endpoint, allowDeviceControl: true, settings: { calendars: JSON.stringify([{ label: "School", url: link }]) } })
 })
 
 it("names the calendars and adds another to them", async () => {

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { connectionSettingType, parseConnectionSettingValue, readLocation } from '@haku/contracts'
 import { addressesSecrets, createBroker } from './broker.ts'
 import { createCalendars } from './calendar.ts'
+import { createTaskLists } from './task-lists.ts'
 import { createConnections } from './connections.ts'
 import type { ConnectionEvent } from './connections.ts'
 import type { BrokerOptions } from './broker.ts'
@@ -91,6 +92,7 @@ export async function startRunner(options: {
     respond: options.respond, now: options.now, refusedAccounts: options.refusedAccounts, onAccounts: options.onAccounts,
   })
   const calendars = createCalendars(broker, { zone: options.timeZone ?? options.household?.timeZone ?? 'UTC', now: options.now })
+  const tasks = createTaskLists(broker, { zone: options.timeZone ?? options.household?.timeZone ?? 'UTC', writes: options.runtime.actions, now: options.now })
   const connections = createConnections(broker, limits, event => options.onConnectionEvent?.(event), { pingMs: options.runtime.live ? options.pingMs ?? 30_000 : undefined })
   const store = options.store ?? new Map()
   const events = createEventGate({ declared: options.runtime.events, sink: options.events, now: options.now })
@@ -145,6 +147,7 @@ export async function startRunner(options: {
     void (async () => {
       if (message.type === 'fetch') send({ type: 'reply', id: message.id, payload: await broker.fetch(message.payload) })
       else if (message.type === 'calendar') send({ type: 'reply', id: message.id, payload: await calendars.handle(message.payload) })
+      else if (message.type === 'tasks') send({ type: 'reply', id: message.id, payload: await tasks.handle(message.payload) })
       else if (message.type === 'connection') send({ type: 'reply', id: message.id, payload: await connections.handle(message.payload) })
       else if (message.type === 'store') send({ type: 'reply', id: message.id, payload: await storeOperation(store, message.payload, options.runtime.storageBytes, options.persist) })
       else if (message.type === 'resources') {

@@ -1,6 +1,6 @@
 ---
 title: To-do lists
-description: Show your to-do lists from Home Assistant and Apple Reminders, and tick tasks off on a display.
+description: Show your to-do lists from Home Assistant, Apple Reminders and Nextcloud, and tick tasks off on a display.
 ---
 
 Haku shows every to-do list in Home Assistant, such as its shopping list, Local to-do, Todoist, Google Tasks and Microsoft To Do. Connect Home Assistant in Studio under **Integrations**, and its lists are there to pick on a to-do widget.
@@ -21,9 +21,25 @@ iOS decides when the app really syncs in the background, so a new reminder can t
 
 Reminders Sync is new in the Home Assistant app and may change. Haku hasn't been tried with it yet.
 
+## Nextcloud and other CalDAV servers
+
+Haku reads task lists from the server itself, without Home Assistant. Nextcloud Tasks and Radicale work.
+
+1. In Studio, open **Integrations**, **Add integration**, and connect **[Calendar](integrations/calendar.md)**. If you have it already, open it and add a calendar under **Settings**.
+2. Choose **Other**, enter the server's address, and sign in. Use an app password if the server offers one.
+3. Pick your lists under **To-do lists**.
+
+![Choosing a server's to-do lists in Studio](pictures/caldav-lists-dark.webp)
+
+A change on the server shows within about a minute, and a tick on the display is saved at once.
+
+- Ticking a repeating task moves it to its next date.
+- If you connected Calendar before this version, open it and turn on **Allow from displays** under **Settings** to tick tasks.
+- iCloud isn't one of these servers for Reminders. Use the steps above.
+
 ## What a list shows
 
 - Up to 80 tasks: those due first, then the rest. Finished tasks stay for a week, up to 20 of them.
-- A task's name and when it is due. Home Assistant has no colour or person for a task.
+- A task's name and when it is due.
 - To leave to-do lists out, open Home Assistant in Integrations and turn off **To-do lists** under **Settings**.
-- To stop displays from ticking tasks, turn off **Allow device control** for Home Assistant.
+- To stop displays from ticking tasks, open the integration and turn off **Allow from displays** under **Settings**.

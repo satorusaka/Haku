@@ -59,6 +59,8 @@ const addressesSchema = z.strictObject({
       username: extensionLabelSchema.max(40).default('Username'),
       password: extensionLabelSchema.max(40).default('Password'),
       note: extensionLabelSchema.max(120).optional(),
+      /** Offers the account's task lists beside its calendars, for `ctx.readTasks` and `ctx.setTaskDone` (HAK-779). */
+      tasks: z.boolean().optional(),
       /** What to say when the server refuses the sign-in, such as which password it wants. */
       refused: extensionLabelSchema.max(120).optional(),
     }).optional(),
@@ -251,10 +253,13 @@ export function readChoices(value: string): V1SettingChoice[] | undefined {
 export const addressesMaxItems = 20
 const addressIdSchema = z.string().regex(/^[a-z0-9]{1,16}$/)
 const addressUrl = z.string().min(1).max(2000)
-/** One link as the server keeps it. A link with an `account` is a calendar on that account's server. */
+/**
+ * One link as the server keeps it. A link with an `account` is a calendar on that account's server, or with `tasks` the
+ * task list there (HAK-779).
+ */
 const savedAddressSchema = z.object({
   id: addressIdSchema, label: choiceText(120), url: addressUrl,
-  account: addressIdSchema.optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  account: addressIdSchema.optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), tasks: z.literal(true).optional(),
 })
 /** One sign-in as the server keeps it (HAK-557), in the same list. `url` is where the account's calendars are. */
 const accountUsername = z.string().min(1).max(254).refine(text => !/[\p{Cc}\p{Cs}]/u.test(text))
@@ -266,7 +271,7 @@ const savedAccountSchema = z.object({
 export type V1SavedAddress = z.infer<typeof savedAddressSchema>
 export type V1SavedAddressAccount = z.infer<typeof savedAccountSchema>
 /** One link as Studio and the module see it. */
-export type V1ShownAddress = { id: string; label: string; host: string; account?: string; color?: string }
+export type V1ShownAddress = { id: string; label: string; host: string; account?: string; color?: string; tasks?: true }
 /** One sign-in as Studio sees it. A module only sees its calendars. */
 export type V1ShownAddressAccount = { id: string; label: string; host: string; username: string }
 /**
@@ -286,7 +291,7 @@ export const readAddressEdits = (value: string) => readList(z.union([accountEdit
 const hostOf = (url: string) => URL.parse(url)?.host ?? ''
 /** A stored `addresses` value without its links and sign-ins. */
 export const shownAddresses = (value: string): V1ShownAddress[] =>
-  readAddresses(value).map(({ id, label, url, account, color }) => ({ id, label, host: hostOf(url), ...account ? { account } : {}, ...color ? { color } : {} }))
+  readAddresses(value).map(({ id, label, url, account, color, tasks }) => ({ id, label, host: hostOf(url), ...account ? { account } : {}, ...color ? { color } : {}, ...tasks ? { tasks } : {} }))
 /** The sign-ins in a stored `addresses` value, without their passwords. */
 export const shownAddressAccounts = (value: string): V1ShownAddressAccount[] =>
   readAddressAccounts(value).map(({ id, label, url, username }) => ({ id, label, host: hostOf(url), username }))

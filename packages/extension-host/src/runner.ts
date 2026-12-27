@@ -120,6 +120,16 @@ const ctx = {
     if (r.error) throw new Error(r.error);
     return r;
   },
+  readTasks: async url => {
+    const r = JSON.parse(await host.tasks(JSON.stringify({ url: String(url) })));
+    if (r.error) throw new Error(r.error);
+    return r;
+  },
+  setTaskDone: async (url, id, done) => {
+    const r = JSON.parse(await host.tasks(JSON.stringify({ url: String(url), id: String(id), done: done === true })));
+    if (r.error) throw new Error(r.error);
+    return r;
+  },
   secret: key => host.secret(String(key)),
   hasSecret: key => callData.filled.includes(String(key)),
   address: (key, id) => host.secret(String(key) + '.' + String(id)),
@@ -203,7 +213,7 @@ function installHost() {
     fn.dispose()
   }
   // Async host calls hand back a QuickJS promise, resolved when the server answers.
-  const asyncCall = (kind: 'fetch' | 'calendar' | 'store' | 'connection' | 'event' | 'resources' | 'renew') => (payload: QuickJSHandle) => {
+  const asyncCall = (kind: 'fetch' | 'calendar' | 'tasks' | 'store' | 'connection' | 'event' | 'resources' | 'renew') => (payload: QuickJSHandle) => {
     const callId = current
     if (callId === null) throw new Error('Host calls are only allowed during a call.')
     const id = nextRequest++
@@ -214,6 +224,7 @@ function installHost() {
   }
   define('fetch', asyncCall('fetch'))
   define('calendar', asyncCall('calendar'))
+  define('tasks', asyncCall('tasks'))
   define('store', asyncCall('store'))
   define('connection', asyncCall('connection'))
   define('event', asyncCall('event'))

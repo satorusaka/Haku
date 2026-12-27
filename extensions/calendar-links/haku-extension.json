@@ -2,13 +2,13 @@
   "formatVersion": 1,
   "id": "haku.calendar-links",
   "title": "Calendar",
-  "description": "Google, Apple, Outlook and other calendars.",
+  "description": "Google, Apple, Outlook and other calendars, and to-do lists from Nextcloud and similar.",
   "icon": "calendar_month",
   "repository": "satorusaka/haku",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "compatibility": {
     "serverMajor": 1,
-    "haku": "0.2.0"
+    "haku": "0.3.0"
   },
   "sdk": "0.8.0",
   "widgets": [],
@@ -17,7 +17,7 @@
       {
         "key": "calendars",
         "label": "Calendars",
-        "help": "Haku only reads it.",
+        "help": "Haku never changes your calendars.",
         "type": "addresses",
         "maxItems": 20,
         "addresses": {
@@ -73,7 +73,8 @@
               "field": "Calendar link or server address",
               "note": "Works with iCal links, Nextcloud, Fastmail and other CalDAV servers.",
               "account": {
-                "note": "Use an app password if your server offers one."
+                "note": "Use an app password if your server offers one.",
+                "tasks": true
               }
             }
           ]
@@ -84,15 +85,16 @@
   "runtime": {
     "module": {
       "path": "release/runtime.js",
-      "sha256": "499764d148d10480315ff7dab2657d0d14b5f5da6d3c36200a926c41048b1871"
+      "sha256": "abdd02e70ee4b0ac83a64cd293b3a321ccfb0b08ea440d6b67944e9acad45064"
     },
-    "refreshSeconds": 900,
+    "refreshSeconds": 60,
     "addresses": [
       {
         "setting": "calendars",
-        "purpose": "Shows your calendars"
+        "purpose": "Shows your calendars and to-do lists"
       }
     ],
+    "actions": true,
     "calendar": true
   }
 }
