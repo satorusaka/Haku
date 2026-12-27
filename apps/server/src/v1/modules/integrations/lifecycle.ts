@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { readAddressAccounts, readAddresses, runtimeOAuthHakuAddress, runtimeOAuthHost, runtimeWidening, v1ExtensionRuntimeSchema } from '@haku/contracts'
 import type { ProviderInvocation, V1ExtensionConnectionSetting, V1IntegrationAccess, V1IntegrationDeviceSignIn, V1IntegrationSignIn, V2CapabilityRegistry } from '@haku/contracts'
+import type { FastifyBaseLogger } from 'fastify'
 import type { Pool } from 'pg'
 import { NotFound } from '@haku/extension-host/devices'
 import { inV1Transaction } from '../../database.ts'
@@ -57,7 +58,10 @@ type SocketOptions = RuntimeOptions & {
   studioLingerMs?: number
   /** What Haku reports about itself to widgets (HAK-607). Without it there is nothing to bind those widgets to. */
   hakuStatus?: HakuStatusOptions
+  log?: Pick<FastifyBaseLogger, 'debug' | 'info' | 'warn' | 'error'>
 }
+/** A module that logs more lines a minute than this would push everything else out of Haku's log. */
+const moduleLinesPerMinute = 60
 /** A connection's session. Most also fetch the pictures their reports name (HAK-132). */
 type Session = {
   closed: Promise<ProviderSessionOutcome>
@@ -132,7 +136,7 @@ const tryingSignIn = (state: OAuthState): RuntimeOptions['runtimeStore'] => ({
 })
 
 export function createIntegrationLifecycle(
-  pool: Pool, key: Buffer, socketOptions?: SocketOptions, reportFailure = () => {},
+  pool: Pool, key: Buffer, socketOptions?: SocketOptions, reportFailure: (error: unknown) => void = () => {},
 ) {
   const cipher = integrationCredentialCipher(key)
   const runtimeStore = createRuntimeStore(pool, key)
@@ -145,6 +149,26 @@ export function createIntegrationLifecycle(
   const probes = new Set<Promise<Probe>>()
   let addressTests = 0
   const closing = new AbortController()
+  /** What Haku's log last said about each connection, so one that keeps failing the same way is logged once. */
+  const said = new Map<string, string>()
+  function logState(id: string, module: string | undefined, status: string, problem?: string) {
+    const state = `${status}:${problem ?? ''}`
+    if (said.get(id) === state) return
+    said.set(id, state)
+    const details = { integrationId: id, module, status, problem }
+    if (status === 'ready') socketOptions?.log?.info(details, 'Integration connected')
+    else socketOptions?.log?.warn(details, 'Integration stopped')
+  }
+  const moduleLines = new Map<string, { minute: number; count: number }>()
+  function logModule(id: string, module: string | undefined, level: string, message: string) {
+    const minute = Math.floor(Date.now() / 60_000)
+    let lines = moduleLines.get(id)
+    if (lines?.minute !== minute) moduleLines.set(id, lines = { minute, count: 0 })
+    if (++lines.count > moduleLinesPerMinute + 1) return
+    const details = { integrationId: id, module }
+    if (lines.count > moduleLinesPerMinute) socketOptions?.log?.warn(details, 'The extension logs too much, so the rest of this minute is left out')
+    else socketOptions?.log?.[level === 'debug' || level === 'warn' || level === 'error' ? level : 'info'](details, message)
+  }
   // Reports and events dropped for not matching their capability's schema, per connection, since the server started.
   const rejected = new Map<string, number>()
   /** Times a connection stopped by itself and was started again, since the server started (HAK-516). */
@@ -286,6 +310,8 @@ export function createIntegrationLifecycle(
     let reachedBaseline = false
     let status: Status
     let problem: string | undefined
+    /** Only for the log: the Owner reads `problem`, which holds the extension's own words. */
+    let cause: string | undefined
     const pending: Connected['pending'] = new Map()
     try {
       const onUpdate = async (update: ProviderEvent, sessionSignal: AbortSignal) => {
@@ -316,7 +342,10 @@ export function createIntegrationLifecycle(
         } else if (update.type === 'baseline.end') {
           current = await recordIntegrationStatus(pool, id, generation, 'ready')
           reachedBaseline = current
-          if (current) stopped.delete(id)
+          if (current) {
+            stopped.delete(id)
+            logState(id, runtimeModule?.name, 'ready')
+          }
           if (current && !signal.aborted && !sessionSignal.aborted) observations.setConnected(id, generation, true)
           if (current) changed(id)
         }
@@ -344,7 +373,7 @@ export function createIntegrationLifecycle(
           listeners.add(listener)
           return () => { listeners.delete(listener) }
         },
-      }, onUpdate, haku!) : await connectRuntimeModule(connection, onUpdate, { ...socketOptions, runtimeStore })
+      }, onUpdate, haku!) : await connectRuntimeModule(connection, onUpdate, { ...socketOptions, runtimeStore, onLog: (level, message) => logModule(id, runtimeModule?.name, level, message) })
       connected.set(id, { generation, session, pending })
       if (signal.aborted) session.close()
       else signal.addEventListener('abort', session.close, { once: true })
@@ -358,12 +387,14 @@ export function createIntegrationLifecycle(
       }
     } catch (error) {
       status = failure(error)
+      cause = moduleProblem(error)
     } finally {
       if (problem) problems.set(id, problem)
       else problems.delete(id)
       if (connected.get(id)?.generation === generation) connected.delete(id)
       for (const finish of pending.values()) finish('unknown')
       observations.setConnected(id, generation, false)
+      if (!signal.aborted) logState(id, runtimeModule?.name, status!, problem ?? cause)
       changed(id)
     }
     // Studio reads the status again once it is saved: the change above came before it.
@@ -379,8 +410,8 @@ export function createIntegrationLifecycle(
       const signal = worker.wake.signal
       let result
       try { result = await attempt(id, signal) }
-      catch {
-        reportFailure()
+      catch (error) {
+        reportFailure(error)
         result = { status: 'offline', reachedBaseline: false }
       }
       if (worker.interrupted) {

@@ -422,6 +422,7 @@ test("a connection that runs extension code shows its status and recent log (HAK
   await expect(section.getByText("2 failed calls", { exact: true })).toBeVisible()
   await expect(section.getByText("tracker.example.net (3)")).toBeVisible()
   await expect(section.getByText("59 MB")).toBeVisible()
+  await expect(section.getByRole("link", { name: "Download log" })).toHaveAttribute("href", `/api/v1/owner/logs?integrationId=${buses}`)
   await section.getByRole("button", { name: "Show log" }).click()
   const log = section.getByRole("list", { name: "Recent log, newest first" })
   await expect(log.getByRole("listitem")).toHaveCount(5)
@@ -453,6 +454,8 @@ test("a connection that runs extension code shows its status and recent log (HAK
   await page.reload()
   await expect(section.getByText("Not running", { exact: true })).toBeVisible()
   await expect(section.getByRole("list", { name: "Recent log, newest first" })).toHaveCount(0)
+  // What it logged before it stopped can still be downloaded.
+  await expect(section.getByRole("link", { name: "Download log" })).toBeVisible()
 })
 
 // An installed extension that runs its code on the server (ADR-041) is listed beside the built-ins.

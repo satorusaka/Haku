@@ -13,7 +13,7 @@ const pollIntervalMs = 250
 const pruneIntervalMs = 60000
 const maxRunning = 4
 
-export function createRuntimeCommands(pool: Pool, integrations: Integrations, reportFailure: () => void = () => {}, covers?: CoverSource) {
+export function createRuntimeCommands(pool: Pool, integrations: Integrations, reportFailure: (error: unknown) => void = () => {}, covers?: CoverSource) {
   const { observations } = integrations
   const store = createCommandStore(pool, ({ integrationId, generation, resourceId, capability }) =>
     Boolean(observations.readFresh(integrationId, generation, resourceId, capability)), covers)

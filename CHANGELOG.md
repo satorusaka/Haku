@@ -6,6 +6,7 @@
 
 - `HAKU_ORIGIN` is optional. Without it, Haku runs over plain HTTP on your home network. With it, nothing changes.
 - `HAKU_BIND_ADDRESS` is still `127.0.0.1` when you leave it out and `HAKU_ORIGIN` is set. Without `HAKU_ORIGIN`, it is every address of the server.
+- `HAKU_LOG_LEVEL` is new and optional: `error`, `warn`, `info` (the default) or `debug`. Successful requests are only logged with `debug`.
 
 ### Migration steps
 
@@ -23,6 +24,7 @@
 - **Discover:** Install now opens right there, so you can keep browsing. Clicking anywhere beside an extension’s widgets opens its page.
 - **Test an address:** Test now checks that the service itself answers, such as Home Assistant or Immich, and says what is wrong when it doesn’t. Other extensions do this once they are updated.
 - **Duet clock:** a 4×2 size, with the two dials side by side.
+- **Logs:** download the last 7 days from **About**, or one integration’s from its page. They now say why something failed.
 - **Photos widget:** turn on **Widget label** to show the widget’s label on the photo.
 - **For extension developers:** a widget can pass its settings to its extension, for a list that is filtered or sorted as the widget asks. An extension can have 24 widgets, a longer secret, such as a long access token, and an API key that can be left out. What a tap changes in a list now shows at once, instead of up to 10 seconds later. Rows of a list can be ticked off, and drawings can draw themselves.
 

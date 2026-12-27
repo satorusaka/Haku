@@ -367,6 +367,9 @@ export async function serverReady(signal?: AbortSignal) {
   }
 }
 
+/** The Owner's download of Haku's log, whole or for one integration. The browser saves it itself. */
+export const logsUrl = (integrationId?: string) => `/api/v1/owner/logs${integrationId ? `?integrationId=${encodeURIComponent(integrationId)}` : ""}`
+
 /** Where Studio loads a background image rendition from, for a screen of `size` device pixels, blurred by the server when asked. */
 export const backgroundImageUrl = (imageId: string, size: { width: number; height: number }, blur = 0) =>
   `/api/v1/background-images/${encodeURIComponent(imageId)}/renditions/${size.width}?height=${size.height}${blur > 0 ? `&blur=${blur}` : ""}`
