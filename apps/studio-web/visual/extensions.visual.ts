@@ -439,7 +439,7 @@ test("an added repository comes first in Discover until it's installed (HAK-657)
   await expect(added).toHaveCount(0)
 })
 
-test("Install in Discover installs without leaving it, and the text beside the widgets opens the extension (HAK-717)", async ({ page }, info) => {
+for (const view of ["Rows", "Grid"]) test(`Install in Discover's ${view} installs without leaving it, and the text opens the extension (HAK-717, HAK-777)`, async ({ page }, info) => {
   await mockExtensions(page)
   let done = false, failing = true, checks = 0
   const extras = { ...busPreview("1.1.0", true), repository: "kai-lab/haku-extras", manifest: { ...busManifest("1.1.0"), repository: "kai-lab/haku-extras" } }
@@ -463,9 +463,11 @@ test("Install in Discover installs without leaving it, and the text beside the w
     return route.fulfill({ json: extras })
   })
   await page.goto("extensions")
+  await page.getByRole("radio", { name: view }).click()
   const row = page.getByRole("list", { name: "Extensions" }).getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Bus arrivals", level: 2 }) })
   const install = row.getByRole("button", { name: "Install Bus arrivals" })
   // A release that fails its checks says so in its row, and can be tried again.
+  await capture(page, info, `HAK-777-discover-${view}`)
   await install.click()
   await expect(row.getByRole("alert")).toHaveText("This release failed Haku’s checks, so nothing was installed.")
   failing = false
@@ -480,7 +482,7 @@ test("Install in Discover installs without leaving it, and the text beside the w
   const dialog = page.getByRole("dialog", { name: "Install Bus arrivals 1.1.0?" })
   await expect(dialog).toBeVisible()
   expect(checks).toBe(2)
-  await capture(page, info, "HAK-717-install-in-discover")
+  await capture(page, info, `HAK-717-install-in-discover-${view}`)
   await dialog.getByRole("button", { name: "Cancel" }).click()
   await expect(dialog).toHaveCount(0)
   await expect(install).toBeFocused()
@@ -490,9 +492,9 @@ test("Install in Discover installs without leaving it, and the text beside the w
   await expect(page).toHaveURL(/\/extensions$/)
   await expect(row.getByText("Installed", { exact: true })).toBeVisible()
   await expect(row.getByRole("link", { name: "Set up connection" })).toHaveAttribute("href", new RegExp(`/integrations/new\\?extension=${busInstalled.id}$`))
-  await capture(page, info, "HAK-717-installed-in-discover")
+  await capture(page, info, `HAK-717-installed-in-discover-${view}`)
   // The link lies over the text, so the click is aimed at the text and lands on the link.
-  await row.getByText("Yours · ").click({ force: true })
+  await row.getByText(view === "Grid" ? "Yours" : "Yours · ").click({ force: true })
   await expect(page).toHaveURL(/\/extensions\/kai-lab\/haku-extras$/)
 })
 
