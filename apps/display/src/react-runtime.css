@@ -28,7 +28,12 @@ body { margin: 0; background: #0b0c0e; }
   min-height: 44px; border: 1px solid var(--hd-edge); background: var(--hd-chassis); color: var(--hd-text); border-radius: calc(8px * var(--hd2-corner-boost, 1)); corner-shape: squircle; padding: 0 14px;
 }
 .react-display button:not([data-slot]):focus-visible, .react-display select:focus-visible { outline: 2px solid var(--hd-led); outline-offset: 3px; }
-.react-display-status { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; border: 1px solid var(--hd-edge); border-radius: 100px; background: color-mix(in srgb, var(--hd-chassis) 82%, transparent); backdrop-filter: blur(12px); color: var(--hd-text); padding: 6px 14px; font-size: 13px; white-space: nowrap; zoom: var(--hd-zoom, 1); }
+/* The top centre (HAK-751): an event's pill, then the status notice under it, so they never cover each other. The pill
+   goes first because it takes taps: a notice that comes or goes doesn't move it. */
+.react-display-notices { position: absolute; top: 10px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; box-sizing: border-box; padding: 0 16px; pointer-events: none; zoom: var(--hd-zoom, 1); }
+/* Above a cover that is closing into its pill; without a pill, an open cover hides the notice. */
+.react-display-notices:has(> .cover-pill) { z-index: 11; }
+.react-display-status { flex: none; pointer-events: auto; display: flex; align-items: center; gap: 8px; border: 1px solid var(--hd-edge); border-radius: 100px; background: color-mix(in srgb, var(--hd-chassis) 82%, transparent); backdrop-filter: blur(12px); color: var(--hd-text); padding: 6px 14px; font-size: 13px; white-space: nowrap; }
 .react-display-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--hd-label); }
 .react-display-status[data-kind="connection"]::before { background: #e8a33d; }
 .react-display-status[data-kind="mismatch"]::before { background: #e8a33d; }

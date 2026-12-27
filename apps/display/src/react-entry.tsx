@@ -437,8 +437,6 @@ function ReactDisplay({ displayId, onUnpaired }: {
         {'progress' in message && <div className="react-display-progress" role="progressbar" aria-label="Saving pages for offline use" />}
         {message.note && <p className="react-display-note">{message.note}</p>}
       </section>}
-      {notice && <div className="react-display-status" role="status" key={state.ruleActive && rotationShown ? `rotation-${state.pageId}` : 'status'} data-kind={idle !== undefined ? 'idle'
-        : state.ruleActive && rotationShown && !onSettings ? 'rotation' : mismatch && !(page && !state.ready) && !banners ? 'mismatch' : 'connection'}>{notice}</div>}
       <DisplayToolbar toolbar={toolbar} live={live} position={position} pages={order} onSettings={onSettings}
         onMove={step => move(step)} onHome={goHome} onOpenSettings={() => setOnSettings(true)} />
       {calibrating && <Calibration configuration={config ?? undefined} bounds={bounds}
@@ -447,8 +445,12 @@ function ReactDisplay({ displayId, onUnpaired }: {
         cover={coverEvent && !pill ? <EventCover event={coverEvent} configuration={config} packages={versions} registry={registry} frames={frames}
           profile={profile} host={host} returnTo={page?.name ?? 'Home'} background={settings.background} photoFor={photoFor} imageUrl={displayV1.imageUrl} resting={!inUse} onDismiss={() => minimiseCover(coverEvent.id)}
           onIntent={state.ready ? (instanceId, intent) => controller.command({ instanceId, inputKey: intent.input, action: intent.action, args: intent.args, ...(intent.entry ? { resourceId: intent.entry } : {}), ...(intent.row ? { row: intent.row } : {}) }) : undefined} /> : null} />}
-      {pill && coverEvent && <CoverPill key={coverKey} kind={coverEvent.kind} title={coverEvent.title} source={coverEvent.source} motion={coverMotion}
-        onOpen={() => setOpened(reopenCover(coverEvent.kind, coverEvent.resourceId)?.() ?? coverKey)} onDismiss={() => dismissCover(coverEvent.id)} />}
+      <div className="react-display-notices">
+        {pill && coverEvent && <CoverPill key={coverKey} kind={coverEvent.kind} title={coverEvent.title} source={coverEvent.source} motion={coverMotion}
+          onOpen={() => setOpened(reopenCover(coverEvent.kind, coverEvent.resourceId)?.() ?? coverKey)} onDismiss={() => dismissCover(coverEvent.id)} />}
+        {notice && <div className="react-display-status" role="status" key={state.ruleActive && rotationShown ? `rotation-${state.pageId}` : 'status'} data-kind={idle !== undefined ? 'idle'
+          : state.ruleActive && rotationShown && !onSettings ? 'rotation' : mismatch && !(page && !state.ready) && !banners ? 'mismatch' : 'connection'}>{notice}</div>}
+      </div>
     </main>
   </DisplaySurface>
 }

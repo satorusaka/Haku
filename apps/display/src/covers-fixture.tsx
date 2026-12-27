@@ -5,9 +5,10 @@ import { CoverLayer, CoverPill, HandleBar, type CoverMotion } from './cover-laye
 // /display/fixture?covers draws the cover gestures (doc 35, HAK-383) over a wallpaper: a Doorbell event arrives as the
 // in-use pill; tap it for the full plain cover, swipe up from the bottom edge to close it, or swipe the pill up to
 // dismiss. &light uses the light theme, &resting opens the cover at once (the display was idle), &critical shows the
-// alarm cover with no swipe zone, &reduced uses reduced motion.
+// alarm cover with no swipe zone, &reduced uses reduced motion. &notice adds a status notice, which keeps clear of the pill
+// (HAK-751).
 
-export function CoversFixture({ light, resting, critical, motion }: { light: boolean; resting: boolean; critical: boolean; motion: CoverMotion }) {
+export function CoversFixture({ light, resting, critical, notice, motion }: { light: boolean; resting: boolean; critical: boolean; notice: boolean; motion: CoverMotion }) {
   const [state, setState] = useState<'pill' | 'cover' | 'closed'>(resting || critical ? 'cover' : 'pill')
   const appearance = light ? 'light' : 'dark'
   const title = critical ? 'Smoke alarm' : 'Doorbell'
@@ -27,7 +28,10 @@ export function CoversFixture({ light, resting, critical, motion }: { light: boo
         </section>
         {!critical && <HandleBar onClose={() => setState('closed')} />}
       </> : null} />
-      {state === 'pill' && <CoverPill kind={critical ? 'safety.smoke' : 'doorbell'} title={title} source={source} motion={motion} onOpen={() => setState('cover')} onDismiss={() => setState('closed')} />}
+      <div className="react-display-notices">
+        {state === 'pill' && <CoverPill kind={critical ? 'safety.smoke' : 'doorbell'} title={title} source={source} motion={motion} onOpen={() => setState('cover')} onDismiss={() => setState('closed')} />}
+        {notice && <div className="react-display-status" role="status" data-kind="mismatch">Screen size changed 832 × 804 vs 832 × 796</div>}
+      </div>
     </main>
   </DisplaySurface>
 }
