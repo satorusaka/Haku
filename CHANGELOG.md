@@ -30,6 +30,7 @@
 - **Duet clock:** a 4×2 size, with the two dials side by side.
 - **Extension updates:** **Update all** updates every extension at once. Updates that ask for more access or change a display are left for you.
 - **Logs:** download the last 7 days from **About**, or one integration’s from its page. They now say why something failed.
+- **Widget previews:** photos of Japan stand in for your pictures when you browse widgets that show some, such as Photos and news.
 - **Photos widget:** turn on **Widget label** to show the widget’s label on the photo.
 - **For extension developers:** a widget can pass its settings to its extension, for a list that is filtered or sorted as the widget asks. An extension can have 24 widgets, a longer secret, such as a long access token, and an API key that can be left out. What a tap changes in a list now shows at once, instead of up to 10 seconds later. Rows of a list can be ticked off, and drawings can draw themselves.
 
