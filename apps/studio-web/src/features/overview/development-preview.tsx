@@ -1,4 +1,4 @@
-import { assetSource } from '@haku/browser/widget-lab'
+import { assetSource } from '@haku/browser/sample-pictures'
 import { useEffect, useState } from "react"
 import { type Connection, fixtureEnvironment, slotContent, type Revision } from "@haku/browser/widget-lab"
 import { WidgetPage } from "@haku/renderer-react/widgets"

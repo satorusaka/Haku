@@ -22,7 +22,7 @@ Report a security problem [privately](SECURITY.md).
 
 ## Run Haku locally
 
-Run the same Compose stack on your machine from a [source build](docs/deployment/README.md#build-from-source), and open `http://localhost:3000`. First-time setup offers [Weather and calendars](apps/docs/content/use/weather-and-calendars.md), Home Assistant and other integrations. Connect optional OpenID Connect from Studio.
+Run the same Compose stack on your machine from a [source build](docs/deployment/README.md#build-from-source), and open `http://localhost:3000`. First-time setup offers [Weather, calendars, Home Assistant and other integrations](apps/docs/content/use/integrations/index.md). Connect optional OpenID Connect from Studio.
 
 To run the server outside Docker, start `npm start` (which runs `serve-v1`) against your own PostgreSQL after `migrate-v1`. [Server v1 delivery](docs/proposals/server-v1/delivery.md) lists the settings.
 

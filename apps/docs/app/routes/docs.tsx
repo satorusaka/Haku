@@ -4,6 +4,7 @@ import { DocsLayout } from 'fumadocs-ui/layouts/notebook'
 import { DocsBody, DocsDescription, DocsPage, DocsTitle, MarkdownCopyButton, ViewOptionsPopover } from 'fumadocs-ui/layouts/notebook/page'
 import components from 'fumadocs-ui/mdx'
 import { baseOptions, Guides } from '../layout.tsx'
+import { Picture } from '../picture.tsx'
 import { docsRoute, markdownUrl, repository, siteName } from '../site.ts'
 import { clientPage, findPage, sourceOf } from '../source.ts'
 import { VersionBanner, VersionMenu } from '../version-menu.tsx'
@@ -57,7 +58,7 @@ function Content({ version, path, url, title, description }: PageProps) {
           <ViewOptionsPopover markdownUrl={markdownUrl(url)} githubUrl={`${repository}/blob/${version.tag ?? 'main'}/apps/docs/content/${path}`} className={action} />
         </div>
       </header>
-      <DocsBody><Body components={components} /></DocsBody>
+      <DocsBody><Body components={{ ...components, Picture }} /></DocsBody>
     </DocsPage>
   )
 }
