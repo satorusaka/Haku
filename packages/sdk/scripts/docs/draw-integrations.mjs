@@ -42,8 +42,8 @@ function place(tiles) {
 }
 
 const only = process.argv.slice(2)
-const [{ js, css }, icons, photo] = await Promise.all([
-  buildPage(fileURLToPath(new URL('board.tsx', import.meta.url))), buildIconDrawings(), sharp(fileURLToPath(new URL('photo.webp', import.meta.url))).toBuffer(),
+const [{ js, css }, icons] = await Promise.all([
+  buildPage(fileURLToPath(new URL('board.tsx', import.meta.url))), buildIconDrawings(),
 ])
 const browser = await chromium.launch(process.env.HAKU_FIT_BROWSER ? { executablePath: process.env.HAKU_FIT_BROWSER } : {})
 try {
@@ -64,7 +64,7 @@ try {
       return { ...tile, manifest }
     })
     for (const theme of ['light', 'dark']) {
-      await page.evaluate(input => window.drawBoard(input), { tiles: drawn, registry: { ...standardRegistry, ...capabilities }, theme, picture: `data:image/webp;base64,${photo.toString('base64')}` })
+      await page.evaluate(input => window.drawBoard(input), { tiles: drawn, registry: { ...standardRegistry, ...capabilities }, theme })
       await page.evaluate(() => document.fonts.ready)
       await page.waitForTimeout(600)
       await writeFile(join(pictures, `${name}-${theme}.webp`), await sharp(await page.locator('#board').screenshot()).webp({ quality: 85 }).toBuffer())
