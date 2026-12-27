@@ -5,7 +5,7 @@ description: Every integration made by Haku, and what each one shows.
 
 ## Built in
 
-These come with Haku. Connect them in Studio under **Integrations**, **Add integration**.
+These come with Haku. [Connect them](../add-an-integration.md) in Studio under **Integrations**, **Add integration**.
 
 | Integration | What it shows |
 | --- | --- |
@@ -19,7 +19,7 @@ These come with Haku. Connect them in Studio under **Integrations**, **Add integ
 
 ## Official extensions
 
-Install these in Studio under **Extensions**, **Discover**. Then connect them the same way.
+[Install these](../extensions.md#install-one) in Studio under **Extensions**, **Discover**. Then connect them the same way.
 
 | Extension | What it shows |
 | --- | --- |

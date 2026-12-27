@@ -34,6 +34,8 @@ On a server with a public address, such as a VPS, [set up HTTPS](reverse-proxy.m
 
 The link works once, for ten minutes. If it has expired, choose **Print a new code** on the setup page and look in the logs again.
 
+Next, [set up Haku](first-setup.md) and [add your screens](add-a-display.md).
+
 ## Set up HTTPS
 
 Haku starts over plain HTTP and answers only on your home network. Anyone on that network could read what you type, so choose a password you don't use elsewhere. Never forward Haku's port on your router.
@@ -59,12 +61,6 @@ Keep a copy of `secrets/encryption/key` away from this server. Without it, a bac
 ```sh
 sudo cp secrets/encryption/key /path/to/a/safe/place
 ```
-
-## Set up a screen
-
-Open Haku's address with `/display` after it in the screen's browser, such as `http://192.168.1.20:3000/display`, and set that as its home page.
-
-The screen shows a code. In Studio, choose **Displays › Add display** and enter it.
 
 ## If Haku doesn't start
 
