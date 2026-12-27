@@ -1,6 +1,6 @@
 /* Control state motion (HAK-350, Jimmy's timing B): the renderer animates every state change a control shows, so
    widgets declare nothing. On and off (a tile's lit surface, a switch's face, a segment's highlight, the ink on them)
-   glide over the base duration; an icon's colour over the quick one. Levels and positions glide in JavaScript
+   change over the state duration; an icon's colour over the quick one. Levels and positions glide in JavaScript
    (control-glide.ts). Low power zeroes the durations, so everything snaps; reduced motion keeps these colour fades,
    which move nothing, and drops the glides. */
 
@@ -17,19 +17,35 @@
 @property --hw-secondary { syntax: '<color>'; inherits: true; initial-value: #bac0c9; }
 @property --hw-ink { syntax: '<color>'; inherits: true; initial-value: white; }
 
+/* A lit tile's glyphs. Their own property, not a mix with currentColor: Safari leaves such a mix behind as it changes. */
+@property --hw-glyph { syntax: '<color>'; inherits: true; initial-value: #fafafc; }
+
+/* On and off (HAK-783). The surface crosses the whole way from dark to pale, so it eases at both ends: a strong ease-out
+   made most of that way in its first two frames and read as a jump. Ink goes the other way and would match the surface
+   half way there, so it turns quickly, around the moment the surface is mid-tone. */
 .hw {
-  transition-property: --hw-satin-top, --hw-satin-bottom, --hw-rim-start, --hw-rim-mid, --hw-rim-end,
-    --hw-primary, --hw-secondary, --hw-ink, box-shadow;
-  transition-duration: var(--hw-dur-base);
-  transition-timing-function: var(--hw-ease-out);
+  --hw-glyph: var(--hw-primary);
+  --hw-ink-turn: var(--hw-dur-ink) linear var(--hw-delay-ink);
+  --hw-face-turn: var(--hw-dur-state) var(--hw-ease-state);
+  transition: --hw-satin-top var(--hw-face-turn), --hw-satin-bottom var(--hw-face-turn),
+    --hw-rim-start var(--hw-face-turn), --hw-rim-mid var(--hw-face-turn), --hw-rim-end var(--hw-face-turn), box-shadow var(--hw-face-turn),
+    --hw-primary var(--hw-ink-turn), --hw-secondary var(--hw-ink-turn), --hw-ink var(--hw-ink-turn), --hw-glyph var(--hw-ink-turn),
+    scale var(--hw-dur-dip, var(--hw-dur-base)) var(--hw-ease-out);
 }
-.hw :is(.hw-control[role="switch"], .hw-segment) {
-  transition-property: --hw-face-top, --hw-face-bottom, --hw-secondary, --hw-ink, color, box-shadow;
-  transition-duration: var(--hw-dur-base);
-  transition-timing-function: var(--hw-ease-out);
+/* Only faces with an ink of their own. A plain switch takes the tile's, and a transition on ink that is already changing
+   waits for it to finish first. */
+.hw :is(.hw-control[role="switch"]:not([data-plain="true"]), .hw-segment) {
+  transition: --hw-face-top var(--hw-face-turn), --hw-face-bottom var(--hw-face-turn), box-shadow var(--hw-face-turn),
+    --hw-secondary var(--hw-ink-turn), --hw-ink var(--hw-ink-turn), color var(--hw-ink-turn);
 }
-.hw :is(.hw-disc, .hw-control[data-emphasis]) {
-  transition: background-color var(--hw-dur-base) var(--hw-ease-out), color var(--hw-dur-base) var(--hw-ease-out);
+.hw :is(.hw-disc, .hw-control[data-emphasis]) { transition: background-color var(--hw-face-turn), color var(--hw-ink-turn); }
+/* A chip that is a plain control's whole face also carries the press (style.css). */
+.hw:not([data-motion="off"]) .hw-control[data-plain="true"] > .hw-disc {
+  transition: background-color var(--hw-face-turn), color var(--hw-ink-turn),
+    transform var(--hw-dur-base) var(--hw-ease-out), opacity var(--hw-dur-base) var(--hw-ease-out);
 }
 /* A glyph that takes its own lit colour fades to it a little ahead of the surface. */
 .hw svg { transition: color var(--hw-dur-quick) var(--hw-ease-out); }
+/* Inside a tile or chip that lights they follow that ink frame by frame, for the same reason. */
+.hw[data-lights] .hw-control[data-emphasis] { transition: background-color var(--hw-face-turn); }
+.hw[data-lights] svg, .hw .hw-disc svg { transition: none; }

@@ -35,7 +35,8 @@
   background: var(--hw-surface);
   border-radius: var(--hw-corner);
   corner-shape: var(--hw-corner-shape);
-  box-shadow: var(--hw-shadow), inset 0 1px var(--hw-highlight);
+  /* Inner edges first, then what falls outside, here and in every state: shadows only glide between lists that match. */
+  box-shadow: inset 0 1px var(--hw-highlight), inset 0 0 0 1.5px transparent, var(--hw-shadow);
   -webkit-backdrop-filter: var(--hw-blur);
   backdrop-filter: var(--hw-blur);
 }
@@ -159,16 +160,23 @@
     box-shadow: var(--hw-shadow), var(--hw-glow);
   }
 }
-.hw > .hw-control:active:not(:disabled, [aria-disabled="true"])::before {
+/* The shade of a pressed tile (HAK-783): lighter on dark, darker on light and on a lit tile. */
+.hw { --hw-press-shade: #ffffff12; }
+.hw:where([data-theme="light"]) { --hw-press-shade: #00000012; }
+.hw[data-lit="on"], .hw > .hw-control[aria-checked="true"]:not([data-plain="true"]) { --hw-press-shade: #0000001a; }
+.hw > .hw-control::before {
   content: "";
   pointer-events: none;
   position: absolute;
   inset: 0;
-  background-color: #00000018;
+  background-color: var(--hw-press-shade);
   border-radius: inherit;
   corner-shape: inherit;
   z-index: -1;
+  opacity: 0;
+  transition: opacity var(--hw-dur-base) var(--hw-ease-out);
 }
+.hw > .hw-control:active:not(:disabled, [aria-disabled="true"])::before { opacity: 1; transition-duration: var(--hw-dur-press); }
 .hw .hw-fill {
   background: linear-gradient(to right,
     color-mix(in srgb, var(--hw-color) 4%, transparent),
@@ -276,11 +284,12 @@
   --hw-satin-top: var(--hw-lit-top); --hw-satin-bottom: var(--hw-lit-bottom);
   --hw-surface: var(--hw-satin);
   color-scheme: light;
-  box-shadow: 0 0 22px color-mix(in srgb, var(--hw-lit-edge) 40%, transparent), 0 2px 4px #00000080, inset 0 1px var(--hw-highlight);
+  box-shadow: inset 0 1px var(--hw-highlight), inset 0 0 0 1.5px transparent, 0 2px 4px #00000080, 0 0 22px color-mix(in srgb, var(--hw-lit-edge) 40%, transparent);
 }
 /* As v2: a lit tile's glyphs take the lit icon ink, and a range on it is drawn in the lit edge colour (a light's
    warmth), never the display key. */
-.hw[data-lit="on"] svg[fill="currentColor"]:not(.hw-disc *) { color: var(--hw-lit-icon); }
+.hw[data-lit="on"] { --hw-glyph: var(--hw-lit-icon); }
+.hw[data-lit="on"] svg[fill="currentColor"]:not(.hw-disc *) { color: var(--hw-glyph); }
 /* The lit tile is pale, so the level is a darker wash of the light's own hue (--hw-lit-fill, mid lightness) that is
    strongest at its end: a light at 5,350 K still shows where its level ends, in every theme and in Low power. The
    ruler and hairline (below) are drawn in the lit ink. */
@@ -292,15 +301,15 @@
   background: linear-gradient(to right, var(--hw-track-faint), var(--hw-track-strong));
 }
 .hw:where([data-theme="light"])[data-lit="on"] {
-  box-shadow: 0 4px 18px color-mix(in srgb, var(--hw-lit-edge) 35%, transparent), 0 1px 2px #0000001f, inset 0 1px var(--hw-highlight);
+  box-shadow: inset 0 1px var(--hw-highlight), inset 0 0 0 1.5px transparent, 0 4px 18px color-mix(in srgb, var(--hw-lit-edge) 35%, transparent), 0 1px 2px #0000001f;
 }
 .hw:where([data-surface="glass"])[data-lit="on"] {
   --hw-satin-top: color-mix(in srgb, var(--hw-lit-top) 92%, transparent); --hw-satin-bottom: color-mix(in srgb, var(--hw-lit-bottom) 88%, transparent);
 }
-.hw[data-quiet="true"][data-lit="on"] { box-shadow: 0 2px 4px #00000040, inset 0 1px var(--hw-highlight); }
+.hw[data-quiet="true"][data-lit="on"] { box-shadow: inset 0 1px var(--hw-highlight), inset 0 0 0 1.5px transparent, 0 2px 4px #00000040; }
 .hw[data-lit="mixed"] {
   --hw-surface: linear-gradient(color-mix(in srgb, var(--hw-lit-edge) 18%, transparent), color-mix(in srgb, var(--hw-lit-edge) 18%, transparent)), var(--hw-satin);
-  box-shadow: var(--hw-shadow), inset 0 1px var(--hw-highlight), inset 0 0 0 1.5px var(--hw-lit-edge);
+  box-shadow: inset 0 1px var(--hw-highlight), inset 0 0 0 1.5px var(--hw-lit-edge), var(--hw-shadow);
 }
 .hw:where([data-theme="light"])[data-lit="mixed"] {
   --hw-surface: linear-gradient(color-mix(in srgb, var(--hw-lit-edge) 24%, transparent), color-mix(in srgb, var(--hw-lit-edge) 24%, transparent)), var(--hw-satin);
@@ -390,7 +399,7 @@
 .hw:where([data-theme="light"]) { --hw-attention: #e09a2c; --hw-attention-tint: #f5b2473d; --hw-attention-edge: #d98f1fa6; }
 .hw[data-tone="attention"] {
   --hw-surface: linear-gradient(var(--hw-attention-tint), var(--hw-attention-tint)), var(--hw-satin);
-  box-shadow: var(--hw-shadow), inset 0 1px var(--hw-highlight), inset 0 0 0 1.5px var(--hw-attention-edge);
+  box-shadow: inset 0 1px var(--hw-highlight), inset 0 0 0 1.5px var(--hw-attention-edge), var(--hw-shadow);
 }
 .hw[data-tone="attention"] .hw-disc { background: var(--hw-attention); color: var(--hw-attention-glyph); }
 /* A continuous capsule is clipped to its own path, but an inset ring is drawn on the round pill, so the clip shaved
@@ -434,7 +443,7 @@
   position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; align-self: center;
   min-width: 0; min-height: 0; border: 0; border-radius: 999px; corner-shape: round; padding: 0;
   color: var(--hw-primary); font: inherit; background: var(--hw-button);
-  transition: transform var(--hw-dur-quick) ease-out, filter var(--hw-dur-quick) ease-out;
+  transition: transform var(--hw-dur-base) var(--hw-ease-out), filter var(--hw-dur-base) var(--hw-ease-out);
 }
 .hw:where([data-theme="light"]) .hw-control[data-shape] {
   --hw-button: #10121426; --hw-danger: #a3211a; --hw-danger-fill: #d1372c1f; --hw-danger-solid: #c93327; --hw-danger-on: #ffffff;
@@ -456,7 +465,7 @@
 .hw .hw-control[data-look="accent"] svg[fill="currentColor"] { color: var(--hw-lit-icon); }
 .hw .hw-control[data-look="quiet"] { background: transparent; }
 .hw .hw-control[data-look="danger"] { --hw-primary: var(--hw-danger); color: var(--hw-danger); background: var(--hw-danger-fill); }
-.hw .hw-control[data-shape]:active:not([aria-disabled="true"],[aria-busy="true"]) { transform: scale(.96); filter: brightness(.82); }
+.hw .hw-control[data-shape]:active:not([aria-disabled="true"],[aria-busy="true"]) { transform: scale(.98); filter: brightness(.9); transition-duration: var(--hw-dur-press); }
 .hw .hw-control[data-look="quiet"]:active:not([aria-disabled="true"],[aria-busy="true"]) { background: var(--hw-button); filter: none; }
 .hw:is([data-motion="reduced"],[data-motion="off"]) .hw-control[data-shape] { transition: none; }
 .hw:is([data-motion="reduced"],[data-motion="off"]) .hw-control[data-shape]:active { transform: none; }
