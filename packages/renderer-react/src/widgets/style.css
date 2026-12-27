@@ -49,6 +49,7 @@
   --hw-dur-travel: 1000ms;
   /* A list's page turn: a whole width is far to go, so it takes longer than a move (HAK-674). */
   --hw-dur-turn: 420ms;
+  --hw-dur-glyph: 360ms;
 }
 /* Low power: every change is instant. Reduced motion keeps durations, and each motion rule drops movement for opacity. */
 .hw[data-motion="off"] { --hw-dur-quick: 0ms; --hw-dur-base: 0ms; --hw-dur-move: 0ms; --hw-dur-travel: 0ms; --hw-dur-turn: 0ms; }
@@ -459,7 +460,7 @@
    another's place (pause for play) springs in. Under reduced motion only the swap fades; Low power and motion off stay still. */
 .hw .hw-control[data-plain="true"] > * { transition: transform var(--hw-dur-move) cubic-bezier(.34, 1.56, .64, 1), opacity var(--hw-dur-quick) ease-out; }
 .hw .hw-control[data-plain="true"]:active:not([aria-disabled="true"]) > * { transform: scale(.84); opacity: .72; transition-duration: 90ms; transition-timing-function: ease-out; }
-.hw .hw-control[data-plain="true"][data-appear] > * { animation: hw-glyph-in 360ms cubic-bezier(.34, 1.56, .64, 1) both; }
+.hw .hw-control[data-plain="true"][data-appear] > * { animation: hw-glyph-in var(--hw-dur-glyph) cubic-bezier(.34, 1.56, .64, 1) both; }
 @keyframes hw-glyph-in { from { transform: scale(.55); opacity: 0; } }
 .hw[data-motion="reduced"] .hw-control[data-plain="true"] > * { transition: none; }
 .hw[data-motion="reduced"] .hw-control[data-plain="true"][data-appear] > * { animation: hw-fade-in var(--hw-dur-quick) ease-out both; }

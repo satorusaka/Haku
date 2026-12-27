@@ -1,5 +1,5 @@
 import { useConfirm } from './confirm.ts'
-import { useContext, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { conditionMatches, rangeLimits, stepDomain, type WidgetNode } from '@haku/contracts/widgets'
 import { read, type Scope, type WidgetIntent, type WidgetResource } from './model.ts'
 import { IntentStream, confirms, resolvePolicy, settleMs } from './stream.ts'
@@ -10,7 +10,7 @@ import { readout } from './glide-math.ts'
 import { AppearContext, CountingContext } from './motion.tsx'
 import type { ListRow } from './fitted-list.tsx'
 import { useHold } from './held.ts'
-import { moveDuration, travelDuration } from './motion-tokens.ts'
+import { glyphDuration, moveDuration, travelDuration } from './motion-tokens.ts'
 
 type ControlNode = Extract<WidgetNode,{type:'toggle'|'range'|'stepper'|'button'}>
 type Props = {
@@ -55,9 +55,16 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
   actual:unknown; ready:boolean; range:boolean
 }) {
   const policy = resolvePolicy(node.policy,resource?.policies?.[node.action.name])
-  // Drawn after the tile settled, such as pause taking play's place: its glyph springs in (style.css).
+  // Drawn after the tile settled, such as pause taking play's place: its glyph springs in (style.css). Once only: CSS
+  // starts an animation again when a hidden element is shown, as a paged list does with its rows (HAK-752).
   const tileSettled = useContext(AppearContext)
-  const [appeared] = useState(() => tileSettled.current)
+  const [appeared,setAppeared] = useState(() => tileSettled.current)
+  useEffect(() => {
+    if (!appeared) return
+    // A few frames over, so the spring has always come to rest.
+    const timer = setTimeout(() => setAppeared(false), glyphDuration + 100)
+    return () => clearTimeout(timer)
+  }, [appeared])
   const [target,setTarget] = useState<number|boolean|string>()
   const [commandPending,setCommandPending] = useState(false)
   const sending = useRef(false)

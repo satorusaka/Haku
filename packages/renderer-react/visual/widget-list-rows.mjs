@@ -33,6 +33,8 @@ const make = (footprint, root) => {
 const big = make('4x4', column(8, between(count, all()), list()))
 const small = make('4x2', column(4, between(title, pager()), list()))
 const confirming = make('4x4', column(8, between(count, all()), list({}, { confirm: true })))
+const song = item => modify(button(undefined, updates.action('update'), { label: 'Play', plain: true, args: { container: item.id }, style: () => modify(text(item.name, 'body', { size: 13, lines: 1 }), frame({ width: 'fill' })) }), frame({ width: 'fill', height: 40 }))
+const songs = make('4x4', column(8, between(count, all()), list({ row: song })))
 const bare = make('4x2', column(4, between(title, pager({ count: false })), list()))
 
 const task = { id: string, title: string, done: { type: 'boolean' } }
@@ -215,6 +217,23 @@ try {
     await draw([[tile(big, '', items, { lowPower: true })]])
     await arrow('Next page').click()
     check(await page.locator('.hw-entry:not([hidden])').evaluateAll(rows => rows.length === 2 && rows.every(row => getComputedStyle(row).opacity === '1' && getComputedStyle(row).transform === 'none')), 'low power turns at once')
+    await page.close()
+  }
+  {
+    // HAK-752: a row that is a glyph button and joined the list later springs in once, not each time its page turns up.
+    const { page, draw, arrow, shown } = await open()
+    const springing = () => page.locator('.hw-entry .hw-control > *').evaluateAll(all => all.flatMap(node => node.getAnimations().map(animation => animation.animationName)).filter(name => name === 'hw-glyph-in').length)
+    await draw([[tile(songs, '', items.slice(0, 3))]])
+    await page.clock.runFor(1000)
+    await page.evaluate(json => window.draw(json, 'dark'), JSON.stringify([[tile(songs, '', items, { theme: 'dark' })]]))
+    check(await springing() > 0, 'a button that joins a drawn tile springs in')
+    await page.clock.runFor(1000)
+    for (const name of ['Next page', 'Previous page', 'Next page']) {
+      await arrow(name).click()
+      same(await springing(), 0, name + ' only slides its rows')
+      await page.clock.runFor(1000)
+    }
+    same(await shown(), ['Paperless', 'Uptime Kuma'], 'and the last page is there')
     await page.close()
   }
   for (const theme of ['dark', 'light']) {
