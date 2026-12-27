@@ -46,6 +46,6 @@ test('the roll durations match --hw-dur-base and --hw-dur-quick (HAK-702)', () =
   assert.equal(quickDuration, ms(token('--hw-dur-quick')), 'update quickDuration in motion-tokens.ts to match the token')
 })
 
-test('the glyph spring duration matches --hw-dur-glyph (HAK-752)', () => {
+test('the glyph fade duration matches --hw-dur-glyph (HAK-752)', () => {
   assert.equal(glyphDuration, ms(token('--hw-dur-glyph')), 'update glyphDuration in motion-tokens.ts to match the token')
 })

@@ -42,7 +42,7 @@ export const MotionProvider = MotionContext.Provider
 export const useMotionHost = () => useContext(MotionContext)
 /**
  * True once the tile has drawn its layout: a glyph button that appears after that (play becoming pause, shuffle turning
- * on) springs in, while the ones drawn with the tile don't.
+ * on) fades in, while the ones drawn with the tile don't.
  */
 export const AppearContext = createContext<{ current: boolean }>({ current: false })
 

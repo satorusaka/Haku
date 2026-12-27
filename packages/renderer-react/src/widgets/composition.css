@@ -120,7 +120,12 @@
 .hw > .hw-column > .hw-control[data-plain="true"]:only-child {
   position: absolute; inset: 0; min-width: 0; min-height: 0; border-radius: inherit; corner-shape: inherit; background: transparent;
 }
-.hw > .hw-column > .hw-control[data-plain="true"]:only-child::before { content: none; }
+/* The whole tile is its touch target, so the ::before of a control in a stack is its press shade instead (HAK-783). */
+.hw > .hw-column > .hw-control[data-plain="true"]:only-child::before {
+  inset: 0; width: auto; height: auto; transform: none; z-index: -1; pointer-events: none; border-radius: inherit; corner-shape: inherit;
+  background-color: var(--hw-press-shade); opacity: 0; transition: opacity var(--hw-dur-base) var(--hw-ease-out);
+}
+.hw > .hw-column > .hw-control[data-plain="true"]:only-child:active:not([aria-disabled="true"])::before { opacity: 1; transition-duration: var(--hw-dur-press); }
 .hw > .hw-column > .hw-control[data-plain="true"]:only-child > [data-arranged] { margin: calc(14 * var(--u)); pointer-events: none; align-self: stretch; }
 /* HAK-460: while a grid measures its cells' smallest width, text capped at a number of lines counts as none: it truncates. */
 .hw .hw-grid[data-measuring="minimum"] .hw-text[data-lines] { contain:inline-size; }

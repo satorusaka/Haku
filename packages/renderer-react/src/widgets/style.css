@@ -19,6 +19,8 @@
 
 .hw, .hw * { box-sizing: border-box; margin: 0; padding: 0; letter-spacing: normal; text-transform: none; }
 .hw [hidden] { display: none; }
+/* Nothing a widget shows can be selected: a drag or a long press on a tile is a gesture. Safari only knows the prefix. */
+.hw, .hw-drawer-layer, .hw-notice { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .hw {
   --u: var(--hw-unit);
   -webkit-font-smoothing: antialiased;
@@ -49,10 +51,17 @@
   --hw-dur-travel: 1000ms;
   /* A list's page turn: a whole width is far to go, so it takes longer than a move (HAK-674). */
   --hw-dur-turn: 420ms;
-  --hw-dur-glyph: 360ms;
+  --hw-dur-glyph: 180ms;
+  /* A finger going down (HAK-783). Its release takes the base duration. */
+  --hw-dur-press: 90ms;
+  /* On and off: the surface, and the ink that turns as the surface passes mid-tone (HAK-783, control-motion.css). */
+  --hw-dur-state: 320ms;
+  --hw-ease-state: cubic-bezier(.4, 0, .2, 1);
+  --hw-dur-ink: 100ms;
+  --hw-delay-ink: 60ms;
 }
 /* Low power: every change is instant. Reduced motion keeps durations, and each motion rule drops movement for opacity. */
-.hw[data-motion="off"] { --hw-dur-quick: 0ms; --hw-dur-base: 0ms; --hw-dur-move: 0ms; --hw-dur-travel: 0ms; --hw-dur-turn: 0ms; }
+.hw[data-motion="off"] { --hw-dur-quick: 0ms; --hw-dur-base: 0ms; --hw-dur-move: 0ms; --hw-dur-travel: 0ms; --hw-dur-turn: 0ms; --hw-dur-press: 0ms; --hw-dur-state: 0ms; --hw-dur-ink: 0ms; --hw-delay-ink: 0ms; }
 .hw[data-font="mono"] { --hw-font: var(--hw-font-mono); }
 .hw-row, .hw-column { display: flex; align-items: center; justify-content: space-between; gap: calc(5 * var(--u)); min-width: 0; }
 .hw-column { flex-direction: column; align-items: start; }
@@ -92,7 +101,7 @@
 .hw-control {
   position: absolute; inset: 0; border: none; background: transparent; color: inherit; font: inherit;
   display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: start;
-  touch-action: none; cursor: pointer; user-select: none; isolation: isolate;
+  touch-action: none; cursor: pointer; isolation: isolate; -webkit-tap-highlight-color: transparent;
 }
 .hw-control:focus-visible { outline: 3px solid currentColor; outline-offset: -4px; border-radius: inherit; }
 .hw-control[aria-disabled="true"] { cursor: default; }
@@ -177,7 +186,7 @@
 .hw .hw-stepper { display:grid; grid-template-columns: minmax(calc(44 * var(--u)),1fr) auto minmax(calc(44 * var(--u)),1fr); align-items:center; gap:4px; width:100%; }
 .hw-stepper button, .hw :where(.hw-column,.hw-row,.hw-grid,.hw-chip) .hw-control {
   position:relative; inset:auto; min-width:calc(44 * var(--u)); min-height:calc(44 * var(--u)); border:none; color:inherit; font:inherit;
-  background:color-mix(in srgb,var(--hw-color) 14%,transparent); border-radius:14px; touch-action:none; user-select:none;
+  background:color-mix(in srgb,var(--hw-color) 14%,transparent); border-radius:14px; touch-action:none;
 }
 .hw-stepper button:focus-visible { outline:2px solid currentColor; outline-offset:-3px; }
 /* A control that can't act on a live tile is dimmed, and a tap says why (Jimmy's option B; the notice is in index.tsx).
@@ -390,7 +399,7 @@
   display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: calc(4 * var(--u));
   min-width: calc(44 * var(--u)); min-height: calc(44 * var(--u)); padding: 0 calc(4 * var(--u)); border: 0; border-radius: 0; background: none;
   color: var(--hw-secondary); font: 400 calc(14 * var(--u))/1.15 var(--hw-font);
-  cursor: pointer; touch-action: manipulation; user-select: none; -webkit-tap-highlight-color: transparent;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
 .hw-segment + .hw-segment:not([data-lit]) { box-shadow: inset 1px 0 var(--hw-segments-hairline); }
 [dir="rtl"] .hw-segment + .hw-segment:not([data-lit]) { box-shadow: inset -1px 0 var(--hw-segments-hairline); }
@@ -458,13 +467,28 @@
 /* A tile changing variant (ambient ↔ interactive): pictures morph into place while the rest cross-fades. */
 ::view-transition-group(.hw-morph) { animation-duration: 480ms; animation-timing-function: cubic-bezier(.23, 1, .32, 1); }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 360ms; }
-/* Glyph buttons (transport, shuffle, repeat): a press dips the glyph, the release springs it back, and a glyph that takes
-   another's place (pause for play) springs in. Under reduced motion only the swap fades; Low power and motion off stay still. */
-.hw .hw-control[data-plain="true"] > * { transition: transform var(--hw-dur-move) cubic-bezier(.34, 1.56, .64, 1), opacity var(--hw-dur-quick) ease-out; }
-.hw .hw-control[data-plain="true"]:active:not([aria-disabled="true"]) > * { transform: scale(.84); opacity: .72; transition-duration: 90ms; transition-timing-function: ease-out; }
-.hw .hw-control[data-plain="true"][data-appear] > * { animation: hw-glyph-in var(--hw-dur-glyph) cubic-bezier(.34, 1.56, .64, 1) both; }
-@keyframes hw-glyph-in { from { transform: scale(.55); opacity: 0; } }
-.hw[data-motion="reduced"] .hw-control[data-plain="true"] > * { transition: none; }
+/* Presses (HAK-783). Nothing bounces, and only full motion moves: Low power and reduced motion keep the shade.
+   A loose glyph (transport, shuffle, repeat) dips and dims; a list row only dims; shaped buttons are in materials.css. */
+.hw .hw-control[data-plain="true"] > * { transition: transform var(--hw-dur-base) var(--hw-ease-out), opacity var(--hw-dur-base) var(--hw-ease-out); }
+.hw .hw-control[data-plain="true"]:active:not([aria-disabled="true"]) > * { opacity: .75; transition-duration: var(--hw-dur-press); }
+.hw[data-motion="full"] .hw-control[data-plain="true"]:active:not([aria-disabled="true"]) > * { transform: scale(.92); }
+.hw .hw-entry :is([role="switch"], .hw-entry > *)[data-plain="true"]:active:not([aria-disabled="true"]) > * { transform: none; opacity: .6; }
+/* A tile that is one button or switch (the root control, or the only child of a root column) dips as a whole, its pill's
+   shadow with it, under a light shade. Its face doesn't move inside it. A slider's tile stays still: the finger may be
+   starting a drag. */
+.hw[data-motion] > .hw-control[data-plain="true"]:active:not([aria-disabled="true"]) > *,
+.hw > .hw-column > .hw-control[data-plain="true"]:only-child:active:not([aria-disabled="true"]) > * { transform: none; opacity: 1; }
+.hw[data-motion="full"]:has(> .hw-control:not([role="slider"]):active:not([aria-disabled="true"])),
+.hw[data-motion="full"]:has(> .hw-column > .hw-control[data-plain="true"]:only-child:active:not([aria-disabled="true"])),
+.hw-capsule-shadow:has(+ .hw[data-motion="full"] > .hw-control:not([role="slider"]):active:not([aria-disabled="true"])),
+.hw-capsule-shadow:has(+ .hw[data-motion="full"] > .hw-column > .hw-control[data-plain="true"]:only-child:active:not([aria-disabled="true"])) {
+  scale: .97; --hw-dur-dip: 90ms;
+}
+.hw-capsule-shadow { transition: scale var(--hw-dur-dip, 220ms) cubic-bezier(.23, 1, .32, 1); }
+/* A glyph that takes another's place (pause for play) fades in from a little smaller. */
+.hw .hw-control[data-plain="true"][data-appear] > * { animation: hw-glyph-in var(--hw-dur-glyph) var(--hw-ease-out) both; }
+@keyframes hw-glyph-in { from { transform: scale(.9); opacity: 0; } }
+.hw[data-motion="reduced"] .hw-control[data-plain="true"] > * { transition: opacity var(--hw-dur-quick) ease-out; }
 .hw[data-motion="reduced"] .hw-control[data-plain="true"][data-appear] > * { animation: hw-fade-in var(--hw-dur-quick) ease-out both; }
 .hw[data-motion="off"] .hw-control[data-plain="true"] > * { transition: none; animation: none; }
 /* The next picture (a new song's artwork) fades in over the old one, settling from a slight zoom. */

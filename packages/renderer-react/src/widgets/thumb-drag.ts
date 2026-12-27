@@ -54,7 +54,9 @@ export function useThumbDrag(count: number, onDrop: (index: number) => void) {
       end()
     },
     onPointerCancel: end,
-    onLostPointerCapture: end,
+    // A finger is held by the segment or glyph it landed on until the track takes it over, and that element's loss bubbles
+    // up here: only the track's own ends the drag.
+    onLostPointerCapture: (event: PointerEvent<HTMLElement>) => { if (event.target === event.currentTarget) end() },
   }
   const index = x === undefined || !start.current?.slot ? undefined : Math.round(x / start.current.slot)
   return { handlers, x, index }

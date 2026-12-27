@@ -55,13 +55,13 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
   actual:unknown; ready:boolean; range:boolean
 }) {
   const policy = resolvePolicy(node.policy,resource?.policies?.[node.action.name])
-  // Drawn after the tile settled, such as pause taking play's place: its glyph springs in (style.css). Once only: CSS
+  // Drawn after the tile settled, such as pause taking play's place: its glyph fades in (style.css). Once only: CSS
   // starts an animation again when a hidden element is shown, as a paged list does with its rows (HAK-752).
   const tileSettled = useContext(AppearContext)
   const [appeared,setAppeared] = useState(() => tileSettled.current)
   useEffect(() => {
     if (!appeared) return
-    // A few frames over, so the spring has always come to rest.
+    // A few frames over, so the fade has always finished.
     const timer = setTimeout(() => setAppeared(false), glyphDuration + 100)
     return () => clearTimeout(timer)
   }, [appeared])

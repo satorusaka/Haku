@@ -28,6 +28,8 @@
 - **Test an address:** Test now checks that the service itself answers, such as Home Assistant or Immich, and says what is wrong when it doesn’t. Other extensions do this once they are updated.
 - **Gutters:** set the space between widgets in **Display settings**, or on the display, from 4 to 24 px. It shows at once and no widget moves.
 - **Duet clock:** a 4×2 size, with the two dials side by side.
+- **Button and switch presses:** calmer. The whole tile dips slightly under your finger, and nothing shrinks inside it or bounces back. Turning something on or off fades smoothly instead of jumping.
+- **More drawer:** its switches and segments now follow your finger when you drag them on a touchscreen.
 - **Extension updates:** **Update all** updates every extension at once. Updates that ask for more access or change a display are left for you.
 - **Logs:** download the last 7 days from **About**, or one integration’s from its page. They now say why something failed.
 - **Widget previews:** photos of Japan stand in for your pictures when you browse widgets that show some, such as Photos and news.
