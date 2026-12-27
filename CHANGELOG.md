@@ -42,6 +42,7 @@
 - **Extensions:** a busy server no longer cuts an extension’s work short, which could blank a long to-do list.
 - **Extension updates:** the Updates page and its release notes open right away instead of waiting for GitHub.
 - **Reduced motion:** gauges, rings and other drawings fade to their new value instead of jumping.
+- **Widget names:** the tails of letters such as g and p are no longer cut off.
 - **Numbers:** a changing number no longer sits a little too high until it settles, such as on clocks and large readings.
 - **Integrations:** when a service can’t be reached, its page now says why, such as a service that gets too many requests.
 - **Displays:** long titles and lists that scroll by themselves now start from the beginning when you change to their page, instead of part of the way through.

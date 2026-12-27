@@ -19,6 +19,10 @@
    own extent past its line box is allowed up to that room (HAK-459). */
 .hw :is(.hw-text,.hw-value)[data-sized][data-leading="tight"]:not([data-trim]) { padding-block:.1em; margin-block:-.1em; }
 .hw[data-inspecting] :is(.hw-text,.hw-value)[data-sized][data-leading="tight"]:not([data-trim]) { padding-block:0; margin-block:0; overflow-y:clip; }
+/* Text without a leading of its own takes the 1.1 of its arranged stack, so it needs the same room ("Reading lamp" lost
+   the tail of its g). Captions bring their own line height. */
+.hw :where([data-arranged] .hw-text:not([data-leading],[data-trim],[data-role="caption"])) { padding-block:.1em; margin-block:-.1em; }
+.hw[data-inspecting] :where([data-arranged] .hw-text:not([data-leading],[data-trim],[data-role="caption"])) { padding-block:0; margin-block:0; overflow-y:clip; }
 /* One line of a value set closer than its face (Google Sans Code at an arranged style's 1.1) has glyph boxes past its line
    box that are never clipped; the inspector clips them while it reads so they don't count as its row's overflow. */
 .hw[data-inspecting] .hw-value:not([data-lines],[data-trim]) { overflow-y:clip; }
