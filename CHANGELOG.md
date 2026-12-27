@@ -18,6 +18,7 @@
 ### What’s new
 
 - **To-do lists:** three new widgets show your Home Assistant lists and tick them off: a day’s tasks crossed out by hand, a shopping list, and a Full Page. Apple Reminders can come in through the Home Assistant app.
+- **Todoist:** connect it with your API token, without Home Assistant. Each project is a list, and ticking a repeating task moves it to its next date.
 - **Install without HTTPS:** download one file, start Haku, and open the setup link. Haku then answers only on your home network, and Studio says what waits for HTTPS. You can add an HTTPS address at any time and keep your pages.
 - **Screen size changed:** tap this notice on a display to calibrate it, after the settings PIN if you have one.
 - **Work board:** widgets without a place on a page no longer block publishing. They stay beside the pages in the editor, and the display doesn’t show them. A second layout now starts from the first one instead of empty.

@@ -1,9 +1,24 @@
 ---
 title: To-do lists
-description: Show your to-do lists from Home Assistant and Apple Reminders, and tick tasks off on a display.
+description: Show your to-do lists from Todoist, Home Assistant and Apple Reminders, and tick tasks off on a display.
 ---
 
-Haku shows every to-do list in Home Assistant, such as its shopping list, Local to-do, Todoist, Google Tasks and Microsoft To Do. Connect Home Assistant in Studio under **Integrations**, and its lists are there to pick on a to-do widget.
+Connect a service in Studio under **Integrations**, then pick its lists on a to-do widget.
+
+## Todoist
+
+1. In Todoist on the web, open **Settings**, **Integrations**, **Developer**, and copy the API token.
+2. In Studio, open **Integrations**, **Add integration**, choose **Connect** beside Todoist, and paste the token.
+
+Each project is a list. **All tasks** joins them, without what is assigned to someone else in a shared project.
+
+- A change in Todoist shows on the display within about 15 seconds.
+- Ticking a repeating task moves it to its next date, as in Todoist. Untick it to move it back.
+- The token can do anything in your Todoist account. Haku encrypts it and sends it only to Todoist.
+
+## Home Assistant
+
+Haku shows every to-do list in Home Assistant, such as its shopping list, Local to-do, Google Tasks and Microsoft To Do.
 
 A change in Home Assistant shows on the display at once. A tick on the display goes back to Home Assistant, and from there to the service the list comes from.
 
@@ -24,6 +39,6 @@ Reminders Sync is new in the Home Assistant app and may change. Haku hasn't been
 ## What a list shows
 
 - Up to 80 tasks: those due first, then the rest. Finished tasks stay for a week, up to 20 of them.
-- A task's name and when it is due. Home Assistant has no colour or person for a task.
+- A task's name and when it is due.
 - To leave to-do lists out, open Home Assistant in Integrations and turn off **To-do lists** under **Settings**.
-- To stop displays from ticking tasks, turn off **Allow device control** for Home Assistant.
+- To stop displays from ticking tasks, turn off **Allow device control** for the integration.
