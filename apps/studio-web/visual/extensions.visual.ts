@@ -229,7 +229,7 @@ async function capture(page: Page, info: TestInfo, name: string) {
 
 test.use({ locale: "en-GB", timezoneId: "Asia/Singapore" })
 
-test("Browse lists curated and custom extensions and keeps the saved catalog when GitHub is unreachable", async ({ page }, info) => {
+test("Browse lists official extensions and your own and keeps the saved catalog when GitHub is unreachable", async ({ page }, info) => {
   await mockExtensions(page, { curatedStatus: "stale" })
   await page.goto("extensions")
   await expect(page.getByText("Showing the saved catalog")).toBeVisible()
@@ -246,7 +246,7 @@ test("Browse lists curated and custom extensions and keeps the saved catalog whe
   await expect(page.getByRole("radio", { name: "Grid" })).toBeChecked()
   await expect(cards.getByRole("article")).toHaveCount(2)
   await capture(page, info, "HAK-594-discover-grid")
-  await page.getByRole("radio", { name: "Custom" }).click()
+  await page.getByRole("radio", { name: "Yours" }).click()
   await expect(cards.getByRole("heading", { level: 2 })).toHaveText(["Bus arrivals"])
   await page.getByRole("searchbox", { name: "Search extensions" }).fill("nothing like this")
   await expect(page.getByRole("heading", { name: "No extensions match" })).toBeVisible()
@@ -291,7 +291,7 @@ test("an added repository comes first in Discover until it's installed (HAK-657)
   await expect(added).toHaveCount(0)
   // What was searched for doesn't hide the new extension.
   const search = page.getByRole("searchbox", { name: "Search extensions" })
-  await page.getByRole("radio", { name: "Curated" }).click()
+  await page.getByRole("radio", { name: "Official" }).click()
   await search.fill("temperature")
   await page.getByRole("button", { name: "Add repository" }).click()
   const dialog = page.getByRole("dialog", { name: "Add repository" })
@@ -375,7 +375,7 @@ test("Install in Discover installs without leaving it, and the text beside the w
   await expect(row.getByRole("link", { name: "Set up connection" })).toHaveAttribute("href", new RegExp(`/integrations/new\\?extension=${busInstalled.id}$`))
   await capture(page, info, "HAK-717-installed-in-discover")
   // The link lies over the text, so the click is aimed at the text and lands on the link.
-  await row.getByText("Custom · ").click({ force: true })
+  await row.getByText("Yours · ").click({ force: true })
   await expect(page).toHaveURL(/\/extensions\/kai-lab\/haku-extras$/)
 })
 
@@ -568,7 +568,7 @@ test("an extension that runs code shows the one-time notice, then what it can re
   await capture(page, info, "K7a-runtime-extension-detail")
   await page.getByRole("button", { name: /^Install 1\.1\.0$/ }).click()
   const notice = page.getByRole("dialog", { name: "Extensions can run code on your Haku server" })
-  await expect(notice).toContainText("Haku doesn’t review extensions")
+  await expect(notice).toContainText("It doesn’t check repositories you add")
   await capture(page, info, "K8a-code-notice")
   await notice.getByRole("button", { name: "Continue" }).click()
   const dialog = page.getByRole("dialog", { name: "Install Bus arrivals 1.1.0?" })
@@ -670,7 +670,7 @@ test("Installed shows the update rule and what each extension's updates are doin
   await page.goto("extensions")
   await capture(page, info, "K29e-discover")
   await page.goto("extensions/sources")
-  await expect(page.getByRole("region", { name: "Haku catalog" })).toContainText("Sample temperature readout")
+  await expect(page.getByRole("region", { name: "Official catalog" })).toContainText("Sample temperature readout")
   const own = page.getByRole("region", { name: "Your repositories" })
   await expect(own.getByRole("link", { name: "Bus arrivals" })).toBeVisible()
   await expect(own.getByRole("button", { name: "Remove kai-lab/haku-extras" })).toBeVisible()

@@ -5,9 +5,9 @@ import { StudioIcon } from "@/components/haku/icon"
 import { SearchField } from "@/components/haku/search-field"
 import { Button } from "@/components/ui/button"
 
-export type Origin = "all" | "curated" | "custom"
+export type Origin = "all" | "official" | "own"
 export type View = "rows" | "grid"
-const origins: { value: Origin; label: string }[] = [{ value: "all", label: "All" }, { value: "curated", label: "Curated" }, { value: "custom", label: "Custom" }]
+const origins: { value: Origin; label: string }[] = [{ value: "all", label: "All" }, { value: "official", label: "Official" }, { value: "own", label: "Yours" }]
 
 const viewKey = "haku.studio.discoverView"
 export const savedView = (): View => { try { return localStorage.getItem(viewKey) === "grid" ? "grid" : "rows" } catch { return "rows" } }
