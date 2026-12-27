@@ -9,10 +9,10 @@ import type { createBroker, RawResponse } from './broker.ts'
 import type { DavItem } from './calendar-dav.ts'
 import type { CalendarFile, CalendarQuery } from './calendar-file.ts'
 import type { CalendarAnswer, CalendarJob } from './calendar-worker.ts'
+import { processFolder } from './process-folder.ts'
 
-const here = dirname(fileURLToPath(import.meta.url))
-// Source here, compiled in the `haku-sdk` package.
-const workerPath = `${here}/calendar-worker.${import.meta.url.endsWith('.ts') ? 'ts' : 'js'}`
+const { folder: here, extension } = processFolder()
+const workerPath = `${here}/calendar-worker.${extension}`
 const xml = import.meta.resolve('saxes')
 const libraries = [new URL('..', import.meta.resolve('ical.js')), new URL('.', xml)].map(url => fileURLToPath(url))
   // The XML reader's own dependency, wherever a package manager puts it.

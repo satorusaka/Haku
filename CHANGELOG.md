@@ -28,6 +28,8 @@
 
 ### Fixes
 
+- **Server:** uses less memory for each connected extension, and less CPU while integrations report to your displays.
+- **Extensions:** a busy server no longer cuts an extension’s work short, which could blank a long to-do list.
 - **Reduced motion:** gauges, rings and other drawings fade to their new value instead of jumping.
 - **Numbers:** a changing number no longer sits a little too high until it settles, such as on clocks and large readings.
 - **Integrations:** when a service can’t be reached, its page now says why, such as a service that gets too many requests.
