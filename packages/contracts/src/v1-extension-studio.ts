@@ -31,6 +31,8 @@ export const v1ExtensionBrowseSchema = z.object({
   }),
   items: z.array(z.object({
     repository, origin: v1ExtensionOriginSchema, title: extensionLabelSchema, version: version.nullable(),
+    /** The catalog that has it, also when `origin` is `own` because the Owner added its repository. */
+    listedIn: v1ExtensionOriginSchema.exclude(['own']).nullable(),
     /** What the community catalog says, so a long list needs none of the releases. */
     author: extensionLabelSchema.nullable(), description: extensionSummarySchema.nullable(),
   })).max(632),
