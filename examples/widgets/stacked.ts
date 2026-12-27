@@ -1,5 +1,5 @@
 import { scene, sceneText, type WidgetNode, backgroundSetting, hourCycleSetting, textSetting, clock, frame, modify, paint, scaleToFill, stack, text, value, when, widget } from 'haku-sdk/widgets'
-import { MONO_ADVANCE, dayPeriod, pageInset, pageLayouts, palette, weekColumn } from './clock-date.ts'
+import { FIGURE_DROP, MONO_ADVANCE, dayPeriod, pageInset, pageLayouts, palette, weekColumn } from './clock-date.ts'
 import { complicationDials, places } from './complication-line.ts'
 
 // Stacked (HAK-273): tall StandBy-style numerals in Google Sans Flex at roundness 40, minutes in the key colour, no
@@ -30,9 +30,10 @@ const face = (digits: WidgetNode, week: WidgetNode, gap = 4) =>
 // down the right. Landscape keeps the 4x2's one line; portrait stacks hours over minutes.
 const S = 100, G = 3.5, W = 190, H = 76
 type Anchor = 'start' | 'middle' | 'end'
+/** The hours and minutes, each centred on its point: a round digit's top would be cut off without the drop. */
 const time = (size: [number, number], h: [number, number, Anchor], m: [number, number, Anchor]) => scene(size, [
-  sceneText([h[0], h[1]], clock.hours, S, 'ink', { family: 'sans', roundness: 40, width: 25, weight: 520, anchor: h[2] }),
-  sceneText([m[0], m[1]], clock.minutes, S, 'accent', { family: 'sans', roundness: 40, width: 25, weight: 520, anchor: m[2] }),
+  sceneText([h[0], h[1] + S * FIGURE_DROP], clock.hours, S, 'ink', { family: 'sans', roundness: 40, width: 25, weight: 520, anchor: h[2] }),
+  sceneText([m[0], m[1] + S * FIGURE_DROP], clock.minutes, S, 'accent', { family: 'sans', roundness: 40, width: 25, weight: 520, anchor: m[2] }),
 ], { equivalent: clock.shortTime, cadence: 'minute' })
 /** The numerals fill the room beside the week. */
 const numerals = (digits: WidgetNode) => stack({ axis: 'vertical', align: 'stretch', justify: 'center', fill: true }, digits)

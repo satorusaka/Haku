@@ -88,13 +88,19 @@ export const pageCaption = (field: Parameters<typeof text>[0], size: number) =>
   text(field, 'caption', { family: 'mono', size: Math.round(size), transform: 'uppercase', ...(size <= 24 ? { tracking: 'wide' as const } : {}) })
 
 /**
- * A page's big numeral as scene text, so it isn't held to the 200 text cap. The box is the digits' height plus their
- * overshoot (Google Sans Flex figures stand .725 em tall, their middle .025 em under the em box's), so round tops and
- * bottoms aren't cut off and the digits centre in the box like trimmed text. `width` is the box's, in ems.
+ * How far below a point scene text sits, in ems, for its digits to centre on that point: scene text centres its em box,
+ * and Google Sans Flex figures stand .725 em tall with their middle .025 em above the em box's.
+ */
+export const FIGURE_DROP = 0.025
+/** A scene's height for one line of digits, in ems: the figures and their overshoot, so round tops and bottoms aren't cut off. */
+export const FIGURE_BOX = 0.78
+
+/**
+ * A page's big numeral as scene text, so it isn't held to the 200 text cap, centred in its box like trimmed text. `width` is the box's, in ems.
  */
 export function pageNumeral(field: Parameters<typeof sceneText>[1], size: number, font: Parameters<typeof sceneText>[4] = {}, anchor: 'start' | 'middle' = 'middle', width = 1.4): WidgetNode {
-  const w = Math.round(size * width), h = Math.round(size * 0.78)
-  return frameScene(scene([w, h], [sceneText([anchor === 'start' ? 0 : w / 2, h / 2 + size * 0.025], field, size, 'ink', { numerals: 'proportional', ...font, anchor })],
+  const w = Math.round(size * width), h = Math.round(size * FIGURE_BOX)
+  return frameScene(scene([w, h], [sceneText([anchor === 'start' ? 0 : w / 2, h / 2 + size * FIGURE_DROP], field, size, 'ink', { numerals: 'proportional', ...font, anchor })],
     { equivalent: field as Parameters<typeof scene>[2]['equivalent'] }), w, h)
 }
 

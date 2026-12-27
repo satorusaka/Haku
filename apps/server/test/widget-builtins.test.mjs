@@ -17,3 +17,24 @@ test('every built-in fits every size it offers, apart from the known findings in
   }
   assert.deepEqual(result.fresh.map(result.describe), [], 'New fit findings: fix the layouts, or run node dev/widgets/build-builtins.mjs --accept-fit after looking at them.')
 })
+
+// Scene text centres its em box, but Google Sans Flex digits sit .025 em above that middle and reach about .375 em
+// either way with their overshoot, so big digits centred in a snug scene lost the tops of 0, 2, 3 and 8 (HAK-770).
+test('big digits in a scene keep their round tops and bottoms inside it', () => {
+  const cut = []
+  let checked = 0
+  const visit = (node, key) => {
+    if (!node || typeof node !== 'object') return
+    if (node.type === 'scene' && Array.isArray(node.size)) for (const mark of node.marks) {
+      const y = mark.at?.[1], { size } = mark
+      if (mark.type !== 'text' || typeof mark.text === 'string' || (mark.family ?? 'sans') !== 'sans' || typeof y !== 'number' || typeof size !== 'number') continue
+      checked++
+      const middle = y - size * 0.025, reach = size * 0.375
+      if (middle - reach < -0.01 || middle + reach > node.size[1] + 0.01) cut.push(`${key}: ${size} at ${y} in ${node.size}`)
+    }
+    for (const child of Object.values(node)) visit(child, key)
+  }
+  for (const widget of JSON.parse(readFileSync(builtinsFile, 'utf8'))) visit(widget.layouts, widget.key)
+  assert.ok(checked > 0)
+  assert.deepEqual([...new Set(cut)], [])
+})
