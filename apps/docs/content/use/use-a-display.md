@@ -12,7 +12,7 @@ description: Swipe between pages, control devices, and find the settings.
 
 ![The toolbar](pictures/display-toolbar-dark.webp)
 
-After a minute without a touch, the display goes back to its Home page.
+After a minute without a touch, the display goes back to its Home page. Change the time, or turn this off, with **Return to Home** in [Display settings](display-settings.md#behaviour).
 
 ## Control things
 
@@ -40,7 +40,7 @@ You can change the same things here as in [Studio](display-settings.md), and a f
 
 | Setting | What it does |
 | --- | --- |
-| Calibrate… | [Measures the screen again](add-a-display.md#calibrate-it) |
+| Calibrate… | [Fits your pages to a different screen size](add-a-display.md#calibrate-it), for when you change the screen |
 | Connection status | Shows on the page whether this screen is connected |
 | Reload | Restarts Haku on this screen |
 | Unpair… | Shows a pairing code again |

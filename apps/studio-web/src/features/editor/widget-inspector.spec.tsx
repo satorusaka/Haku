@@ -203,3 +203,15 @@ it("shows a range as one size choice with Columns and Rows inside it (doc 36)", 
   fireEvent.click(within(screen.getByText("Rows").closest("[data-slot=field]")!).getByRole("button", { name: /increase/i }))
   expect(onMove).toHaveBeenLastCalledWith({ pageId: page.id, placement: { ...placement, cols: 5, rows: 3 } })
 })
+
+it("keeps the resource when Escape is pressed in its closed picker", () => {
+  const onEdit = vi.fn()
+  render(<WidgetInspector widget={widget} page={page} placement={placement} profile={referenceProfile} resources={resources}
+    entry={{ id: widget.definitionId, key: manifest.key, title: manifest.title, manifest }}
+    selectedCount={1} onEdit={onEdit} onMove={() => {}} />)
+  const picker = screen.getByRole("combobox", { name: "Resource" })
+  picker.focus()
+  fireEvent.keyDown(picker, { key: "Escape" })
+  expect(onEdit).not.toHaveBeenCalled()
+  expect(picker).toHaveValue("Fan")
+})

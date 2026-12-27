@@ -28,6 +28,8 @@
 - **Test an address:** Test now checks that the service itself answers, such as Home Assistant or Immich, and says what is wrong when it doesn’t. Other extensions do this once they are updated.
 - **Gutters:** set the space between widgets in **Display settings**, or on the display, from 4 to 24 px. It shows at once and no widget moves.
 - **Duet clock:** a 4×2 size, with the two dials side by side.
+- **Button and switch presses:** calmer. The whole tile dips slightly under your finger, and nothing shrinks inside it or bounces back. Turning something on or off fades smoothly instead of jumping.
+- **More drawer:** its switches and segments now follow your finger when you drag them on a touchscreen.
 - **Extension updates:** **Update all** updates every extension at once. Updates that ask for more access or change a display are left for you.
 - **Logs:** download the last 7 days from **About**, or one integration’s from its page. They now say why something failed.
 - **Widget previews:** photos of Japan stand in for your pictures when you browse widgets that show some, such as Photos and news.
@@ -56,6 +58,9 @@
 - **Editor:** always opens with the latest draft, such as the new size after you calibrate the display.
 - **Editor:** a widget glides to its new size when you let go of its corner or pick another size, instead of jumping.
 - **Editor:** opens with the whole Home page in view, instead of the first page at 100%.
+- **Editor:** Escape no longer clears the resource of a widget.
+- **Editor:** the sizes of a widget no longer run into each other in the side panel, and a Full Page lists its complications in order.
+- **Activity:** a screen that asks to be added, a calibrated screen and a changed calendar colour have a readable name.
 - **Editor:** a widget with nothing to choose from yet links to the page that sets up its integration.
 - **Integrations:** on the Settings tab, a section with one setting no longer leaves an empty strip under it, and an empty list no longer has a stray line.
 - **Now playing:** the artwork takes at most half the width beside the song’s name, so a squarer screen no longer breaks the name into pieces.
