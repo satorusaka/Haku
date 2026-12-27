@@ -397,9 +397,11 @@ h3 {
 .use .grid .hd-grid {
   overflow: visible !important;
 }
+/* A scroller cuts at whole pixels, and a card's height rarely is one: the room above and below keeps its corners whole. */
 .uses .track {
   gap: clamp(12px, 1.6vw, 22px);
-  padding-bottom: 0;
+  padding-block: 8px;
+  margin-block: -8px;
 }
 .player {
   display: flex;
