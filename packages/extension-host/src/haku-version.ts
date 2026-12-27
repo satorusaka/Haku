@@ -47,6 +47,7 @@ export const hakuFeatures: HakuFeature[] = [
   { since: '0.3.0', name: 'A connection setting longer than 512 characters',
     used: ({ manifest }) => !!manifest.connection?.settings?.some(setting => setting.maxLength > 512) },
   { since: '0.3.0', name: 'A drawing over a node or its lines of text', used: ({ widgets }) => holds(widgets, part => part.op === 'over') },
+  { since: '0.3.0', name: 'A frame with a maxWidth', used: ({ widgets }) => holds(widgets, part => part.op === 'frame' && part.maxWidth !== undefined) },
   { since: '0.3.0', name: 'A stroke drawn in part, or by a pen', used: ({ widgets }) => holds(widgets, part => Array.isArray(part.trim) || part.transition === 'draw') },
   { since: '0.3.0', name: 'A switch with arguments, such as on a list row', used: ({ widgets }) => holds(widgets, part => part.type === 'toggle' && !!part.args) },
   { since: '0.3.0', name: 'A list with rows that linger or wrap', used: ({ widgets }) => holds(widgets, part => part.type === 'fitList' && (part.linger !== undefined || !!part.flow)) },
