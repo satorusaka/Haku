@@ -10,6 +10,7 @@ Pages are Markdown files in [content](content). `use` is the guide to running Ha
 - Add the page to `meta.json` in its folder, which sets the order of the sidebar.
 - Link to files, such as `[Update](update.md)` or `[the changelog](../../../../CHANGELOG.md)`, so links work on GitHub too. The site turns them into pages, or into links to GitHub for files outside `content`.
 - Put a page's pictures in `pictures` beside it, in both themes: `editor-light.webp` and `editor-dark.webp`, at twice their size. Name the dark one, as in `![The editor](pictures/editor-dark.webp)`, on a line of its own. The site shows the one that fits the theme, and the build fails when one is missing.
+- The widgets on the pages in `use/integrations` are drawn from their own preview data. `node packages/sdk/scripts/docs/draw-integrations.mjs` draws them again, with the checkouts of the extensions beside this repository.
 - Give a page one home. When it moves here from `docs`, delete it there.
 
 [Make an extension](content/extend/make-an-extension.md) is also a test: CI compares its code blocks with what `haku init` makes.

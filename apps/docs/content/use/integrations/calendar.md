@@ -1,15 +1,17 @@
 ---
-title: Weather and calendars
-description: Connect a calendar from Google, Apple, Outlook or your own server, and choose where the weather is for.
+title: Calendar
+description: Show calendars from Google, Apple, Outlook or your own server.
 ---
 
-Weather and Calendar come with Haku. Add them during setup, or later in Studio under **Integrations**, **Add integration**.
+![Up Next, Month and Week](pictures/calendar-dark.webp)
 
-## Weather
+Calendar comes with Haku.
 
-Weather comes from [Open-Meteo](https://open-meteo.com/), with no account or key. Haku sends it your household location, rounded to about 1 km. To show other cities, open Weather in Integrations and add them under **Settings**, **Other places**.
+## Set it up
 
-## Calendars
+![Connecting a Google calendar in Studio](pictures/connect-calendar-dark.webp)
+
+In Studio, open **Integrations**, **Add integration**, and choose **Connect** beside Calendar. Pick your service and follow its steps. To add more calendars later, open Calendar in Integrations, then **Settings**.
 
 Haku only reads calendars. It checks for changes about every 15 minutes, but some services update their links more slowly.
 
@@ -23,22 +25,35 @@ Haku only reads calendars. It checks for changes about every 15 minutes, but som
 
 Studio shows the steps for each one. You can add up to 20 calendars.
 
-### Links and passwords
+## Widgets
+
+| Widget | Shows |
+| --- | --- |
+| Up Next | The next events, on one line or as a list |
+| Up Next + Month, Month, Two Months | A month, with or without what is next |
+| Week, 3 Days | The days side by side |
+| Agenda, Day timeline, Programme | Full pages |
+
+Each one shows the calendars you pick. To choose once for the whole home, set the default calendars in Studio under **Settings**, **Defaults**. Public holidays are there too.
+
+Calendars from [Home Assistant](home-assistant.md) work in the same widgets.
+
+## Links and passwords
 
 - Anyone who has a private calendar link can read the calendar.
 - Haku stores links and passwords encrypted, and sends a password only to the server you signed in to.
 - An Apple app-specific password also opens your mail and contacts. Changing your Apple Account password cancels it.
 
-### When a calendar stops updating
+## When a calendar stops updating
 
 - **Password no longer works:** open Calendar in Integrations, then **Settings**, and choose **Replace password**.
 - **A link no longer works:** copy it again from the calendar's service, then choose **Replace link** next to the calendar.
 
-### Limits
+## Limits
 
 - A calendar server must support Basic sign-in, and can't have a self-signed certificate.
 - Outlook, Nextcloud and Fastmail haven't been tried yet.
 
 ## Network access
 
-The Haku server needs outbound HTTPS to `api.open-meteo.com` and `geocoding-api.open-meteo.com` for weather, and to your calendar's host. iCloud uses `caldav.icloud.com` and other hosts under `icloud.com`.
+The Haku server needs outbound HTTPS to your calendar's host. iCloud uses `caldav.icloud.com` and other hosts under `icloud.com`.
