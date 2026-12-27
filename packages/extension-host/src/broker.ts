@@ -19,6 +19,8 @@ export { Refused }
 export type BrokerResponse = { status: number; headers: Record<string, string>; body: string }
 /** A sign-in to a CalDAV server (HAK-557). It never enters the sandbox. */
 export type SignIn = { username: string; password: string }
+/** What Haku asks a CalDAV server. A `PUT` saves a file, as long as the server still has the version `etag` names. */
+export type DavRequest = { method: 'PROPFIND' | 'REPORT'; depth: 0 | 1; body: string } | { method: 'PUT'; body: string; etag: string | null }
 export type RawResponse = { status: number; headers: Record<string, string>; body: Buffer }
 /** A connection's OAuth tokens (HAK-212). Kept sealed in the database; the module never sees them. */
 export type OAuthState = {
@@ -97,6 +99,8 @@ export function createBroker(options: BrokerOptions) {
     .map(setting => [setting.key, { value: values[setting.key], sendTo: new Set(setting.sendTo) }]))
   const addresses = savedAddresses(runtime, values)
   const accountOf = savedAccounts(runtime, values)
+  const taskLists = new Set(runtime.settings.filter(setting => connectionSettingType(setting) === 'addresses')
+    .flatMap(({ key }) => readAddresses(values[key] ?? '[]').flatMap(({ id, tasks }) => tasks ? [`${key}.${id}`] : [])))
   const refusedAccounts = options.refusedAccounts ?? new Map<string, number>()
   const hidden = addressesSecrets(runtime, values)
   const wholeAddress = new RegExp(`^\\u2063haku-secret:${nonce}:([a-z][A-Za-z0-9]{0,31})\\.([a-z0-9]{1,16})\\u2063$`)
@@ -223,7 +227,7 @@ export function createBroker(options: BrokerOptions) {
     const saved = wholeAddress.exec(given)
     const url = saved ? addressAt(given) ?? null : URL.parse(given)
     if (saved && !url) throw new Refused(`There is no address "${saved[2]}" in ${saved[1]}.`)
-    if (saved && accountOf.has(`${saved[1]}.${saved[2]}`)) throw new Refused('Read this calendar with ctx.readCalendar.')
+    if (saved && accountOf.has(`${saved[1]}.${saved[2]}`)) throw new Refused('Read this with ctx.readCalendar, or ctx.readTasks for a task list.')
     if (!url && /haku-secret/.test(given)) throw new Refused('Use ctx.address as the whole address, with nothing added.')
     if (!url) throw new Refused('Not a URL.')
     if (!['http:', 'https:'].includes(url.protocol)) throw new Refused(`Protocol ${url.protocol} is not allowed.`)
@@ -257,29 +261,35 @@ export function createBroker(options: BrokerOptions) {
     return photo ? answer() : turns.run(answer)
   }
 
-  /** A request to a CalDAV server, for Haku itself: the module only gets what `ctx.readCalendar` makes of it. */
-  async function dav(url: URL, setting: string, { method, depth, body }: { method: 'PROPFIND' | 'REPORT'; depth: 0 | 1; body: string }, signIn?: SignIn) {
+  /** A request to a CalDAV server, for Haku itself: the module only gets what `ctx.readCalendar` or `ctx.readTasks` makes of it. */
+  async function dav(url: URL, setting: string, request: DavRequest, signIn?: SignIn) {
     stats.requests++
     take()
     const to = await devices.checkAddress(url, setting)
-    return send(url, to, method, url.pathname + url.search, {
-      depth: String(depth), 'content-type': 'application/xml; charset=utf-8', accept: 'application/xml, text/xml',
+    return send(url, to, request.method, url.pathname + url.search, {
+      ...request.method === 'PUT' ? { 'content-type': 'text/calendar; charset=utf-8', ...request.etag === null ? {} : { 'if-match': request.etag } }
+        : { depth: String(request.depth), 'content-type': 'application/xml; charset=utf-8', accept: 'application/xml, text/xml' },
       ...signIn ? { authorization: `Basic ${Buffer.from(`${signIn.username}:${signIn.password}`).toString('base64')}` } : {},
-    }, body, limits.calendarBytes)
+    }, request.body, limits.calendarBytes)
   }
 
-  /** The calendar a handle stands for when it is on an account, and how to ask it for events. */
+  /** The calendar or task list a handle stands for when it is on an account, and how to ask for what is in it. */
   function accountCalendar(given: unknown) {
     const [, setting, id] = wholeAddress.exec(String(given)) ?? []
     const at = accountOf.get(`${setting}.${id}`)
     const url = addresses.get(`${setting}.${id}`)
     if (!at || !url) return undefined
     return {
-      async report(body: string): Promise<RawResponse> {
+      tasks: taskLists.has(`${setting}.${id}`),
+      url,
+      /** Asks the calendar, or with `href` one file in it. */
+      async ask(request: DavRequest, href?: string): Promise<RawResponse> {
         if (!at.account) throw new Refused('This calendar’s account is gone.')
+        const target = href === undefined ? url : URL.parse(href, url)
+        if (!target || target.origin !== url.origin || !target.pathname.startsWith(url.pathname)) throw new Refused('The server named a file outside this calendar.')
         const since = refusedAccounts.get(at.key)
         if (since !== undefined && clock() - since < refusedMs) return { status: 401, headers: {}, body: Buffer.alloc(0) }
-        const response = await dav(url, setting!, { method: 'REPORT', depth: 1, body }, at.account)
+        const response = await dav(target, setting!, request, at.account)
         const refused = response.status === 401
         if (refused) refusedAccounts.set(at.key, clock())
         else refusedAccounts.delete(at.key)

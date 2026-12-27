@@ -28,7 +28,7 @@
 { kind, maxItems, resolutions, windows }
 { label, url }
 { label, value }
-{ note, password, refused, server, title, username }
+{ note, password, refused, server, tasks, title, username }
 { path, setting }
 { path, sha256 }
 { picks, search }

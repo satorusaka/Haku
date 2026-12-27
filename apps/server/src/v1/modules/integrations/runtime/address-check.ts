@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto'
 import { readSecretAddress } from '@haku/contracts'
 import type { V1ExtensionConnectionSetting } from '@haku/contracts'
 import { createBroker } from '@haku/extension-host/broker'
-import { findCalendarServer, listCalendars } from '@haku/extension-host/caldav'
+import { findCalendarServer, listCalendars, sameService } from '@haku/extension-host/caldav'
 import type { AccountCheck } from '@haku/extension-host/caldav'
 import { askAddressCheck } from '@haku/extension-host/check'
 import { startRunner } from '@haku/extension-host/host'
@@ -29,12 +29,19 @@ const brokerFor = (module: RuntimeModuleDefinition, options: Options, trustedCer
   reservedHosts: options.reservedHosts, resolve: options.resolve, ca: options.ca, route: options.route, respond: options.respond, trustedCertificates,
 })
 
+/** Whether the guide for this server offers its task lists: the one that names the server, or else the one for any other. */
+function offersTasks(setting: V1ExtensionConnectionSetting, url: URL) {
+  const guides = setting.addresses?.guides ?? []
+  const guide = guides.find(({ account }) => account?.server && sameService(new URL(account.server), url)) ?? guides.find(({ account }) => account && !account.server)
+  return guide?.account?.tasks === true
+}
+
 /** Signs in to a calendar server and lists what is there. */
-export async function checkAccount(module: RuntimeModuleDefinition, setting: string, account: { url: string; username: string; password: string }, options: Options, certificates?: Record<string, string>): Promise<AccountCheck> {
+export async function checkAccount(module: RuntimeModuleDefinition, setting: V1ExtensionConnectionSetting, account: { url: string; username: string; password: string }, options: Options, certificates?: Record<string, string>): Promise<AccountCheck> {
   const url = readSecretAddress(account.url)
   if (!url) return { result: 'refused', message: 'This isn’t a web address.' }
   const broker = brokerFor(module, options, certificates)
-  try { return await listCalendars(broker, setting, url, account) }
+  try { return await listCalendars(broker, setting.key, url, account, offersTasks(setting, url)) }
   catch (error) { return { result: 'refused', message: error instanceof Error ? error.message.replaceAll(account.password, '•••') : 'The server didn’t answer.' } }
 }
 

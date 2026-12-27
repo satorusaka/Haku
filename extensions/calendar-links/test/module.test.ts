@@ -81,3 +81,26 @@ test('shows an account’s calendars in their own colours, and says when its pas
   assert.deepEqual((await module.refresh()).map(({ key }) => key), ['work'])
   assert.match(module.logs.map(({ message }) => message).join(), /Home: its password no longer works/)
 })
+
+test('shows an account’s task lists as to-do lists, and ticks their tasks', async () => {
+  const account = { kind: 'account', id: 'cloud', label: 'cloud.example.com', url: 'https://cloud.example.com/dav/', username: 'alex', password: 'app-password' }
+  const chores = { id: 'chores', label: 'Chores', url: `${account.url}chores/`, account: 'cloud', tasks: true }
+  let file = ['BEGIN:VCALENDAR', 'BEGIN:VTODO', 'UID:milk', 'SUMMARY:Milk', 'DUE;VALUE=DATE:20261222', 'END:VTODO', 'END:VCALENDAR'].join('\r\n')
+  let downloads = 0
+  await using module = await startModule({ now, timeZone, settings: { calendars: [account, chores, calendars[1]!] } as never, respond: ({ url, method, body }) => {
+    if (url.host.startsWith('work')) { downloads++; return new Response('BEGIN:VCALENDAR\r\nEND:VCALENDAR') }
+    if (method === 'PUT') { file = body!; return new Response(null, { status: 204 }) }
+    return new Response(`<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/dav/chores/milk.ics</d:href><d:propstat><d:prop><d:getetag>"1"</d:getetag><c:calendar-data>${file}</c:calendar-data></d:prop></d:propstat></d:response></d:multistatus>`, { status: 207 })
+  } })
+  assert.deepEqual((await module.catalog()).map(({ key, icon, capabilities }) => [key, icon, capabilities]),
+    [['chores', 'checklist', ['tasks.list.v1']], ['work', 'calendar_month', ['calendar.events.v1']]])
+  const read = async () => (await module.refresh()).find(({ key }) => key === 'chores')!.value as { items: { id: string; title: string; done: boolean }[]; open: number }
+  const { items: [milk], open } = await read()
+  assert.deepEqual([milk!.title, milk!.done, open], ['Milk', false, 1])
+  assert.equal(await module.invoke({ key: 'chores', capability: 'tasks.list.v1', action: 'setDone', args: { item: milk!.id, done: true } }), 'accepted')
+  assert.equal(module.reloads, 1)
+  assert.equal((await read()).open, 0)
+  // Lists are read each minute, while a calendar's file is good for 15 minutes.
+  assert.equal(downloads, 1)
+  assert.equal(await module.invoke({ key: 'work', capability: 'tasks.list.v1', action: 'setDone', args: { item: 'x', done: true } }), 'declined')
+})

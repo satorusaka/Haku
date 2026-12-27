@@ -9,6 +9,7 @@ import type { createBroker, RawResponse } from './broker.ts'
 import type { DavItem } from './calendar-dav.ts'
 import type { CalendarFile, CalendarQuery } from './calendar-file.ts'
 import type { CalendarAnswer, CalendarJob } from './calendar-worker.ts'
+import type { FileTask, TaskMark, TaskMarked } from './calendar-tasks.ts'
 import { processFolder } from './process-folder.ts'
 
 const { folder: here, extension } = processFolder()
@@ -90,12 +91,24 @@ export function createCalendarReader({ jobMs = 10_000, idleMs = 30_000, memoryMb
       const answer = await turn({ bytes, dav: true })
       return 'items' in answer ? answer.items : null
     },
+    /** The tasks of the files inside a CalDAV answer, or null when it isn't one. */
+    async readTasks(bytes: Uint8Array, zone: string): Promise<(FileTask & { href: string })[] | null> {
+      const answer = await turn({ bytes, tasksIn: zone })
+      return 'tasks' in answer ? answer.tasks : null
+    },
+    /** A file with one of its tasks marked, or null when the task isn't in it. */
+    async markTask(mark: TaskMark): Promise<TaskMarked | null> {
+      const answer = await turn({ mark })
+      return 'marked' in answer ? answer.marked : null
+    },
     stop,
   }
 }
 
 const shared = createCalendarReader()
 export const readDavItems = (bytes: Uint8Array) => shared.readDav(bytes)
+export const readDavTasks = (bytes: Uint8Array, zone: string) => shared.readTasks(bytes, zone)
+export const markDavTask = (mark: TaskMark) => shared.markTask(mark)
 
 /** How long a download serves further reads, such as another month of the same calendar, and how much is kept. */
 const keepMs = 2 * 60_000
@@ -154,9 +167,10 @@ export function createCalendars(broker: ReturnType<typeof createBroker>, options
         const query = readQuery(given, options.zone)
         // A calendar of an account is asked for its dates; a link is the whole file.
         const calendar = broker.accountCalendar(url)
+        if (calendar?.tasks) throw new Error('Read a task list with ctx.readTasks.')
         const report = calendar && reportBody(query)
         const { status: answeredWith, headers: answered, body } = await (report === undefined ? download(request, () => broker.calendar(request))
-          : download(JSON.stringify({ url, report }), () => calendar!.report(report)))
+          : download(JSON.stringify({ url, report }), () => calendar!.ask({ method: 'REPORT', depth: 1, body: report })))
         const ok = answeredWith >= 200 && answeredWith < 300
         // How CalDAV says 200 is its own business.
         const status = ok ? 200 : answeredWith

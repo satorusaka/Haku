@@ -23,6 +23,8 @@ Haku only reads calendars. It checks for changes about every 15 minutes, but som
 
 Studio shows the steps for each one. You can add up to 20 calendars.
 
+A CalDAV server can also have [to-do lists](to-do-lists.md#nextcloud-and-other-caldav-servers). They count towards the 20.
+
 ### Links and passwords
 
 - Anyone who has a private calendar link can read the calendar.
@@ -37,7 +39,7 @@ Studio shows the steps for each one. You can add up to 20 calendars.
 ### Limits
 
 - A calendar server must support Basic sign-in, and can't have a self-signed certificate.
-- Outlook, Nextcloud and Fastmail haven't been tried yet.
+- Outlook and Fastmail haven't been tried yet.
 
 ## Network access
 

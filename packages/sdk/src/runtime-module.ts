@@ -129,6 +129,25 @@ export type RuntimeCalendar = {
   /** Whether there were more than `maxItems`. */
   truncated: boolean
 }
+/** One task of a list on a server the Owner signed in to, in the shape of `tasks.list.v1`. */
+export type RuntimeTask = {
+  /** The same each time the list is read. Each date of a repeating task has its own. */
+  id: string
+  title: string
+  done: boolean
+  /** A date, or a time with the household's offset when `timed` is true. */
+  due: string | null
+  timed: boolean
+  doneAt?: string
+}
+export type RuntimeTaskList = {
+  status: number
+  ok: boolean
+  /** Up to 80, in the list's own order: those due first, and up to 20 finished in the last week. */
+  items: RuntimeTask[]
+  /** Every unfinished task, also those that didn't fit. */
+  open: number
+}
 /** What `calendar` is asked for: one resource and civil dates in `zone`, the end exclusive, at most 160 days. */
 export type RuntimeCalendarDates = { key: string; start: string; end: string; zone: string; maxItems: number }
 /** An all-day event runs between the household's midnights, or names its dates in `startDate` and `endDate`. */
@@ -158,6 +177,8 @@ export type RuntimeSettingAddress = {
   id: string; label: string; host: string
   /** For a calendar on a server the Owner signed in to: its account, and its own colour. Read it with `ctx.readCalendar`. */
   account?: string; color?: string
+  /** It is a task list on that server, not a calendar. Read it with `ctx.readTasks`. */
+  tasks?: true
 }
 /** A `location` setting at the precision Haku granted. */
 export type RuntimeSettingPlace = { latitude: number; longitude: number }
@@ -183,6 +204,18 @@ export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> 
    * asking for other dates costs no second download.
    */
   readCalendar(url: string | URL, options: RuntimeCalendarQuery): Promise<RuntimeCalendar>
+  /**
+   * Reads a task list on a CalDAV server the Owner signed in to: a saved address with `tasks`. `items` and `open` are a
+   * `tasks.list.v1` report as they are. Any other answer than success has `ok: false` and no tasks. Asking often is
+   * fine: Haku fetches the list only when the server says it changed.
+   */
+  readTasks(url: string): Promise<RuntimeTaskList>
+  /**
+   * Marks a task of such a list done or not done, by the `id` it was read with. A repeating task goes on to its next
+   * date, and for a day `done: false` brings the one that was ticked back. `ok` is false when the server refuses, such
+   * as for a list the Owner may only read, or when the task is gone. Needs `runtime.actions`.
+   */
+  setTaskDone(url: string, id: string, done: boolean): Promise<{ status: number; ok: boolean }>
   /** A handle for a secret setting, or `oauth` for the sign-in's access token. Haku puts the value in only where it may go. */
   secret(key: string): string
   /** Whether the Owner filled in a secret setting, for one they may leave out. */

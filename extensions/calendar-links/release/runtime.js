@@ -23,6 +23,7 @@ var __module = (() => {
     calendar: () => calendar,
     catalog: () => catalog,
     check: () => check,
+    invoke: () => invoke,
     refresh: () => refresh
   });
 
@@ -83,28 +84,57 @@ var __module = (() => {
     return ctx.readCalendar(ctx.address("calendars", id), { start: new Date(now).toISOString(), end: new Date(now + days * day).toISOString(), maxItems });
   };
   async function upcoming(ctx, id) {
-    const { ok, status, events } = await read(ctx, id, 7, 40);
+    const { ok, status, events: events2 } = await read(ctx, id, 7, 40);
     if (!ok) throw new Error(status === 401 ? "its password no longer works." : `its link answered ${status}.`);
-    return { events: events.map(({ title, start, end, allDay }) => ({ title: title.slice(0, 200), start, end, allDay })) };
+    return { events: events2.map(({ title, start, end, allDay }) => ({ title: title.slice(0, 200), start, end, allDay })) };
   }
-  var { catalog, refresh, calendar, check } = defineRuntimeModule({
-    catalog: (ctx) => (ctx.settings.calendars ?? []).map(({ id, label, color }, order) => ({ key: id, label, order, ...color ? { color } : {}, icon: "calendar_month", capabilities: ["calendar.events.v1"] })),
+  var readUpcoming = /* @__PURE__ */ new Map();
+  var eventsMs = 15 * 60 * 1e3;
+  async function events(ctx, id) {
+    const kept = readUpcoming.get(id);
+    if (kept && ctx.now() - kept.at < eventsMs) return kept.value;
+    const value = await upcoming(ctx, id);
+    readUpcoming.set(id, { at: ctx.now(), value });
+    return value;
+  }
+  async function toDo(ctx, id) {
+    const { ok, status, items, open } = await ctx.readTasks(ctx.address("calendars", id));
+    if (!ok) throw new Error(status === 401 ? "its password no longer works." : `its server answered ${status}.`);
+    return { items, open };
+  }
+  var list = "tasks.list.v1";
+  var isList = (ctx, key) => ctx.settings.calendars?.some(({ id, tasks }) => id === key && tasks) ?? false;
+  var { catalog, refresh, calendar, invoke, check } = defineRuntimeModule({
+    catalog: (ctx) => (ctx.settings.calendars ?? []).map(({ id, label, color, tasks }, order) => ({
+      key: id,
+      label,
+      order,
+      ...tasks ? { icon: "checklist", capabilities: [list] } : { ...color ? { color } : {}, icon: "calendar_month", capabilities: ["calendar.events.v1"] }
+    })),
     async refresh(ctx, keys) {
       const reports = [];
       const problems = [];
       const names = new Map(ctx.settings.calendars?.map(({ id, label }) => [id, label]));
       for (let start = 0; start < keys.length; start += together) {
         const some = keys.slice(start, start + together);
-        const answers = await Promise.allSettled(some.map((key) => upcoming(ctx, key)));
+        const answers = await Promise.allSettled(some.map((key) => isList(ctx, key) ? toDo(ctx, key) : events(ctx, key)));
         answers.forEach((answer, index) => {
           const key = some[index];
-          if (answer.status === "fulfilled") reports.push({ key, capability: "calendar.events.v1", value: answer.value });
+          if (answer.status === "fulfilled") reports.push({ key, capability: isList(ctx, key) ? list : "calendar.events.v1", value: answer.value });
           else problems.push(`${names.get(key) ?? "A calendar"}: ${answer.reason.message}`);
         });
       }
       if (!reports.length && problems[0]) throw new Error(problems[0]);
       for (const problem of problems) ctx.log("warn", problem);
       return reports;
+    },
+    async invoke(ctx, { key, capability, action, args }) {
+      if (capability !== list || action !== "setDone" || !isList(ctx, key)) return "declined";
+      const { ok, status } = await ctx.setTaskDone(ctx.address("calendars", key), String(args.item), args.done === true);
+      if (!ok) ctx.log("warn", `${ctx.settings.calendars?.find(({ id }) => id === key)?.label}: ${status === 403 ? "you may only read this list." : status === 404 ? "the task is gone." : `its server answered ${status}.`}`);
+      await ctx.resources.reload().catch(() => {
+      });
+      return ok ? "accepted" : "declined";
     },
     calendar: (ctx, { key, start, end, zone, maxItems }) => ctx.readCalendar(ctx.address("calendars", key), { start, end, zone, maxItems }),
     async check(ctx, { id }) {

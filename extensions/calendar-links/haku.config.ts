@@ -3,13 +3,13 @@ import { defineExtension } from 'haku-sdk/extension'
 export default defineExtension({
   id: 'haku.calendar-links',
   title: 'Calendar',
-  description: 'Google, Apple, Outlook and other calendars.',
+  description: 'Google, Apple, Outlook and other calendars, and to-do lists from Nextcloud and similar.',
   icon: 'calendar_month',
   repository: 'satorusaka/haku',
-  version: '1.1.0',
-  haku: '0.2.0',
+  version: '1.2.0',
+  haku: '0.3.0',
   settings: [{
-    key: 'calendars', label: 'Calendars', help: 'Haku only reads it.', type: 'addresses', maxItems: 20,
+    key: 'calendars', label: 'Calendars', help: 'Haku never changes your calendars.', type: 'addresses', maxItems: 20,
     addresses: { item: 'calendar', guides: [
       { title: 'Google', field: 'Secret address', steps: [
         'Open [Google Calendar settings](https://calendar.google.com/calendar/r/settings) on a computer',
@@ -35,13 +35,14 @@ export default defineExtension({
         'Publish your calendar with **Can view all details** and copy the **ICS** link',
       ] },
       { title: 'Other', field: 'Calendar link or server address', note: 'Works with iCal links, Nextcloud, Fastmail and other CalDAV servers.',
-        account: { note: 'Use an app password if your server offers one.' } },
+        account: { note: 'Use an app password if your server offers one.', tasks: true } },
     ] },
   }],
   runtime: {
     module: 'src/module.ts',
-    refreshSeconds: 900,
-    addresses: [{ setting: 'calendars', purpose: 'Shows your calendars' }],
+    refreshSeconds: 60,
+    addresses: [{ setting: 'calendars', purpose: 'Shows your calendars and to-do lists' }],
+    actions: true,
     calendar: true,
   },
 })

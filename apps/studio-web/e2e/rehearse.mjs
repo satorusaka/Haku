@@ -24,7 +24,7 @@ import { migrateV1Schema, readV1Migrations } from '../../../apps/server/src/v1/s
 import { seedBuiltins } from '../../../apps/server/src/v1/modules/widgets/builtins.ts'
 import { fakeGitHubDevice, fakeGitHubExtensions, githubRawFromContents } from '../../../apps/server/test-support/fake-github-extensions.mjs'
 import { fakeHomeAssistant } from '../../../apps/server/test-support/fake-ha-v1.mjs'
-import { fakeCalendar } from './fake-calendars.mjs'
+import { fakeCalendar, taskFiles } from './fake-calendars.mjs'
 import { fakeOpenMeteo } from './fake-open-meteo.mjs'
 import { createTemperatureFixture } from '../../../examples/sample-temperature/provider.mjs'
 
@@ -111,6 +111,9 @@ try {
     if (url.pathname === '/__rehearsal/lists' && req.method === 'GET' && listsHomeAssistant) {
       // What Home Assistant holds now, so a test sees which list a task was ticked in.
       return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(listsHomeAssistant.todo))
+    }
+    if (url.pathname.startsWith('/__rehearsal/task-files/') && req.method === 'GET') {
+      return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(taskFiles(url.pathname.split('/')[3])))
     }
     if (/^\/__rehearsal\/(media|calendar)\//.test(url.pathname) && req.method === 'PUT' && rotateHomeAssistant) {
       // Lets a test or a person play music and start an event for the Rotate reactions.

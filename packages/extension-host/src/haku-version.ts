@@ -53,6 +53,8 @@ export const hakuFeatures: HakuFeature[] = [
   { since: '0.3.0', name: 'A list with rows that linger or wrap', used: ({ widgets }) => holds(widgets, part => part.type === 'fitList' && (part.linger !== undefined || !!part.flow)) },
   { since: '0.3.0', name: 'A condition on the next few days', used: ({ widgets }) => holds(widgets, part => part.days !== undefined && isRef(part.field)) },
   { since: '0.3.0', name: 'clock.today', used: ({ widgets }) => holds(widgets, part => part.ref === '$clock.today') },
+  { since: '0.3.0', name: 'Task lists on a calendar server',
+    used: ({ manifest }) => !!manifest.connection?.settings?.some(setting => setting.addresses?.guides.some(guide => guide.account?.tasks)) },
   { since: '0.3.0', name: 'A to-do list (tasks.list.v1)', used: ({ widgets }) => widgets.some(widget => Object.values(widget.inputs).some(input => input.capability === 'tasks.list.v1')) },
 ]
 

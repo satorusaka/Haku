@@ -4,7 +4,8 @@ import type { Broker, RawResponse, SignIn } from './broker.ts'
 import { readDavItems } from './calendar.ts'
 import type { DavItem } from './calendar-dav.ts'
 
-export type AccountCalendar = { label: string; url: string; color?: string }
+/** `tasks`: the tasks in it, which is a list of its own even where the server keeps events and tasks together (HAK-779). */
+export type AccountCalendar = { label: string; url: string; color?: string; tasks?: true }
 export type AccountCheck =
   /** `url` is where the account's calendars are, which can be another host than the one typed, as for iCloud. */
   | { result: 'found'; url: string; calendars: AccountCalendar[] }
@@ -61,15 +62,16 @@ export async function findCalendarServer(broker: Broker, setting: string, typed:
   return false
 }
 
-const calendarsIn = (home: URL, items: DavItem[]): AccountCalendar[] => items.flatMap(({ href, name, color, calendar }) => {
-  const url = calendar ? URL.parse(href, home.href) : null
+const calendarsIn = (home: URL, items: DavItem[]): AccountCalendar[] => items.flatMap(({ href, name, color, calendar, tasks }) => {
+  const url = calendar || tasks ? URL.parse(href, home.href) : null
   if (!url || url.origin !== home.origin) return []
   const last = url.pathname.split('/').filter(Boolean).at(-1)?.slice(0, 120)
-  return [{ label: name ?? last ?? home.host, url: url.href, ...color ? { color } : {} }]
-}).slice(0, calendarsMax)
+  const found = { label: name ?? last ?? home.host, url: url.href, ...color ? { color } : {} }
+  return [...calendar ? [found] : [], ...tasks ? [{ ...found, tasks: true as const }] : []]
+})
 
-/** Signs in and lists the account's calendars. `typed` may be the server, or where its calendars were found before. */
-export async function listCalendars(broker: Broker, setting: string, typed: URL, signIn: SignIn): Promise<AccountCheck> {
+/** Signs in and lists the account's calendars, and its task lists with `tasks`. `typed` may be the server, or where its calendars were found before. */
+export async function listCalendars(broker: Broker, setting: string, typed: URL, signIn: SignIn, tasks = false): Promise<AccountCheck> {
   let unsupported = false
   for (const start of starts(typed)) {
     const found = await ask(broker, setting, typed, start, 0, signIn)
@@ -85,7 +87,7 @@ export async function listCalendars(broker: Broker, setting: string, typed: URL,
     if (!self) continue
     let at: Found = found
     let home = self.home
-    if (!home && !self.calendar && self.principal) {
+    if (!home && !self.calendar && !self.tasks && self.principal) {
       const principal = URL.parse(self.principal, found.at.href)
       const answer = principal && await ask(broker, setting, typed, principal, 0, signIn)
       if (answer) {
@@ -97,7 +99,7 @@ export async function listCalendars(broker: Broker, setting: string, typed: URL,
     const folder = home ? URL.parse(home, at.at.href) : found.at
     const inside = folder && await ask(broker, setting, typed, folder, 1, signIn)
     if (!inside) continue
-    const calendars = calendarsIn(inside.at, await list(inside) ?? [])
+    const calendars = calendarsIn(inside.at, await list(inside) ?? []).filter(found => tasks || !found.tasks).slice(0, calendarsMax)
     if (calendars.length || home) return { result: 'found', url: inside.at.href, calendars }
   }
   return { result: 'refused', message: unsupported ? 'This server asks for a kind of sign-in Haku doesn’t support.' : 'Haku found no calendar server here.' }

@@ -45,9 +45,9 @@ const rulesMs = 4000
 /** The most dates one event gets, which is more than any report carries. */
 const instancesMax = 2000
 
-type Line = { name: string; params: Map<string, string>; value: string }
-type Stamp = { wall: number; date: boolean; utc: boolean }
-type Zone = { toInstant: (wall: number) => number; toWall: (instant: number) => number }
+export type Line = { name: string; params: Map<string, string>; value: string }
+export type Stamp = { wall: number; date: boolean; utc: boolean }
+export type Zone = { toInstant: (wall: number) => number; toWall: (instant: number) => number }
 type RawEvent = { lines: Line[] }
 
 /** One event, or one changed date of a repeating event. */
@@ -66,7 +66,7 @@ type Entry = {
 
 const kept = new Set(['UID', 'SUMMARY', 'LOCATION', 'STATUS', 'DTSTART', 'DTEND', 'DURATION', 'RRULE', 'RDATE', 'EXDATE', 'RECURRENCE-ID', 'X-MICROSOFT-CDO-ALLDAYEVENT'])
 
-function readLine(text: string): Line | null {
+export function readLine(text: string): Line | null {
   let colon = -1, quoted = false
   for (let at = 0; at < text.length; at++) {
     const character = text.charCodeAt(at)
@@ -86,7 +86,7 @@ function readLine(text: string): Line | null {
 
 const lineOf = (event: RawEvent, name: string) => event.lines.find(line => line.name === name)
 
-function plain(value: string | undefined, max: number) {
+export function plain(value: string | undefined, max: number) {
   const text = (value ?? '').replace(/\\([nN,;\\])/g, (_whole, character: string) => /n/i.test(character) ? ' ' : character)
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim()
@@ -94,7 +94,7 @@ function plain(value: string | undefined, max: number) {
 }
 
 const stampPattern = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/i
-function readStamp(value: string): Stamp | null {
+export function readStamp(value: string): Stamp | null {
   const match = stampPattern.exec(value.trim())
   if (!match) return null
   const [year, month, date, hour, minutes, second] = match.slice(1, 7).map(part => Number(part ?? 0)) as [number, number, number, number, number, number]
@@ -104,7 +104,7 @@ function readStamp(value: string): Stamp | null {
   return { wall, date: match[4] === undefined, utc: match[7] !== undefined }
 }
 
-const utc: Zone = { toInstant: wall => wall, toWall: instant => instant }
+export const utc: Zone = { toInstant: wall => wall, toWall: instant => instant }
 
 /** A zone from its offset at an instant. A time the clocks repeat is the first of the two; one they skip uses the offset before. */
 function zoneOf(offsetAt: (instant: number) => number): Zone {
@@ -121,7 +121,7 @@ function zoneOf(offsetAt: (instant: number) => number): Zone {
 
 const named = new Map<string, Zone | null>()
 /** A zone by its IANA name, or null when nobody knows it. */
-function namedZone(name: string): Zone | null {
+export function namedZone(name: string): Zone | null {
   if (/^(utc|gmt|z)$/i.test(name)) return utc
   const known = named.get(name)
   if (known !== undefined) return known
@@ -179,7 +179,7 @@ function withinTime(run: () => void, left: number) {
 const unitMs: Record<string, number> = { SECONDLY: 1000, MINUTELY: minute, HOURLY: 60 * minute, DAILY: day, WEEKLY: 7 * day }
 
 /** Local times a rule gives between `from` and `to`, in order. */
-function ruleTimes(text: string, entry: Entry, from: number, to: number, left: number): number[] {
+export function ruleTimes(text: string, entry: Pick<Entry, 'start' | 'zone' | 'allDay'>, from: number, to: number, left: number, most = instancesMax): number[] {
   const times: number[] = []
   let rule: Rule
   let until = Infinity
@@ -201,11 +201,31 @@ function ruleTimes(text: string, entry: Entry, from: number, to: number, left: n
     const iterator = rule.iterator(timeOf(start, entry.allDay))
     for (let next = iterator.next(); next; next = iterator.next()) {
       const wall = wallOf(next)
-      if (wall > until || wall >= to || times.length >= instancesMax) break
+      if (wall > until || wall >= to || times.length >= most) break
       if (wall >= from) times.push(wall)
     }
   }, left)
   return times
+}
+
+/** The zone each time in a file is in: UTC, the one it names, one the file describes itself, or `here`. */
+export function zonesIn(texts: ReadonlyMap<string, string>, here: Zone) {
+  const described = new Map<string, Zone | null>()
+  return (line: Line, stamp: Stamp): Zone => {
+    if (stamp.utc) return utc
+    const id = line.params.get('TZID')?.trim()
+    if (!id || stamp.date) return here
+    const known = namedZone(id)
+    if (known) return known
+    // Some apps put their own path before the name: /freeassociation.sourceforge.net/Europe/Berlin
+    const parts = id.split('/')
+    for (let at = 1; at < parts.length - 1; at++) {
+      const zone = namedZone(parts.slice(at).join('/'))
+      if (zone) return zone
+    }
+    if (!described.has(id)) described.set(id, texts.has(id) ? describedZone(texts.get(id)!) : null)
+    return described.get(id) ?? here
+  }
 }
 
 export function readCalendarFile(source: string, query: CalendarQuery): CalendarFile | null {
@@ -252,22 +272,7 @@ export function readCalendarFile(source: string, query: CalendarQuery): Calendar
     } else if (inside === 'VCALENDAR' && name === null && /^(?:X-WR-CALNAME|NAME)[;:]/i.test(text)) name = plain(readLine(text)?.value, 120)
   }
 
-  const described = new Map<string, Zone | null>()
-  function zoneFor(line: Line, stamp: Stamp): Zone {
-    if (stamp.utc) return utc
-    const id = line.params.get('TZID')?.trim()
-    if (!id || stamp.date) return here
-    const known = namedZone(id)
-    if (known) return known
-    // Some apps put their own path before the name: /freeassociation.sourceforge.net/Europe/Berlin
-    const parts = id.split('/')
-    for (let at = 1; at < parts.length - 1; at++) {
-      const zone = namedZone(parts.slice(at).join('/'))
-      if (zone) return zone
-    }
-    if (!described.has(id)) described.set(id, zoneTexts.has(id) ? describedZone(zoneTexts.get(id)!) : null)
-    return described.get(id) ?? here
-  }
+  const zoneFor = zonesIn(zoneTexts, here)
 
   function readEntry(raw: RawEvent): Entry | null {
     const startLine = lineOf(raw, 'DTSTART')
