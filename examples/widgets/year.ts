@@ -2,7 +2,7 @@ import {
   type WidgetNode, type WidgetSceneMark, type WidgetSceneNumber, add, backgroundSetting, textSetting, caption, clock, compare, div, frame, group, level, mul, paint, rect, repeat, scene, sceneText,
   modify, padding, scaleToFill, select, stack, text, widget,
 } from 'haku-sdk/widgets'
-import { frameScene, pageCaption, pageInset, pageLayouts, palette, pin } from './clock-date.ts'
+import { FIGURE_BOX, FIGURE_DROP, frameScene, pageCaption, pageInset, pageLayouts, palette, pin } from './clock-date.ts'
 import { complicationLines, places } from './complication-line.ts'
 
 // Year (HAK-273): the year in ISO weeks. 2x2 is a grid of rounded squares, 4x2 an uptime-style row of bars. Weeks gone
@@ -51,11 +51,11 @@ function bars(w: number, h: number, bare = false): WidgetNode {
 
 /** How far through the year today is, as a whole percentage. */
 function percent(size: number): WidgetNode {
-  const sign = size * 0.72, w = size * 2.3 + sign
-  return frameScene(scene([w, size * 0.75], [
-    sceneText([w - sign, size * 0.375], mul(div(clock.dayOfYear, clock.daysInYear), 100), size, 'ink', { weight: 300, anchor: 'end', digits: 0, numerals: 'proportional' }),
-    sceneText([w, size * 0.375], '%', size, 'ink', { weight: 300, anchor: 'end' }),
-  ], { equivalent: clock.dayOfYear }), w, size * 0.75)
+  const sign = size * 0.72, w = size * 2.3 + sign, h = Math.ceil(size * FIGURE_BOX) + 1, middle = h / 2 + size * FIGURE_DROP
+  return frameScene(scene([w, h], [
+    sceneText([w - sign, middle], mul(div(clock.dayOfYear, clock.daysInYear), 100), size, 'ink', { weight: 300, anchor: 'end', digits: 0, numerals: 'proportional' }),
+    sceneText([w, middle], '%', size, 'ink', { weight: 300, anchor: 'end' }),
+  ], { equivalent: clock.dayOfYear }), w, h)
 }
 
 const name = (field: typeof clock.weekday, size: number) => text(field, 'body', { size, weight: 550 })
