@@ -1,9 +1,11 @@
 ---
-title: Reverse proxy
-description: Give Haku an HTTPS address with Caddy, nginx or another proxy.
+title: Set up HTTPS
+description: Give Haku an HTTPS address with Caddy, nginx or another reverse proxy.
 ---
 
-Your proxy handles HTTPS and passes everything on to Haku at `127.0.0.1:3000`, WebSockets included. Use your own port if you [changed it](install.md#change-the-port), and a certificate your displays trust.
+We strongly recommend HTTPS. [Without it](install.md#use-https), passwords cross your network unencrypted.
+
+Your reverse proxy handles HTTPS and passes everything on to Haku at `127.0.0.1:3000`, WebSockets included. Use your own port if you [changed it](install.md#change-the-port), and a certificate your displays trust.
 
 Set `HAKU_ORIGIN` in `.env`, beside `compose.yaml`, to the address the proxy serves.
 

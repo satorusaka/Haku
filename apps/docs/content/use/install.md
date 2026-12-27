@@ -7,9 +7,22 @@ description: Run Haku on your own server with Docker Compose.
 
 Docker with Docker Compose 2.8 or newer, on amd64 or arm64.
 
-## Install
+## Use HTTPS
 
-On a server with a public address, such as a VPS, [set up HTTPS](reverse-proxy.md) before you start Haku.
+We strongly recommend [setting up HTTPS](reverse-proxy.md), and doing it before you start Haku. If you add it later, you sign in and pair your screens again.
+
+| | HTTPS | HTTP |
+| --- | --- | --- |
+| Passwords and sign-ins | Encrypted | Anyone on your network could read them |
+| A screen that restarts while the server is away | Shows its pages | Stays empty until the server is back |
+| [Single sign-on](single-sign-on.md) | Yes | No |
+| Where Haku answers | At your HTTPS address | Only on your home network |
+
+HTTP also works, for example to try Haku out. Skip the HTTPS setup and Haku uses it by itself. Choose a password you don't use elsewhere, and never forward Haku's port on your router.
+
+A server with a public address, such as a VPS, needs HTTPS.
+
+## Install
 
 1. Download `compose.yaml` from the [newest release](https://github.com/satorusaka/Haku/releases/latest) into an empty folder.
 
@@ -35,12 +48,6 @@ On a server with a public address, such as a VPS, [set up HTTPS](reverse-proxy.m
 The link works once, for ten minutes. If it has expired, choose **Print a new code** on the setup page and look in the logs again.
 
 Next, [set up Haku](first-setup.md) and [add your screens](add-a-display.md).
-
-## Set up HTTPS
-
-Haku starts over plain HTTP and answers only on your home network. Anyone on that network could read what you type, so choose a password you don't use elsewhere. Never forward Haku's port on your router.
-
-[HTTPS](reverse-proxy.md) encrypts the connection. It also lets displays show their pages after a restart while the server is away, and lets you use [single sign-on](single-sign-on.md). You can add it at any time.
 
 ## Change the port
 

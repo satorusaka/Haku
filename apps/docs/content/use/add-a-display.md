@@ -7,7 +7,7 @@ Any screen with a current browser works: a tablet, a Raspberry Pi with a monitor
 
 ## Pair it
 
-1. On the screen, open Haku's address with `/display` after it, such as `http://192.168.1.20:3000/display`. It shows a code.
+1. On the screen, open Haku's address with `/display` after it, such as `https://haku.example.com/display`, or `http://192.168.1.20:3000/display` without HTTPS. It shows a code.
 
    ![The code on a new screen](pictures/display-code-dark.webp)
 
@@ -27,7 +27,7 @@ The screen stays paired after a restart. The address is the same for every scree
 - **Start by itself:** set the address as the browser's home page.
 - **One app only:** use Guided Access on an iPad, or app pinning on Android.
 
-With [HTTPS](reverse-proxy.md), a screen that restarts shows its pages even when the server is away.
+Set up [HTTPS](reverse-proxy.md) if you can. Without it, a screen that restarts while the server is away stays empty until the server is back.
 
 An older tablet can be slow. Turn on **Low power** in [Display settings](display-settings.md#behaviour).
 
