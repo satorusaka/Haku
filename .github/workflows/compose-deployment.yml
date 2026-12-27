@@ -10,6 +10,7 @@ on:
       - 'compose.yaml'
       - 'apps/**'
       - '!apps/docs/**'
+      - '!apps/site/**'
       - 'deploy/**'
       - 'extensions/**'
       - 'packages/**'

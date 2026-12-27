@@ -13,7 +13,7 @@ COPY packages ./packages
 RUN npm ci
 # The Display reports this as its app version, so it has to be known when the client is built.
 ARG HAKU_BUILD_VERSION=dev
-RUN npm run build
+RUN npm run build --workspace=@haku/display --workspace=@haku/studio-web --workspace=@haku/extension-host
 
 FROM build AS dependencies
 RUN npm ci --omit=dev --workspace=@haku/server --workspace=@haku/contracts --workspace=@haku/extension-host

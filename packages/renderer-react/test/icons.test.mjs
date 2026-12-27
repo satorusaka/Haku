@@ -57,9 +57,9 @@ test('the closed drawings differ from the matching open drawings', () => {
   }
 })
 
-// Studio and the Display Runtime shell draw Hugeicons (ADR-037, amended 6 December 2026); widgets and the renderer don't.
+// Studio, the Display Runtime shell (ADR-037, amended 6 December 2026) and the site draw Hugeicons; widgets and the renderer don't.
 // The Material package is read only by the Node-side catalog reader in contracts (Studio's build, the generator, the server).
-test('Studio and the display shell own Hugeicons and the contracts catalog reader owns the Material source dependency', () => {
+test('Studio, the display shell and the site own Hugeicons and the contracts catalog reader owns the Material source dependency', () => {
   const root = fileURLToPath(new URL('../../../', import.meta.url))
   const materialPackage = '@iconify-json/material-symbols'
   let catalogImports = 0
@@ -71,7 +71,7 @@ test('Studio and the display shell own Hugeicons and the contracts catalog reade
       if (item.name.endsWith('.json') && item.name !== 'package.json') continue
       const source = readFileSync(resolve(root, path), 'utf8')
       assert.doesNotMatch(source, /['"]@phosphor-icons\//, path)
-      if (/['"]@hugeicons\//.test(source)) assert.ok(path.startsWith('apps/studio-web/') || path.startsWith('apps/display/'), path)
+      if (/['"]@hugeicons\//.test(source)) assert.ok(['apps/studio-web/', 'apps/display/', 'apps/site/'].some(app => path.startsWith(app)), path)
       if (!source.includes("'"+materialPackage) && !source.includes('"'+materialPackage)) continue
       if (path === 'packages/contracts/src/icon-catalog.node.ts') {
         catalogImports++
