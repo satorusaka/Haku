@@ -37,48 +37,8 @@ import {
 } from './haku'
 import { Studio } from './studio'
 import { Faq, Features } from './features'
+import { Footer, Icon, Mark, docs, repo } from './frame'
 import { Button, ButtonLink, Seg, Slider, Toggle } from './ui'
-
-const docs = 'https://docs.hakudisplay.dev',
-  repo = 'https://github.com/satorusaka/Haku'
-const Icon = ({ icon, size = 18 }: { icon: IconSvgElement; size?: number }) => <HugeiconsIcon icon={icon} size={size} strokeWidth={1.6} />
-
-export function Mark({ size = 28 }: { size?: number }) {
-  return <img src="/favicon.svg" width={size} height={size} alt="" />
-}
-export function Nav() {
-  const [scrolled, setScrolled] = useState(false)
-  useEffect(() => {
-    const look = () => setScrolled(scrollY > 12)
-    look()
-    addEventListener('scroll', look, { passive: true })
-    return () => removeEventListener('scroll', look)
-  }, [])
-  return (
-    <nav className="nav" data-scrolled={scrolled || undefined} aria-label="Main">
-      <div className="w">
-        <a className="brand" href="#top">
-          <Mark />
-          Haku
-        </a>
-        <span className="links">
-          <a href="#pick">Widgets</a>
-          <a href="#pick">Extensions</a>
-          <a href={repo + '/blob/main/CHANGELOG.md'}>Changelog</a>
-          <a href={docs}>Docs</a>
-        </span>
-        <span className="right">
-          <a className="gh" href={repo} aria-label="Haku on GitHub">
-            <Icon icon={Github01Icon} size={20} />
-          </a>
-          <ButtonLink variant="jade" href="#install">
-            Install Haku
-          </ButtonLink>
-        </span>
-      </div>
-    </nav>
-  )
-}
 
 export function Copy({ text, label = 'Copy', onCopy }: { text: string; label?: string; onCopy?: () => void }) {
   const [done, setDone] = useState(false)
@@ -1115,22 +1075,7 @@ export function Rest(_: { look: Look }) {
       <Build />
       <Faq />
       <Credits />
-      <footer className="ruled">
-        <div className="w">
-          <a className="brand" href="#top">
-            <Mark />
-            Haku
-          </a>
-          <span className="links">
-            <a href="#pick">Widgets</a>
-            <a href="#pick">Extensions</a>
-            <a href={repo + '/blob/main/CHANGELOG.md'}>Changelog</a>
-            <a href={docs}>Docs</a>
-            <a href={repo}>GitHub</a>
-          </span>
-          <p>MIT license</p>
-        </div>
-      </footer>
+      <Footer />
     </main>
   )
 }

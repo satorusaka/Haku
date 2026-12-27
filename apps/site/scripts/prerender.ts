@@ -1,19 +1,25 @@
-// Puts the page's HTML into the built index.html, then drops the build that made it.
+// Puts each page's HTML into its built file and writes the changelog's feed, then drops the build that made them.
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
-const site = new URL('../', import.meta.url),
-  page = new URL('dist/index.html', site),
-  build = new URL('dist-prerender/', site)
-const { html } = (await import(pathToFileURL(new URL('prerender.js', build).pathname).href)) as { html: () => string }
-const empty = '<div id="app"></div>',
-  before = readFileSync(page, 'utf8'),
-  body = html()
-if (!before.includes(empty)) throw new Error('dist/index.html has no empty #app to fill')
-if (!body.includes('<h1')) throw new Error('The prerendered page has no heading')
-writeFileSync(
-  page,
-  before.replace(empty, () => `<div id="app">${body}</div>`),
-)
+const dist = new URL('../dist/', import.meta.url),
+  build = new URL('../dist-prerender/', import.meta.url)
+const { pages, feed } = (await import(pathToFileURL(new URL('prerender.js', build).pathname).href)) as {
+  pages: Record<string, () => string>
+  feed: () => string
+}
+const empty = '<div id="app"></div>'
+for (const [name, html] of Object.entries(pages)) {
+  const file = new URL(`${name}.html`, dist),
+    before = readFileSync(file, 'utf8'),
+    body = html()
+  if (!before.includes(empty)) throw new Error(`dist/${name}.html has no empty #app to fill`)
+  if (!body.includes('<h1')) throw new Error(`The prerendered ${name} page has no heading`)
+  writeFileSync(
+    file,
+    before.replace(empty, () => `<div id="app">${body}</div>`),
+  )
+  console.log(`Prerendered ${name}: ${(body.length / 1024).toFixed(0)} KB of HTML`)
+}
+writeFileSync(new URL('changelog.xml', dist), feed())
 rmSync(build, { recursive: true })
-console.log(`Prerendered ${(body.length / 1024).toFixed(0)} KB of HTML`)
