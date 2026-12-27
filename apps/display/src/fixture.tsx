@@ -34,7 +34,7 @@ createRoot(document.getElementById('app')!).render(params.has('calibration')
   ? <PairingLayout view={pairingView} appearance={params.has('light') ? 'light' : 'dark'} host="haku.home" now={fixedNow}
     reason={params.has('ended') ? 'ended' : params.has('retired') ? 'retired' : undefined} />
   : params.has('covers')
-  ? <CoversFixture light={params.has('light')} resting={params.has('resting')} critical={params.has('critical')} motion={params.has('reduced') ? 'reduced' : 'full'} />
+  ? <CoversFixture light={params.has('light')} resting={params.has('resting')} critical={params.has('critical')} notice={params.has('notice')} motion={params.has('reduced') ? 'reduced' : 'full'} />
   : params.has('shaderThumbs') ? <ShaderThumbs appearance={params.has('light') ? 'light' : 'dark'} />
   : params.has('backgrounds')
   ? <BackgroundsFixture appearance={params.has('light') ? 'light' : 'dark'} surface={params.has('glass') ? 'glass' : 'solid'} lowPower={params.has('lowPower')} />
