@@ -6,6 +6,7 @@ import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, v1FollowsHou
 import { alignListUnits, combineList, calendarRangeCapability, chosenPhotos, findPreset, presetManifest, civilDateOf, isListInput, listAvailability, listReport, widgetFootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, widgetGridScale, widgetPageSize, type ComplicationManifest, type WidgetManifest, type WidgetPackage, type WidgetPreset, type WidgetRegistry } from "@haku/contracts/widgets"
 import { useSelectionPhoto } from "@/features/backgrounds/photo-data"
 import { DisplayGrid, displayFirstWeekday, useDisplayStyle, usePagePhoto } from "@haku/renderer-react"
+import { assetSource } from "@haku/browser/sample-pictures"
 import { CannotShowTile, Widget, widgetBackground, type WidgetEnvironment } from "@haku/renderer-react/widgets"
 import { useHousehold, useHouseholdDefaults, useHouseholdFormats } from "@/api/queries"
 import type { DraftWidget, EditorPage, ParkedPosition, Point } from "./model"
@@ -493,7 +494,7 @@ export function HouseholdTile({ manifest, settings, cols, rows, profile, resourc
   const complications = slots && Object.keys(slots).length
     ? slotTexts(slots, { now: env.now!, locale, timeZone, hourCycle: env.hourCycle! }) : undefined
   return <Widget manifest={manifest} footprint={footprintKey(cols, rows)} resources={resources} settings={settings} env={env}
-    photo={photo} backgroundPhoto={pagePhoto} registry={registry} resolveAsset={serverAsset} {...(complications ? { complications } : {})} />
+    photo={photo} backgroundPhoto={pagePhoto} registry={registry} resolveAsset={moment ? assetSource : serverAsset} {...(complications ? { complications } : {})} />
 }
 
 /** The tile of a published widget that can't be drawn, as the display shows it. */

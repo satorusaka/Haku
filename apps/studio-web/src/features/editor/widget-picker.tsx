@@ -3,6 +3,7 @@ import { flushSync } from "react-dom"
 import { SearchField } from "@/components/haku/search-field"
 import { hakuCapabilities, referenceProfile, type V1WidgetIntegration } from "@haku/contracts"
 import { DisplaySurface } from "@haku/renderer-react"
+import { assetSource } from "@haku/browser/sample-pictures"
 import { StillWidgets, WidgetPreview as PackagePreview } from "@haku/renderer-react/widgets"
 import { BulbIcon, Cancel01Icon, CheckListIcon, Clock01Icon, SlidersHorizontalIcon, DashboardSquare01Icon, GridViewIcon, MusicNote01Icon, ServerStack01Icon, SnowflakeIcon, SunCloud01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
@@ -110,7 +111,7 @@ export function WidgetThumbnail({ entry, scale = 0.75, footprint }: { entry: Cat
   const near = useNearView(box)
   return <div ref={box} style={{ width: env.width * drawn, height: env.height * drawn, textAlign: "start" }}>
     {!near ? <div className="size-full rounded-[18px] bg-haku-divider-subtle" /> : <div inert className="[&>[data-haku-display-theme]]:size-full" style={{ width: env.width, height: env.height, transform: `scale(${drawn})`, transformOrigin: "top left" }}>
-      <StillWidgets still><DisplaySurface><PackagePreview manifest={entry.manifest} footprint={footprintKey(size.cols, size.rows)} registry={registry} env={{ ...env, theme: "dark" }} /></DisplaySurface></StillWidgets>
+      <StillWidgets still><DisplaySurface><PackagePreview manifest={entry.manifest} footprint={footprintKey(size.cols, size.rows)} registry={registry} resolveAsset={assetSource} env={{ ...env, theme: "dark" }} /></DisplaySurface></StillWidgets>
     </div>}
   </div>
 }

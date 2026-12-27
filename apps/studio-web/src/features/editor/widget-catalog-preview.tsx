@@ -1,4 +1,4 @@
-import { assetSource } from "@haku/browser/widget-lab"
+import { assetSource } from "@haku/browser/sample-pictures"
 import { widgetFootprintCorners, type WidgetManifest, type WidgetRegistry } from "@haku/contracts/widgets"
 import { WidgetPreview } from "@haku/renderer-react/widgets"
 

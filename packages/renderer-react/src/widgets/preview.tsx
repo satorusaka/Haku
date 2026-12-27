@@ -22,6 +22,6 @@ export type WidgetPreviewProps = {
 export function WidgetPreview({ manifest, footprint, registry = standardRegistry, env, resolveAsset, settings }: WidgetPreviewProps) {
   const data = previewData(manifest, footprint, registry)
   return <WidgetPage manifest={manifest} footprint={footprint} registry={registry} settings={{ ...data.settings, ...settings }}
-    photo={samplePhoto} resources={previewResources(manifest, data, registry)} {...(resolveAsset ? { resolveAsset } : {})}
+    photo={{ ...samplePhoto, src: resolveAsset?.('demo.photo') ?? samplePhoto.src }} resources={previewResources(manifest, data, registry)} {...(resolveAsset ? { resolveAsset } : {})}
     env={{ ...env, now: data.now, timeZone: data.timeZone, sceneNow: undefined, active: false }} />
 }

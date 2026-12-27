@@ -17,8 +17,8 @@ for (const { page, name, problems } of examples) for (const problem of problems)
 const index = await readFile(pictures + 'examples.json', 'utf8').then(JSON.parse, () => ({}))
 const old = examples.filter(({ name, digest }) => only.length ? only.includes(name) : index[name]?.digest !== digest)
 
-const [{ js, css }, icons, photo] = await Promise.all([
-  buildPage(fileURLToPath(new URL('picture.tsx', import.meta.url))), buildIconDrawings(), readFile(new URL('photo.webp', import.meta.url)),
+const [{ js, css }, icons] = await Promise.all([
+  buildPage(fileURLToPath(new URL('picture.tsx', import.meta.url))), buildIconDrawings(),
 ])
 const browser = await chromium.launch(process.env.HAKU_FIT_BROWSER ? { executablePath: process.env.HAKU_FIT_BROWSER } : {})
 try {
@@ -33,7 +33,7 @@ try {
   for (const { name, sizes, manifest, digest } of old) {
     let size
     for (const theme of ['light', 'dark']) {
-      await page.evaluate(input => window.drawExample(input), { manifest, registry, sizes, theme, picture: `data:image/webp;base64,${photo.toString('base64')}` })
+      await page.evaluate(input => window.drawExample(input), { manifest, registry, sizes, theme })
       await page.evaluate(() => document.fonts.ready)
       await page.waitForTimeout(600)
       const shot = await page.locator('#picture').screenshot({ omitBackground: true })

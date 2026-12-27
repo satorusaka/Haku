@@ -1,4 +1,4 @@
-import { assetSource } from '@haku/browser/widget-lab'
+import { assetSource } from '@haku/browser/sample-pictures'
 import { Field, FieldLabel } from "@/components/ui/field"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { connect, fixtureEnvironment, documentClock, slotContent, type Artifact, type Connection, type LabReactions as LabReactionsState, type PublishedSlot, type Resource } from "@haku/browser/widget-lab"
