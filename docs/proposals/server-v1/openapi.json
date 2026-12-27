@@ -8775,7 +8775,7 @@
     "/api/v1/runtime/pictures/{resourceId}": {
       "get": {
         "operationId": "getRuntimePicture",
-        "summary": "Download a picture named by a report of a resource the display's active revision binds",
+        "summary": "Download a picture named by a report of a resource the display's active revision binds or a cover presents",
         "tags": [
           "runtime"
         ],
@@ -9471,7 +9471,7 @@
     "/api/v1/runtime/resource-history/{resourceId}": {
       "get": {
         "operationId": "getRuntimeResourceHistory",
-        "summary": "Read the bounded history of a resource the display's active revision binds",
+        "summary": "Read the bounded history of a resource the display's active revision binds or a cover presents",
         "tags": [
           "runtime"
         ],
@@ -9593,7 +9593,7 @@
     "/api/v1/runtime/resource-report/{resourceId}": {
       "get": {
         "operationId": "getRuntimeResourceReport",
-        "summary": "Read the report a widget's settings call for, of a resource the display's active revision binds",
+        "summary": "Read the report a widget's settings call for, of a resource the display's active revision binds or a cover presents",
         "tags": [
           "runtime"
         ],
@@ -9693,7 +9693,7 @@
     "/api/v1/runtime/calendar-range/{resourceIds}": {
       "get": {
         "operationId": "getRuntimeCalendarRange",
-        "summary": "Read the events of calendar resources the display's active revision binds for a range of days",
+        "summary": "Read the events of calendar resources the display's active revision binds or a cover presents, for a range of days",
         "tags": [
           "runtime"
         ],
