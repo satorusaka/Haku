@@ -65,9 +65,9 @@ export const v1WidgetVersionSchema = z.strictObject({
 export type V1WidgetVersion = z.infer<typeof v1WidgetVersionSchema>
 /**
  * The capabilities installed extensions define (ADR-031), for Studio to draw and check their widgets as displays do:
- * with these beside the standard registry. 8 capabilities for each of up to 32 extensions.
+ * with these beside the standard registry. As many as the installed extensions define.
  */
-export const v1CapabilityListSchema = z.object({ items: z.array(v2CapabilityDefinitionSchema).max(256) })
+export const v1CapabilityListSchema = z.object({ items: z.array(v2CapabilityDefinitionSchema) })
 export type V1CapabilityList = z.infer<typeof v1CapabilityListSchema>
 /** Smart rotate signals (ADR-026): something started playing, or a calendar event is starting. */
 export const v1SmartRotateSignals = ['mediaPlaying', 'calendarEvent'] as const
@@ -155,8 +155,12 @@ export const v1RuntimeSnapshotSchema = z.strictObject({
   navigation: navigation.nullable(),
   /** Events showing as covers now, newest first. Absent when there are none. */
   events: z.array(v1DisplayEventSchema).max(8).optional(),
-  /** The extension capabilities the widgets use (ADR-031), so controls can build their arguments. Absent when there are none. */
-  capabilities: z.array(v2CapabilityDefinitionSchema).max(32).optional(),
+  /**
+   * The extension capabilities the widgets use (ADR-031), so controls can build their arguments. Absent when there are none.
+   * No count limit: publishing doesn't check one, so a display over it could never load its pages. The server keeps the
+   * whole snapshot within `v1SnapshotMaxBytes`.
+   */
+  capabilities: z.array(v2CapabilityDefinitionSchema).optional(),
   /** Drawings for the icons the configuration, widgets and reports use. Absent when there are none. */
   icons: v1IconDrawingsSchema.optional(),
 })
