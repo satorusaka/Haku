@@ -1,0 +1,50 @@
+name: Report a problem
+description: Something in Haku doesn't work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: Say what you expected too. Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it again
+      placeholder: |
+        1. Open a display in Studio
+        2. …
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where is it?
+      multiple: true
+      options:
+        - Studio
+        - A display
+        - An integration or extension
+        - Installing or updating
+        - haku-sdk
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Haku version
+      description: It is on the About page in Studio.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: iPad, Safari
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: From `docker compose logs haku`. Remove setup links, addresses and keys first.
+      render: text

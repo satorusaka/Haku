@@ -15,7 +15,7 @@ Home Assistant, Immich, Jellyfin, your calendars and more on any touchscreen wit
 
 [Documentation](https://docs.hakudisplay.dev) · [Install](#install) · [Integrations](#integrations) · [Changelog](CHANGELOG.md)
 
-<img src=".github/readme/kitchen.webp" alt="A tablet on a kitchen wall showing a clock, the weather, a calendar, lights and the music that is playing" width="100%">
+<img src=".github/readme/kitchen.webp" alt="A tablet on a kitchen wall showing a clock, the weather, a calendar, a shopping list, lights and the music that is playing" width="100%">
 
 </div>
 
@@ -37,7 +37,7 @@ Home Assistant, Immich, Jellyfin, your calendars and more on any touchscreen wit
 
 | Widgets | Full page |
 | --- | --- |
-| <img src="apps/docs/content/use/pictures/display-widgets-dark.webp" alt="A display with climate, media, weather, a lamp, a calendar and a chart"> | <img src="apps/docs/content/use/pictures/display-clock-dark.webp" alt="A clock on the whole screen, over a photo of mountains"> |
+| <img src="apps/docs/content/use/pictures/display-widgets-dark.webp" alt="A display with climate, an analog clock, blinds, a calendar, a temperature chart, a lamp and a to-do list"> | <img src="apps/docs/content/use/pictures/display-clock-dark.webp" alt="A clock on the whole screen, over a photo of Mount Fuji"> |
 
 ## Install
 

@@ -1,0 +1,16 @@
+name: Suggest an idea
+description: A new widget, integration or feature, or a better way to do something.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: What would you like to do?
+      description: Say what you want it for, and how you do it now.
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How could it work?
+      description: Sketches and pictures of other apps are welcome.
