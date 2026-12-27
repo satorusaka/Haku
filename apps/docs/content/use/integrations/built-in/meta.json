@@ -1,1 +1,1 @@
-{ "title": "Built in", "pages": ["../home-assistant", "../weather", "../calendar", "../immich", "../feeds", "../todoist"] }
+{ "title": "Built in", "pages": ["../home-assistant", "../weather", "../calendar", "../../to-do-lists", "../immich", "../feeds", "../todoist"] }
