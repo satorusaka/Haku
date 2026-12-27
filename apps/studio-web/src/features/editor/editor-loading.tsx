@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react"
-import { gridRect, pageProfile, type V1Configuration } from "@haku/contracts"
+import { defaultDisplaySettings, gridRect, pageProfile, withGutter, type V1Configuration } from "@haku/contracts"
 import { DisplayBezel } from "@/components/haku/display-bezel"
 import { ParentCrumb } from "@/components/haku/parent-crumb"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -17,10 +17,10 @@ import "./editor.css"
 import { WorkspaceDots } from "./workspace-dots"
 
 /** The page a display starts on and its screen, once the draft has loaded. */
-function screenOf(configuration: V1Configuration | undefined, appearance: "light" | "dark") {
+function screenOf(configuration: V1Configuration | undefined, appearance: "light" | "dark", gutter: number) {
   const orientation = configuration?.defaultOrientation
   const profile = orientation && configuration.profiles[orientation]
-  return profile ? { configuration, orientation, profile, appearance, pages: orderedPages(configuration) } : undefined
+  return profile ? { configuration, orientation, profile, appearance, gutter, pages: orderedPages(configuration) } : undefined
 }
 type LoadedScreen = NonNullable<ReturnType<typeof screenOf>>
 
@@ -29,12 +29,14 @@ type LoadedScreen = NonNullable<ReturnType<typeof screenOf>>
  * will be. The draft usually arrives before the widgets it uses, so the pages show in their real places, with each
  * widget as a plain tile. An error takes the placeholders' place.
  */
-export function EditorLoading({ displayId, name, configuration, appearance = "dark", error, frameOnly = false }: {
+export function EditorLoading({ displayId, name, configuration, appearance = "dark", gutter = defaultDisplaySettings.gutter, error, frameOnly = false }: {
   displayId: string
   name?: string
   configuration?: V1Configuration
   /** The display's own theme, once its settings have loaded. */
   appearance?: "light" | "dark"
+  /** Its Gutters setting, likewise. */
+  gutter?: number
   error?: ReactNode
   /** Leaves the placeholders out while the editor's code downloads: they fade in once, when it asks for the display. */
   frameOnly?: boolean
@@ -43,7 +45,7 @@ export function EditorLoading({ displayId, name, configuration, appearance = "da
   const { pagesLink, pagesLabel } = useEditorParent(displayId)
   const wide = useMediaQuery("(min-width: 1024px)")
   // The phone preview draws every display dark.
-  const screen = screenOf(configuration, wide ? appearance : "dark")
+  const screen = screenOf(configuration, wide ? appearance : "dark", gutter)
   const status = !error && <p role="status" className="sr-only">Loading editor…</p>
 
   if (!wide) return <StudioFrame section="displays" title={name ?? "Display"} tabTitle={editorTabTitle(name)} detail>
@@ -113,8 +115,8 @@ const screenTones = {
 }
 
 function ScreenPlaceholder({ page, screen }: { page: LoadedScreen["pages"][number]; screen: LoadedScreen }) {
-  const { configuration, orientation, profile } = screen
-  const grid = pageProfile(configuration, page, orientation) ?? profile
+  const { configuration, orientation, profile, gutter } = screen
+  const grid = withGutter(pageProfile(configuration, page, orientation) ?? profile, gutter)
   const tone = screenTones[screen.appearance]
   const tile = cn("absolute rounded-2xl", tone.tile)
   return <div className={cn("relative", tone.screen)} style={{ width: profile.widthCssPx, height: profile.heightCssPx }}>

@@ -30,7 +30,7 @@ import type { Screen } from "./screen"
  * The display's settings the editor shows: a summary of its look and how to open the settings sheet, where they save
  * right away rather than waiting for publishing.
  */
-export type DisplaySettingsEntry = { summary: string | null; open: () => void; background?: V1Background | null }
+export type DisplaySettingsEntry = { summary: string | null; open: () => void; background?: V1Background | null; gutter?: number }
 /** What the background picker needs from the display's settings to preview shaders in the key colour. */
 export type PreviewStyle = { keyColor: string; appearance: "light" | "dark"; surface: "solid" | "glass"; rendering: "fullColor" | "tinted" }
 const fallbackPreview: PreviewStyle = { keyColor: "#54d8f4", appearance: "dark", surface: "solid", rendering: "fullColor" }

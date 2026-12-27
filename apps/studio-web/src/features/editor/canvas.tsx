@@ -1,7 +1,7 @@
 import { widgetFootprintCovers } from "@haku/contracts/widgets"
 import { ReactFlow, useReactFlow, useViewportStore, useViewport, type Node, type NodeProps, type NodeChangeset, type OnNodeDrag, type Viewport } from "@xyflow/react"
 import { defaultDisplayStyle, DisplaySurface, PagePhotoContext, referenceCellPitch, useBackdropTone, squircleCornerBoost, supportsSquircleCorners, type DisplayStyle } from "@haku/renderer-react"
-import { gridPitch, gridRect, gridMetrics, pageProfile, type GridProfile, type Orientation, type V1Background, type V1Configuration } from "@haku/contracts"
+import { gridPitch, gridRect, gridMetrics, pageProfile, withGutter, type GridProfile, type Orientation, type V1Background, type V1Configuration } from "@haku/contracts"
 import { cloneElement, createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
 import type React from "react"
 import type { IconSvgElement } from "@hugeicons/react"
@@ -446,7 +446,7 @@ function DropFrame({ data }: NodeProps<DropNode>) {
 const nodeTypes = { page: PageFrame, widget: WidgetFrame, drop: DropFrame }
 
 export function EditorCanvas({ configuration, orientation, selected, focusPage, focusWidget, onSelect, onAddWidget, actions, pageMenu, widgetMenu, canvasMenu = [], toolbar,
-  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, catalog, readOnly = false, chrome = 0, displayStyle, displayBackground = null, onRenamePage, editName }: {
+  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, catalog, readOnly = false, chrome = 0, displayStyle, displayBackground = null, gutter, onRenamePage, editName }: {
   /** Renames a page from the name field above it; absent when read-only. */
   onRenamePage?: (id: string, name: string) => void
   /** A page whose name field should take focus; `token` changes for each request. */
@@ -456,6 +456,8 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
   /** Opens with whole pages in view instead of at 100%. */
   /** The display-wide background from the display's settings, behind pages without their own. */
   displayBackground?: V1Background | null
+  /** The display's Gutters setting, for drawing its pages. */
+  gutter: number
   configuration: V1Configuration
   orientation: Orientation
   selected: string | undefined
@@ -561,7 +563,10 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
   }, [chrome, flow])
 
   // Every page is the display's screen size; a page with its own zoom has its own grid on it (ADR-028).
-  const gridOf = (page: EditorPage) => pageProfile(configuration, page, orientation) ?? profile!
+  const gridOf = (page: EditorPage) => {
+    const own = pageProfile(configuration, page, orientation) ?? profile!
+    return page.fullPage ? own : withGutter(own, gutter)
+  }
   const styleFor = (page: EditorPage): DisplayStyle | undefined => displayStyle && profile
     ? { ...pageStyle(displayStyle, page), cellPitch: gridPitch(gridOf(page)) } : undefined
   if (profile) {

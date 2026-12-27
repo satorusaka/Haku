@@ -2,10 +2,10 @@ import { useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { RequestError } from "@haku/browser"
 import {
-  Alert02Icon, ColorPickerIcon, ContrastIcon, FullScreenIcon, Home01Icon, Layers01Icon, Leaf01Icon, Moon02Icon, Notification01Icon,
+  Alert02Icon, ColorPickerIcon, ContrastIcon, FullScreenIcon, GridIcon, Home01Icon, Layers01Icon, Leaf01Icon, Moon02Icon, Notification01Icon,
   PaintBoardIcon, SquareRoundCornerIcon, Sun03Icon,
 } from "@hugeicons/core-free-icons"
-import { suggestedReaction, type V1DisplaySettings } from "@haku/contracts"
+import { gutterSteps, suggestedReaction, type V1DisplaySettings } from "@haku/contracts"
 import { displayEventKindNames as eventKindNames, displayEventKinds } from "@haku/contracts/widgets"
 import { reactionHint, reactionOptions, type Reaction } from "@/features/editor/full-page/reactions"
 import { studioApi, type DisplaySettingsDocument } from "@/api/client"
@@ -155,6 +155,9 @@ function SettingsForm({ displayId, document, onDialog }: {
       <SettingsSelectRow icon={SquareRoundCornerIcon} label="Corners" value={settings.cornerScale}
         items={[0.5, 0.75, 1, 1.25, 1.5].map(value => ({ value, label: value === 1 ? "Standard" : `${value * 100}%` }))}
         onChange={cornerScale => change({ cornerScale })} />
+      <SettingsSelectRow icon={GridIcon} label="Gutters" value={settings.gutter}
+        items={gutterSteps.map(value => ({ value, label: value === 8 ? "Standard" : `${value} px` }))}
+        onChange={gutter => change({ gutter })} />
     </SettingsSection>
 
     <SettingsSection title="Background">

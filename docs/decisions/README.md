@@ -28,7 +28,7 @@
 | [ADR-025 · Server-wide resources and device control on by default](ADR-025-server-wide-resources.md) | Accepted on 28 November 2026. Implemented (HAK-103, HAK-104). |
 | [ADR-026 · Smart rotate replaces Owner-defined Context rules](ADR-026-smart-rotate.md) | Accepted on 28 November 2026. Implemented (HAK-105, HAK-101). |
 | [ADR-027 · Display appearance: theme, surface and rendering mode](ADR-027-display-appearance.md) | Accepted on 29 November 2026. Implemented. |
-| [ADR-028 · Display zoom changes the grid](ADR-028-display-zoom.md) | Accepted on 29 November 2026. Amended on 30 November 2026 with generated grids, and on 2 December 2026 with page zoom. Implemented. |
+| [ADR-028 · Display zoom changes the grid](ADR-028-display-zoom.md) | Accepted on 29 November 2026. Amended on 30 November 2026 with generated grids, on 2 December 2026 with page zoom, and on 27 December 2026 with gutters. Implemented. |
 | [ADR-029 · Display navigation: settings page and edge controls](ADR-029-display-navigation.md) | Accepted on 29 November 2026. Implemented. Amended on 6 December 2026 (Unpair confirmation). |
 | [ADR-030 · Display settings live on the server](ADR-030-display-settings.md) | Accepted on 29 November 2026. Implemented (HAK-125, HAK-127, HAK-128). |
 | [ADR-031 · Widget SDK and style system](ADR-031-widget-sdk-and-style-system.md) | Accepted on 29 November 2026. Style system and primitives amended by ADR-032; icon set by ADR-037. GitHub contribution graph reference widget on hold. |

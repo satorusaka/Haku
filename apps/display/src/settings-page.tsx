@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { v1ShaderPresets, type GridProfile, type V1Background, type V1DisplaySettings, type V1RuntimeSettings } from '@haku/contracts'
+import { gutterSteps, v1ShaderPresets, type GridProfile, type V1Background, type V1DisplaySettings, type V1RuntimeSettings } from '@haku/contracts'
 import { displayEventKindNames, displayEventKinds, type DisplayReaction } from '@haku/contracts/widgets'
 import { clockTime, householdFormats, keyRamp, shaderFallback } from '@haku/renderer-react'
 import {
-  ColorPickerIcon, ComputerIcon, ContrastIcon, FullScreenIcon, Home01Icon, Image02Icon, InformationCircleIcon, Layers01Icon, Leaf01Icon,
+  ColorPickerIcon, ComputerIcon, ContrastIcon, FullScreenIcon, GridIcon, Home01Icon, Image02Icon, InformationCircleIcon, Layers01Icon, Leaf01Icon,
   LockPasswordIcon, Moon02Icon, PaintBoardIcon, PaintBrush01Icon, RefreshIcon, ServerStack01Icon, Shield01Icon,
   SlidersHorizontalIcon, SparklesIcon, SquareRoundCornerIcon, Sun03Icon, Tablet01Icon, Tag01Icon, Unlink03Icon, Wifi01Icon,
 } from '@hugeicons/core-free-icons'
@@ -167,6 +167,10 @@ function SettingsList({ settings, runtime, save, saving, error, displayName, rev
         <Row icon={SquareRoundCornerIcon} label="Corners" wraps>
           <Pick label="Corners" value={settings.cornerScale} onChange={cornerScale => save({ cornerScale })}
             options={[0.5, 0.75, 1, 1.25, 1.5].map(value => ({ value, label: value === 1 ? 'Standard' : `${value * 100}%` }))} />
+        </Row>
+        <Row icon={GridIcon} label="Gutters" wraps>
+          <Pick label="Gutters" value={settings.gutter} onChange={gutter => save({ gutter })}
+            options={gutterSteps.map(value => ({ value, label: value === 8 ? 'Standard' : `${value} px` }))} />
         </Row>
       </Section>
 

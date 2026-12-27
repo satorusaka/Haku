@@ -12,7 +12,7 @@ All settings are stored on the server for each display, and a replacement browse
 
 | Group | Settings |
 | --- | --- |
-| Appearance | Appearance, surface and rendering mode ([ADR-027](ADR-027-display-appearance.md)); key colour; corners; the display-wide background; zoom, shown read-only ([ADR-028](ADR-028-display-zoom.md)) |
+| Appearance | Appearance, surface and rendering mode ([ADR-027](ADR-027-display-appearance.md)); key colour; corners; gutters ([ADR-028](ADR-028-display-zoom.md#gutters)); the display-wide background; zoom, shown read-only ([ADR-028](ADR-028-display-zoom.md)) |
 | Screen | Brightness; night dimming (dim to a set level between sunset and sunrise); calibration. (Orientation was removed on 19 December 2026: a display always shows the layout matching its screen's shape.) |
 | Behaviour | Idle return; Smart rotate ([ADR-026](ADR-026-smart-rotate.md)); Low power |
 | Security | Whether the household's settings PIN is on (set in Studio's Settings, [ADR-029](ADR-029-display-navigation.md)) |

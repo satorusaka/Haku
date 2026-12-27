@@ -4,7 +4,7 @@ import { ParentCrumb } from "@/components/haku/parent-crumb"
 import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { Fragment, useEffect, useState, type KeyboardEvent, type FormEvent, type ReactNode } from "react"
 import { ReactFlowProvider } from "@xyflow/react"
-import { pageProfile, refitParking, withoutWorkBoard, type LeftOut, type Orientation, type V1Configuration } from "@haku/contracts"
+import { defaultDisplaySettings, pageProfile, refitParking, withGutter, withoutWorkBoard, type LeftOut, type Orientation, type V1Configuration } from "@haku/contracts"
 import { useStore } from "zustand"
 import { loadIconCatalog } from "./settings/icon-catalog"
 import { Add01Icon, ArrowLeft02Icon, ArrowMoveUpRightIcon, ArrowRight01Icon, ArrowRight02Icon, ClipboardPasteIcon, Copy01Icon, Copy02Icon, DashboardSquareRemoveIcon, DashboardSquareAddIcon, Delete02Icon, Home01Icon, Layers01Icon, MagicWand01Icon, PencilEdit02Icon, Redo02Icon, Settings02Icon, Undo02Icon } from "@hugeicons/core-free-icons"
@@ -110,6 +110,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   // Where Add widget and Paste put widgets: the selected page, unless it's a Full Page or cover page (undefined: a new page).
   const widgetTarget = widgetPageFor(configuration, selected?.id)
   const profile = configuration.profiles[orientation]
+  const gutter = displaySettings?.gutter ?? defaultDisplaySettings.gutter
+  const pickedGrid = picked && pageProfile(configuration, picked.page, orientation)
   // A Full Page (or cover) page and its one widget share an inspector, whichever of the two is picked.
   const fullPageOf = !readOnly && selected?.fullPage && (!picked || picked.widget.id === selected.fullPage.instanceId)
     ? (() => { const widget = selected.widgets.find(item => item.id === selected.fullPage!.instanceId); return widget ? { page: selected, widget } : undefined })()
@@ -488,7 +490,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     {!narrowShell && controls && <div className="flex flex-wrap items-center gap-2">{controls}</div>}
     <div className="empty:hidden grid gap-2">{notices}</div>
     <PhonePreview pages={pages} selectedId={selected?.id ?? configuration.homePageId ?? undefined} onSelect={selectPage}
-      orientation={orientation} profile={profile} catalog={catalog} resources={resources} editorLink={editorLink} />
+      orientation={orientation} profile={profile} gutter={gutter} catalog={catalog} resources={resources} editorLink={editorLink} />
   </div>
   if (!wide && narrowShell) return narrowShell(narrowContent)
 
@@ -521,7 +523,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
             onAddWidget={!readOnly && catalog.size && !full ? id => { selectPage(id); setPicker(true) } : undefined}
             selectedWidgets={widgetIds} onSelectWidgets={setWidgetIds} onMoveWidgets={move} parking={draft.parking} resources={resources} catalog={catalog} readOnly={readOnly}
             onRenamePage={viewConfiguration ? undefined : renamePage} editName={editName}
-            chrome={chrome} displayStyle={displayStyle} displayBackground={displaySettings?.background ?? null}
+            chrome={chrome} displayStyle={displayStyle} displayBackground={displaySettings?.background ?? null} gutter={gutter}
             toolbar={<Toolbar aria-label="Canvas tools" className="editor-canvas-tools absolute z-10 bottom-[22px] left-1/2 h-12 -translate-x-1/2 items-center gap-1.5 border-haku-divider bg-haku-raised px-1.5 shadow-md">
               {!readOnly && <ToolbarGroup>
                 {catalog.size > 0 && <ToolbarButton disabled={full || !pages.length} onClick={() => setPicker(true)}
@@ -567,7 +569,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
           : picked ? <WidgetInspector key={picked.widget.id}
             selectedCount={widgetIds.length}
             widget={picked.widget} page={picked.page}
-            profile={pageProfile(configuration, picked.page, orientation)}
+            profile={pickedGrid && withGutter(pickedGrid, gutter)}
             placement={findPlacement(picked.page, orientation, picked.widget.id)} resources={resources} entry={catalog.get(picked.widget.definitionId)}
             parked={parkedFootprint(draft.parking, orientation, picked.widget.id, footprintsFor(catalog.get(picked.widget.definitionId)))}
             parkedAt={findPlacement(picked.page, orientation, picked.widget.id) ? undefined
