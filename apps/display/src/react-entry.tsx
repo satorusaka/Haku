@@ -1,6 +1,6 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
-import { DisplayBackground, DisplayGrid, DisplaySurface, WidgetBackgroundLayer, defaultDisplayStyle, displayFirstWeekday, householdFormats, referenceCellPitch, coverSize } from '@haku/renderer-react'
+import { DisplayBackground, DisplayGrid, DisplaySurface, HakuIcon, WidgetBackgroundLayer, defaultDisplayStyle, displayFirstWeekday, householdFormats, referenceCellPitch, coverSize } from '@haku/renderer-react'
 import { complicationPackagesOf, packagesOf, registryOf, undrawnName, widgetResources, type SlotFill } from '@haku/browser/widget-runtime'
 import type { WidgetIntent } from '@haku/renderer-react/widgets'
 import { displayV1 } from '@haku/browser/v1'
@@ -220,7 +220,16 @@ function ReactDisplay({ displayId, onUnpaired }: {
     await clearPhotos()
     location.reload()
   }, [store])
-  const calibrate = useCallback(() => setCalibrating(true), [])
+  // The screen size notice opens Calibrate. With a settings PIN it goes to Settings first, which opens Calibrate once
+  // the PIN is right (HAK-754).
+  const [calibrateWanted, setCalibrateWanted] = useState(false)
+  const calibrate = useCallback(() => { setCalibrateWanted(false); setCalibrating(true) }, [])
+  useEffect(() => { if (!onSettings) setCalibrateWanted(false) }, [onSettings])
+  const calibrateFromNotice = () => {
+    if (!runtime?.pin) { calibrate(); return }
+    setCalibrateWanted(true)
+    setOnSettings(true)
+  }
 
   // Full-screen states (Haku Flows R6, R7, R16, R17, R19, F8–F10): eyebrow, title, one sentence, and a quiet footnote.
   const address = location.host
@@ -278,6 +287,8 @@ function ReactDisplay({ displayId, onUnpaired }: {
     : state.ruleActive && rotationShown && !onSettings ? rotationLabel(state.rotationSignal)
     : (page && !state.ready) || banners ? state.status
     : mismatch && profile && !onSettings ? `Screen size changed ${bounds.width} × ${bounds.height} vs ${profile.widthCssPx} × ${profile.heightCssPx}` : ''
+  const noticeKind = idle !== undefined ? 'idle' : state.ruleActive && rotationShown && !onSettings ? 'rotation'
+    : mismatch && !(page && !state.ready) && !banners ? 'mismatch' : 'connection'
   const frames = new Map(state.snapshot?.widgets.map(widget => [widget.instanceId, widget]))
   // Each placed widget's package, checked against the registry once per published revision (HAK-323).
   const registry = useMemo(() => state.snapshot ? registryOf(state.snapshot) : undefined, [state.snapshot?.revisionId])
@@ -348,13 +359,15 @@ function ReactDisplay({ displayId, onUnpaired }: {
     document.documentElement.dataset.hdUi = style.appearance
     document.documentElement.style.setProperty('--hd-ui-key', style.keyColor)
   }, [style.appearance, style.keyColor])
+  // Backgrounds fill the whole screen, also when it isn't the calibrated size (HAK-753); only the grid keeps to its
+  // profile. Their images are still asked for at the profile's size, the one saved for offline use.
   // Pages on the display default background share one layer behind the pager, so it stays put while their content
   // slides; a page with its own background carries it along.
   const fixedBackground = Boolean(settings.background && profile)
   // A page's own image or shader background (not a solid colour) is drawn behind the pager instead, where it stays in
   // place and fades in as its page comes in rather than sliding in from the side.
   const paneStyle = (shown: typeof page) => ({ ...displayStyle(settings, night, shown, reducedMotion), cellPitch: referenceCellPitch, night: dimmed })
-  /** A page's own background, or its Full Page widget's, for the stack behind the pager, the size, crop, focus and dim its grid would draw it at. */
+  /** A page's own background, or its Full Page widget's, for the stack behind the pager, over the whole screen. */
   function viewBackground(view: string, current: boolean) {
     // Settings sits on a see-through scrim over the display's background, fading in as the page comes in.
     if (view === settingsView) return <DisplaySurface style={paneStyle(undefined)}><div className="react-display-settings-scrim" /></DisplaySurface>
@@ -364,12 +377,10 @@ function ReactDisplay({ displayId, onUnpaired }: {
     if (!own && !blends(shown.background)) return null
     const shownProfile = profileFor(shown)
     return <DisplaySurface style={paneStyle(shown)}>
-      <Viewport profile={shownProfile} bounds={bounds} mismatch={false}>
-        <div style={{ position: 'relative', overflow: 'hidden', width: shownProfile.widthCssPx, height: shownProfile.heightCssPx, background: 'var(--hd-canvas)' }}>
-          {own ? <HeldWidgetBackground motion={paging.motion} background={own} paused={!current} /> : <HeldBackground motion={paging.motion} background={shown.background} screenCssPx={{ width: shownProfile.widthCssPx, height: shownProfile.heightCssPx }}
-            imageUrl={displayV1.imageUrl} photo={photoFor(shown.id)} paused={!current} />}
-        </div>
-      </Viewport>
+      <div style={{ position: 'absolute', inset: 0, background: 'var(--hd-canvas)' }}>
+        {own ? <HeldWidgetBackground motion={paging.motion} background={own} paused={!current} /> : <HeldBackground motion={paging.motion} background={shown.background} screenCssPx={{ width: shownProfile.widthCssPx, height: shownProfile.heightCssPx }}
+          imageUrl={displayV1.imageUrl} photo={photoFor(shown.id)} paused={!current} />}
+      </div>
     </DisplaySurface>
   }
   /**
@@ -379,14 +390,14 @@ function ReactDisplay({ displayId, onUnpaired }: {
    */
   function viewContent(view: string, current: boolean) {
     const shown = config?.pages.find(item => item.id === view)
-    return <DisplaySurface style={paneStyle(shown)}>{viewBody(view, shown, current)}</DisplaySurface>
+    return <DisplaySurface style={paneStyle(shown)}>{viewBody(view, shown)}</DisplaySurface>
   }
-  function viewBody(view: string, shown: typeof page, animated: boolean) {
+  function viewBody(view: string, shown: typeof page) {
     if (view === settingsView) return <Suspense fallback={<section className="react-display-settings-page" aria-label="Display settings" />}><SettingsPage settings={settings} runtime={runtime} save={save} saving={saving} error={settingsError}
           displayName={state.displayName ?? 'Haku display'}
           revision={state.snapshot ? state.snapshot.revisionId.slice(0, 7) : null} live={state.mode === 'live'} active={onSettings} server={location.host} appearance={style.appearance}
           bounds={bounds} profile={profile}
-          banners={banners} onBanners={setBanners} onCalibrate={calibrate} onUnpair={unpair} /></Suspense>
+          banners={banners} onBanners={setBanners} onCalibrate={calibrate} calibrateWanted={calibrateWanted} onUnpair={unpair} /></Suspense>
     const shownLayout = shown?.layouts[orientation]
     if (!shown || !shownLayout) return null
     // Only a solid-colour page background is drawn in the pane, sliding with it. Everything else is behind the pages:
@@ -394,38 +405,37 @@ function ReactDisplay({ displayId, onUnpaired }: {
     // both, so a page without a background of its own never slides a canvas over a wallpaper fading in.
     // So is what a Full Page widget asks for, which replaces them all.
     const own = ownBackground(shown)
-    const behind = !!own || !(shown.background && !blends(shown.background))
-    return <Viewport profile={profile!} bounds={bounds} mismatch={mismatch}>
-          <DisplayGrid page={shown} layout={shownLayout} profile={profileFor(shown)} background={behind ? null : pageBackground(settings, shown)} backdrop={pageBackground(settings, shown)}
-            widgetBackground={own} transparent={behind} imageUrl={displayV1.imageUrl} photo={pagePhoto(shown)} backgroundPaused={!animated} renderWidget={(widget, rows, cols) => {
-            const live = frames.get(widget.id)
-            const data = live && !state.ready ? {
-              ...live, availableActions: [],
-              inputs: Object.fromEntries(Object.entries(live.inputs).map(([key, input]) =>
-                [key, input.availability === 'ready' ? { ...input, availability: 'stale' as const } : input])),
-            } : live
-            const manifest = versions.get(widget.definitionId)
-            // Commands go through the server, which checks each action and its arguments against the capability.
-            if (manifest && registry) {
-              return <DisplayTile widget={widget} manifest={manifest} photo={photoFor(widget.id)} nextPhoto={nextPhotoFor(widget.id)} registry={registry} profile={profileFor(shown)}
-                cols={cols} rows={rows} state={data} host={host} ambient={resting && shown.id === page?.id} live={state.ready}
-                slots={slotsFor(widget)} onIntent={state.ready ? intentFor(widget.id) : undefined} openCover={openCoverFor} />
-            }
-            return <UndrawnTile name={undrawnName(state.snapshot!.definitions, widget)} profile={profileFor(shown)} cols={cols} rows={rows} host={host} />
-          }} />
-        </Viewport>
+    const solid = !own && shown.background?.type === 'solid' ? shown.background : null
+    return <>
+      {solid && <DisplayBackground background={solid} screenCssPx={bounds} />}
+      <Viewport profile={profile!} bounds={bounds} mismatch={mismatch}>
+        <DisplayGrid page={shown} layout={shownLayout} profile={profileFor(shown)} background={null} backdrop={pageBackground(settings, shown)}
+          widgetBackground={own} transparent imageUrl={displayV1.imageUrl} photo={pagePhoto(shown)} renderWidget={(widget, rows, cols) => {
+          const live = frames.get(widget.id)
+          const data = live && !state.ready ? {
+            ...live, availableActions: [],
+            inputs: Object.fromEntries(Object.entries(live.inputs).map(([key, input]) =>
+              [key, input.availability === 'ready' ? { ...input, availability: 'stale' as const } : input])),
+          } : live
+          const manifest = versions.get(widget.definitionId)
+          // Commands go through the server, which checks each action and its arguments against the capability.
+          if (manifest && registry) {
+            return <DisplayTile widget={widget} manifest={manifest} photo={photoFor(widget.id)} nextPhoto={nextPhotoFor(widget.id)} registry={registry} profile={profileFor(shown)}
+              cols={cols} rows={rows} state={data} host={host} ambient={resting && shown.id === page?.id} live={state.ready}
+              slots={slotsFor(widget)} onIntent={state.ready ? intentFor(widget.id) : undefined} openCover={openCoverFor} />
+          }
+          return <UndrawnTile name={undrawnName(state.snapshot!.definitions, widget)} profile={profileFor(shown)} cols={cols} rows={rows} host={host} />
+        }} />
+      </Viewport>
+    </>
   }
   return <DisplaySurface style={style}>
     <main className="react-display" data-dimmed={dimmed || undefined} data-resting={resting || undefined}
       style={{ '--hd-zoom': (profile?.zoom ?? 100) / 100, ...(brightness < 100 ? { filter: `brightness(${brightness / 100})` } : {}) } as CSSProperties}
       {...paging.handlers}>
       {live && fixedBackground && <div className="react-display-fixed-background" aria-hidden>
-        <Viewport profile={profile!} bounds={bounds} mismatch={false}>
-          <div style={{ position: 'relative', width: profile!.widthCssPx, height: profile!.heightCssPx }}>
-            <HeldBackground motion={paging.motion} background={settings.background} screenCssPx={{ width: profile!.widthCssPx, height: profile!.heightCssPx }} imageUrl={displayV1.imageUrl} photo={photoFor('')}
-              paused={!onSettings && !!ownBackground(page)} />
-          </div>
-        </Viewport>
+        <HeldBackground motion={paging.motion} background={settings.background} screenCssPx={{ width: profile!.widthCssPx, height: profile!.heightCssPx }} imageUrl={displayV1.imageUrl} photo={photoFor('')}
+          paused={!onSettings && !!ownBackground(page)} />
       </div>}
       {live ? <Pager ref={paging.pager} panes={paging.panes} order={views} render={viewContent} motion={paging.motion}
         background={viewBackground} seeThrough={[settingsView]} onSettled={paging.settled} /> : <section className="react-display-message" data-mode={state.firstLoad ? 'first-load' : state.mode}>
@@ -448,8 +458,8 @@ function ReactDisplay({ displayId, onUnpaired }: {
       <div className="react-display-notices">
         {pill && coverEvent && <CoverPill key={coverKey} kind={coverEvent.kind} title={coverEvent.title} source={coverEvent.source} motion={coverMotion}
           onOpen={() => setOpened(reopenCover(coverEvent.kind, coverEvent.resourceId)?.() ?? coverKey)} onDismiss={() => dismissCover(coverEvent.id)} />}
-        {notice && <div className="react-display-status" role="status" key={state.ruleActive && rotationShown ? `rotation-${state.pageId}` : 'status'} data-kind={idle !== undefined ? 'idle'
-          : state.ruleActive && rotationShown && !onSettings ? 'rotation' : mismatch && !(page && !state.ready) && !banners ? 'mismatch' : 'connection'}>{notice}</div>}
+        {notice && <div className="react-display-status" role="status" key={state.ruleActive && rotationShown ? `rotation-${state.pageId}` : 'status'} data-kind={noticeKind}>
+          {noticeKind === 'mismatch' ? <button type="button" className="react-display-status-action" onClick={calibrateFromNotice}>{notice}<HakuIcon name="chevron_right" width={16} height={16} /></button> : notice}</div>}
       </div>
     </main>
   </DisplaySurface>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { DisplayBackground, DisplaySurface, defaultDisplayStyle } from '@haku/renderer-react'
+import { DisplayBackground, DisplaySurface, HakuIcon, defaultDisplayStyle } from '@haku/renderer-react'
 import { CoverLayer, CoverPill, HandleBar, type CoverMotion } from './cover-layer.tsx'
 
 // /display/fixture?covers draws the cover gestures (doc 35, HAK-383) over a wallpaper: a Doorbell event arrives as the
@@ -30,7 +30,8 @@ export function CoversFixture({ light, resting, critical, notice, motion }: { li
       </> : null} />
       <div className="react-display-notices">
         {state === 'pill' && <CoverPill kind={critical ? 'safety.smoke' : 'doorbell'} title={title} source={source} motion={motion} onOpen={() => setState('cover')} onDismiss={() => setState('closed')} />}
-        {notice && <div className="react-display-status" role="status" data-kind="mismatch">Screen size changed 832 × 804 vs 832 × 796</div>}
+        {notice && <div className="react-display-status" role="status" data-kind="mismatch">
+          <button type="button" className="react-display-status-action">Screen size changed 832 × 804 vs 832 × 796<HakuIcon name="chevron_right" width={16} height={16} /></button></div>}
       </div>
     </main>
   </DisplaySurface>

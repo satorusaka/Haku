@@ -10,7 +10,7 @@ img { -webkit-user-drag: none; }
 input, textarea, [contenteditable="true"] { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
 body { margin: 0; background: #0b0c0e; }
 .react-display { position: relative; display: grid; place-items: center; width: 100vw; height: 100dvh; overflow: hidden; background: var(--hd-canvas); touch-action: none; }
-.react-display-viewport { overflow: hidden; }
+.react-display-viewport { position: relative; overflow: hidden; }
 /* The display zoom (ADR-028, HAK-433) scales the chrome as it scales the grid: messages, banners, the toolbar,
    Calibrate's panel, cover controls, Settings and the More drawer. --hd-zoom is set on the display's <main>. */
 .react-display-message { display: grid; justify-items: start; align-content: center; gap: 12px; box-sizing: border-box; width: 100%; height: 100%; max-width: 640px; padding: 24px 12%; text-align: start; justify-self: start; zoom: var(--hd-zoom, 1); }
@@ -33,7 +33,7 @@ body { margin: 0; background: #0b0c0e; }
 .react-display-notices { position: absolute; top: 10px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; box-sizing: border-box; padding: 0 16px; pointer-events: none; zoom: var(--hd-zoom, 1); }
 /* Above a cover that is closing into its pill; without a pill, an open cover hides the notice. */
 .react-display-notices:has(> .cover-pill) { z-index: 11; }
-.react-display-status { flex: none; pointer-events: auto; display: flex; align-items: center; gap: 8px; border: 1px solid var(--hd-edge); border-radius: 100px; background: color-mix(in srgb, var(--hd-chassis) 82%, transparent); backdrop-filter: blur(12px); color: var(--hd-text); padding: 6px 14px; font-size: 13px; white-space: nowrap; }
+.react-display-status { position: relative; flex: none; pointer-events: auto; display: flex; align-items: center; gap: 8px; border: 1px solid var(--hd-edge); border-radius: 100px; background: color-mix(in srgb, var(--hd-chassis) 82%, transparent); backdrop-filter: blur(12px); color: var(--hd-text); padding: 6px 14px; font-size: 13px; white-space: nowrap; }
 .react-display-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--hd-label); }
 .react-display-status[data-kind="connection"]::before { background: #e8a33d; }
 .react-display-status[data-kind="mismatch"]::before { background: #e8a33d; }
@@ -43,6 +43,12 @@ body { margin: 0; background: #0b0c0e; }
 .react-display-status[data-kind="rotation"] { animation: hd-rotation-label 5s linear forwards; }
 @keyframes hd-rotation-label { 0%, 88% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .react-display-status[data-kind="rotation"] { animation: none; } }
+/* A notice that opens something: the whole pill takes the tap, with room around it for a finger. */
+.react-display-status-action { all: unset; display: flex; align-items: center; gap: 4px; margin-right: -6px; cursor: pointer; }
+.react-display-status-action::after { content: ""; position: absolute; inset: -8px; border-radius: 100px; }
+.react-display-status:has(> .react-display-status-action:active) { background: var(--hd-chassis); }
+.react-display .react-display-status-action:focus-visible { outline: none; }
+.react-display-status:has(> .react-display-status-action:focus-visible) { outline: 2px solid var(--hd-led); outline-offset: 3px; }
 @supports not (backdrop-filter: blur(1px)) { .react-display-status { background: var(--hd-chassis); } }
 /* Screen size mismatch (R18): outline the calibrated area. */
 .react-display-viewport[data-mismatch] { outline: 1px dashed var(--hd-edge); outline-offset: 0; }

@@ -4,7 +4,7 @@
 // arrive as navigation and never enter this layer.
 import { useEffect, useRef, useState } from 'react'
 import type { V1Background, V1Configuration, V1DisplayEvent, V1RuntimeWidgetState, GridProfile } from '@haku/contracts'
-import { DisplayGrid, type BackgroundImageUrl, type BackgroundPhoto } from '@haku/renderer-react'
+import { DisplayBackground, DisplayGrid, WidgetBackgroundLayer, type BackgroundImageUrl, type BackgroundPhoto } from '@haku/renderer-react'
 import type { WidgetManifest, WidgetRegistry } from '@haku/contracts/widgets'
 import type { WidgetIntent } from '@haku/renderer-react/widgets'
 import { close, emptyCovers, eventSignal, raise, tick, type CoverState } from './cover-runtime.ts'
@@ -120,12 +120,18 @@ export function EventCover({ event, configuration, packages, registry, frames, p
     </section>
     {handle}
   </>
+  const own = fullPageBackground(manifest, widget, frames.get(widget.id), profile, photoFor?.(widget.id))
+  const shown = page!.background ?? background
+  const photo = photoFor?.(page!.background ? page!.id : '')
   return <>
-    {/* Doc 35: a cover page is a page, so the grid draws its background: what the widget asks for, else the page's, else
-        the display's, whose tone the widget takes. */}
+    {/* Doc 35: a cover page is a page, so it has a background: what the widget asks for, else the page's, else
+        the display's, whose tone the widget takes. It fills the cover layer, also on a screen of another size than the
+        calibrated one (HAK-753). */}
     <div className="react-display-cover" data-cover-page={page!.id}>
-      <DisplayGrid page={page!} layout={undefined} profile={profile} background={page!.background ?? background}
-        widgetBackground={fullPageBackground(manifest, widget, frames.get(widget.id), profile, photoFor?.(widget.id))} imageUrl={imageUrl} photo={photoFor?.(page!.background ? page!.id : '')}
+      {own ? <WidgetBackgroundLayer background={own} />
+        : <DisplayBackground background={shown} screenCssPx={{ width: profile.widthCssPx, height: profile.heightCssPx }} imageUrl={imageUrl} photo={photo} />}
+      <DisplayGrid page={page!} layout={undefined} profile={profile} background={null} backdrop={shown} transparent
+        widgetBackground={own} imageUrl={imageUrl} photo={photo}
         renderWidget={() => <DisplayTile widget={widget} manifest={manifest} photo={photoFor?.(widget.id)} registry={registry} profile={profile} cols={0} rows={0} state={frames.get(widget.id)}
           host={host} ambient={resting && !critical} live onIntent={onIntent && (intent => onIntent(widget.id, intent))}
           cover={{ event: { kind: event.kind, title: event.title, at: event.at, source: event.source }, endsAt, returnTo, onDismiss }} />} />
