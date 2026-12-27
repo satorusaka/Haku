@@ -54,6 +54,12 @@ it("links to the setup guide of an extension that has one", async () => {
   expect(screen.queryByRole("link", { name: "Setup guide" })).toBeNull()
 })
 
+it("offers to add a key that isn't there yet", async () => {
+  show(<ApiKeyDialog integration={integration} provider={provider} values={{}} isSet={false} phone={false} open onOpenChange={() => {}} finalFocus={() => null} />)
+  expect((await screen.findByRole("button", { name: "Add key" })).hasAttribute("disabled")).toBe(true)
+  expect(screen.queryByText("Replace key")).toBeNull()
+})
+
 it("replaces a key only once it is accepted", async () => {
   const update = vi.spyOn(studioApi, "updateIntegrationSettings").mockRejectedValueOnce(refusal()).mockResolvedValueOnce({ ...integration, status: "connecting" })
   const saved = vi.fn(), openChange = vi.fn()

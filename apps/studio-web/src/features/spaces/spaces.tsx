@@ -67,7 +67,7 @@ function PresentSpace({ space }: { space: Space }) {
       setParams(next, { replace: true })
     }}>
       <div className="mx-4 border-b border-haku-divider-subtle sm:mx-6 lg:mx-10">
-        <TabsList variant="underline" size="sm" aria-label="Space details" className="max-w-full justify-start overflow-x-auto">
+        <TabsList variant="underline" size="sm" aria-label="Space details" className="max-w-full justify-start overflow-x-auto overflow-y-hidden">
           <TabsTab value="displays" className="text-xs sm:text-sm">{tabLabel("Displays", displays.data?.length)}</TabsTab>
           {owner && <TabsTab value="members" className="text-xs sm:text-sm">{tabLabel("Members",
             members.accounts.isSuccess && members.memberships.isSuccess ? members.active.length : undefined)}</TabsTab>}

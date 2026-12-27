@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { RequestError } from "@haku/browser"
-import { compareVersions, type V1ExtensionManifest } from "@haku/contracts"
+import { compareVersions, type V1ExtensionManifest, type V1ExtensionOrigin } from "@haku/contracts"
 import type { WidgetManifest, WidgetRegistry } from "@haku/contracts/widgets"
 import { registryOf } from "@haku/browser/widget-runtime"
 import {
@@ -9,15 +9,12 @@ import {
   ArrowRight01Icon,
   ArrowUpRight01Icon as ArrowUpRightIcon,
   CheckmarkCircle02Icon as CircleCheckIcon,
-  InformationCircleIcon,
 } from "@hugeicons/core-free-icons"
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { Link, useLocation, useParams, useSearchParams } from "react-router"
-import { problemMessage } from "@/api/errors"
-import { DetailRow } from "@/components/haku/detail-section"
 import { dotted } from "@/components/haku/dotted"
 import { StudioIcon } from "@/components/haku/icon"
-import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
+import { ProblemBand } from "@/components/haku/problem-band"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -26,19 +23,19 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { Fact, Facts, SideSection } from "@/features/integrations/side-section"
 import { PageName } from "@/features/studio-shell"
 import { cn } from "@/lib/utils"
-import { useMediaQuery } from "@/shell/use-media-query"
 import { LabelBadge, StatusBadge } from "@/shell/status-badge"
 import {
-  contentsLabel, extensionPath, listedExtensionTitle, releaseWidgets, shortDigest, useExtensionDetail, useExtensionImpact, useInstall, useInstalledExtensions, useInstalledWidgets,
+  contentsLabel, extensionPath, listedExtensionTitle, releaseWidgets, shortDigest, useExtensionDetail, useExtensionImpact, useInstalledExtensions, useInstalledWidgets,
   useLiveComputer, useReleasePreview, useReleases, type ExtensionPreview, type InstalledExtension, type ReleaseSummary,
+  sourceLabels,
 } from "./data"
 import { AccessList } from "./access-list"
 import { WaitingBuildAlert } from "./computers"
 import { ExtensionConnections } from "./connections"
 import { ExtensionIcon } from "./extension-icon"
-import { ExtensionActions, RollbackButton, UpdateNowButton, useDisplayNames } from "./lifecycle"
+import { InstallDialog, releaseProblem } from "./install-dialog"
+import { ExtensionActions, RemoveButton, RollbackButton, UpdateNowButton, useDisplayNames } from "./lifecycle"
 import { GitHubReleaseLink, releaseDate, ReleaseNotes, Version, VersionLine, VersionsBetween } from "./release-notes"
-import { CodeNotice, RuntimePermissions } from "./runtime-permissions"
 import { candidateNote, inset, SkipButton, UpdateRule } from "./updates"
 import { PublishedVersion, UploadButton, uploadedAt } from "./test-build"
 import { WidgetStrip } from "./widget-strip"
@@ -49,7 +46,7 @@ import { DescriptionSkeleton, ReleaseSkeleton, StripSkeleton, VersionLinesSkelet
 type ReleaseView = {
   title: string
   version: string
-  curated: boolean
+  origin: V1ExtensionOrigin
   digest: string
   /** A test build has none. */
   commit: string | null
@@ -66,44 +63,12 @@ type ReleaseView = {
 function fromPreview(preview: ExtensionPreview): ReleaseView {
   const { widgets, older } = releaseWidgets(preview.widgets.map(widget => widget.package))
   return {
-    title: preview.manifest.title, version: preview.version, curated: preview.curated, digest: preview.manifestDigest,
+    title: preview.manifest.title, version: preview.version, origin: preview.origin, digest: preview.manifestDigest,
     commit: preview.commit, widgets, older,
     widgetCount: preview.widgets.length,
     manifest: preview.manifest,
     registry: registryOf({ capabilities: preview.capabilities }),
   }
-}
-
-/**
- * Failed checks (K10) and incompatible releases (K11) are answers about the release, shown in place of its details.
- * K10 names the file whose digest didn't match; K11 names the Haku it needs and the newest release that fits.
- */
-function releaseProblem(error: unknown, version: string | undefined) {
-  const problem = error instanceof RequestError ? error.problem : undefined
-  const code = problem?.code
-  if (code === "INCOMPATIBLE_EXTENSION") {
-    const needs = problem?.needsHaku
-    return {
-      tone: "warning" as const, incompatible: true,
-      title: `${version ? `Version ${version}` : "This release"} needs ${needs ? `Haku ${needs} or newer` : "a newer Haku"}.`,
-      description: needs ? "Update Haku to install it." : "It uses settings this version doesn’t support yet.",
-    }
-  }
-  if (code === "EXTENSION_ARTIFACT_MISMATCH") {
-    const artifact = problem?.artifact
-    return {
-      tone: "error" as const, incompatible: false, title: "This release failed Haku’s checks, so nothing was installed.",
-      description: artifact
-        ? `${artifact.path} doesn’t match the digest in its manifest: expected ${shortDigest(artifact.expectedSha256)}, received ${shortDigest(artifact.receivedSha256)}. Try again later or contact the publisher.`
-        : problemMessage(error),
-      digests: artifact && `Expected sha256:${artifact.expectedSha256}\nReceived sha256:${artifact.receivedSha256}`,
-    }
-  }
-  const invalid = code?.startsWith("INVALID_EXTENSION") || code === "EXTENSION_SOURCE_MISMATCH"
-  // The first file issue names what the publisher needs to fix, such as an unbounded capability field.
-  const issue = invalid ? problem?.issues?.[0] : undefined
-  return { tone: "error" as const, incompatible: false, title: invalid ? "This release isn’t a valid extension." : "Couldn’t load this release.",
-    description: issue ? `${problemMessage(error)} ${issue.path.slice(1)}: ${issue.message}` : problemMessage(error) }
 }
 
 /** Extension detail (K7–K11): source, release checks, contents and live widget previews, and install. Owner-only. */
@@ -118,6 +83,7 @@ export default function ExtensionDetail() {
   const installedList = useInstalledExtensions()
   const installed = installedList.data?.find(item => item.repository === repository)
   const testBuild = installed?.testBuild
+  const blocked = installed?.update.blocked
   const live = useLiveComputer(installed)
   const detail = useExtensionDetail(installed?.id)
   const installedWidgets = useInstalledWidgets(installed?.packageKey)
@@ -126,14 +92,14 @@ export default function ExtensionDetail() {
   const [tab, setTab] = useState("overview")
   const [installing, setInstalling] = useState(false)
   const [notice, setNotice] = useState("")
-  // Set by "Install … instead" (K11) and by Install in Discover: opens the install dialog once that release passes its checks.
+  // Set by "Install … instead" (K11) and by Install in Add integration: opens the install dialog once that release passes its checks.
   const { state } = useLocation() as { state: { install?: string } | null }
   const [installAfterCheck, setInstallAfterCheck] = useState(state?.install ?? null)
   const installTrigger = useRef<HTMLButtonElement>(null)
   const releases = useReleases(repository)
 
   const installedView: ReleaseView | undefined = installed && detail.data ? {
-    title: installed.manifest.title, version: installed.activeVersion, curated: installed.curated, digest: detail.data.release.manifestDigest,
+    title: installed.manifest.title, version: installed.activeVersion, origin: installed.origin, digest: detail.data.release.manifestDigest,
     commit: detail.data.release.commit, widgets: installedWidgets, older: [],
     widgetCount: installed.manifest.widgets.length,
     manifest: installed.manifest,
@@ -155,15 +121,24 @@ export default function ExtensionDetail() {
     if (installAfterCheck && preview.data?.version === installAfterCheck && !installed) {
       setInstallAfterCheck(null)
       setInstalling(true)
-      // Forgets Discover's request, so a reload doesn't ask again.
+      // Forgets that request, so a reload doesn't ask again.
       if (state?.install) setParams(params, { replace: true })
     }
   }, [installAfterCheck, preview.data, installed, state, params, setParams])
+
+  function changed(message: string) {
+    setNotice(message)
+    // After removal the page shows the catalog release again.
+    if (message.endsWith("was removed.")) setParams({}, { replace: true })
+  }
 
   return <>
     <PageName title={title} page={installed ? "installed" : "discover"}
       parentLabel={installed ? "Installed" : "Discover"} parentTo={installed ? "/extensions/installed" : "/extensions"} />
     <div className="flex-1 pb-10">
+      {blocked && <ProblemBand title={`${installed.manifest.title} ${installed.activeVersion} is blocked`} reason={blocked}>
+        <RemoveButton extension={installed} onDone={changed} />
+      </ProblemBand>}
       {((justInstalled && installed) || problem || notice) && <div className={cn("grid gap-3 border-b border-haku-divider-subtle py-4", inset)}>
         {justInstalled && installed && <Alert variant="success" role="status">
           <StudioIcon icon={CircleCheckIcon} aria-hidden />
@@ -197,6 +172,7 @@ export default function ExtensionDetail() {
                 className="mt-1 inline-flex items-center gap-1 text-xs text-haku-secondary hover:text-foreground">
                 {owner.toLowerCase()}<StudioIcon icon={ArrowUpRightIcon} aria-hidden className="size-3.5" />
               </a>
+              {view?.origin === "community" && <span className="ms-3 inline-block align-middle"><LabelBadge>Community</LabelBadge></span>}
             </div>
           </div>
           {!view && loading && <DescriptionSkeleton />}
@@ -204,7 +180,8 @@ export default function ExtensionDetail() {
           <div className="mt-8 flex flex-wrap items-baseline gap-x-3 gap-y-1 font-mono tabular-nums lg:mt-auto lg:pt-8">
             <div className="text-3xl leading-none">{view?.version ?? version ?? installed?.activeVersion ?? (loading ? <TextSkeleton className="w-28" /> : "—")}</div>
             {testBuild && !inspecting && <StatusBadge tone={live ? "positive" : "info"}>{live ? "Live" : "Test build"}</StatusBadge>}
-            {installed?.update.outdated && !inspecting && <StatusBadge tone="warning">Needs an update</StatusBadge>}
+            {blocked && !inspecting && <StatusBadge tone="danger">Blocked</StatusBadge>}
+            {installed?.update.outdated && !blocked && !inspecting && <StatusBadge tone="warning">Needs an update</StatusBadge>}
             {installed && inspecting ? <span className="text-sm text-haku-secondary">{testBuild ? "Test build" : installed.activeVersion} installed</span>
               : candidate && candidate.waiting !== "releaseRemoved" ? <span className="text-sm text-haku-secondary">→ {candidate.version} available</span> : null}
           </div>
@@ -213,14 +190,10 @@ export default function ExtensionDetail() {
               {inspecting ? <Button variant="outline" render={<Link to={extensionPath(repository)} />}>Back to {testBuild ? "test build" : installed.activeVersion}</Button>
                 : candidate && candidate.waiting !== "releaseRemoved" && <UpdateNowButton extension={installed} onDone={setNotice} />}
               {testBuild && !inspecting && !live && <UploadButton onDone={setNotice} />}
-              {installed.manifest.runtime && <Button variant={testBuild || candidate || inspecting ? "outline" : "jade"} className={cn((candidate || inspecting) && "max-sm:hidden")} render={<Link to={`/integrations/new?extension=${installed.id}`} />}>
+              {installed.manifest.runtime && !blocked && <Button variant={testBuild || candidate || inspecting ? "outline" : "jade"} className={cn((candidate || inspecting) && "max-sm:hidden")} render={<Link to={`/integrations/new?extension=${installed.id}`} />}>
                 <StudioIcon icon={Add01Icon} />Set up connection
               </Button>}
-              <ExtensionActions extension={installed} variant="outline" onDone={message => {
-                setNotice(message)
-                // After removal the page shows the catalog release again.
-                if (message.endsWith("was removed.")) setParams({}, { replace: true })
-              }} />
+              <ExtensionActions extension={installed} variant="outline" onDone={changed} />
             </> : installedList.isPending ? <ButtonSkeleton className="w-32" /> : <>
               <Button ref={installTrigger} variant="jade" disabled={!preview.data} onClick={() => setInstalling(true)}>
                 <StudioIcon icon={Add01Icon} />{preview.data ? `Install ${preview.data.version}` : version ? `Install ${version}` : "Install"}
@@ -326,7 +299,8 @@ function Overview({ view, repository, releases, installed, rollback, onReleases,
           {view.older.length > 0 && <Fact label="Not shown">{view.older.join(", ")} (older format)</Fact>}
           {testBuild?.computer ? <><Fact label="From">{testBuild.computer}</Fact><Fact label="Last build">{uploadedAt(testBuild.uploadedAt)}</Fact></>
             : testBuild ? <><Fact label="File">{testBuild.file}</Fact><Fact label="Uploaded">{uploadedAt(testBuild.uploadedAt)}</Fact></>
-            : <Fact label="Source">{view.curated ? "Haku catalog" : "Your repository"}</Fact>}
+            : <Fact label="Source">{sourceLabels[view.origin]}</Fact>}
+          {view.origin === "community" && !testBuild && <Fact label="Help"><a href={`https://github.com/${repository}/issues`} target="_blank" rel="noreferrer" className="underline underline-offset-2">Ask the author</a></Fact>}
           <Fact label="Repository">{repository}</Fact>
           {!testBuild && rollback && <Fact label="Rollback">{rollback} kept</Fact>}
           <Fact label="Digest" mono>{shortDigest(view.digest)}</Fact>
@@ -405,56 +379,4 @@ function Releases({ repository, releases, installed, rollback, inspected, onInsp
       </Field>
     </form>
   </>
-}
-
-/** Install preview (K8): restates what changes; nothing reaches a display until someone publishes. */
-function InstallDialog({ preview, open, onOpenChange, onInstalled, finalFocus }: {
-  preview: ExtensionPreview
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  onInstalled: () => void
-  finalFocus: () => HTMLButtonElement | null
-}) {
-  const phone = useMediaQuery("(width < 768px)")
-  const install = useInstall()
-  const runsCode = Boolean(preview.manifest.runtime)
-  // The first extension that runs code shows the one-time notice before its permissions (HAK-203).
-  const [noticeAccepted, setNoticeAccepted] = useState(false)
-  const notice = runsCode && !preview.codeNoticeSeen && !noticeAccepted
-  const widgets = preview.widgets.map(widget => widget.title).join(", ")
-  return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!install.isPending) onOpenChange(next) }}
-    onOpenChangeComplete={next => { if (!next) { install.reset(); setNoticeAccepted(false) } }} finalFocus={finalFocus}
-    title={notice ? "Extensions can run code on your Haku server" : `Install ${preview.manifest.title} ${preview.version}?`}
-    description={notice ? `${preview.manifest.title} includes a program that runs on this server.` : runsCode
-      ? "It runs a program on this server with the access below."
-      : undefined}
-    footer={notice ? <>
-      <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-      <Button variant="jade" onClick={() => setNoticeAccepted(true)}>Continue</Button>
-    </> : <>
-      <Button variant="ghost" disabled={install.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
-      {/* mutateAsync resolves even if the dialog unmounts first, so the page always learns of the install. */}
-      <Button variant="jade" loading={install.isPending} onClick={() => void install.mutateAsync(preview).then(() => {
-        onInstalled()
-        onOpenChange(false)
-      }, () => {})}>{runsCode ? "Install and allow" : "Install"}</Button>
-    </>}>
-    {notice ? <CodeNotice /> : <>
-    <dl className="-mx-4">
-      <DetailRow label="Adds" meta={widgets || undefined}>{contentsLabel(preview.widgets.length, Boolean(preview.manifest.runtime))}</DetailRow>
-      <DetailRow label="Source" meta={preview.curated ? "Curated" : "Custom"} mono>{preview.repository}</DetailRow>
-      <DetailRow label="Digest" meta="Matches the release manifest" mono>{shortDigest(preview.manifestDigest)}</DetailRow>
-      {!runsCode && <DetailRow label="Access" meta="No code runs on the server">Read-only</DetailRow>}
-    </dl>
-    <RuntimePermissions manifest={preview.manifest} />
-    {runsCode && <Alert variant="info" className="mt-4">
-      <StudioIcon icon={InformationCircleIcon} aria-hidden />
-      <AlertTitle>Next, add a connection.</AlertTitle>
-      <AlertDescription>In Integrations, choose Add integration, then {preview.manifest.title}.</AlertDescription>
-    </Alert>}
-    {install.isError && <Alert variant="error" role="alert" className="mt-4">
-      <StudioIcon icon={AlertCircleIcon} aria-hidden /><AlertTitle>{problemMessage(install.error)}</AlertTitle>
-    </Alert>}
-    </>}
-  </ResponsiveOverlay>
 }

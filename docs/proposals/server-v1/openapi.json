@@ -5201,6 +5201,65 @@
         }
       }
     },
+    "/api/v1/owner/logs": {
+      "get": {
+        "operationId": "downloadLogs",
+        "summary": "Download the last 7 days of Haku's log as text, or only one integration's lines",
+        "tags": [
+          "owner"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "name": "integrationId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
     "/api/v1/owner/audit": {
       "get": {
         "operationId": "listAudit",
@@ -5601,7 +5660,7 @@
     "/api/v1/extensions/catalog": {
       "get": {
         "operationId": "browseExtensionCatalog",
-        "summary": "Browse curated and Owner-added extension sources",
+        "summary": "Browse the official, community and Owner-added extension sources",
         "tags": [
           "Extensions"
         ],
@@ -5655,7 +5714,8 @@
           "503": {
             "$ref": "#/components/responses/Problem503"
           }
-        }
+        },
+        "description": "Community extensions are listed only while the community catalog is on. A repository in several lists is the Owner's first, then the official catalog's."
       }
     },
     "/api/v1/extensions/catalog/release": {
@@ -5671,7 +5731,7 @@
           }
         ],
         "x-authorization": "Owner",
-        "description": "Returns the verified repository ID, pinned commit and manifest digest required by activation. Custom repositories without an explicit version use the newest compatible stable release.",
+        "description": "Returns the verified repository ID, pinned commit and manifest digest required by activation. Custom repositories without an explicit version use the newest compatible stable release. A community release that is blocked answers 409 EXTENSION_BLOCKED with the reason.",
         "parameters": [
           {
             "name": "repository",
@@ -5745,7 +5805,7 @@
           }
         ],
         "x-authorization": "Owner",
-        "description": "The curated version, or a custom repository's newest compatible stable release, kept for an hour. It carries no commit or digest, so nothing can be installed from it.",
+        "description": "The version a catalog lists, or an Owner-added repository's newest compatible stable release, kept for an hour. It carries no commit or digest, so nothing can be installed from it.",
         "parameters": [
           {
             "name": "repository",
@@ -5822,7 +5882,7 @@
           }
         ],
         "x-authorization": "Owner",
-        "description": "Lists up to ten tagged GitHub releases of a curated, added or installed repository, newest first, skipping drafts. Compatibility reads only each release's manifest; previewing or installing a release still runs every check. A release GitHub did not answer for is `unknown`. Lists are cached for five minutes and each release's compatibility for a day.",
+        "description": "Lists up to ten tagged GitHub releases of a listed, added or installed repository, newest first, skipping drafts. Compatibility reads only each release's manifest; previewing or installing a release still runs every check. A release GitHub did not answer for is `unknown`. Lists are cached for five minutes and each release's compatibility for a day.",
         "parameters": [
           {
             "name": "repository",
@@ -6068,7 +6128,8 @@
           "503": {
             "$ref": "#/components/responses/Problem503"
           }
-        }
+        },
+        "description": "A community release that is blocked answers 409 EXTENSION_BLOCKED with the reason."
       }
     },
     "/api/v1/extensions/installed/{packageId}": {
@@ -6469,7 +6530,8 @@
           "503": {
             "$ref": "#/components/responses/Problem503"
           }
-        }
+        },
+        "description": "A community release that is blocked answers 409 EXTENSION_BLOCKED with the reason."
       }
     },
     "/api/v1/extensions/installed/{packageId}/update": {
@@ -6485,7 +6547,7 @@
           }
         ],
         "x-authorization": "Owner",
-        "description": "A curated extension follows the catalog's pinned version and stays on its release once it leaves the catalog. Another follows its newest compatible release, stable unless the active release is a prerelease. Only a newer version is offered; `update` is null when the extension is current.",
+        "description": "An extension from a catalog follows that catalog's pinned version and stays on its release once it leaves the catalog. Another follows its newest compatible release, stable unless the active release is a prerelease. Only a newer version is offered; `update` is null when the extension is current.",
         "parameters": [
           {
             "name": "packageId",
@@ -6617,7 +6679,7 @@
             "$ref": "#/components/responses/Problem503"
           }
         },
-        "description": "From a test build, returns to the published version it replaced, with the data and permissions its connections had before."
+        "description": "From a test build, returns to the published version it replaced, with the data and permissions its connections had before. A community release that is blocked answers 409 EXTENSION_BLOCKED with the reason."
       }
     },
     "/api/v1/extensions/installed/{packageId}/impact": {
@@ -8775,7 +8837,7 @@
     "/api/v1/runtime/pictures/{resourceId}": {
       "get": {
         "operationId": "getRuntimePicture",
-        "summary": "Download a picture named by a report of a resource the display's active revision binds",
+        "summary": "Download a picture named by a report of a resource the display's active revision binds or a cover presents",
         "tags": [
           "runtime"
         ],
@@ -9471,7 +9533,7 @@
     "/api/v1/runtime/resource-history/{resourceId}": {
       "get": {
         "operationId": "getRuntimeResourceHistory",
-        "summary": "Read the bounded history of a resource the display's active revision binds",
+        "summary": "Read the bounded history of a resource the display's active revision binds or a cover presents",
         "tags": [
           "runtime"
         ],
@@ -9590,10 +9652,110 @@
         "description": "Bounded provider history from a connection that runs extension code (HAK-211). 422 HISTORY_KIND, HISTORY_WINDOW, HISTORY_RESOLUTION or HISTORY_CAP: the extension doesn't offer that profile. 404 HISTORY_NONE: the resource has no history. 502 HISTORY_INVALID: the extension's report was refused. 503 HISTORY_UNAVAILABLE: not connected."
       }
     },
+    "/api/v1/runtime/resource-report/{resourceId}": {
+      "get": {
+        "operationId": "getRuntimeResourceReport",
+        "summary": "Read the report a widget's settings call for, of a resource the display's active revision binds or a cover presents",
+        "tags": [
+          "runtime"
+        ],
+        "security": [
+          {
+            "displaySession": []
+          }
+        ],
+        "x-authorization": "Pairing",
+        "parameters": [
+          {
+            "name": "resourceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "capability",
+            "in": "query",
+            "required": true,
+            "description": "A capability the resource offers.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "settings",
+            "in": "query",
+            "required": true,
+            "description": "The widget's settings that its input passes on, as a JSON object.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report for these settings, checked against its capability, or null when the resource's own report serves. Shared briefly, and until the resource reports again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "report"
+                  ],
+                  "properties": {
+                    "report": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "410": {
+            "$ref": "#/components/responses/Problem410"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "502": {
+            "$ref": "#/components/responses/Problem502"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "description": "A report the extension's module makes for one widget's settings (HAK-723)."
+      }
+    },
     "/api/v1/runtime/calendar-range/{resourceIds}": {
       "get": {
         "operationId": "getRuntimeCalendarRange",
-        "summary": "Read the events of calendar resources the display's active revision binds for a range of days",
+        "summary": "Read the events of calendar resources the display's active revision binds or a cover presents, for a range of days",
         "tags": [
           "runtime"
         ],
@@ -9817,6 +9979,112 @@
           }
         },
         "description": "Bounded provider history from a connection that runs extension code (HAK-211). 422 HISTORY_KIND, HISTORY_WINDOW, HISTORY_RESOLUTION or HISTORY_CAP: the extension doesn't offer that profile. 404 HISTORY_NONE: the resource has no history. 502 HISTORY_INVALID: the extension's report was refused. 503 HISTORY_UNAVAILABLE: not connected."
+      }
+    },
+    "/api/v1/spaces/{spaceId}/resource-report/{resourceId}": {
+      "get": {
+        "operationId": "getSpaceResourceReport",
+        "summary": "Read the report a widget's settings call for, for a Space's editor preview",
+        "tags": [
+          "spaces"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner or Editor in the target Space",
+        "parameters": [
+          {
+            "name": "spaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "resourceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "capability",
+            "in": "query",
+            "required": true,
+            "description": "A capability the resource offers.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "settings",
+            "in": "query",
+            "required": true,
+            "description": "The widget's settings that its input passes on, as a JSON object.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report for these settings, checked against its capability, or null when the resource's own report serves. Shared briefly, and until the resource reports again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "report"
+                  ],
+                  "properties": {
+                    "report": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "502": {
+            "$ref": "#/components/responses/Problem502"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "description": "A report the extension's module makes for one widget's settings (HAK-723)."
       }
     },
     "/api/v1/spaces/{spaceId}/calendar-range/{resourceIds}": {
@@ -11297,6 +11565,71 @@
         }
       }
     },
+    "/api/v1/extensions/community": {
+      "put": {
+        "operationId": "setCommunityExtensions",
+        "summary": "Turn the community catalog on or off",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "description": "Turning it off leaves installed community extensions working and updating. It also hides the offer in Discover.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionCommunity"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtensionCommunity"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/extensions/developer-mode": {
       "get": {
         "operationId": "getExtensionDeveloperMode",
@@ -12305,7 +12638,7 @@
           }
         ],
         "x-authorization": "Owner",
-        "description": "Runs the daily check for one extension and answers with what it found. A release whose tag moved, or that left the curated catalog's pin, waits as `releaseChanged`; one deleted after Haku found it waits as `releaseRemoved`.",
+        "description": "Runs the daily check for one extension and answers with what it found. A release whose tag moved, or that left its catalog's pin, waits as `releaseChanged`; one deleted after Haku found it waits as `releaseRemoved`.",
         "parameters": [
           {
             "name": "packageId",
@@ -12629,6 +12962,11 @@
             "type": "string",
             "maxLength": 32
           },
+          "reason": {
+            "description": "With EXTENSION_BLOCKED: why the community catalog blocked the release (HAK-764).",
+            "type": "string",
+            "maxLength": 200
+          },
           "artifact": {
             "description": "With EXTENSION_ARTIFACT_MISMATCH: the release file whose bytes did not match its manifest digest.",
             "type": "object",
@@ -12843,6 +13181,10 @@
           "oidcAvailable": {
             "type": "boolean"
           },
+          "encrypted": {
+            "type": "boolean",
+            "description": "False in home network mode (ADR-043), where Haku is served over plain HTTP."
+          },
           "account": {
             "anyOf": [
               {
@@ -12858,6 +13200,7 @@
           "bootstrapRequired",
           "setupOpen",
           "oidcAvailable",
+          "encrypted",
           "account"
         ]
       },
@@ -14312,6 +14655,19 @@
             "type": "string",
             "maxLength": 500,
             "description": "Only with invalidCredentials: the extension's reason its API key was refused, such as a missing permission (HAK-540)."
+          },
+          "blocked": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the community catalog blocked the connection's extension, which then doesn't run (HAK-764)."
           }
         },
         "required": [
@@ -15975,7 +16331,7 @@
       "ExtensionCatalog": {
         "type": "object",
         "properties": {
-          "curatedStatus": {
+          "officialStatus": {
             "type": "string",
             "enum": [
               "unconfigured",
@@ -15984,13 +16340,53 @@
               "unavailable"
             ]
           },
+          "community": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "offered": {
+                "type": "boolean",
+                "description": "Off, not hidden yet, and with something in it: Studio offers to turn it on."
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "unconfigured",
+                      "ready",
+                      "stale",
+                      "unavailable"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Null while the community catalog is off."
+              }
+            },
+            "required": [
+              "enabled",
+              "offered",
+              "status"
+            ],
+            "additionalProperties": false
+          },
           "items": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
-                "curated": {
-                  "type": "boolean"
+                "origin": {
+                  "type": "string",
+                  "enum": [
+                    "official",
+                    "community",
+                    "own"
+                  ]
                 },
                 "repository": {
                   "type": "string",
@@ -16013,22 +16409,63 @@
                       "type": "null"
                     }
                   ]
+                },
+                "author": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "What the community catalog says."
+                },
+                "description": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 160
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "What the community catalog says."
                 }
               },
               "required": [
-                "curated",
+                "origin",
                 "repository",
                 "title",
-                "version"
+                "version",
+                "author",
+                "description"
               ],
               "additionalProperties": false
             },
-            "maxItems": 132
+            "maxItems": 632
           }
         },
         "required": [
-          "curatedStatus",
+          "officialStatus",
+          "community",
           "items"
+        ],
+        "additionalProperties": false
+      },
+      "ExtensionCommunity": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
         ],
         "additionalProperties": false
       },
@@ -16242,8 +16679,13 @@
             "maxLength": 140,
             "pattern": "^[a-z0-9](?:[a-z0-9-]{0,38})/[a-z0-9][a-z0-9_.-]{0,99}$"
           },
-          "curated": {
-            "type": "boolean"
+          "origin": {
+            "type": "string",
+            "enum": [
+              "official",
+              "community",
+              "own"
+            ]
           },
           "manifest": {
             "$ref": "#/components/schemas/ExtensionManifest"
@@ -16285,7 +16727,7 @@
           "commit",
           "githubId",
           "repository",
-          "curated",
+          "origin",
           "manifest",
           "widgets"
         ],
@@ -16381,8 +16823,13 @@
             ],
             "description": "Null until the extension of a test build is installed from GitHub."
           },
-          "curated": {
-            "type": "boolean"
+          "origin": {
+            "type": "string",
+            "enum": [
+              "official",
+              "community",
+              "own"
+            ]
           },
           "activeVersion": {
             "anyOf": [
@@ -16455,7 +16902,7 @@
           "packageKey",
           "repository",
           "githubId",
-          "curated",
+          "origin",
           "activeVersion",
           "previousVersion",
           "testBuild"
@@ -16530,8 +16977,13 @@
                   ],
                   "description": "Null until the extension of a test build is installed from GitHub."
                 },
-                "curated": {
-                  "type": "boolean"
+                "origin": {
+                  "type": "string",
+                  "enum": [
+                    "official",
+                    "community",
+                    "own"
+                  ]
                 },
                 "activeVersion": {
                   "anyOf": [
@@ -16626,7 +17078,7 @@
                 "packageKey",
                 "repository",
                 "githubId",
-                "curated",
+                "origin",
                 "activeVersion",
                 "previousVersion",
                 "manifest",
@@ -20552,6 +21004,65 @@
                     },
                     "kind": {
                       "type": "string",
+                      "const": "extensionBlocked"
+                    },
+                    "extension": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "repository": {
+                          "type": "string",
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label",
+                        "repository"
+                      ]
+                    },
+                    "reason": {
+                      "type": "string",
+                      "maxLength": 200,
+                      "description": "Why the community catalog blocked it (HAK-764)."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "at",
+                    "unread",
+                    "kind",
+                    "extension",
+                    "reason"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "unread": {
+                      "type": "boolean"
+                    },
+                    "kind": {
+                      "type": "string",
                       "const": "extensionBuildWaiting"
                     },
                     "extension": {
@@ -20872,6 +21383,19 @@
               }
             ]
           },
+          "blocked": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the community catalog blocked the installed release: Haku doesn't run its code (HAK-764)."
+          },
           "checkedAt": {
             "anyOf": [
               {
@@ -21024,7 +21548,8 @@
           "skipped",
           "candidate",
           "watchUntil",
-          "lastEvent"
+          "lastEvent",
+          "blocked"
         ],
         "additionalProperties": false
       },

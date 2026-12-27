@@ -24,6 +24,7 @@ var __module = (() => {
     catalog: () => catalog,
     follow: () => follow,
     history: () => history,
+    identify: () => identify,
     invoke: () => invoke,
     message: () => message,
     options: () => options2,
@@ -342,6 +343,7 @@ var __module = (() => {
     climate: "device_thermostat",
     media_player: "music_note",
     calendar: "calendar_today",
+    todo: "checklist",
     weather: "partly_cloudy_day"
   };
   function controlIcon(value) {
@@ -2589,8 +2591,9 @@ var __module = (() => {
   var calendarRange = "calendar.range.v1";
   var climate = "climate.control.v1";
   var weather = "weather.forecast.v1";
-  var domains = { light, media_player: media, calendar, climate, weather, cover: coverPosition2 };
-  var fetched = /* @__PURE__ */ new Set([calendar, weather]);
+  var tasks = "tasks.list.v1";
+  var domains = { light, media_player: media, calendar, climate, weather, cover: coverPosition2, todo: tasks };
+  var fetched = /* @__PURE__ */ new Set([calendar, weather, tasks]);
   function capabilityOf(id) {
     const domain = id.slice(0, id.indexOf("."));
     return Object.hasOwn(domains, domain) ? domains[domain] : void 0;
@@ -2708,6 +2711,10 @@ var __module = (() => {
     await ctx.oauth.renew();
   }
   var authenticate = (ctx) => ctx.connections.send(socket, JSON.stringify({ type: "auth", access_token: ctx.secret(credential(ctx)) }));
+  async function whatAnswers(ctx) {
+    const answer = await ctx.fetch(`${baseOf(ctx.settings)}/manifest.json`);
+    return answer.ok && (await answer.json())?.short_name === "Home Assistant" ? "Home Assistant" : null;
+  }
   async function connect(ctx) {
     const check = () => ctx.fetch(`${baseOf(ctx.settings)}/api/`, { headers: { authorization: `Bearer ${ctx.secret(credential(ctx))}` } });
     let answer = await check();
@@ -2716,7 +2723,7 @@ var __module = (() => {
       answer = await check();
     }
     if (!answer.ok) throw new Error(`Home Assistant answered ${answer.status}.`);
-    await ctx.connections.open(socket, `${baseOf(ctx.settings).replace(/^http/, "ws")}/api/websocket`, { answerBytes });
+    await ctx.connections.open(socket, `${baseOf(ctx.settings).replace(/^http/, "ws")}/api/websocket`, { answerBytes, skipLarge: true });
     await authenticate(ctx);
   }
   async function ask(ctx, message2, options3) {
@@ -3165,11 +3172,94 @@ var __module = (() => {
     kindMedia: ["media_player"],
     kindSensors: ["sensor", "binary_sensor"],
     kindCalendars: ["calendar"],
+    kindTasks: ["todo"],
     kindWeather: ["weather"]
   };
   var kindOf2 = (entity) => Object.keys(kinds).find((kind) => kinds[kind].includes(domainOf(entity)));
   var picked = (choices) => new Set((choices ?? []).map(({ value }) => value));
   var calendarDays = (settings) => Number(settings.calendarDays) || 7;
+
+  // src/tasks.ts
+  var canUpdate = 4;
+  var most2 = { tasks: 80, done: 20 };
+  var doneForMs = 7 * 24 * 60 * 60 * 1e3;
+  var when = (value) => typeof value === "string" && value.length <= 32 && Number.isFinite(Date.parse(value)) ? value : null;
+  function idOf(uid) {
+    if (uid.length <= 48 && !/[\p{Cc}\p{Cs}]/u.test(uid)) return uid;
+    let a = 3735928559, b = 1103547991;
+    for (let index = 0; index < uid.length; index++) {
+      const code = uid.charCodeAt(index);
+      a = Math.imul(a ^ code, 2654435761);
+      b = Math.imul(b ^ code, 1597334677);
+    }
+    return `long-${(a >>> 0).toString(36)}-${(b >>> 0).toString(36)}-${uid.length}`;
+  }
+  function taskReport(items, now) {
+    const found = /* @__PURE__ */ new Map();
+    for (const { uid, summary, status, due, completed } of items) {
+      const title = reportText(summary, 120);
+      const name = typeof uid === "string" && uid ? uid : typeof summary === "string" ? summary : "";
+      if (!title || !name || found.has(idOf(name))) continue;
+      const done = status === "completed";
+      found.set(idOf(name), { uid: name, title, done, due: when(due), doneAt: done ? when(completed) : null });
+    }
+    const all = [...found];
+    const open = all.filter(([, { done }]) => !done);
+    const time2 = (value, missing) => value === null ? missing : Date.parse(value);
+    const finished = all.filter(([, { done, doneAt }]) => done && time2(doneAt, now) > now - doneForMs).sort(([, a], [, b]) => time2(b.doneAt, 0) - time2(a.doneAt, 0)).slice(0, most2.done);
+    const first = [...open].sort(([, a], [, b]) => time2(a.due, Infinity) === time2(b.due, Infinity) ? 0 : time2(a.due, Infinity) - time2(b.due, Infinity));
+    const shown = new Set([...first.slice(0, most2.tasks - finished.length), ...finished].map(([id]) => id));
+    const kept2 = all.filter(([id]) => shown.has(id));
+    return {
+      uids: new Map(kept2.map(([id, { uid }]) => [id, uid])),
+      report: {
+        items: kept2.map(([id, { title, done, due, doneAt }]) => ({
+          id,
+          title,
+          done,
+          due,
+          timed: due !== null && !dateOnly.test(due),
+          ...doneAt === null ? {} : { doneAt }
+        })),
+        open: Math.min(1e4, open.length)
+      }
+    };
+  }
+  function createTaskLists() {
+    const followed = /* @__PURE__ */ new Map();
+    const reported = /* @__PURE__ */ new Map();
+    return {
+      /** Follows exactly these lists from now on. */
+      async follow(ctx, wanted) {
+        const refused2 = (error) => {
+          if (!(error instanceof HomeAssistantError)) throw error;
+        };
+        for (const [entity, id] of [...followed]) if (!wanted.has(entity)) {
+          followed.delete(entity);
+          await ask(ctx, { type: "unsubscribe_events", subscription: id }).catch(refused2);
+        }
+        for (const entity of wanted) if (!followed.has(entity)) {
+          await ask(ctx, { type: "todo/item/subscribe", entity_id: entity }).then(({ id }) => followed.set(entity, id), refused2);
+        }
+      },
+      /** The list a message is about. */
+      changed: (id) => [...followed].find(([, subscription]) => subscription === id)?.[0],
+      async read(ctx, entity) {
+        const items = await listed(ctx, { type: "todo/item/list", entity_id: entity }, "result.items", ["uid", "summary", "status", "due", "completed"], 3e3);
+        const { uids, report } = taskReport(items, ctx.now());
+        reported.set(entity, uids);
+        return report;
+      },
+      /** Marks a task done or not done. Undefined for one that isn't in the list any more, or a list that only reads. */
+      service({ entity_id: entity, attributes }, action, { item, done, ...rest }) {
+        const uid = reported.get(entity)?.get(String(item));
+        if (!(Number(attributes.supported_features) & canUpdate) || action !== "setDone" || uid === void 0 || typeof done !== "boolean" || Object.keys(rest).length) return void 0;
+        return { domain: "todo", service: "update_item", service_data: { item: uid, status: done ? "completed" : "needs_action" } };
+      },
+      /** The connection dropped: nothing is followed any more. */
+      forget: () => followed.clear()
+    };
+  }
 
   // src/weather.ts
   var same = [
@@ -3256,6 +3346,7 @@ var __module = (() => {
   var listFields = ["entity_id", "disabled_by", "hidden_by", "entity_category", "device_class", "area_id", "device_id", "labels", "name", "icon", "options"];
   var dayMs2 = 24 * 60 * 60 * 1e3;
   var feed = createFeed();
+  var lists = createTaskLists();
   var known = /* @__PURE__ */ new Map();
   var byKey = /* @__PURE__ */ new Map();
   var used = /* @__PURE__ */ new Set();
@@ -3326,7 +3417,7 @@ var __module = (() => {
     const { key } = item.resource;
     const capability = item.resource.capabilities[0];
     if (fetched.has(capability)) {
-      const value = !keys.has(key) || !state || !available(state) ? null : await (capability === weather ? weatherNow(ctx, state) : calendarNow(ctx, item)).catch(() => null);
+      const value = !keys.has(key) || !state || !available(state) ? null : await (capability === weather ? weatherNow(ctx, state) : capability === tasks ? lists.read(ctx, item.entity) : calendarNow(ctx, item)).catch(() => null);
       return keys.has(key) ? [{ key, capability, value }] : [];
     }
     const members = membersOf(item);
@@ -3361,7 +3452,13 @@ var __module = (() => {
       groups.set(member, (groups.get(member) ?? /* @__PURE__ */ new Set()).add(item));
     }
     await feed.follow(ctx, wanted, (entity) => known.get(entity)?.size ?? 0);
+    await followLists(ctx);
   }
+  var followLists = (ctx) => lists.follow(ctx, new Set(listsInUse().filter(({ entity }) => {
+    const state = feed.states.get(entity);
+    return state && available(state);
+  }).map(({ entity }) => entity)));
+  var listsInUse = () => [...used].flatMap((key) => byKey.get(key) ?? []).filter(({ resource }) => resource.capabilities[0] === tasks);
   function chooser(settings, areaOf) {
     const [areas, labels, include, exclude] = [settings.areas, settings.labels, settings.include, settings.exclude].map(picked);
     return (entry, state, capability) => {
@@ -3518,10 +3615,12 @@ var __module = (() => {
     }
     if (event.type === "closed" || event.type === "dropped") {
       feed.forget();
+      lists.forget();
       changed2.clear();
       pulses.length = 0;
       if (event.type === "closed") registryEvents = void 0;
     }
+    if (event.type === "skipped") for (const item of listsInUse()) changed2.add(item);
     if (event.type !== "message" || typeof event.data !== "string") return;
     const said = JSON.parse(event.data);
     if (said.type === "auth_invalid") await refused(ctx);
@@ -3529,6 +3628,11 @@ var __module = (() => {
     if (said.event.event_type) {
       const { action, entity_id: entity, changes = {} } = said.event.data;
       if (mapped(entity) && (action !== "update" || Object.keys(changes).some((field) => listFields.includes(field)))) await ctx.resources.reload();
+      return;
+    }
+    if (said.event.items) {
+      const item = known.get(lists.changed(said.id) ?? "");
+      if (item) changed2.add(item);
       return;
     }
     const heard = [];
@@ -3546,7 +3650,8 @@ var __module = (() => {
       if (item.resource.capabilities[0] === sensorState) pulses.push(...await reportsOf(ctx, item, used));
     }
   }
-  var { catalog, refresh, follow, message, invoke, history, calendar: calendar2, options: options2 } = defineRuntimeModule({
+  var { identify, catalog, refresh, follow, message, invoke, history, calendar: calendar2, options: options2 } = defineRuntimeModule({
+    identify: whatAnswers,
     // Empty until the Owner signs in. The connection saves without it.
     catalog: async (ctx) => canSignIn(ctx) ? list(ctx) : [],
     async refresh(ctx, keys) {
@@ -3560,13 +3665,16 @@ var __module = (() => {
       const changed2 = /* @__PURE__ */ new Set();
       const pulses = [];
       for (const event of events) await hear(ctx, event, changed2, pulses);
+      if (listsInUse().some((item) => changed2.has(item))) await followLists(ctx);
       return [...pulses, ...await reports(ctx, [...changed2].filter((item) => item.resource.capabilities[0] !== sensorState), used)];
     },
     async invoke(ctx, { key, capability, action, args }) {
+      const turn = capability === tasks ? `${key}#${args.item}` : key;
+      if (busy.has(turn)) return "declined";
       const [id, partName] = key.split("#");
       const item = byKey.get(id);
       const state = item && feed.states.get(item.entity);
-      if (!item || !state || !available(state) || busy.has(key)) return "declined";
+      if (!item || !state || !available(state)) return "declined";
       let target = item;
       let service;
       if (partName !== void 0) {
@@ -3580,13 +3688,14 @@ var __module = (() => {
         if (!found?.resource.capabilities.includes(controlPower) || !memberState || !available(memberState)) return "declined";
         target = found;
         service = controlService(controlPower, "setPower", { isOn }, memberState);
-      } else service = serviceFor({ capability, action, args }, state, place.unit, lastModes.get(item.entity));
+      } else if (capability === tasks) service = lists.service(state, action, args);
+      else service = serviceFor({ capability, action, args }, state, place.unit, lastModes.get(item.entity));
       if (!service) return "declined";
-      busy.add(key);
+      busy.add(turn);
       try {
         return await call(ctx, target, service);
       } finally {
-        busy.delete(key);
+        busy.delete(turn);
       }
     },
     async history(ctx, { key, kind, window: span, resolution, maxItems }) {

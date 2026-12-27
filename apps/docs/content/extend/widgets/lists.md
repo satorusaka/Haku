@@ -46,7 +46,9 @@ export default widget('demo.tasks', '1.0.0', 'Tasks', [calendar], {
 | `days` | Only the next few days |
 | `empty` | Shown when there are no rows |
 | `remainder` | Draws the line for the rows that don't fit, in place of "2 more". `false` leaves it out |
-| `overflow` | `'scroll'` loops the rows that don't fit. `'page'` adds arrows |
+| `linger` | Keeps a row that stops matching `filter` for some seconds, such as 2 |
+| `flow` | `'wrap'` sets the rows one after the other, `gap` apart, on to a new line when they don't fit |
+| `overflow` | `'scroll'` loops the rows that don't fit, from the top each time the page is shown. `'page'` adds arrows |
 
 ## What doesn't fit
 
@@ -115,6 +117,53 @@ export default widget('demo.updates', '1.0.0', 'Updates', [updates], {
 
 Make rows at least 40 units tall. On a short tile, put `pager()` in the header instead of under the rows. `demo.updates.v1` is a [capability of the extension's own](../modules/capabilities.md).
 
+## Rows to tick off
+
+A row can hold a `toggle` too. Its `args` say which row it is for. With a `filter` for what isn't done yet, a ticked row leaves the list, and `linger` keeps it a moment first, so a wrong tap can be taken back.
+
+```ts example="tick-list" sizes="4x3"
+import { fitList, icon, input, label, modify, padding, stack, text, toggle, widget } from 'haku-sdk/widgets'
+
+const tasks = input('tasks', 'demo.tasks.v1')
+
+export default widget('demo.to-do', '1.0.0', 'To-do', [tasks], {
+  '4x3': fitList(tasks.field('items'), {
+    limit: 40,
+    key: item => item.id,
+    filter: item => [{ field: item.done, equals: false }],
+    linger: 2,
+    empty: label('All done'),
+    row: item => stack({ axis: 'vertical', align: 'stretch' }, toggle(item.done!, tasks.action('setDone'), {
+      label: 'Done', arg: 'done', args: { id: item.id! }, plain: true,
+      style: state => modify(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 10 },
+        icon('circle', undefined, 20, state.value), text(item.title, 'name', { lines: 1 }),
+      ), padding({ horizontal: 0, vertical: 8 })),
+    })),
+  }),
+})
+```
+
+Rows of a list with a `key` move to their new places when one comes or goes. A list that scrolls or has pages doesn't do this.
+
+## Rows that wrap
+
+`flow: 'wrap'` suits short things of different widths.
+
+```ts example="wrap-list" sizes="4x2"
+import { background, clip, fitList, input, modify, padding, text, widget } from 'haku-sdk/widgets'
+
+const tasks = input('tasks', 'demo.tasks.v1')
+
+export default widget('demo.shopping', '1.0.0', 'Shopping', [tasks], {
+  '4x2': fitList(tasks.field('items'), {
+    limit: 40, key: item => item.id, flow: 'wrap', gap: 8,
+    row: item => modify(text(item.title, 'name', { size: 14, lines: 1 }), padding({ horizontal: 14, vertical: 8 }), background('accentWash'), clip(18)),
+  }),
+})
+```
+
+These lists take no headings, pages or scrolling.
+
 ## Repeat the first few
 
 ```ts example="repeat-list" sizes="4x4"
@@ -178,7 +227,7 @@ export default widget('demo.lights', '1.0.0', 'Lights', [lights], {
 })
 ```
 
-A control in the repeated part acts on that entry's device. Controls work in `repeatList`, and buttons on the rows of a `fitList` too.
+A control in the repeated part acts on that entry's device. Controls work in `repeatList`, and buttons and toggles on the rows of a `fitList` too.
 
 `combine` reads what the Owner picked as one: totals, and one sorted list of everyone's items.
 

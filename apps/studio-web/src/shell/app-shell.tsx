@@ -23,7 +23,7 @@ import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem,
   SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, SidebarProvider, useSidebar,
 } from "@/components/ui/sidebar"
-import { Menu, MenuItem, MenuPopup, MenuPrimitive, MenuRadioGroup, MenuSeparator, MenuTrigger } from "@/components/ui/menu"
+import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuLinkItem, MenuPopup, MenuPrimitive, MenuRadioGroup, MenuSeparator, MenuTrigger } from "@/components/ui/menu"
 import { toggleVariants } from "@/components/ui/toggle"
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import type { SessionAccount } from "@/session/session"
@@ -126,7 +126,7 @@ export function ShellHeaderActions({ children }: { children: ReactNode }) {
 
 /**
  * A section with its own pages (Extensions): the row opens and closes the list, like a disclosure, and the pages slide
- * out under it on a guide line. In the icon rail it's a plain link and the list slides shut.
+ * out under it on a guide line. In the icon rail the list slides shut, and the pages open in a menu beside the icon.
  */
 function NavSection({ item, active, counts, rail, open, onOpenChange, onNavigate }: {
   item: NavItem; active?: string; counts?: Record<string, number | undefined>; rail: boolean
@@ -141,8 +141,7 @@ function NavSection({ item, active, counts, rail, open, onOpenChange, onNavigate
     </span>
   </>
   return <Collapsible open={open && !rail} onOpenChange={onOpenChange} render={<SidebarMenuItem />}>
-    {rail ? <SidebarMenuButton isActive={inside} tooltip={{ role: "tooltip", sideOffset: 10, children: item.label }} className={railItem}
-      render={<Link to={item.to} aria-label={item.label} aria-current={inside ? "true" : undefined} onClick={onNavigate} />}>{face}</SidebarMenuButton>
+    {rail ? <NavSectionMenu item={item} active={active} counts={counts} inside={inside} onNavigate={onNavigate}>{face}</NavSectionMenu>
       : <CollapsibleTrigger render={<SidebarMenuButton className={cn(railItem, inside && !open && "text-haku-primary")} />}>{face}</CollapsibleTrigger>}
     <CollapsiblePanel className="ease-(--haku-sidebar-ease) transition-[height,opacity] data-ending-style:opacity-0 data-starting-style:opacity-0">
       {/* Laid out at its full width while the sidebar narrows, so the labels don't squash on the way out. */}
@@ -160,6 +159,30 @@ function NavSection({ item, active, counts, rail, open, onOpenChange, onNavigate
       </SidebarMenuSub>
     </CollapsiblePanel>
   </Collapsible>
+}
+
+/** A section's pages in the icon rail: a menu that opens on hover, click or the keyboard, headed by the section's name. */
+function NavSectionMenu({ item, active, counts, inside, onNavigate, children }: {
+  item: NavItem; active?: string; counts?: Record<string, number | undefined>; inside: boolean; onNavigate: () => void; children: ReactNode
+}) {
+  return <Menu modal={false}>
+    <MenuTrigger openOnHover delay={100} closeDelay={100} aria-label={item.label}
+      render={<SidebarMenuButton isActive={inside} className={cn(railItem, "data-popup-open:bg-sidebar-accent data-popup-open:text-haku-primary")} />}>{children}</MenuTrigger>
+    <MenuPopup side="right" align="start" sideOffset={10} className="min-w-44">
+      <MenuGroup>
+        <MenuGroupLabel>{item.label}</MenuGroupLabel>
+        {item.children!.map(child => {
+          const count = counts?.[child.id]
+          const current = active === child.id
+          return <MenuLinkItem key={child.id} className={cn("text-haku-secondary", current && "bg-accent text-haku-primary")}
+            render={<Link to={child.to} aria-current={current ? "page" : undefined} onClick={onNavigate} />}>
+            <span className="flex-1">{child.label}</span>
+            {count ? <span className="font-mono text-xs text-haku-tertiary" aria-label={`${count}`}>{count}</span> : null}
+          </MenuLinkItem>
+        })}
+      </MenuGroup>
+    </MenuPopup>
+  </Menu>
 }
 
 const sectionsPreference = "haku.studio.sidebar.sections"

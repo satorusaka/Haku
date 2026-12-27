@@ -7,14 +7,14 @@ import type { CalendarItem } from './calendar.ts'
 import { hvacModes } from './climate.ts'
 import { controlPower, controlReport, controlService, groupMembers } from './controls.ts'
 import {
-  available, capabilitiesOf, climateTarget, describe, describePart, entityLabel, entityReport, fetched, mapped, memberCapabilities, serviceFor, weather,
+  available, capabilitiesOf, climateTarget, describe, describePart, entityLabel, entityReport, fetched, mapped, memberCapabilities, serviceFor, tasks, weather,
 } from './entity.ts'
 import type { EntityResource, Members } from './entity.ts'
 import { createFeed } from './feed.ts'
 import type { FeedMessage } from './feed.ts'
 import { bucketWidth, deltasFrom, envelopeFrom, historyRow, intervalsFrom, iso, kindOf as historyKinds, samplesFrom } from './history.ts'
 import type { StatisticRow } from './history.ts'
-import { ask, authenticate, baseOf, canSignIn, connect, HomeAssistantError, listed, refused } from './home.ts'
+import { ask, authenticate, baseOf, canSignIn, connect, HomeAssistantError, listed, refused, whatAnswers } from './home.ts'
 import type { Context } from './home.ts'
 import { deviceParts, modeIcons, partReport, partService } from './parts.ts'
 import type { DevicePart, ModeIcons } from './parts.ts'
@@ -22,6 +22,8 @@ import { isSensor, isSensorCapability, sensorState } from './sensors.ts'
 import { calendarDays, kindOf, picked } from './settings.ts'
 import type { Settings } from './settings.ts'
 import type { HomeAssistantState, ServiceCall, Zone } from './state.ts'
+import { createTaskLists } from './tasks.ts'
+import type { TodoItem } from './tasks.ts'
 import { weatherReport } from './weather.ts'
 import type { ForecastEntry } from './weather.ts'
 
@@ -55,6 +57,7 @@ type Known = {
 }
 
 const feed = createFeed()
+const lists = createTaskLists()
 /** What Haku lists, by entity, and each entity by its registry id, which is its key. */
 let known = new Map<string, Known>()
 let byKey = new Map<string, Known>()
@@ -133,7 +136,7 @@ async function reportsOf(ctx: Context, item: Known, keys: ReadonlySet<string>): 
   const capability = item.resource.capabilities[0]!
   if (fetched.has(capability)) {
     const value = !keys.has(key) || !state || !available(state) ? null
-      : await (capability === weather ? weatherNow(ctx, state) : calendarNow(ctx, item)).catch(() => null)
+      : await (capability === weather ? weatherNow(ctx, state) : capability === tasks ? lists.read(ctx, item.entity) : calendarNow(ctx, item)).catch(() => null)
     return keys.has(key) ? [{ key, capability, value }] : []
   }
   const members = membersOf(item)
@@ -169,7 +172,15 @@ async function followInUse(ctx: Context) {
     groups.set(member, (groups.get(member) ?? new Set()).add(item))
   }
   await feed.follow(ctx, wanted, entity => known.get(entity)?.size ?? 0)
+  await followLists(ctx)
 }
+
+/** Follows the tasks of the to-do lists in use that Home Assistant can reach. A list's state is only how many tasks are left. */
+const followLists = (ctx: Context) => lists.follow(ctx, new Set(listsInUse().filter(({ entity }) => {
+  const state = feed.states.get(entity)
+  return state && available(state)
+}).map(({ entity }) => entity)))
+const listsInUse = () => [...used].flatMap(key => byKey.get(key) ?? []).filter(({ resource }) => resource.capabilities[0] === tasks)
 
 /** Whether the Owner brings an entity in (HAK-390): leaving it out wins, and bringing it in skips the other choices. */
 function chooser(settings: Settings, areaOf: (entry: Entry) => string | undefined) {
@@ -338,18 +349,26 @@ async function hear(ctx: Context, event: RuntimeConnectionEvent, changed: Set<Kn
   }
   if (event.type === 'closed' || event.type === 'dropped') {
     feed.forget()
+    lists.forget()
     changed.clear()
     pulses.length = 0
     if (event.type === 'closed') registryEvents = undefined
   }
+  // Only a very long to-do list is pushed in one message this large. It is read again instead, a part at a time.
+  if (event.type === 'skipped') for (const item of listsInUse()) changed.add(item)
   if (event.type !== 'message' || typeof event.data !== 'string') return
-  const said = JSON.parse(event.data) as { type: string; id: number; event?: FeedMessage & { event_type?: string; data?: { action: string; entity_id: string; changes?: object } } }
+  const said = JSON.parse(event.data) as { type: string; id: number; event?: FeedMessage & { items?: TodoItem[]; event_type?: string; data?: { action: string; entity_id: string; changes?: object } } }
   // Home Assistant closes the connection after this. Haku opens it again, and it signs in with the new token.
   if (said.type === 'auth_invalid') await refused(ctx)
   if (said.type !== 'event' || !said.event) return
   if (said.event.event_type) {
     const { action, entity_id: entity, changes = {} } = said.event.data!
     if (mapped(entity) && (action !== 'update' || Object.keys(changes).some(field => listFields.includes(field)))) await ctx.resources.reload()
+    return
+  }
+  if (said.event.items) {
+    const item = known.get(lists.changed(said.id) ?? '')
+    if (item) changed.add(item)
     return
   }
   const heard: [Known, HomeAssistantState | undefined][] = []
@@ -369,7 +388,9 @@ async function hear(ctx: Context, event: RuntimeConnectionEvent, changed: Set<Kn
   }
 }
 
-export const { catalog, refresh, follow, message, invoke, history, calendar, options } = defineRuntimeModule<Settings>({
+export const { identify, catalog, refresh, follow, message, invoke, history, calendar, options } = defineRuntimeModule<Settings>({
+  identify: whatAnswers,
+
   // Empty until the Owner signs in. The connection saves without it.
   catalog: async ctx => canSignIn(ctx) ? list(ctx) : [],
 
@@ -386,14 +407,19 @@ export const { catalog, refresh, follow, message, invoke, history, calendar, opt
     const changed = new Set<Known>()
     const pulses: RuntimeReport[] = []
     for (const event of events) await hear(ctx, event, changed, pulses)
+    // One that came into reach is followed from now on. One that went is followed afresh when it is back.
+    if (listsInUse().some(item => changed.has(item))) await followLists(ctx)
     return [...pulses, ...await reports(ctx, [...changed].filter(item => item.resource.capabilities[0] !== sensorState), used)]
   },
 
   async invoke(ctx, { key, capability, action, args }) {
+    // Two tasks of a list can be ticked at once. Everything else takes one command at a time.
+    const turn = capability === tasks ? `${key}#${args.item}` : key
+    if (busy.has(turn)) return 'declined'
     const [id, partName] = key.split('#') as [string, string?]
     const item = byKey.get(id)
     const state = item && feed.states.get(item.entity)
-    if (!item || !state || !available(state) || busy.has(key)) return 'declined'
+    if (!item || !state || !available(state)) return 'declined'
     let target = item
     let service: ServiceCall | undefined
     if (partName !== undefined) {
@@ -409,10 +435,11 @@ export const { catalog, refresh, follow, message, invoke, history, calendar, opt
       if (!found?.resource.capabilities.includes(controlPower) || !memberState || !available(memberState)) return 'declined'
       target = found
       service = controlService(controlPower, 'setPower', { isOn }, memberState)
-    } else service = serviceFor({ capability, action, args }, state, place.unit, lastModes.get(item.entity))
+    } else if (capability === tasks) service = lists.service(state, action, args)
+    else service = serviceFor({ capability, action, args }, state, place.unit, lastModes.get(item.entity))
     if (!service) return 'declined'
-    busy.add(key)
-    try { return await call(ctx, target, service) } finally { busy.delete(key) }
+    busy.add(turn)
+    try { return await call(ctx, target, service) } finally { busy.delete(turn) }
   },
 
   async history(ctx, { key, kind, window: span, resolution, maxItems }): Promise<RuntimeHistory | null> {

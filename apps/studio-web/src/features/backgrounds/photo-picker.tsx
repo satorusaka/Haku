@@ -111,7 +111,7 @@ function Body({ integrationId, value, phone, search: searchable, thumbnails = []
     {!waiting && !problem && found.hasNextPage && <More key={found.photos.length} busy={found.isFetchingNextPage} onMore={() => void found.fetchNextPage()} />}
   </div>
 
-  const strip = ids.length > 0 && <div role="group" aria-label="Chosen photos" className="flex min-w-0 items-center gap-1.5 overflow-x-auto p-1 [scrollbar-width:none]">
+  const strip = ids.length > 0 && <div role="group" aria-label="Chosen photos" className="flex min-w-0 items-center gap-1.5 overflow-x-auto overflow-y-hidden p-1 [scrollbar-width:none]">
     {ids.slice(0, stripMax).map(id => <button key={id} type="button" aria-label="Remove photo" title="Remove photo" onClick={() => setIds(now => now.filter(item => item !== id))}
       className="relative grid size-10 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-md bg-haku-raised outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <Picture src={picture(id)} size={16} />

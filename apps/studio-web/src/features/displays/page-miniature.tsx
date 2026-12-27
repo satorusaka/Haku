@@ -10,6 +10,7 @@ import { useDisplaySettings, useHousehold, useHouseholdFormats } from "@/api/que
 import { useBackgroundPhoto, useSelectionPhoto } from "@/features/backgrounds/photo-data"
 import { HouseholdTile, tileEnvironment, UndrawnTile } from "@/features/editor/catalog"
 import { pageStyle } from "@/features/editor/model"
+import { cn } from "@/lib/utils"
 import { editorStyle } from "./display-settings"
 
 /**
@@ -50,7 +51,9 @@ export const PageMiniature = memo(function PageMiniature({ displayId, snapshot, 
   // The page is laid out at full size and scaled down; absolute, so its size never widens the box. CSS works the scale
   // out from the box's own width: a measured width could go stale and leave the page narrower than its box. The
   // tangent of the arctangent divides one length by another, which calc() can't do in every browser yet.
-  return <div aria-hidden className="@container relative min-w-0 overflow-hidden" style={{ aspectRatio: `${profile.widthCssPx} / ${profile.heightCssPx}` }}>
+  // A still page goes without the Glass blur, which can't be seen this small: each blurred tile is a layer of its own at
+  // the page's full size, and a display's pages together take more memory than an iPhone gives a tab.
+  return <div aria-hidden className={cn("@container relative min-w-0 overflow-hidden", !moving && "[&_.hw]:[--hw-blur:none]!")} style={{ aspectRatio: `${profile.widthCssPx} / ${profile.heightCssPx}` }}>
     {/* Waits for the settings, so a light display never flashes dark. */}
     {!settings.isPending && <div style={{ width: profile.widthCssPx, height: profile.heightCssPx, transform: `scale(tan(atan2(100cqw, ${profile.widthCssPx}px)))` }}
       className="absolute top-0 left-0 origin-top-left [&>[data-haku-display-theme]]:size-full">

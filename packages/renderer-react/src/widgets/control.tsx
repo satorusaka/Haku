@@ -1,5 +1,5 @@
 import { useConfirm } from './confirm.ts'
-import { useContext, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { conditionMatches, rangeLimits, stepDomain, type WidgetNode } from '@haku/contracts/widgets'
 import { read, type Scope, type WidgetIntent, type WidgetResource } from './model.ts'
 import { IntentStream, confirms, resolvePolicy, settleMs } from './stream.ts'
@@ -10,7 +10,7 @@ import { readout } from './glide-math.ts'
 import { AppearContext, CountingContext } from './motion.tsx'
 import type { ListRow } from './fitted-list.tsx'
 import { useHold } from './held.ts'
-import { moveDuration, travelDuration } from './motion-tokens.ts'
+import { glyphDuration, moveDuration, travelDuration } from './motion-tokens.ts'
 
 type ControlNode = Extract<WidgetNode,{type:'toggle'|'range'|'stepper'|'button'}>
 type Props = {
@@ -55,9 +55,16 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
   actual:unknown; ready:boolean; range:boolean
 }) {
   const policy = resolvePolicy(node.policy,resource?.policies?.[node.action.name])
-  // Drawn after the tile settled, such as pause taking play's place: its glyph springs in (style.css).
+  // Drawn after the tile settled, such as pause taking play's place: its glyph springs in (style.css). Once only: CSS
+  // starts an animation again when a hidden element is shown, as a paged list does with its rows (HAK-752).
   const tileSettled = useContext(AppearContext)
-  const [appeared] = useState(() => tileSettled.current)
+  const [appeared,setAppeared] = useState(() => tileSettled.current)
+  useEffect(() => {
+    if (!appeared) return
+    // A few frames over, so the spring has always come to rest.
+    const timer = setTimeout(() => setAppeared(false), glyphDuration + 100)
+    return () => clearTimeout(timer)
+  }, [appeared])
   const [target,setTarget] = useState<number|boolean|string>()
   const [commandPending,setCommandPending] = useState(false)
   const sending = useRef(false)
@@ -111,13 +118,14 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
     if (!control.arg || !ready || !resource?.actions.includes(control.action.name)) return
     setError(undefined)
     setTarget(value)
-    stream.current?.queue({input:control.action.input,action:control.action.name,args:{[control.arg]:value}})
+    const extra = node.type === 'toggle' && node.args ? Object.fromEntries(Object.entries(node.args).map(([name,arg]) => [name,read(arg,scope)])) as WidgetIntent['args'] : {}
+    stream.current?.queue({input:control.action.input,action:control.action.name,args:{...extra,[control.arg]:value},...(row ? {row:row.key} : {})})
   }
   // A dropped slider holds where it was let go until the device reports, whatever the feedback policy, so it never jumps
   // back to the old value first. Otherwise optimistic feedback shows the asked-for value and confirmed waits. A range with
   // no value yet (a light's warmth while it shows a colour) shows the value asked for too, as v2's.
   // Optimistic, the tile reads the asked-for value at the control's field too (its state line, its glyphs).
-  useHold(node.value?.ref, policy?.feedback === 'optimistic' && target !== undefined && typeof target === typeof actual ? target : undefined)
+  useHold(row ? undefined : node.value?.ref, policy?.feedback === 'optimistic' && target !== undefined && typeof target === typeof actual ? target : undefined)
   const held = range && typeof target === 'number'
   const shown = draft ?? (held ? target : policy?.feedback === 'optimistic' && typeof target === typeof actual ? target : actual)
   // A switch's thumb rests on the asked-for state until the device reports it, and can be dragged across (`thumb`).
@@ -163,7 +171,7 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
   if (node.type === 'toggle' || !range) {
     const action = switchAction
     const dragging = thumb && thumbDrag.x !== undefined
-    return <button className="hw-control" type="button" role="switch" aria-label={node.label}
+    return <button className="hw-control" type="button" role="switch" aria-label={node.label} aria-describedby={row?.id}
       {...(thumb && ready ? thumbDrag.handlers : {})} data-dragging={dragging || undefined} data-on={thumb ? switchOn || undefined : undefined}
       style={thumb ? {'--hw-thumb-index':switchOn ? 1 : 0,...(dragging ? {'--hw-thumb-x':`${thumbDrag.x}px`} : {})} as CSSProperties : undefined}
       data-input={node.action.input} data-action={action?.action.name} data-blocked={!ready || undefined}

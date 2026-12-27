@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import type { WidgetExpr, WidgetModifier, WidgetNode, WidgetTrack } from '@haku/contracts/widgets'
 import { widgetAspectRatio } from '@haku/contracts/widgets'
 import { allocateTracks, fitContents, snapEdges } from './layout.ts'
-import { observeResize } from './measure.ts'
+import { layoutRect, observeResize, screenScale } from './measure.ts'
+import { SceneLineContext } from './scene-line.ts'
 import { layoutOnly, offerAttributes } from './offered.ts'
 
 type Render = (node:WidgetNode,index:number,path:string)=>ReactNode
@@ -79,8 +80,9 @@ function appearance(m:WidgetModifier,tone:(index:WidgetExpr,keep:boolean)=>strin
     case 'frame': return {
       width:m.width === undefined || m.width === 'fill' ? 'auto' : units(m.width),
       height:m.height === undefined || m.height === 'fill' ? 'auto' : units(m.height),
+      ...(m.maxWidth === undefined ? {} : {maxWidth:m.maxWidth}),
     }
-    case 'overlay': case 'opensCover': case 'scaleToFill': case 'layoutPriority': case 'fixedSize': return {}
+    case 'overlay': case 'over': case 'opensCover': case 'scaleToFill': case 'layoutPriority': case 'fixedSize': return {}
     case 'bleed': {
       // Pull out by the tile inset on the chosen sides; the bled amounts are published so a chart can keep its text inside.
       const sides = bleedSides[m.sides]
@@ -146,9 +148,11 @@ export function Modified({node,path,render,tone,opener}:{node:WidgetNode;path:st
         data-concentric={(m.op==='clip' && m.radius==='concentric') || undefined}
         data-stretch={(fillFrom >= 0 && i <= fillFrom) || undefined}
         data-frame-width={(m.op==='frame' && typeof m.width==='number') || undefined} data-frame-height={(m.op==='frame' && typeof m.height==='number') || undefined}
+        data-frame-max={(m.op==='frame' && m.maxWidth !== undefined) || undefined}
         data-fill-width={(fillWidth >= 0 && i >= fillWidth) || undefined} data-fill-height={(fillHeight >= 0 && i >= fillHeight) || undefined}
         data-priority={i===modifiers.length-1 ? priority : undefined}>
       {output}
+      {m.op==='over' && <Over behind={m.behind} each={m.each} inset={m.inset}>{render(m.content,i,pointer+'/content')}</Over>}
       {m.op==='overlay' && (m.anchor==='trailingTop' || m.anchor==='trailingBottom'
         // Beside the node (HAK-288): content such as AM/PM that belongs to the node, so it stays readable.
         ? <div className="hw-decoration" data-outside="true" style={{
@@ -163,6 +167,55 @@ export function Modified({node,path,render,tone,opener}:{node:WidgetNode;path:st
     </div>
   })
   return output
+}
+
+type Line = { left:number; top:number; width:number; height:number }
+/** The boxes of the lines of text in an element, in its own px: runs on one line count as one. */
+function textLines(host:HTMLElement):Line[] {
+  const scale = screenScale(host), origin = layoutRect(host,scale), lines:Line[] = []
+  for (const text of Array.from(host.querySelectorAll('.hw-text,.hw-value'))) {
+    if (text.closest('.hw-decoration')) continue
+    const range = document.createRange()
+    range.selectNodeContents(text)
+    // Text cut short with an ellipsis is drawn no further than its own box.
+    const own = layoutRect(text,scale)
+    for (const rect of Array.from(range.getClientRects())) {
+      const left = Math.max(rect.left/scale,own.left), right = Math.min(rect.right/scale,own.right)
+      if (right-left < 1 || rect.top/scale+rect.height/scale/2 > own.bottom) continue
+      const top = rect.top/scale-origin.top, height = rect.height/scale
+      const line = lines.find(other => Math.abs(other.top+other.height/2-(top+height/2)) < Math.max(other.height,height)/3)
+      if (!line) { lines.push({left:left-origin.left,top,width:right-left,height}); continue }
+      const end = Math.max(line.left+line.width,right-origin.left)
+      line.left = Math.min(line.left,left-origin.left)
+      line.width = end-line.left
+    }
+  }
+  return lines.sort((a,b) => a.top-b.top)
+}
+
+/** Something drawn over a whole node, or over each line of its text. It takes no space and no taps. */
+function Over({each,behind,inset,children}:{each?:'line'; behind?:boolean; inset:number; children:ReactNode}) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [lines,setLines] = useState<Line[]>([])
+  useLayoutEffect(() => {
+    const host = ref.current?.parentElement
+    if (!each || !host) return
+    const measure = () => {
+      const next = textLines(host)
+      setLines(old => JSON.stringify(old) === JSON.stringify(next) ? old : next)
+    }
+    measure()
+    const disconnect = observeResize(host,measure)
+    const content = new MutationObserver(records => { if (records.some(r => !(r.target instanceof Element ? r.target : r.target.parentElement)?.closest('.hw-decoration'))) measure() })
+    content.observe(host,{subtree:true,childList:true,characterData:true})
+    document.fonts?.addEventListener('loadingdone',measure)
+    return () => { disconnect(); content.disconnect(); document.fonts?.removeEventListener('loadingdone',measure) }
+  },[each])
+  if (!each) return <span className="hw-decoration" data-over data-behind={behind} aria-hidden style={{inset:units(inset)}}>{children}</span>
+  return <><span ref={ref} hidden/>{lines.map((line,index) => <SceneLineContext.Provider key={index} value={{line:index,lines:lines.length}}>
+    <span className="hw-decoration" data-over data-behind={behind} aria-hidden style={{left:`calc(${line.left}px + ${units(inset)})`,top:`calc(${line.top}px + ${units(inset)})`,
+      width:`calc(${line.width}px - 2 * ${units(inset)})`,height:`calc(${line.height}px - 2 * ${units(inset)})`}}>{children}</span>
+  </SceneLineContext.Provider>)}</>
 }
 
 /**

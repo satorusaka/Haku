@@ -36,9 +36,11 @@ Builds the module and starts it in the sandbox Haku uses, with the same checks a
 | `invoke(request: { key: string; capability: string; action: string; args?: Record<string, unknown> })` |  | Sends an action, as when someone taps a control |
 | `search(setting: string, query?: string)` |  | Searches a `choices` setting, as the Owner types |
 | `check(setting: string, id: string)` |  | Asks the module what a link in an `addresses` setting is, as when the Owner pastes it |
+| `identify(setting: string)` |  | Asks the module what answers at an `address` setting, as the Test button does. Throws what the Owner would read when it isn't the service |
 | `signIn` | `{ start: () => Promise<SignInCode>; poll: (state: unknown) => Promise<{ token: string } \| 'waiting' \| 'denied' \| 'expired'>; end(): Promise<void> }` | The steps of a sign-in with `flow: 'module'`: `start`, `poll` and `end` |
 | `photos` |  | What the module offers with `runtime.photos`: `browse`, `search`, `resolve` and `fetch` |
 | `calendar(key: string, start: string, end: string, maxItems?: number)` |  | Asks for a calendar's events between two dates, the end exclusive. Throws when Haku would refuse the answer |
+| `report(key: string, capability: string, settings?: { [x: string]: string | number | boolean | string[] | null })` |  | Asks for the report one widget's `settings` call for. Null when the module leaves it to the resource's own report, as one without a `report` handler does; throws when Haku would refuse it |
 | `history(key: string, request: HistoryRequest)` |  | Asks for a resource's history. Null when it has none; throws when Haku would refuse the report |
 | `requests` | `ModuleRequest[]` | Every request that passed Haku's checks, oldest first, with secrets filled in |
 | `refused` | `{ [x: string]: number }` | What Haku refused to send, by host |

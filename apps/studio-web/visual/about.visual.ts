@@ -17,7 +17,7 @@ async function mockAbout(page: Page, { role = "owner", version = "v0.2.0", relea
   await page.route("**/api/v1/**", route => {
     const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "")
     const answers: Record<string, unknown> = {
-      "/auth/state": { bootstrapRequired: false, setupOpen: false, account, oidcAvailable: false },
+      "/auth/state": { bootstrapRequired: false, setupOpen: false, encrypted: true, account, oidcAvailable: false },
       "/about": { version, server: role === "owner" ? build : null }, "/about/releases": releases,
       "/spaces": list([]), "/integrations": list([]), "/accounts": list([account]), "/notifications": { items: [], unreadCount: 0, readThrough: null },
     }
@@ -51,6 +51,7 @@ test("About shows the version, its notes, the server and links", async ({ page, 
   expect(copied).toContain("Haku: v0.2.0\n")
   expect(copied).toContain("Commit: f9ebfb8")
   expect(copied).not.toContain("home.arpa")
+  await expect(page.getByRole("link", { name: "Download logs" })).toHaveAttribute("href", "/api/v1/owner/logs")
 
   if (info.project.name !== "desktop-1440") await page.getByRole("button", { name: "Open navigation" }).click()
   await expect(page.getByRole("link", { name: "About", exact: true })).toHaveAttribute("aria-current", "page")
@@ -91,5 +92,6 @@ test("an Editor sees the version without the server, also when GitHub can't be r
   await expect(status(page)).toHaveText("Couldn’t check for updates")
   await expect(page.getByText("0.2.0", { exact: true })).toBeVisible()
   await expect(page.getByRole("region", { name: "Server" })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "Download logs" })).toHaveCount(0)
   await expect(page.getByRole("region", { name: "What’s new" })).toHaveCount(0)
 })

@@ -8,6 +8,7 @@ import { requireSession } from '../identity/http.ts'
 import { listDisplayRequests } from '../displays/display-requests.ts'
 import { noticeStudio } from '../studio/changes.ts'
 import type { WaitingBuild } from '../extensions/computers.ts'
+import { blockedSql } from '../extensions/blocked.ts'
 import { outdatedSql } from '../extensions/outdated.ts'
 import { effectivePolicySql } from '../extensions/updates.ts'
 
@@ -110,6 +111,14 @@ export async function readNotificationFeed(pool: Pool, account: { id: string; ro
     ORDER BY extension.outdated_since DESC LIMIT ${feedLimit}
   `) : { rows: [] }
 
+  const { rows: blocked } = owner ? await pool.query<{ extensionId: string; title: string; repository: string; version: string; reason: string; since: Date }>(`
+    SELECT extension.id AS "extensionId", extension.repository, release.manifest ->> 'title' AS title, extension.active_version AS version,
+      extension.blocked_reason AS reason, extension.blocked_since AS since
+    FROM haku_v1.extensions AS extension
+    JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
+    WHERE ${blockedSql} ORDER BY extension.blocked_since DESC LIMIT ${feedLimit}
+  `) : { rows: [] }
+
   const builds = owner ? await waitingBuilds() : []
 
   const events: V1Notification[] = [
@@ -130,6 +139,10 @@ export async function readNotificationFeed(pool: Pool, account: { id: string; ro
     ...outdated.map(row => ({
       id: `extension-outdated:${row.extensionId}:${row.version}`, at: row.since.toISOString(), unread: unread(row.since), kind: 'extensionOutdated' as const,
       extension: { id: row.extensionId, label: row.title, repository: row.repository }, version: row.version,
+    })),
+    ...blocked.map(row => ({
+      id: `extension-blocked:${row.extensionId}:${row.version}`, at: row.since.toISOString(), unread: unread(row.since), kind: 'extensionBlocked' as const,
+      extension: { id: row.extensionId, label: row.title, repository: row.repository }, reason: row.reason,
     })),
     ...held.map(row => ({
       id: `held:${row.id}:${row.definitionId}:${row.heldVersionId}`, at: row.at.toISOString(), unread: unread(row.at), kind: 'displayHeldBack' as const,

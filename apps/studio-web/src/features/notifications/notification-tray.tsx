@@ -162,6 +162,9 @@ export function trayItem(notification: V1Notification, review: (code: string) =>
     case "extensionOutdated":
       return { ...base, icon: PuzzleIcon, tone: "attention", title: `${notification.extension.label} needs an update`,
         to: owner ? extensionsPage(notification.extension) : undefined, detail: `Some of its widgets in ${notification.version.split("+")[0]} don’t work with this version of Haku.` }
+    case "extensionBlocked":
+      return { ...base, icon: PuzzleIcon, tone: "attention", title: `${notification.extension.label} is blocked`,
+        to: owner ? extensionsPage(notification.extension) : undefined, detail: `Haku stopped it. ${notification.reason}` }
     case "extensionBuildWaiting":
       // One that isn't installed yet has no page, so its Review is with the computers.
       return { ...base, icon: PuzzleIcon, tone: "attention", title: `${notification.extension.label} ${notification.first ? "is ready to try" : "needs new access"}`,

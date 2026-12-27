@@ -57,8 +57,9 @@ const recent = (update: UpdateState, now = Date.now()) =>
   update.lastEvent && now - Date.parse(update.lastEvent.at) < 7 * 24 * 60 * 60_000 ? update.lastEvent : null
 
 /** What an installed extension's updates are doing, under its name in the installed list. */
-export function updateStatus(update: UpdateState): { label: string; tone: "neutral" | "positive" | "warning" | "info" } {
+export function updateStatus(update: UpdateState): { label: string; tone: "neutral" | "positive" | "warning" | "info" | "danger" } {
   const { candidate } = update
+  if (update.blocked) return { label: "Blocked", tone: "danger" }
   if (update.outdated) return { label: "Needs an update", tone: "warning" }
   if (candidate?.waiting === "releaseRemoved") return { label: `${candidate.version} withdrawn`, tone: "warning" }
   if (candidate?.waiting) return { label: `${candidate.version} waits for you`, tone: "warning" }
@@ -70,7 +71,7 @@ export function updateStatus(update: UpdateState): { label: string; tone: "neutr
   return { label: "Up to date", tone: "positive" }
 }
 
-const statusDots = { neutral: "bg-haku-tertiary", positive: "bg-haku-positive", warning: "bg-warning", info: "bg-info" }
+const statusDots = { neutral: "bg-haku-tertiary", positive: "bg-haku-positive", warning: "bg-warning", info: "bg-info", danger: "bg-destructive" }
 /** A state in small text with its colour as a dot. */
 export function Status({ tone, children }: { tone: keyof typeof statusDots; children: ReactNode }) {
   return <span className="inline-flex max-w-full items-center gap-1.5 text-xs leading-4 text-haku-secondary">
@@ -131,7 +132,7 @@ export function UpdatesPage({ query }: { query: ReturnType<typeof useInstalledEx
       : <div className="border-t border-haku-divider-subtle pb-10">
         {!installed.length ? <div className={cn("py-6", inset)}><EmptyState icon={<StudioIcon icon={PuzzleIcon} />} title="No extensions installed"
           action={<Button variant="jade" render={<Link to="/extensions" />}>Discover extensions</Button>} /></div>
-          : !available.length && <div className={cn("py-6", inset)}><EmptyState icon={<StudioIcon icon={CheckmarkCircle02Icon} />} title={installed.some(item => item.update.outdated) ? "No updates found" : "Everything’s up to date"} /></div>}
+          : !available.length && <div className={cn("py-6", inset)}><EmptyState icon={<StudioIcon icon={CheckmarkCircle02Icon} />} title={installed.some(item => item.update.outdated || item.update.blocked) ? "No updates found" : "Everything’s up to date"} /></div>}
         {available.map(item => <Fragment key={item.id}>
           <UpdateBlock extension={item} onDone={setNotice} />
           <DottedGap />
@@ -204,8 +205,8 @@ export function UpdateRule({ extension }: { extension: InstalledExtension }) {
   const setPolicy = useSetExtensionUpdatePolicy(extension.id)
   const check = useCheckForUpdates()
   const labelId = useId()
-  // Catalog extensions follow the household's rule; ones from the Owner's own repositories notify (HAK-514).
-  const fallback = extension.curated ? household.data : "notify"
+  // Official extensions follow the household's rule; community ones and the Owner's own notify (HAK-514, HAK-763).
+  const fallback = extension.origin === "official" ? household.data : "notify"
   const last = recent(update)
   const items: { value: UpdatePolicy | "household"; label: string }[] = [
     { value: "household", label: fallback ? `Default (${policyLabels[fallback]})` : "Default" },

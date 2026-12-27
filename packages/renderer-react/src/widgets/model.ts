@@ -244,6 +244,8 @@ function scanSceneClock(value:unknown):ClockScan {
   let caption=record.type==='text'&&!!record.text&&typeof record.text==='object'&&(record.text as {ref?:unknown}).ref==='$clock.shortTime'
   // Each field says how often it changes; an unknown $clock field is treated as minute so it never goes stale.
   if (typeof record.ref==='string'&&record.ref.startsWith('$clock.')) demand=firmer(demand,clockField(record.ref)?.cadence ?? 'minute')
+  // A condition on the next few days changes with the date (HAK-736).
+  if (record.days!==undefined&&record.field!==undefined) demand=firmer(demand,'midnight')
   // HAK-302: daylight and the countdown to the next sunrise or sunset change with the clock too.
   if (typeof record.ref==='string'&&record.ref.startsWith('$sun.')) demand=firmer(demand,sunField(record.ref)?.cadence ?? 'minute')
   for (const child of Object.values(record)) {

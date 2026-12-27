@@ -4,10 +4,11 @@ import {
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
+import { readCookie } from '../../address.ts'
 import { inV1Transaction } from '../../database.ts'
 import { validate } from '../../http.ts'
 import { requireOwner, requireSession } from '../identity/http.ts'
-import { calibrateDraft } from './screen.ts'
+import { calibrateDisplay } from './screen.ts'
 import { noticeStudio } from '../studio/changes.ts'
 import { refreshHouseholdFollowers, serveHouseholdFollowers } from './household-followers.ts'
 import { readHouseholdDefaultsDocument, saveHouseholdDefaults } from './household-defaults.ts'
@@ -120,12 +121,12 @@ export function registerDisplaySettingsRoutes(app: FastifyInstance, pool: Pool, 
 
   // The paired display's own routes. Changing a setting needs a connection; the display caches the result (ADR-030).
   app.get('/api/v1/runtime/settings', async request => {
-    const session = await readDisplaySession(pool, request.cookies[displayCookie])
+    const session = await readDisplaySession(pool, readCookie(request, displayCookie))
     return inV1Transaction(pool, db => readRuntimeSettings(db, session.displayId))
   })
 
   app.put('/api/v1/runtime/settings', { bodyLimit: settingsBytes }, async request => {
-    const session = await readDisplaySession(pool, request.cookies[displayCookie])
+    const session = await readDisplaySession(pool, readCookie(request, displayCookie))
     const { expectedVersion, settings } = validate(v1DisplaySettingsWriteSchema, request.body)
     const saved = await auditedChange(pool, pairingAudit(session.pairingId, request.id), 'display.settings', [session.displayId],
       db => saveRuntimeSettings(db, session.displayId, expectedVersion, settings))
@@ -134,7 +135,7 @@ export function registerDisplaySettingsRoutes(app: FastifyInstance, pool: Pool, 
   })
 
   app.post('/api/v1/runtime/settings/import', { bodyLimit: 1024 }, async request => {
-    const session = await readDisplaySession(pool, request.cookies[displayCookie])
+    const session = await readDisplaySession(pool, readCookie(request, displayCookie))
     const local = validate(v1LocalSettingsImportSchema, request.body)
     const { imported, settings } = await inV1Transaction(pool, async db => {
       const result = await importLocalSettings(db, session.displayId, local)
@@ -145,23 +146,23 @@ export function registerDisplaySettingsRoutes(app: FastifyInstance, pool: Pool, 
     return settings
   })
 
-  // Calibration (ADR-028): the display's measured screen becomes the draft's grid for that orientation; a new shape
-  // switches the display to it unless the request keeps both layouts.
+  // Calibration (ADR-028): the display's pages, published and draft, move onto the grid for its measured screen; a new
+  // shape switches the display to it unless the request keeps both layouts.
   app.post('/api/v1/runtime/calibration', { bodyLimit: 1024 }, async (request) => {
-    const session = await readDisplaySession(pool, request.cookies[displayCookie])
+    const session = await readDisplaySession(pool, readCookie(request, displayCookie))
     const { layouts, ...screen } = validate(v1CalibrationRequestSchema, request.body)
     const result = await inV1Transaction(pool, async db => {
+      const { calibration, revisionId } = await calibrateDisplay(db, session.displayId, screen, layouts)
       await reportViewport(db, session.displayId, screen)
-      const calibrated = await calibrateDraft(db, session.displayId, screen, layouts)
-      await recordAudit(db, pairingAudit(session.pairingId, request.id), 'display.calibrate', [session.displayId])
-      return calibrated
+      await recordAudit(db, pairingAudit(session.pairingId, request.id), 'display.calibrate', [session.displayId, ...(revisionId ? [revisionId] : [])])
+      return calibration
     })
     changes.emit('display', session.displayId)
     return result
   })
 
   app.post('/api/v1/runtime/viewport', { bodyLimit: 1024 }, async (request, reply) => {
-    const session = await readDisplaySession(pool, request.cookies[displayCookie])
+    const session = await readDisplaySession(pool, readCookie(request, displayCookie))
     const viewport = validate(v1ViewportSchema, request.body)
     await inV1Transaction(pool, db => reportViewport(db, session.displayId, viewport))
     return reply.code(204).send()

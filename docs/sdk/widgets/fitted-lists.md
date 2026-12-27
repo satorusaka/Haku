@@ -25,11 +25,13 @@ Fitting measures the header, whole rows, each row’s first group heading and th
 
 `days` keeps only rows whose day (of `sortBy`, else `groupBy`) falls in the next N days, today first; a row already under way counts as today's, and rows past the window neither show nor count toward "N more". It takes 1–31 or a ref, usually a choice setting, where 0 keeps every day. Up Next's Days setting (1, 3 or 7 days, or All) uses it at 4×4 and 4×6, as v2's Calendar agenda did (HAK-354). The list must have `sortBy` or `groupBy` (`LIST_DAYS`). Keep the window inside the input's requested range: `upcoming` covers 31 days.
 
+A condition `{ field: item.due, days }` counts days the same way for `filter`, `count` and `when` (HAK-736), without needing `sortBy`: 1 is by today, and a ref that reads 0 is every day. An item without a time is by any day. `{ field: item.due, before: clock.today }` is overdue.
+
 Conditions tell where a row is in time (HAK-705): `{ field: item.start, after: clock.now }` holds until the row begins, and with `not: true` once it has. `mark` takes such conditions and marks the first row that matches in the list's order, and every row at the same time by `sortBy` or `groupBy`. `row`, `filter` and `pin` read it as `marked` (`$list.marked`), which fails validation in a list without `mark`. Rows that are over or past `days` are never marked; rows that `filter` leaves out can be. [Programme](../../../examples/widgets/programme.ts) gives what is on, what is next and the rest each their own ink.
 
 A face too small to spare a line for the count, such as a 2×1 departures board, sets `remainder: false`: the list fits whole rows into the full height and draws no "N more" line. Otherwise `remainder` may draw the line itself (HAK-706): it is one node, measured like the host's own line, and reads `$list.text` (the host's words in the household's language: "2 more", or "More items" and "Coverage incomplete" when the total is unknown), `$list.remaining` (null when unknown) and `$list.rest` (the rows left out, as a source for `repeat`). [`moreLine`](../../../examples/widgets/more-line.ts) builds the built-ins' "2 more events" with a mark in each colour. While not even one row fits, the host says "Unavailable" in its place.
 
-A list can scroll instead (HAK-347): `overflow: 'scroll'`. While every row fits, nothing moves. When rows don't fit, pinned rows stay at the top under a hairline and the rest loop as the marquee does, vertically: a 3 s pause with the first rows showing, then 15 units a second up past the last row and a 16-unit gap until the first row is back, then the pause again. The top edge fades only while the rows move; the bottom edge fades while they overflow. The list draws no "N more" line, and text inside it never marquees: a long line ends with an ellipsis. It joins the tile's marquee cycle, so a marquee elsewhere on the tile pauses and starts with it, holding for the list's longer pause. The loop holds at most `limit` rows. When the rows change while they move (a re-sort, a row added or gone), the list keeps drawing the rows it started with and takes the new ones in the pause at the top, so text never swaps under a moving row; countdowns stay right meanwhile because they count from instants. Pinned rows don't move, so they always show what is newest. When other rows become pinned, such as a service that just went down, the list takes every change at once and starts again from the top (HAK-630). Give the list a `key`, so it can also tell when one pinned row takes another's place. A stable order, such as the bus Departures list sorted by service number, means fewer changes to take in. Under reduced motion and Low power the list fits rows and says "N more" as without the option.
+A list can scroll instead (HAK-347): `overflow: 'scroll'`. While every row fits, nothing moves. When rows don't fit, pinned rows stay at the top under a hairline and the rest loop as the marquee does, vertically: a 3 s pause with the first rows showing, then 15 units a second up past the last row and a 16-unit gap until the first row is back, then the pause again. The top edge fades only while the rows move; the bottom edge fades while they overflow. The list draws no "N more" line, and text inside it never marquees: a long line ends with an ellipsis. It joins the tile's marquee cycle, so a marquee elsewhere on the tile pauses and starts with it, holding for the list's longer pause, and like a marquee it starts from the top each time its page comes up. The loop holds at most `limit` rows. When the rows change while they move (a re-sort, a row added or gone), the list keeps drawing the rows it started with and takes the new ones in the pause at the top, so text never swaps under a moving row; countdowns stay right meanwhile because they count from instants. Pinned rows don't move, so they always show what is newest. When other rows become pinned, such as a service that just went down, the list takes every change at once and starts again from the top (HAK-630). Give the list a `key`, so it can also tell when one pinned row takes another's place. A stable order, such as the bus Departures list sorted by service number, means fewer changes to take in. Under reduced motion and Low power the list fits rows and says "N more" as without the option.
 
 ## Paged lists
 
@@ -59,7 +61,7 @@ fitList(updates.field('items'), {
 - A paged list draws no day groups, leading heading or "N more" line, so it takes no `groupBy`, `leading`, `emptyDay` or `remainder` options (`LIST_PAGE`). `sortBy`, `filter`, `pin` and `days` work as usual.
 - Paging covers the rows in the report, up to `limit`. The count says "40+" when there are more.
 
-## Buttons on a row
+## Buttons and switches on a row
 
 A row can hold default [buttons](README.md#buttons), whose arguments read the row (HAK-616):
 
@@ -73,9 +75,16 @@ button(undefined, updates.action('update'), {
 
 - The list needs a `key`: a text or whole number field that tells rows apart and is never null, such as an id of up to 256 characters (`LIST_KEY`). Busy and second-tap states then stay with their row when the list changes.
 - The button's action belongs to the list's own input (`ACTION_INPUT`), and an argument that reads the row must suit the action's (`ACTION_ARGUMENT`, `FIELD_TYPE`).
-- A list with `overflow: 'scroll'` can't hold buttons (`LIST_CONTROL`), and rows can't hold other controls.
+- A list with `overflow: 'scroll'` can't hold controls (`LIST_CONTROL`). Besides buttons, a row takes only a `toggle` (HAK-735).
+- A `toggle` says which row it is for with `args`, checked as a button's. They can't name its own `arg`. The switch is as wide as its row, with a 44 px target.
 - Make rows at least 40 units tall. The list adds 4 between them, which keeps the buttons' 44 px targets apart.
 - Taps on different rows don't replace each other, but a device runs one command at a time and a command expires after 8 seconds. Start long work in the module and answer at once, then report progress in a field such as `updating`.
+
+## Rows that leave, close up and wrap
+
+- `linger` (0 to 10 seconds) keeps a row that stops matching `filter` where it was, so a tick can be taken back (HAK-735). It needs `filter` and `key` (`LIST_LINGER`). A row that leaves the report goes at once.
+- Rows of a list with a `key` [move](motion.md#rows-hak-735) to their new places when one comes or goes. Lists that scroll or have pages don't.
+- `flow: 'wrap'` sets rows one after the other at their own widths, `gap` apart, and on to a new line when they don't fit. The list shows as many as fit with "N more" after them. It takes no `overflow`, `groupBy`, `leading` or `emptyDay` (`LIST_FLOW`).
 
 ## Beyond calendars
 

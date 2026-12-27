@@ -34,7 +34,7 @@ A role sets the size and weight: `name` or `title`, `body`, `label` and `caption
 | `lines` | How many lines before the ellipsis |
 | `trim: 'cap'` | Trims the box to the height of the capitals, to line up big numbers |
 
-`marquee(node)` slides a line that is too long. `joined(' · ', a, b)` leaves out the parts that are missing.
+`marquee(node)` slides a line that is too long, from its start each time its page is shown. `joined(' · ', a, b)` leaves out the parts that are missing.
 
 ## Values
 

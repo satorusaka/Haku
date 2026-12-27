@@ -14,6 +14,7 @@ type Standard = {
   'sensor.number.v1': { fields: 'value' | 'digits' | 'unit' | 'deviceClass'; actions: never }
   'light.power.v1': { fields: 'isOn' | 'level'; actions: 'setPower' | 'setLevel' }
   'control.mode.v1': { fields: 'mode' | 'modes' | 'icons' | 'labels'; actions: 'setMode' }
+  'tasks.list.v1': { fields: 'items' | 'open'; actions: 'setDone' }
   'calendar.events.v1': { fields: 'events' | 'calendars'; actions: never }
   'calendar.range.v1': { fields: 'events' | 'calendars' | 'range' | 'coverage' | 'truncated' | 'zone'; actions: never }
 }
@@ -23,12 +24,14 @@ const reference = <T extends string>(ref: T) => record({ ref })
  * Something the Owner picks for the widget: a resource with this capability. `optional` lets them leave it out.
  * `multiple` lets them pick several, read as the list `entries`: each has the capability's fields and `entry` (`key`,
  * `name`, `icon`, `color`, `index`, `availability`). `combine` also reads them as one, under `all`.
+ * `settings` names the widget's settings its module needs, such as a filter. The module then makes this widget's report
+ * in its `report` handler.
  */
 export function input<const Alias extends string, const C extends string>(alias: Alias, capability: C,
-  options: boolean | { optional?: boolean; multiple?: WidgetMultipleInput } = false) {
-  const { optional = false, multiple } = typeof options === 'boolean' ? { optional: options } : options
+  options: boolean | { optional?: boolean; multiple?: WidgetMultipleInput; settings?: readonly string[] } = false) {
+  const { optional = false, multiple, settings } = typeof options === 'boolean' ? { optional: options } : options
   return {
-    alias, capability, optional, ...(multiple ? { multiple: record({ ...multiple }) } : {}),
+    alias, capability, optional, ...(multiple ? { multiple: record({ ...multiple }) } : {}), ...(settings ? { settings: [...settings] } : {}),
     /** With `multiple`: what the Owner picked, in order. */
     entries: reference(`${alias}.entries` as const),
     /** With `combine`: a field of everything picked. An item of a joined list also has `entry`. */
@@ -137,7 +140,7 @@ type Footprint = `${number}x${number}` | `${number}x${number}..${number}x${numbe
 export function widget(
   key: string, release: string, title: string,
   inputs: readonly (Pick<ReturnType<typeof input>, 'alias' | 'capability' | 'optional'> & { multiple?: WidgetMultipleInput; history?: WidgetManifest['inputs'][string]['history']
-    historyByFootprint?: WidgetManifest['inputs'][string]['historyByFootprint']; range?: WidgetManifest['inputs'][string]['range'] })[],
+    historyByFootprint?: WidgetManifest['inputs'][string]['historyByFootprint']; range?: WidgetManifest['inputs'][string]['range']; settings?: string[] })[],
   layouts: Partial<Record<Footprint, WidgetNode | Variant>>,
   settings: WidgetManifest['settings'] = {}, palette?: WidgetManifest['palette'],
   /** What the More button opens. See `drawer()`. */
@@ -147,8 +150,8 @@ export function widget(
   /** The events it shows for as a cover. See `presents()`. */
   presents?: WidgetManifest['presents'],
 ): WidgetManifest {
-  const declarations = Object.fromEntries(inputs.map(({ alias, capability, optional, multiple, history, historyByFootprint, range }) =>
-    [alias, { capability, ...(optional ? { optional } : {}), ...(multiple ? { multiple } : {}), ...(history ? { history } : {}),
+  const declarations = Object.fromEntries(inputs.map(({ alias, capability, optional, multiple, history, historyByFootprint, range, settings }) =>
+    [alias, { capability, ...(optional ? { optional } : {}), ...(settings ? { settings } : {}), ...(multiple ? { multiple } : {}), ...(history ? { history } : {}),
       ...(historyByFootprint ? { historyByFootprint } : {}), ...(range ? { range } : {}) }]))
   if (Object.keys(declarations).length !== inputs.length) throw new Error('Duplicate input alias')
   return record({
@@ -400,6 +403,11 @@ export function fitList(source: WidgetRef, options: {
   heading?: (key: WidgetRef) => WidgetNode
   /** Drawn when there are no rows at all. */
   empty?: WidgetNode
+  /** Keeps a row that stops matching `filter` this many seconds before it leaves. Needs `key`. */
+  linger?: number
+  /** Rows one after the other, on to a new line when they don't fit, `gap` apart. */
+  flow?: 'wrap'
+  gap?: number
 }): WidgetNode {
   const item = new Proxy<Fields>({}, { get: (_, name) => reference(`$item.${String(name)}`) })
   const about: Row = { marked: reference('$list.marked') }
@@ -420,6 +428,7 @@ export function fitList(source: WidgetRef, options: {
     ...(options.groupBy ? { groupBy: options.groupBy(item) } : {}),
     ...(options.heading ? { heading: options.heading(reference('$group.key')) } : {}),
     ...(options.empty ? { empty: options.empty } : {}),
+    ...(options.linger ? { linger: options.linger } : {}), ...(options.flow ? { flow: options.flow, gap: options.gap ?? 0 } : {}),
   })
 }
 /** Items side by side in equal columns, as many as fit at `minWidth`. The rest are left off. */

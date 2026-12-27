@@ -2,6 +2,7 @@ import { v1CommandRequestSchema, v1ManualNavigationSchema, v2StandardCapabilitie
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
+import { readCookie } from '../../address.ts'
 import { validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
 import { inV1Transaction } from '../../database.ts'
@@ -13,7 +14,8 @@ import type { CalendarColor } from '@haku/contracts/widgets'
 import type { ObservationCache } from '../integrations/observations.ts'
 import type { DisplayEvents } from '../display-events/engine.ts'
 import { checkManualNavigation } from '../display-events/manual.ts'
-import { createPictureCache, reportedPicture } from './pictures.ts'
+import { createPictureCache, displayPictureRoute, displayReport, reportedPicture, spacePictureRoute } from './pictures.ts'
+import type { PictureRoute } from './pictures.ts'
 import { readCapabilityRegistry } from '../extensions/capabilities.ts'
 import { reportsHistorySql, servesPicturesSql } from '../integrations/providers.ts'
 import { readHousehold } from '../displays/settings.ts'
@@ -21,6 +23,9 @@ import { createHistoryCache, historyQuery } from './history.ts'
 import type { HistorySource } from './history.ts'
 import { calendarIds, calendarRangeQuery, createCalendarRangeCache, readCalendarRanges } from './calendar-range.ts'
 import type { CalendarRangeSource } from './calendar-range.ts'
+import { createReportCache, reportQuery } from './reports.ts'
+import type { ReportSource } from './reports.ts'
+import { convertReport, readHouseholdUnits } from './units.ts'
 import type { RuntimeChanges } from './changes.ts'
 import type { createRuntimeCommands } from './commands.ts'
 import { createRuntimeProjection } from './snapshot.ts'
@@ -38,23 +43,24 @@ const pictureQuery = z.strictObject({ v: z.string().regex(/^[0-9a-f]{16}$/) })
 export type PictureSource = (integrationId: string, generation: string, key: string, reference: string, signal: AbortSignal) => Promise<Buffer | undefined>
 
 export function registerRuntimeRoutes(
-  app: FastifyInstance, pool: Pool, origin: string, changes: RuntimeChanges, observations?: ObservationCache,
+  app: FastifyInstance, pool: Pool, changes: RuntimeChanges, observations?: ObservationCache,
   commands?: ReturnType<typeof createRuntimeCommands>, pictures?: PictureSource, displayEvents?: DisplayEvents, history?: HistorySource,
-  calendarRange?: CalendarRangeSource,
+  calendarRange?: CalendarRangeSource, reports?: ReportSource,
 ) {
   const pictureCache = createPictureCache(undefined, (resourceId, reason) => app.log.warn({ resourceId, reason }, 'A picture could not be loaded'))
   const historyCache = createHistoryCache()
   const calendarCache = createCalendarRangeCache()
+  const reportCache = createReportCache()
   const projection = createRuntimeProjection(pool, observations, displayEvents)
-  const socketCount = registerDisplayStream(app, pool, origin, projection, changes)
+  const socketCount = registerDisplayStream(app, pool, projection, changes)
 
   app.get('/api/v1/runtime/snapshot', async request => {
     const { revisionId } = validate(snapshotQuery, request.query)
-    return projection.snapshot(request.cookies[displayCookie], revisionId)
+    return projection.snapshot(readCookie(request, displayCookie), revisionId)
   })
   app.post('/api/v1/runtime/navigation', { bodyLimit: 2048 }, async (request, reply) => {
     const navigation = validate(v1ManualNavigationSchema, request.body)
-    const displayId = await checkManualNavigation(pool, request.cookies[displayCookie], navigation)
+    const displayId = await checkManualNavigation(pool, readCookie(request, displayCookie), navigation)
     displayEvents?.manual(displayId, navigation.revisionId, navigation.pageId)
     return reply.code(204).send()
   })
@@ -73,6 +79,11 @@ export function registerRuntimeRoutes(
       reference = reportedPicture(registry[name]!.report, observations.read(integrationId, generation, resourceId, name, connected).value, v)
       if (reference) break
     }
+    // A widget's own report, made from its settings, names pictures too (HAK-723).
+    if (!reference) for (const { capability, value } of reportCache.of(resourceId)) {
+      reference = reportedPicture(registry[capability]?.report, value, v)
+      if (reference) break
+    }
     if (!reference) throw notFound()
     const data = await pictureCache.get(resourceId, reference,
       (wanted, signal) => pictures(integrationId, generation, key, wanted, signal), AbortSignal.timeout(8000))
@@ -82,7 +93,7 @@ export function registerRuntimeRoutes(
   }
 
   /** An enabled resource of a connection that serves pictures, as Studio's previews list it (spaces/resources.ts). */
-  const studioPictured = `
+  const picturedResource = `
     SELECT resource.external_key AS key, resource.capabilities, integration.id AS "integrationId", integration.connection_generation AS generation,
       integration.status = 'ready' AS connected
     FROM haku_v1.resources AS resource
@@ -98,7 +109,7 @@ export function registerRuntimeRoutes(
     const { v } = validate(pictureQuery, request.query)
     const source = await inV1Transaction(pool, async db => {
       await requireSpaceAccess(db, actor.id, spaceId)
-      return (await db.query<PicturedResource>(studioPictured, [resourceId])).rows[0]
+      return (await db.query<PicturedResource>(picturedResource, [resourceId])).rows[0]
     })
     return sendPicture(reply, resourceId, v, source)
   })
@@ -108,28 +119,30 @@ export function registerRuntimeRoutes(
     await requireOwner(pool, request)
     const { resourceId } = validate(resourceParams, request.params)
     const { v } = validate(pictureQuery, request.query)
-    const { rows: [source] } = await pool.query<PicturedResource>(studioPictured, [resourceId])
+    const { rows: [source] } = await pool.query<PicturedResource>(picturedResource, [resourceId])
     return sendPicture(reply, resourceId, v, source)
   })
 
-  // A paired display may load the pictures of a resource its active revision binds, at the versions it was given.
+  /**
+   * The resources a paired display may read, as SQL over `resource`: those its active revision binds, and those its cover
+   * pages present now (HAK-326), which no widget of this display needs to be bound to. $2 to $4 are `shownParams`.
+   */
+  const shownOnDisplay = `(resource.id = ANY($4::uuid[]) OR EXISTS (SELECT 1 FROM haku_v1.display_revision_bindings AS binding
+          WHERE binding.display_id = $2 AND binding.revision_id = $3 AND binding.resource_id = resource.id))`
+  const shownParams = (displayId: string, revisionId: string) => [displayId, revisionId,
+    (displayEvents?.covers(displayId, revisionId) ?? []).filter(event => event.pageId).map(event => event.resourceId)]
+
+  // A paired display may load the pictures of a resource it shows, at the versions it was given.
   app.get('/api/v1/runtime/pictures/:resourceId', async (request, reply) => {
-    const session = await readDisplaySession(pool, request.cookies[displayCookie])
+    const session = await readDisplaySession(pool, readCookie(request, displayCookie))
     const { resourceId } = validate(resourceParams, request.params)
     const { v } = validate(pictureQuery, request.query)
     if (!session.activeRevisionId) throw notFound()
-    const { rows: [bound] } = await pool.query<PicturedResource>(`
-      SELECT resource.external_key AS key, resource.capabilities, integration.id AS "integrationId", integration.connection_generation AS generation,
-        integration.status = 'ready' AS connected
-      FROM haku_v1.display_revision_bindings AS binding
-      JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id
-        AND resource.retired_at IS NULL AND resource.enablement_id IS NOT NULL
-      JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
-        AND integration.retired_at IS NULL AND integration.enabled AND ${servesPicturesSql}
-      WHERE binding.display_id = $1 AND binding.revision_id = $2 AND binding.resource_id = $3
-      LIMIT 1
-    `, [session.displayId, session.activeRevisionId, resourceId])
-    return sendPicture(reply, resourceId, v, bound)
+    const { rows: [source] } = await pool.query<PicturedResource>(`
+      ${picturedResource}
+        AND ${shownOnDisplay}
+    `, [resourceId, ...shownParams(session.displayId, session.activeRevisionId)])
+    return sendPicture(reply, resourceId, v, source)
   })
 
   type HistoryResource = { key: string; integrationId: string; generation: string | null }
@@ -171,17 +184,59 @@ export function registerRuntimeRoutes(
     const { rows: [source] } = await pool.query<HistoryResource>(runtimeResource, [resourceId])
     return sendHistory(resourceId, request.query, source)
   })
-  // A paired display may read the history of a resource its active revision binds.
+  // A paired display may read the history of a resource it shows.
   app.get('/api/v1/runtime/resource-history/:resourceId', async request => {
-    const session = await readDisplaySession(pool, request.cookies[displayCookie])
+    const session = await readDisplaySession(pool, readCookie(request, displayCookie))
     const { resourceId } = validate(resourceParams, request.params)
     if (!session.activeRevisionId) throw notFound()
     const { rows: [source] } = await pool.query<HistoryResource>(`
       ${runtimeResource}
-        AND EXISTS (SELECT 1 FROM haku_v1.display_revision_bindings AS binding
-          WHERE binding.display_id = $2 AND binding.revision_id = $3 AND binding.resource_id = resource.id)
-    `, [resourceId, session.displayId, session.activeRevisionId])
+        AND ${shownOnDisplay}
+    `, [resourceId, ...shownParams(session.displayId, session.activeRevisionId)])
     return sendHistory(resourceId, request.query, source)
+  })
+
+  type ReportResource = PicturedResource & { servesPictures: boolean }
+  const reportResource = `
+    SELECT resource.external_key AS key, resource.capabilities, integration.id AS "integrationId", integration.connection_generation AS generation,
+      integration.status = 'ready' AS connected, ${servesPicturesSql} AS "servesPictures"
+    FROM haku_v1.resources AS resource
+    JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
+      AND integration.retired_at IS NULL AND integration.enabled
+    WHERE resource.id = $1 AND resource.retired_at IS NULL AND resource.enablement_id IS NOT NULL
+  `
+  /** The report a widget's settings call for, as its reader would get the resource's own (HAK-723), or null when that one serves. */
+  async function sendReport(resourceId: string, query: unknown, source: ReportResource | undefined, route: PictureRoute) {
+    const { capability, settings } = validate(reportQuery, query)
+    if (!source?.generation || !reports || !observations || !source.capabilities.includes(capability)) throw notFound()
+    const { generation, integrationId, key, connected, servesPictures } = source
+    const own = observations.read(integrationId, generation, resourceId, capability, connected)
+    const value = await reportCache.get(resourceId, capability, settings, `${generation} ${own.receivedAt}`,
+      () => reports(integrationId, generation, key, capability, settings))
+    if (!value) return { report: null }
+    const [registry, units] = await Promise.all([
+      Object.hasOwn(v2StandardCapabilities, capability) ? v2StandardCapabilities : readCapabilityRegistry(pool), readHouseholdUnits(pool)])
+    return { report: displayReport(registry[capability]?.report, convertReport(capability, value, units), resourceId, servesPictures, route) }
+  }
+  app.get('/api/v1/spaces/:spaceId/resource-report/:resourceId', async request => {
+    const actor = await requireSession(pool, request)
+    const { spaceId, resourceId } = validate(spaceResourceParams, request.params)
+    const source = await inV1Transaction(pool, async db => {
+      await requireSpaceAccess(db, actor.id, spaceId)
+      return (await db.query<ReportResource>(reportResource, [resourceId])).rows[0]
+    })
+    return sendReport(resourceId, request.query, source, spacePictureRoute(spaceId))
+  })
+  // A paired display may read the reports of a resource it shows.
+  app.get('/api/v1/runtime/resource-report/:resourceId', async request => {
+    const session = await readDisplaySession(pool, readCookie(request, displayCookie))
+    const { resourceId } = validate(resourceParams, request.params)
+    if (!session.activeRevisionId) throw notFound()
+    const { rows: [source] } = await pool.query<ReportResource>(`
+      ${reportResource}
+        AND ${shownOnDisplay}
+    `, [resourceId, ...shownParams(session.displayId, session.activeRevisionId)])
+    return sendReport(resourceId, request.query, source, displayPictureRoute)
   })
 
   type CalendarResource = { id: string; label: string; color: CalendarColor | null; key: string; integrationId: string; generation: string | null; holiday: boolean }
@@ -230,27 +285,26 @@ export function registerRuntimeRoutes(
     const { rows } = await pool.query<CalendarResource>(calendarResources, [resourceIds])
     return sendCalendarRange(resourceIds, request.query, rows)
   })
-  // A paired display may read the ranges of resources its active revision binds.
+  // A paired display may read the ranges of resources it shows.
   app.get('/api/v1/runtime/calendar-range/:resourceIds', async request => {
-    const session = await readDisplaySession(pool, request.cookies[displayCookie])
+    const session = await readDisplaySession(pool, readCookie(request, displayCookie))
     const { resourceIds } = validate(calendarParams, request.params)
     if (!session.activeRevisionId) throw notFound()
     const { rows } = await pool.query<CalendarResource>(`
       ${calendarResources}
-        AND EXISTS (SELECT 1 FROM haku_v1.display_revision_bindings AS binding
-          WHERE binding.display_id = $2 AND binding.revision_id = $3 AND binding.resource_id = resource.id)
-    `, [resourceIds, session.displayId, session.activeRevisionId])
+        AND ${shownOnDisplay}
+    `, [resourceIds, ...shownParams(session.displayId, session.activeRevisionId)])
     return sendCalendarRange(resourceIds, request.query, rows)
   })
 
   if (commands) {
     app.post('/api/v1/runtime/commands', { bodyLimit: 2048 }, async (request, reply) => {
-      const command = await commands.submit(request.cookies[displayCookie], validate(v1CommandRequestSchema, request.body))
+      const command = await commands.submit(readCookie(request, displayCookie), validate(v1CommandRequestSchema, request.body))
       return reply.code(202).send(command)
     })
     app.get('/api/v1/runtime/commands/:commandId', async request => {
       const { commandId } = validate(commandParams, request.params)
-      return commands.get(request.cookies[displayCookie], commandId)
+      return commands.get(readCookie(request, displayCookie), commandId)
     })
   }
   return socketCount

@@ -99,6 +99,11 @@
     "width": 360,
     "height": 280
   },
+  "pen": {
+    "digest": "bf52277952c40a2c",
+    "width": 200,
+    "height": 200
+  },
   "photos": {
     "digest": "29b983258ada4aba",
     "width": 360,
@@ -159,6 +164,11 @@
     "width": 360,
     "height": 280
   },
+  "tick-list": {
+    "digest": "91f1d03da044b4c0",
+    "width": 360,
+    "height": 280
+  },
   "tiles": {
     "digest": "59d36a51e61d146d",
     "width": 456,
@@ -182,6 +192,11 @@
   "weather": {
     "digest": "223a862d251bd278",
     "width": 200,
+    "height": 200
+  },
+  "wrap-list": {
+    "digest": "658464ecc7ad62cf",
+    "width": 360,
     "height": 200
   }
 }

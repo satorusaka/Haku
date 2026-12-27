@@ -125,6 +125,8 @@ globalThis.__module = {
   async message(ctx, events) { return [] },
   // Optional, with a runtime.history offer. One bounded report for one resource, or null when it has none.
   async history(ctx, { key, kind, window, windowName, resolution, maxItems, zone }) { return { unit: '°C', samples: [], coverage: [] } },
+  // Optional. One widget's own report, for an input that passes its settings, or null when refresh's report will do.
+  async report(ctx, { key, capability, settings }) { return { /* report */ } },
 }
 ```
 
@@ -179,7 +181,7 @@ For a service that signs apps in with a key the Owner creates, such as Immich (H
 }
 ```
 
-- `setting` is a secret setting with a `sendTo`. It is required, unless the extension also has a sign-in. The module still gets only a handle, `ctx.secret('apiKey')`.
+- `setting` is a secret setting with a `sendTo`. It may be optional (`required: false`) when the extension also has a sign-in, or works without the key: Studio then offers to add one on the Settings tab. The module still gets only a handle, `ctx.secret('apiKey')`.
 - `create` is optional: the page where the Owner creates a key. Studio links to it as **Create a key in** your extension's title. Give `{ "url": "https://…" }` for a page on the web, or the address setting and a `path` for a page on the Owner's own server. That link shows once the address is filled in. An address typed without a scheme takes the first of `http` and `https` in that device's `protocols`, as the module's requests do.
 
 In the module, check the key in `catalog`, and throw `ctx.keyRejected(reason)` when the service refuses it:
@@ -247,6 +249,20 @@ export async function check(ctx, { key, id }) {
 ```
 
 It runs in a sandbox of its own, with only the pasted link in `ctx.settings`. `label` is the name Haku saves the link under, and an error it throws is shown to the Owner. The testing kit has `module.check(setting, id)`, and `haku dev --check` tries every link in the settings file, where each is `{ "id": "family", "label": "Family", "url": "…" }`.
+
+#### Checking an address
+
+Export `identify` to say what answers at an `address` setting, for its Test button:
+
+```js
+export async function identify(ctx) {
+  const response = await ctx.fetch(new URL('/System/Info/Public', base(ctx)))
+  const info = response.ok ? await response.json() : null
+  return info?.ProductName === 'Jellyfin Server' ? `Jellyfin ${info.Version}` : null
+}
+```
+
+`base` adds `http://` to an address typed without a scheme. The handler gets the setting's key too, for an extension with several addresses. It runs in a sandbox of its own, with only the typed address in `ctx.settings` and no secret, so ask for something the service tells anyone. A certificate the Owner hasn't trusted yet doesn't stop it. For null, or an answer it can't read, Haku tells the Owner that the service isn't there, that the address forwards elsewhere, or that it answered with a server error. An error the module throws is shown as it is. Without `identify`, Test only says that something answered. The testing kit has `module.identify(setting)`, and `haku dev --check` tries every address in the settings file.
 
 ### Signing in with OAuth
 
@@ -383,6 +399,14 @@ Haku sets the kind, window, zone, resolution, `maxItems`, `generatedAt` and `rev
 
 Reports are cached per resource and profile until their `freshUntil`, and every reader shares one call. When a later call fails, readers keep the last good report, which already reads as stale. Displays read history at `/api/v1/runtime/resource-history/{resourceId}` for resources their published revision binds, Studio at `/api/v1/spaces/{spaceId}/resource-history/{resourceId}` and `/api/v1/owner/resource-history/{resourceId}`, each with `kind`, `window`, `resolution` and `maxItems` in the query. Try a module's history with `haku dev --history sample:6h:raw:72`.
 
+### A report for one widget
+
+`refresh` reports one value per resource and capability, for every widget. An input with `settings` (HAK-723) names settings of its widget that the module needs, such as the filters of a list longer than a report holds. Haku then calls `report` with the key, the capability and those settings by name, the defaults included, and checks the value against the capability's schema. Up to 16 settings of kind text, number, toggle, choice or list, 4,096 characters as JSON; not with `multiple`, history or a calendar range, and not in a complication.
+
+The answer follows the resource. It shows as stale or unavailable when the resource does, controls act on the resource with the grants it has, and its pictures load like the resource's own. Null, or a module without the handler, shows what `refresh` reported. A wrong or failed answer shows in the connection's status log, and widgets keep the last good one, faded.
+
+Readers with the same settings share an answer for 30 seconds or until the resource reports again. A display asks once a minute and after each new report. Displays read it at `/api/v1/runtime/resource-report/{resourceId}` for resources their published revision binds, and Studio at `/api/v1/spaces/{spaceId}/resource-report/{resourceId}`, with `capability` and `settings` in the query. Try it with `haku dev --report '<capability>:{"sort":"title"}'`, or `module.report(key, capability, settings)` in the testing kit.
+
 ### Photos
 
 A photo service, such as Immich, can offer its photos to Haku (HAK-542). Declare which kinds of pick it understands, in its own words, and whether it can search:
@@ -498,7 +522,7 @@ With `runtime.live`, the module follows its service over a WebSocket or MQTT con
 - Up to 20,000 messages (16 MiB) wait while the module is busy. Past that Haku drops all of them, waits half a second for the rush to pass, and sends one `dropped` event followed by `refresh` for every resource. Forget what you know on `dropped`, as on `closed`, and ask the service again.
 - Haku also calls `refresh` for one resource when a command's outcome is unknown.
 - Give a resource `timed: true` when the service doesn't push its value, such as a calendar's events. Haku then also reads it with `refresh` every `refreshSeconds`, while it is in use.
-- When the service's own list may have changed, such as after a reconnect, call `ctx.resources.reload()` in `message`. Haku lists everything again first and then asks for the values. A `catalog` that throws is tried again, and nothing retires meanwhile. Lists come at most every 10 seconds, however often you ask.
+- When the service's own list may have changed, such as after a reconnect, call `ctx.resources.reload()` in `message`. Haku lists everything again first and then asks for the values. A `catalog` that throws is tried again, and nothing retires meanwhile. Lists come at most every 10 seconds, however often you ask, except in `invoke`: what a tap changed is listed and read at once.
 - Haku pings a WebSocket every 30 seconds and closes one that stays silent for two pings. After a minute away, the integration shows as offline and starts over.
 
 A service with thousands of resources sends a lot that no display shows. With `live: 'used'`, Haku says which ones are in use, and the module asks its service for only those:
@@ -515,7 +539,7 @@ async follow(ctx, keys) {
 - Haku drops reports of resources that aren't in use, so a value it no longer follows never shows as current. They still count as ready on the integration's page.
 - `follow` has 2 s of CPU. The testing kit's `module.follow(keys)` calls it and returns the reports.
 
-Limits per call: 2 s of CPU for `catalog`, `follow`, `history`, `browse` and `search`, 5 s for each page of `resolve`, 250 ms for `refresh`, `invoke` and `message`, 15 s of wall time, and a 256 KiB result. The engine has a 48 MB memory cap and a 192 KB stack. Results pass the same checks as any provider's: catalog limits, capability report schemas, and staleness. After 5 failed refreshes in a row, the connection goes offline and Haku retries it with backoff.
+Limits per call: 2 s of CPU for `catalog`, `follow`, `history`, `report`, `browse` and `search`, 5 s for each page of `resolve`, 250 ms for `refresh`, `invoke` and `message`, 15 s of wall time, and a 256 KiB result. The engine has a 48 MB memory cap and a 192 KB stack. Results pass the same checks as any provider's: catalog limits, capability report schemas, and staleness. After 5 failed refreshes in a row, the connection goes offline and Haku retries it with backoff.
 
 ## Events
 
@@ -537,6 +561,8 @@ What a display then does is the household's choice: the integration's reaction p
 ## Logs and status
 
 `ctx.log(level, message)` writes a line (`debug`, `info`, `warn` or `error`, up to 500 characters). Haku keeps the last 50 lines in memory, with its own errors from failed calls, and shows them to the Owner on the connection's page. The page also counts calls, failures, calls that hit a time or size limit, requests, refused requests by host, bytes received, open connections, dropped messages and the runner's memory. The Owner-only `GET /api/v1/integrations/{id}/runtime` returns the same, or `{ "running": false }` when the module isn't running. Secrets never appear in it: the module only ever holds handles.
+
+While a connection is offline, because `catalog` failed or five refreshes in a row did, its page shows the last error's message, up to 300 characters. Write it as one sentence the Owner can act on.
 
 ## Web-standard globals
 

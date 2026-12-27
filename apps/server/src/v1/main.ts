@@ -3,8 +3,10 @@ import pg from 'pg'
 import type { FastifyInstance } from 'fastify'
 import { databaseConnection, secretValue, serverOptions } from '../config.ts'
 import { acquireV1Database, V1DatabaseBusyError, V1StartupError, verifyV1Lock } from './database.ts'
+import { createOpenedAddresses } from './address.ts'
+import type { OpenedAddresses } from './address.ts'
 import { checkV1Schema, checkV1ServingPrivileges, migrateV1Schema, readV1Migrations, v1SchemaIsCurrent } from './schema.ts'
-import { catalogRepository } from './modules/extensions/github.ts'
+import { catalogRepository, communityRepository } from './modules/extensions/github.ts'
 import { gitHubClientId } from './modules/extensions/github-account.ts'
 import { syncBundledExtensions } from './modules/extensions/bundled.ts'
 import { markOutdatedExtensions } from './modules/extensions/outdated.ts'
@@ -21,6 +23,7 @@ import { createRuntimeCommands } from './modules/runtime/commands.ts'
 import { createReleaseCheck } from './modules/operations/releases.ts'
 import { pruneExpiredAudit } from './modules/operations/audit.ts'
 import { pruneUnusedImages } from './modules/backgrounds/images.ts'
+import { createLogs, logLevel } from './logs.ts'
 import { provisionV1Database } from './provision.ts'
 import { invalidateV1RestoredAccess } from './restore.ts'
 import { createSecrets } from './secrets.ts'
@@ -92,7 +95,8 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
     return
   }
 
-  const { host, port, origin, secret, trustedProxies, oidc } = serverOptions(env, true)
+  const { host, port, origin, openAt, secret, trustedProxies, oidc } = serverOptions(env)
+  const openedAddresses = createOpenedAddresses(String(port))
   if (!secret) throw new V1StartupError('Configure an encryption key before serving Haku v1.')
   const serverVersion = env.HAKU_BUILD_VERSION ?? 'dev'
   if (!/^[a-z0-9][a-z0-9.+-]{0,63}$/i.test(serverVersion)) throw new V1StartupError('Invalid Haku build version.')
@@ -102,6 +106,14 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
   const builtAt = env.HAKU_BUILD_DATE?.trim() || null
   if (builtAt && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(builtAt)) throw new V1StartupError('Invalid Haku build date.')
   requireArgon2()
+  const logs = createLogs({
+    level: logLevel(env.HAKU_LOG_LEVEL),
+    directory: env.HAKU_CACHE_DIR ? join(env.HAKU_CACHE_DIR, 'logs') : undefined,
+    secrets: [secret.toString('base64'), oidc?.clientSecret, typeof connection === 'string' ? URL.parse(connection)?.password : String(connection.password)],
+  })
+  const { log } = logs
+  const crashed = (error: unknown) => log.fatal({ err: error }, 'Haku stopped because of an error')
+  process.on('uncaughtExceptionMonitor', crashed)
   let ready = false
   let maintenanceAt = 0
   let timer: NodeJS.Timeout | undefined
@@ -112,8 +124,11 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
   let commands: ReturnType<typeof createRuntimeCommands> | undefined
   let displayEvents: ReturnType<typeof createDisplayEvents> | undefined
   const lock = await acquireV1Database(connection, 'serve', () => {
-    app?.log.error('Haku v1 database ownership connection closed')
+    log.error('Haku v1 database ownership connection closed')
     stop(true)
+  }).catch((error: unknown) => {
+    crashed(error)
+    throw error
   })
 
   function stop(failed: boolean) {
@@ -129,6 +144,9 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
       clearTimeout(deadline)
       process.off('SIGINT', shutdown)
       process.off('SIGTERM', shutdown)
+      process.off('uncaughtExceptionMonitor', crashed)
+      log.info('Haku stopped')
+      logs.close()
     })
     void closing.catch(() => { process.exitCode = 1 })
   }
@@ -141,13 +159,13 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
       await checkV1Schema(lock.client, migrations)
       if (pool && ready && performance.now() >= maintenanceAt) {
         maintenanceAt = performance.now() + 60000
-        void pool.query('SELECT haku_v1.prune_history()').catch(() => app?.log.warn('Haku v1 could not prune expired history'))
-        void pruneExpiredAudit(pool).catch(() => app?.log.warn('Haku v1 could not prune expired audit records'))
-        void pruneUnusedImages(pool).catch(() => app?.log.warn('Haku v1 could not remove unused background images'))
+        void pool.query('SELECT haku_v1.prune_history()').catch((error: unknown) => log.warn({ err: error }, 'Haku v1 could not prune expired history'))
+        void pruneExpiredAudit(pool).catch((error: unknown) => log.warn({ err: error }, 'Haku v1 could not prune expired audit records'))
+        void pruneUnusedImages(pool).catch((error: unknown) => log.warn({ err: error }, 'Haku v1 could not remove unused background images'))
       }
       if (ready) timer = setTimeout(() => void probe(), 1000)
-    } catch {
-      if (ready) app?.log.error('Haku v1 database ownership or schema check failed')
+    } catch (error) {
+      if (ready) log.error({ err: error }, 'Haku v1 database ownership or schema check failed')
       stop(true)
     }
   }
@@ -159,13 +177,14 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
     await checkV1ServingPrivileges(lock.client)
     const code = await bootstrapRequired(lock.client) ? opaqueToken() : undefined
     const announceSetupCode = (value: string) =>
-      console.info(`One-time Haku v1 owner setup code (valid 10 minutes)\n${value}\nOr open ${setupLink(origin, value)}`)
+      console.info(`One-time Haku v1 owner setup code (valid 10 minutes)\n${value}\nOr open ${setupLink(origin ?? `http://${openAt}`, value)}`
+        + (origin || !openAt.startsWith('localhost:') ? '' : '\nOn another device, put this server’s address in place of localhost, such as 192.168.1.20.'))
     if (!lock.isHeld() || closing) throw new V1StartupError('Haku v1 cannot serve without database ownership.')
     const config = typeof connection === 'string' ? { connectionString: connection } : connection
     pool = new pg.Pool({ ...config, max: 8, connectionTimeoutMillis: 5000, statement_timeout: 4000 })
-    pool.on('error', () => app?.log.warn('An idle Haku v1 database connection closed'))
+    pool.on('error', error => log.warn({ err: error }, 'An idle Haku v1 database connection closed'))
     await seedBuiltins(pool)
-    await syncBundledExtensions(pool, (id, error) => console.warn(`Haku v1 could not update ${id}, so its earlier version keeps running.`, error))
+    await syncBundledExtensions(pool, (id, error) => log.warn({ err: error, extension: id }, 'Haku could not update an extension that comes with it, so its earlier version keeps running'))
     await markOutdatedExtensions(pool)
     // Modules' ctx.events go to the display events engine, which starts once the integrations' reports exist.
     const runtimeEvents = (integrationId: string) => ({
@@ -174,21 +193,25 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
     })
     const releaseCheck = createReleaseCheck(serverVersion)
     const hakuStatus = { releases: { version: serverVersion, check: releaseCheck, checkedAt: releaseCheck.checkedAt } }
-    integrations = createIntegrationLifecycle(pool, secret, { runtimeEvents, hakuStatus, ...runtimeOptions(env, connection, origin) },
-      () => app?.log.warn('An integration worker could not update its state'))
+    integrations = createIntegrationLifecycle(pool, secret, { runtimeEvents, hakuStatus, log, ...runtimeOptions(env, connection, origin, openedAddresses) },
+      error => log.warn({ err: error }, 'An integration worker could not update its state'))
     displayEvents = createDisplayEvents(pool, integrations.observations, {
-      reportFailure: () => app?.log.warn('Display events could not read the displays they move'),
+      reportFailure: error => log.warn({ err: error }, 'Display events could not read the displays they move'),
       resolveKey: (integrationId, key, capability) => resolveEventResource(pool!, integrationId, key, capability),
     })
     integrations.use.events(displayEvents.resources)
-    commands = createRuntimeCommands(pool, integrations, () => app?.log.warn('A display command worker could not update its state'),
+    commands = createRuntimeCommands(pool, integrations, error => log.warn({ err: error }, 'A display command worker could not update its state'),
       (displayId, revisionId) => displayEvents?.covers(displayId, revisionId) ?? [])
-    let curatedRepository: string | undefined
-    try { curatedRepository = catalogRepository(env.HAKU_EXTENSION_CATALOG) }
-    catch { throw new V1StartupError('HAKU_EXTENSION_CATALOG must be a public GitHub repository URL, or off.') }
-    app = createV1App(() => ready, true, {
-      pool, origin, cursorKey: secret, trustedProxies, oidc, integrations, commands, displayEvents, serverVersion, releaseCheck, serverBuild: { commit, builtAt }, extensions: {
-        curatedRepository, githubClientId: gitHubClientId(env.HAKU_GITHUB_CLIENT_ID),
+    const catalogSetting = (name: string, read: (setting?: string) => string | undefined) => {
+      try { return read(env[name]) }
+      catch { throw new V1StartupError(`${name} must be a public GitHub repository URL, or off.`) }
+    }
+    const officialRepository = catalogSetting('HAKU_EXTENSION_CATALOG', catalogRepository)
+    const community = catalogSetting('HAKU_COMMUNITY_CATALOG', communityRepository)
+    app = createV1App(() => ready, log, {
+      logs,
+      pool, origin, openedAddresses, cursorKey: secret, trustedProxies, oidc, integrations, commands, displayEvents, serverVersion, releaseCheck, serverBuild: { commit, builtAt }, extensions: {
+        officialRepository, communityRepository: community, githubClientId: gitHubClientId(env.HAKU_GITHUB_CLIENT_ID),
         // Checks and notifies regardless; HAKU_EXTENSION_AUTO_UPDATES=off stops Haku applying updates on its own.
         updates: { intervalMs: 60_000, autoApply: env.HAKU_EXTENSION_AUTO_UPDATES?.trim().toLowerCase() !== 'off' },
       },
@@ -202,9 +225,12 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
     displayEvents.start()
     if (!lock.isHeld() || closing) throw new V1StartupError('Haku v1 lost ownership during startup.')
     ready = true
+    log.info({ version: serverVersion, commit: commit?.slice(0, 7) }, 'Haku started')
+    if (!origin) console.info('Haku runs over plain HTTP, on your home network only. Don’t forward its port to the internet. To use HTTPS, set HAKU_ORIGIN.')
     if (code) announceSetupCode(code)
     timer = setTimeout(() => void probe(), 1000)
   } catch (error) {
+    crashed(error)
     stop(true)
     await closing
     throw error
@@ -215,7 +241,7 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
  * Runtime modules (ADR-041). Installed extensions ship them in a release; a development registry named by
  * HAKU_EXTENSION_RUNTIME_DEV can add more by name. HAKU_EXTENSION_RUNTIME=off turns them all off.
  */
-function runtimeOptions(env: NodeJS.ProcessEnv, connection: ReturnType<typeof databaseConnection>, origin: string) {
+function runtimeOptions(env: NodeJS.ProcessEnv, connection: ReturnType<typeof databaseConnection>, origin: string | null, opened: OpenedAddresses) {
   if (env.HAKU_EXTENSION_RUNTIME === 'off') return { runtimeDisabled: true }
   const path = env.HAKU_EXTENSION_RUNTIME_DEV
   let runtimeModules
@@ -225,8 +251,9 @@ function runtimeOptions(env: NodeJS.ProcessEnv, connection: ReturnType<typeof da
   }
   // A module may never use Haku's own database or server as a local device. Other services on the same machine are fine.
   const database = typeof connection === 'string' ? URL.parse(connection) : { hostname: connection.host, port: connection.port }
-  const at = new URL(origin)
-  const reserved = [[database?.hostname, database?.port || 5432], [at.hostname, at.port || (at.protocol === 'https:' ? 443 : 80)], [at.hostname, env.HAKU_PORT || 3000]]
-  const runtimeReservedHosts = new Set(reserved.flatMap(([host, port]) => host ? [`${String(host).replace(/^\[|\]$/g, '')}:${port}`] : []))
-  return { runtimeModules, runtimeReservedHosts }
+  const at = origin ? new URL(origin) : undefined
+  const reserved = [[database?.hostname, database?.port || 5432], [at?.hostname, at?.port || 443], [at?.hostname, env.HAKU_PORT || 3000]]
+  const fixed = new Set(reserved.flatMap(([host, port]) => host ? [`${String(host).replace(/^\[|\]$/g, '')}:${port}`] : []))
+  // In home network mode Haku learns its own addresses as people open it.
+  return { runtimeModules, runtimeReservedHosts: { has: (host: string) => fixed.has(host) || opened.has(host) } }
 }

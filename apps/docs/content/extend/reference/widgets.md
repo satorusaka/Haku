@@ -37,12 +37,13 @@ Lists the widget again in Studio for one use, such as Batteries for a bar chart.
 input(alias: string, capability: string, options?)
 ```
 
-Something the Owner picks for the widget: a resource with this capability. `optional` lets them leave it out. `multiple` lets them pick several, read as the list `entries`: each has the capability's fields and `entry` (`key`, `name`, `icon`, `color`, `index`, `availability`). `combine` also reads them as one, under `all`.
+Something the Owner picks for the widget: a resource with this capability. `optional` lets them leave it out. `multiple` lets them pick several, read as the list `entries`: each has the capability's fields and `entry` (`key`, `name`, `icon`, `color`, `index`, `availability`). `combine` also reads them as one, under `all`. `settings` names the widget's settings its module needs, such as a filter. The module then makes this widget's report in its `report` handler.
 
 | Option | Type | |
 | --- | --- | --- |
 | `optional` | `boolean` | The widget also works without it |
 | `multiple` | `{ max?: number; combine?: WidgetCombine }` | The Owner may pick several, at most `max` |
+| `settings` | `readonly string[]` | The settings your module needs, by name. It answers for them in [`report`](../modules/capabilities.md#a-report-for-one-widget) |
 
 ### historyInput
 
@@ -246,6 +247,7 @@ The time and date where the household is, in its language and clock.
 | `weekdayLong` | Tuesday |
 | `day` | The day of the month |
 | `month` | The month, 1 to 12 |
+| `today` | Today, to compare a day with in a condition |
 | `hourAngle` | The angle of the hour hand, 0 at 12 |
 | `minute` | The minutes as a number |
 | `minuteAngle` | The angle of the minute hand |

@@ -173,6 +173,20 @@ test('calendar events are a bounded, read-only list', () => {
 })
 
 
+test('a to-do list is bounded, and a tick says the state it wants (HAK-736)', () => {
+  const tasks = v2StandardCapabilities['tasks.list.v1']
+  assert.ok(Buffer.byteLength(JSON.stringify(v2WorstCaseValue(tasks.report))) <= v2CapabilityReportMaxBytes)
+  const report = v2ReportValidator(tasks)
+  const task = { id: 'a', title: 'Bins', done: false, due: '2026-12-27T21:00:00+08:00', timed: true }
+  assert.ok(report.safeParse({ items: [task, { id: 'b', title: 'Plants', done: true, due: null }], open: 1 }).success)
+  assert.ok(report.safeParse({ items: [], open: 120 }).success)
+  assert.ok(!report.safeParse({ items: Array(81).fill(task), open: 81 }).success)
+  assert.ok(!report.safeParse({ items: [{ id: 'a', title: 'Bins' }], open: 1 }).success)
+  const args = v2ValueValidator(tasks.actions.setDone.args)
+  assert.ok(args.safeParse({ item: 'a', done: true }).success)
+  assert.ok(!args.safeParse({ item: 'a' }).success)
+})
+
 test('a map holds values under text keys, bounded in number and key length', () => {
   const tags = { name: 'example.tags.v1', actions: {}, report: { type: 'object', properties: {
     tags: { type: 'map', maxEntries: 4, values: { type: 'string', maxLength: 8, nullable: true } },

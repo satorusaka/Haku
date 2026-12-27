@@ -73,10 +73,9 @@ const wideHead = () => stack({ axis: 'horizontal', justify: 'between', align: 's
   stack({ axis: 'vertical', align: 'end', gap: 2 }, percent(24), quiet(caption('of'), caption(clock.year))))
 
 /** The page's bars, with the complications in a line over them. */
-const barsUnder = (k: number) => stack({ axis: 'vertical', align: 'stretch', justify: 'end', gap: Math.round(10 * k), fill: true },
-  modify(stack({ axis: 'horizontal', justify: 'between', gap: Math.round(16 * k) }, ...complicationLines(3, Math.round(16 * k))), padding({ horizontal: 0, vertical: Math.round(8 * k) })),
-  // On a larger page the bars take only the height they need at its usual widths, so the line sits near them.
-  k === 1 ? bars(280, 68, true) : modify(bars(280, 68, true), frame({ height: Math.round(210 * k) })))
+const barsUnder = stack({ axis: 'vertical', align: 'stretch', justify: 'end', gap: 10, fill: true },
+  modify(stack({ axis: 'horizontal', justify: 'between', gap: 16 }, ...complicationLines(3, 16)), padding({ horizontal: 0, vertical: 8 })),
+  bars(280, 68, true))
 
 export default widget('haku.year', '1.0.0', 'Year', [], {
   // Ranges by shape (doc 36): wide tiles take the bars; 2×2 and tall tiles the grid, 7 weeks across on tall ones so it
@@ -87,11 +86,11 @@ export default widget('haku.year', '1.0.0', 'Year', [], {
   '4x2..8x4': pin(wideHead(), bars(280, 56), 3, 0.9),
   // Full Page: the 4x2's bars across the page, as wide as the words over them and kept at its foot; portrait sets the
   // percentage right-aligned over a grid of square weeks, drawn together so they scale as one.
-  ...pageLayouts(k => ({ padding: pageInset(k, 40, 48), root: page(heading(clock.weekdayLong, clock.monthLong, Math.round(52 * k)),
-    stack({ axis: 'vertical', align: 'end', gap: Math.round(6 * k) }, percent(Math.round(64 * k)),
-      stack({ axis: 'horizontal', gap: Math.round(8 * k) }, level(pageCaption('of', 20 * k), 'tertiary'), level(pageCaption(clock.year, 20 * k), 'tertiary'))),
-    barsUnder(k)) }),
-  k => ({ padding: pageInset(k, 48, 40), root: stack({ axis: 'vertical', align: 'stretch', gap: Math.round(4 * k), fill: true },
-    stack({ axis: 'vertical', align: 'stretch', gap: Math.round(10 * k) }, stack({ axis: 'horizontal' }, shrinks(heading(clock.weekdayLong, clock.monthLong, Math.round(52 * k)))),
-      stack({ axis: 'vertical', align: 'start', gap: Math.round(4 * k) }, ...complicationLines(3, Math.round(16 * k)))), portraitYear()) })),
+  ...pageLayouts({ padding: pageInset(40, 48), root: page(heading(clock.weekdayLong, clock.monthLong, 52),
+    stack({ axis: 'vertical', align: 'end', gap: 6 }, percent(64),
+      stack({ axis: 'horizontal', gap: 8 }, level(pageCaption('of', 20), 'tertiary'), level(pageCaption(clock.year, 20), 'tertiary'))),
+    barsUnder) },
+  { padding: pageInset(48, 40), root: stack({ axis: 'vertical', align: 'stretch', gap: 4, fill: true },
+    stack({ axis: 'vertical', align: 'stretch', gap: 10 }, stack({ axis: 'horizontal' }, shrinks(heading(clock.weekdayLong, clock.monthLong, 52))),
+      stack({ axis: 'vertical', align: 'start', gap: 4 }, ...complicationLines(3, 16))), portraitYear()) }),
 }, { label: textSetting('Name', 'Year'), background: backgroundSetting() }, palette, undefined, places(3))

@@ -1,10 +1,11 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { WidgetNode } from '@haku/contracts/widgets'
 import { entries, fitPrefix, itemScope, localDay, motionLevel, moreText, read, type Scope, type WidgetEnvironment } from './model.ts'
 import { usePrefersReducedMotion } from './media.tsx'
 import { useMotionHost } from './motion.tsx'
 import { ScrollingList } from './scrolling-list.tsx'
 import { PagedList } from './paged-list.tsx'
+import { useLinger, useRowMotion } from './row-motion.ts'
 import { layoutRect, observeResize, screenScale } from './measure.ts'
 
 type ListNode = Extract<WidgetNode,{type:'fitList'}>
@@ -37,12 +38,19 @@ export function FittedList({node,scope,env,path,complete,until,render,live}:Prop
   const today = localDay(env.now,env)
   const listScope = {...scope,$list:{today}}
   const available = Array.isArray(read(node.source,scope))
-  const rows = entries(node,listScope,env).filter(({row})=>{
+  const inRange = ({row}:{row:Scope}) => {
     if (!until) return true
     const start = (row.$item as {start?:unknown} | undefined)?.start
     const day = typeof start === 'string' ? localDay(start,env) : undefined
     return !day || day < until
-  })
+  }
+  const matching = entries(node,listScope,env).filter(inRange)
+  // Rows that stopped matching stay a moment, in the place they have among all rows.
+  const all = node.linger && node.key ? entries({...node,filter:undefined},listScope,env).filter(inRange) : matching
+  const keyOf = ({row}:{row:Scope}) => String(node.key && read(node.key,row))
+  const keys = node.linger && node.key ? matching.map(keyOf) : []
+  const staying = useLinger(keys, node.linger && node.key ? all.map(keyOf) : [], node.linger)
+  const rows = staying.size ? all.filter(entry => staying.has(keyOf(entry)) || keys.includes(keyOf(entry))) : matching
   // A keyed row keeps its element, and its buttons their state, wherever it moves in the list.
   const listId = useId()
   const seen = new Map<string,number>()
@@ -74,9 +82,10 @@ export function FittedList({node,scope,env,path,complete,until,render,live}:Prop
     if (!box || !foot) return
     function measure() {
       if (!box || !foot) return
-      const items = Array.from(box.querySelectorAll<HTMLElement>(':scope > .hw-entry'))
+      const items = Array.from(box.querySelectorAll<HTMLElement>(':scope > .hw-entry:not([data-leaving])'))
       for (const item of items) item.hidden = false
       foot.hidden = false
+      if (node.flow === 'wrap') { measureWrap(box,items,foot); return }
       // In the tile's own px, so a tile scaled on screen fits as many rows as it would on a display.
       const scale = screenScale(box)
       const tall = (element: Element | null | undefined) => element ? layoutRect(element, scale).height : 0
@@ -103,11 +112,26 @@ export function FittedList({node,scope,env,path,complete,until,render,live}:Prop
       setFit(old => old.count === selected.count && old.remaining === selected.remaining &&
         old.compact === selected.compact && old.overflow === selected.overflow ? old : selected)
     }
+    // Items that wrap: as many as fit with the "N more" after them, by where each one lands.
+    function measureWrap(box:HTMLElement,items:HTMLElement[],foot:HTMLElement) {
+      const bottom = box.clientHeight + 0.5
+      const reaches = (element:HTMLElement) => element.offsetTop + element.offsetHeight
+      const whole = complete && rows.length === items.length
+      foot.hidden = whole
+      let count = items.length
+      while (count > 0 && Math.max(reaches(items[count-1]!), foot.hidden ? 0 : reaches(foot)) > bottom) {
+        items[--count]!.hidden = true
+        foot.hidden = node.remainder === false
+      }
+      const selected = {count,compact:false,remaining:complete ? rows.length-count : null,overflow:false}
+      setFit(old => old.count === count && old.remaining === selected.remaining && !old.overflow ? old : selected)
+    }
     measure()
     const disconnect = observeResize(box,measure)
     document.fonts?.addEventListener('loadingdone',measure)
     return () => {disconnect(); document.fonts?.removeEventListener('loadingdone',measure)}
-  },[rows.length,complete,limit,render])
+  },[keyed.map(row=>row.id).join('\n'),complete,limit,render])
+  useRowMotion(root,!!node.key && !scrolls && node.overflow !== 'page')
   if (!available) return <span role="status">Unavailable</span>
   if (scrolls) return <ScrollingList node={node} rows={rows} path={path}
     leading={node.leading && <div className="hw-list-leading">
@@ -125,7 +149,8 @@ export function FittedList({node,scope,env,path,complete,until,render,live}:Prop
     entry={row => render(node.row,row,path+'/row')}/>
   return <div className="hw-list" ref={root} data-path={path} data-visible={empty ? 0 : count} data-total={rows.length}
     data-coverage={complete ? 'complete' : 'partial'} data-overflow={empty ? false : overflow} data-compact={compact}
-    data-list-leading={!!node.leading}>
+    data-list-leading={!!node.leading} data-flow={node.flow}
+    style={node.flow ? {'--hw-list-gap':`calc(${node.gap ?? 0} * var(--u))`} as CSSProperties : undefined}>
     {node.leading && <div className="hw-list-leading" ref={heading}>
       {render(node.leading,listScope,path+'/leading')}
       {!!node.emptyDay && complete && !empty && !rows.some(row=>row.key === today) &&
@@ -133,7 +158,7 @@ export function FittedList({node,scope,env,path,complete,until,render,live}:Prop
     </div>}
     {empty ? <div className="hw-list-empty">{node.empty && render(node.empty,listScope,path+'/empty')}</div> :
       <>
-        {keyed.map(({row,key,heading,id},i)=><div className="hw-entry" key={id} id={rowId(row)} hidden={i>=count}>
+        {keyed.map(({row,key,heading,id},i)=><div className="hw-entry" key={id} id={rowId(row)} data-row={node.key ? id : undefined} hidden={i>=count}>
           {heading && node.heading && (!node.leading || key !== today) && <div className="hw-heading">
             {render(node.heading,row,path+'/heading')}
           </div>}

@@ -164,7 +164,7 @@ export function moveWidgets(draft: EditorDraft, orientation: Orientation, moves:
 
 /**
  * Adds a widget to a page in the first free spot of each orientation, at its preferred size there (else its first
- * size). A widget never shrinks to fit: where that size has no room it goes to Unplaced, under the page, at that size.
+ * size). A widget never shrinks to fit: where that size has no room it goes to the work board, under the page, at that size.
  * `sizeOf` is the size of each widget already unplaced, so the new one lands after them.
  */
 export function insertWidget(draft: EditorDraft, pageId: string, widget: DraftWidget, sizes: Footprint[], preferred: Partial<Record<Orientation, Footprint>> = {},

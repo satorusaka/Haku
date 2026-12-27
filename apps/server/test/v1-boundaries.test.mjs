@@ -47,3 +47,16 @@ test('the Home Assistant extension runs in the sandbox: its code imports only th
     }
   }
 })
+
+test('Studio and the display use no browser feature that plain HTTP lacks without a way out (ADR-043)', async () => {
+  const root = fileURLToPath(new URL('../../../', import.meta.url))
+  // The PIN has its own hash, copying falls back to a selection, and the other two are development pages.
+  const handled = new Set(['apps/display/src/pin.ts', 'apps/studio-web/src/components/haku/copy-field.tsx', 'apps/display/src/settings-fixture.tsx', 'packages/browser/src/widget-lab.ts'])
+  for (const folder of ['apps/studio-web/src', 'apps/display/src', 'packages/browser/src', 'packages/renderer-react/src']) {
+    for (const file of (await readdir(resolve(root, folder), { recursive: true })).filter(name => /\.tsx?$/.test(name) && !name.includes('.spec.'))) {
+      const path = folder + '/' + file
+      const code = await readFile(resolve(root, path), 'utf8')
+      if (!handled.has(path)) assert.doesNotMatch(code, /crypto\s*\.\s*(randomUUID|subtle)|navigator\s*\.\s*clipboard/, path + ': use newId() from @haku/browser or copyText()')
+    }
+  }
+})

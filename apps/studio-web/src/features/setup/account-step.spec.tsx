@@ -13,11 +13,11 @@ vi.mock("./wall", () => ({ Wall: () => null, Hello: () => null }))
 const code = "A".repeat(43)
 const account = { id: "00000000-0000-4000-8000-000000000001", username: "jimmy", role: "owner", active: true, oidcLinked: false } as const
 
-function draw() {
+function draw(encrypted = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/setup"]}>
     <Routes>
-      <Route path="/setup" element={<AccountStep oidcAvailable={false} />} />
+      <Route path="/setup" element={<AccountStep oidcAvailable={false} encrypted={encrypted} />} />
       <Route path="/setup/household" element={<p>Household</p>} />
     </Routes>
   </MemoryRouter></QueryClientProvider>)
@@ -45,7 +45,7 @@ describe("AccountStep", () => {
     expect(await screen.findByText("Household")).toBeInTheDocument()
     expect(bootstrap).toHaveBeenCalledWith(code, "jimmy", "correct horse battery")
     expect(studioApi.setHouseholdTimeZone).toHaveBeenCalledWith(Intl.DateTimeFormat().resolvedOptions().timeZone)
-    expect(client.getQueryData(keys.auth)).toEqual({ bootstrapRequired: false, setupOpen: true, oidcAvailable: false, account })
+    expect(client.getQueryData(keys.auth)).toEqual({ bootstrapRequired: false, setupOpen: true, oidcAvailable: false, encrypted: true, account })
   })
 
   it("goes on when the guesses can't be saved", async () => {
@@ -64,6 +64,15 @@ describe("AccountStep", () => {
     expect(window.location.hash).toBe("")
     fill({ username: "jimmy", password: "correct horse battery" })
     await waitFor(() => expect(bootstrap).toHaveBeenCalledWith(code, "jimmy", "correct horse battery"))
+  })
+
+  it("says when the connection isn't encrypted", () => {
+    draw(false)
+    expect(screen.getByText(/isn’t encrypted/)).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Set up HTTPS" })).toHaveAttribute("href", "https://docs.hakudisplay.dev/docs/use/reverse-proxy")
+    cleanup()
+    draw()
+    expect(screen.queryByText(/isn’t encrypted/)).toBeNull()
   })
 
   it("checks the fields before asking the server", () => {

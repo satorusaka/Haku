@@ -10,6 +10,7 @@ import { clockField } from './clock.ts'
 import { sunField } from './sun.ts'
 import { checkChart, isHistoryCapability } from './chart-semantics.ts'
 import { historyCapabilityKind, historyCaps, historyRequestAt, historyWindows } from './history.ts'
+import { reportSettingKinds } from './report-settings.ts'
 import { calendarCaps, calendarColors, calendarRangeCapability, isCalendarColor } from './calendar-range.ts'
 import { layoutActions } from './grants.ts'
 import { combineProblems, entryList, inputReportSchema, isListInput, widgetListInputCap } from './list-input.ts'
@@ -118,7 +119,7 @@ export function validateListFields(source: Schema, expected: Record<string, Expe
   return issues
 }
 
-type Scope = { /** Inside a repeat over this list input's entries (HAK-482): `$item` is one entry, and controls act on it. */ entries?: string; dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema; complication?: boolean; /** A repeat's scale (HAK-313): `$list.low` and `$list.high`. */ scale?: Schema; /** A repeat that counts (HAK-490): `$list.count`, in its items and its leading. */ counted?: boolean; /** Rows of a list with `mark` (HAK-705): `$list.marked`. */ marked?: boolean; /** The line for the rows that don't fit (HAK-706), and the list they are from. */ rest?: Schema; /** A timeline's mark (HAK-708): `$list.time`. */ time?: boolean; /** Inside a fitted list's row (HAK-616): the input its rows come from, and whether a button may sit there. */ rows?: { input: string; keyed: boolean; scrolls: boolean } }
+type Scope = { /** Inside a repeat over this list input's entries (HAK-482): `$item` is one entry, and controls act on it. */ entries?: string; dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema; complication?: boolean; /** A repeat's scale (HAK-313): `$list.low` and `$list.high`. */ scale?: Schema; /** A repeat that counts (HAK-490): `$list.count`, in its items and its leading. */ counted?: boolean; /** Rows of a list with `mark` (HAK-705): `$list.marked`. */ marked?: boolean; /** The line for the rows that don't fit (HAK-706), and the list they are from. */ rest?: Schema; /** A timeline's mark (HAK-708): `$list.time`. */ time?: boolean; /** Inside a fitted list's row (HAK-616): the input its rows come from, and whether a button may sit there. */ rows?: { input: string; keyed: boolean; scrolls: boolean }; /** Drawn over each line of a text (HAK-735): `$scene.line` and `$scene.lines`. */ lines?: boolean }
 /** The longest key a list's row may have: a command names its row by it. */
 const maxRowKey = 256
 const boolean: Schema = {type:'boolean'}
@@ -178,6 +179,20 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
       issues.push(issue('CALENDAR_REQUEST',path,'span and maxItems','none','Declare which dates the widget shows and how many events it can take.'))
     else if (input.range && input.range.maxItems > calendarCaps.events)
       issues.push(issue('CALENDAR_CAP',path + '/maxItems','≤ ' + calendarCaps.events,String(input.range.maxItems),'Request fewer events.'))
+  }
+  // HAK-723: settings the extension needs for this input's report. History and calendars have requests of their own.
+  for (const [alias,input] of Object.entries(manifest.inputs)) {
+    if (!input.settings) continue
+    const path = '/inputs/' + pointerPart(alias) + '/settings'
+    if (input.history || input.range || input.multiple)
+      issues.push(issue('REPORT_SETTINGS',path,'one resource\'s current report',input.multiple ? 'multiple' : input.history ? 'history' : 'range','Pass settings only from an input that binds one resource and reads its current report.'))
+    input.settings.forEach((key, index) => {
+      const kind = own(manifest.settings, key)?.kind
+      if (!kind || !(reportSettingKinds as readonly string[]).includes(kind))
+        issues.push(issue('REPORT_SETTINGS',path + '/' + index,'a setting of kind ' + reportSettingKinds.join(', '),kind ? kind + ' ' + key : key,'Name one of the widget\'s own settings.'))
+      else if (input.settings!.indexOf(key) !== index)
+        issues.push(issue('REPORT_SETTINGS',path + '/' + index,'each setting once',key,'Remove the repeated setting.'))
+    })
   }
   // HAK-353: calendar ranges combine several resources into one report, which has no one device to send commands to or
   // to fill from a cover's event. HAK-481: any other capability reads them as a list, one entry per resource, whose
@@ -449,12 +464,12 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
      * control acts on its own entry (HAK-482). A list input's controls live only there.
      */
     const misplaced = (scope: Scope, input: string, path: string, type: string) => {
-      // HAK-616: a fitted list's row may hold buttons for the input the rows come from.
-      if (scope.rows && !scope.control && !scope.decoration && type === 'button') {
-        if (scope.rows.scrolls) fail('LIST_CONTROL',path,'a list that stays still','a scrolling list','Rows with buttons can\'t scroll by themselves. Use overflow: \'page\'.')
-        else if (!scope.rows.keyed) fail('LIST_KEY',path,'a list with a key','no key','Give the list a key, the field that tells its rows apart, so a button\'s state follows its row.')
+      // HAK-616, HAK-735: a fitted list's row may hold buttons and switches for the input the rows come from.
+      if (scope.rows && !scope.control && !scope.decoration && (type === 'button' || type === 'toggle')) {
+        if (scope.rows.scrolls) fail('LIST_CONTROL',path,'a list that stays still','a scrolling list','Rows with controls can\'t scroll by themselves. Use overflow: \'page\'.')
+        else if (!scope.rows.keyed) fail('LIST_KEY',path,'a list with a key','no key','Give the list a key, the field that tells its rows apart, so a control\'s state follows its row.')
         else if (isListInput(own(manifest.inputs,input)) && scope.entries !== input) fail('ENTRY_CONTROL',path,'rows from '+input+'\'s resources',type,'A list input\'s controls act on one entry: list its entries, or a list it combines.')
-        else if (scope.rows.input !== input) fail('ACTION_INPUT',path+'/action/input',scope.rows.input,input,'A button on a row acts on the input its rows come from.')
+        else if (scope.rows.input !== input) fail('ACTION_INPUT',path+'/action/input',scope.rows.input,input,'A control on a row acts on the input its rows come from.')
         else return false
         return true
       }
@@ -468,24 +483,46 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
       }
       return false
     }
-    function action(control: {action: WidgetAction; value: WidgetRef; arg: string}, path: string, scope: Scope,
+    function action(control: {action: WidgetAction; value: WidgetRef; arg: string; args?: Record<string,unknown>}, path: string, scope: Scope,
                     range?: Extract<WidgetNode,{type:'range'}>) {
       const {input,name} = control.action
       const contract = capability(input)
       const args = contract && own(contract.actions,name)?.args
       const arg = args && own(args.properties,control.arg)
-      if (!args || !arg || args.required?.some(key => key !== control.arg) ||
+      if (!args || !arg || args.required?.some(key => key !== control.arg && !own(control.args ?? {},key)) ||
           !(range ? numeric : ['boolean']).includes(arg.type)) {
         fail('ACTION_ARGUMENT',path+'/arg',range ? 'single numeric argument' : 'single boolean argument',
           input+'.'+name+'.'+control.arg,'Check the declared action, argument and required fields.')
       }
-      if (ownerOf(control.value.ref,scope) !== input) fail('ACTION_INPUT',path+'/value',input,control.value.ref,'Bind report and action to the same input.')
+      if (ownerOf(control.value.ref,scope) !== input && !(scope.rows?.input === input && control.value.ref.startsWith('$item.'))) fail('ACTION_INPUT',path+'/value',input,control.value.ref,'Bind report and action to the same input.')
       if (range && arg && (arg.type === 'number' || arg.type === 'integer')) {
         if (!(range.max > range.min) || !isStep(range.max,range.min,range.step) ||
           (arg.type === 'integer' && ![range.min,range.max,range.step].every(Number.isSafeInteger)) ||
           range.min < (arg.minimum ?? -Infinity) || range.max > (arg.maximum ?? Infinity)) {
           fail('DOMAIN_MISMATCH',path+'/step','step and bounds within the command domain',String(range.step),'Use valid endpoints and an aligned step.')
         }
+      }
+    }
+
+    /** The arguments a command gets besides a control's own value: literals, or fields of the row the control is on. */
+    function argumentsOf(call: WidgetAction, given: Record<string,WidgetScalar | WidgetRef>, path: string, scope: Scope, value?: string) {
+      const args = own(capability(call.input)?.actions ?? {},call.name)?.args
+      // Arguments a row fills in are checked by type here, and by value when they are sent.
+      const filled = Object.entries(given).filter((entry): entry is [string,WidgetRef] => typeof entry[1] === 'object')
+      const literal = Object.fromEntries(Object.entries(given).filter(([,value]) => typeof value !== 'object'))
+      const later = (key: string) => key === value || filled.some(([name]) => name === key)
+      if (!args || (value !== undefined && own(given,value) !== undefined) || filled.some(([key]) => !own(args.properties,key)) ||
+        !v2ValueValidator({...args,required:args.required?.filter(key => !later(key))}).safeParse(literal).success) {
+        fail('ACTION_ARGUMENT',path+'/args','registered command arguments',Object.keys(given).join(', '),'Choose a matching command and its arguments.')
+        return
+      }
+      for (const [key,value] of filled) {
+        if (!scope.rows || !value.ref.startsWith('$item.')) {
+          fail('ACTION_ARGUMENT',path+'/args/'+key,'a field of the row',value.ref,'An argument may read only the row its control is on. Give a literal elsewhere.')
+          continue
+        }
+        const type = own(args.properties,key)!.type
+        resolve(value,path+'/args/'+key,scope,type === 'number' ? numeric : [type])
       }
     }
 
@@ -548,7 +585,7 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
       const read = (expr: WidgetExpr, key: string, expected: string[]) => resolve(expr,path+'/'+key,scope,expected)
       n.modifiers?.forEach((m,i) => {
         if (m.op === 'tone') resolvePaint(m.index,path+'/modifiers/'+i+'/index',scope)
-        if (m.op === 'overlay') visit(m.content,path+'/modifiers/'+i+'/content',{...scope,decoration:true},copies,depth+1)
+        if (m.op === 'overlay' || m.op === 'over') visit(m.content,path+'/modifiers/'+i+'/content',{...scope,decoration:true,lines:m.op === 'over' && !!m.each},copies * (m.op === 'over' && m.each ? 4 : 1),depth+1)
         if (m.op === 'opensCover') {
           const at = path+'/modifiers/'+i
           if (!isEventKind(m.event)) issues.push({...error('EVENT_UNKNOWN',at+'/event','a host event kind',m.event,'Name a host event kind, such as media.playing.'),phase:'presentation',footprint})
@@ -580,6 +617,9 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
         } else if ('after' in condition || 'before' in condition) {
           resolve(condition.field,at,scope,['string'])
           resolve('after' in condition ? condition.after : condition.before,path+'/'+key+('after' in condition ? '/after' : '/before'),scope,['string'])
+        } else if ('days' in condition) {
+          resolve(condition.field,at,scope,['string'])
+          if (typeof condition.days === 'object') resolve(condition.days,path+'/'+key+'/days',scope,['integer'])
         } else if ('equals' in condition) {
           const type = typeof condition.equals
           resolve(condition.field,at,scope,type === 'number' ? numeric : [type])
@@ -603,7 +643,7 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
         case 'scene':
           checkScene(n,path,copies,graphicsCost,palette,fail,(code,at,expected,actual,hint) => {
             issues.push({...error(code,at,expected,actual,hint),phase:'presentation',footprint})
-          }, (ref,at,expected) => resolve(ref,at,scope,expected))
+          }, (ref,at,expected) => resolve(ref,at,scope,expected), !!scope.lines)
           break
         case 'chart':
           checkChart(n,path,copies,graphicsCost,palette,fail,(code,at,expected,actual,hint) => {
@@ -802,25 +842,13 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
             for (const part of ['decrement','increment'] as const)
               if (n[part]) visit(n[part],path+'/'+part,{...scope,control:field ?? boolean},copies,depth+1)
           } else if (n.type === 'button') {
-            const args = own(capability(n.action.input)?.actions ?? {},n.action.name)?.args
-            const given: Record<string,WidgetScalar | WidgetRef> = n.sendValue !== undefined ? {[n.arg!]:n.sendValue} : n.args ?? {}
-            // Arguments a row fills in are checked by type here, and by value when they are sent.
-            const filled = Object.entries(given).filter((entry): entry is [string,WidgetRef] => typeof entry[1] === 'object')
-            const literal = Object.fromEntries(Object.entries(given).filter(([,value]) => typeof value !== 'object'))
-            if (!args || filled.some(([key]) => !own(args.properties,key)) ||
-              !v2ValueValidator({...args,required:args.required?.filter(key => !filled.some(([name]) => name === key))}).safeParse(literal).success)
-              fail('ACTION_ARGUMENT',path+'/args','registered command arguments',Object.keys(given).join(', '),'Choose a matching command and its arguments.')
-            else for (const [key,value] of filled) {
-              if (!scope.rows || !value.ref.startsWith('$item.')) {
-                fail('ACTION_ARGUMENT',path+'/args/'+key,'a field of the row',value.ref,'An argument may read only the row its button is on. Give a literal elsewhere.')
-                continue
-              }
-              const type = own(args.properties,key)!.type
-              resolve(value,path+'/args/'+key,scope,type === 'number' ? numeric : [type])
-            }
+            argumentsOf(n.action,n.sendValue !== undefined ? {[n.arg!]:n.sendValue} : n.args ?? {},path,scope)
             if (n.value && ownerOf(n.value.ref,scope) !== n.action.input)
               fail('ACTION_INPUT',path+'/value',n.action.input,n.value.ref,'Bind report and action to the same input.')
-          } else action(n,path,scope,n.type === 'range' ? n : undefined)
+          } else {
+            action(n,path,scope,n.type === 'range' ? n : undefined)
+            if (n.type === 'toggle' && n.args) argumentsOf(n.action,n.args,path,scope,n.arg)
+          }
           if (n.type === 'range') {
             if (n.meter !== undefined) read(n.meter,'meter',['boolean'])
             for (const [name, bound] of Object.entries(n.limits ?? {})) {
@@ -958,6 +986,12 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
             for (const key of ['groupBy','leading','emptyDay','remainder'] as const)
               if (n[key] !== undefined) fail('LIST_PAGE',path+'/'+key,'a plain list',key,'A list with pages has no day headings and no "N more" line.')
           }
+          if (n.linger !== undefined && (!n.key || !n.filter))
+            fail('LIST_LINGER',path+'/linger','key and filter',n.key ? 'no filter' : 'no key','Only a row that stops matching the filter lingers, and the key tells which one it was.')
+          if (n.flow) {
+            for (const key of ['overflow','groupBy','leading','emptyDay'] as const)
+              if (n[key] !== undefined) fail('LIST_FLOW',path+'/'+key,'a plain list',key,'Rows that wrap have no headings, pages or scrolling.')
+          } else if (n.gap !== undefined) fail('LIST_FLOW',path+'/gap',"flow: 'wrap'",'no flow','Only rows that wrap take a gap. Pad the row otherwise.')
           if (n.sortBy) resolve(n.sortBy,path+'/sortBy',inner,['string'])
           if (n.remainder) visit(n.remainder,path+'/remainder',{...scope,rest:source},copies,depth+1)
           if (n.emptyDay && (!n.leading || !n.groupBy)) fail('GROUP_HEADING',path+'/emptyDay','leading and groupBy','missing field','Provide a date heading and group key.')

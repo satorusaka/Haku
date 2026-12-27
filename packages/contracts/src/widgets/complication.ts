@@ -55,6 +55,8 @@ export function checkComplication(manifest: ComplicationManifest, registry: Widg
     if (!capability(alias)) fail('UNKNOWN_CAPABILITY', path + '/capability', 'registered capability', input.capability, 'Install the capability or select an available one.')
     if (input.history || input.range) fail('COMPLICATION_INPUT', path, 'a current-value input', input.history ? 'history' : 'range',
       'Complications show one current value. Use a widget for history or calendar ranges.')
+    if (input.settings) fail('COMPLICATION_INPUT', path + '/settings', 'a current-value input', 'settings',
+      'A complication reads what its resource reports. Use a widget to pass settings.')
     if (input.multiple) fail('COMPLICATION_INPUT', path + '/multiple', 'one resource', 'multiple',
       'A complication shows one resource. Use a widget to combine several.')
   }

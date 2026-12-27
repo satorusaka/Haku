@@ -1,5 +1,5 @@
 import {
-  alternatives, imageColors, shader, button, clip, countdown, event, icon, image, input, joined, level, marquee, modify, more, presents, setting, stack, text,
+  alternatives, imageColors, shader, button, clip, countdown, event, frame, icon, image, input, joined, level, marquee, modify, more, presents, setting, stack, text,
   textSetting, when, widget, preview,
 } from 'haku-sdk/widgets'
 import type { WidgetNode, WidgetPredicate } from 'haku-sdk/widgets'
@@ -54,6 +54,8 @@ const row = (size: number) => {
 
 // The artwork is the largest square its space holds, so a short page shrinks it rather than pushing the row off (HAK-345).
 const cover = (radius: number) => modify(image(field('artwork'), icon('music_note', undefined, 96, true), 'Cover artwork', 1), clip(radius))
+/** Beside the words: as tall as its row, but at most half the row, so a squarer page keeps room for the title. */
+const beside = (radius: number) => modify(cover(radius), frame({ maxWidth: '50%' }))
 /** Centred in a column of its own: in a row that is the largest square of its share, so a wide page never stretches it. */
 const square = (radius: number) => stack({ axis: 'vertical', align: 'stretch', justify: 'center', fill: true }, cover(radius))
 
@@ -86,12 +88,12 @@ const heading = when(stack({ axis: 'horizontal', justify: 'between', align: 'cen
 type Inset = { vertical: number; start: number; end: number }
 const page = (inset: Inset, root: WidgetNode, ambient: WidgetNode) => ({ padding: inset, background, root, ambient })
 
-/** Landscape: the artwork as tall as the top row, the words beside it and More in the corner; the bar; the row. */
+/** Landscape: the artwork as tall as the top row and at most half its width, the words beside it and More in the corner; the bar; the row. */
 const landscape = (title: number, control: number, gap: number, inset: Inset) => page(inset,
   stack({ axis: 'vertical', gap: Math.round(gap * 0.75), align: 'stretch', fill: true },
     heading,
     stack({ axis: 'horizontal', gap, align: 'stretch', fill: true },
-      cover(Math.round(title / 5)), words(title, undefined, undefined, 3), stack({ axis: 'vertical', justify: 'start' }, more({ outset: true }))),
+      beside(Math.round(title / 5)), words(title, undefined, undefined, 3), stack({ axis: 'vertical', justify: 'start' }, more({ outset: true }))),
     position(true),
     row(control)),
   // Resting: the artwork the largest square of its half beside larger words, with the bar kept under them.
@@ -110,14 +112,10 @@ const portrait = (title: number, control: number, gap: number, inset: Inset) => 
   stack({ axis: 'vertical', gap, align: 'stretch', fill: true },
     cover(Math.round(title / 4)), words(Math.round(title * 1.1)), position()))
 
-// Doc 32: the artwork and type step with the size class; type never shrinks below what reads across a room.
+// Type and controls are one size on every screen, scaled only by zoom (HAK-729); the artwork takes the room that is left.
 const base = widget('demo.now-playing', '1.0.0', 'Now playing', [player], {
-  'page/compact/landscape': landscape(44, 40, 28, { vertical: 24, start: 32, end: 32 }),
-  'page/compact/portrait': portrait(40, 40, 20, { vertical: 28, start: 28, end: 28 }),
-  'page/regular/landscape': landscape(64, 52, 40, { vertical: 40, start: 48, end: 48 }),
-  'page/regular/portrait': portrait(56, 56, 32, { vertical: 48, start: 44, end: 44 }),
-  'page/expanded/landscape': landscape(88, 72, 56, { vertical: 64, start: 72, end: 72 }),
-  'page/expanded/portrait': portrait(80, 72, 44, { vertical: 72, start: 64, end: 64 }),
+  'page/landscape': landscape(44, 40, 28, { vertical: 24, start: 32, end: 32 }),
+  'page/portrait': portrait(40, 40, 20, { vertical: 28, start: 28, end: 28 }),
 }, settings, { accent: { light: '#3f4b58', dark: '#3f4b58', tinted: 'key' } }, settingsDrawer, undefined, [presents('media.playing', player)])
 
 // As Media's preview, the player reports its app, volume and every command, so the preview shows the whole row.

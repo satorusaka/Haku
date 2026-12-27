@@ -24,6 +24,8 @@ export const v1DisplaySummarySchema = z.object({
   id, spaceId: id, name, activeRevisionId: id.nullable(), lastSeenAt: date.nullable(), archived: z.boolean(),
   publishedAt: date.nullable().optional(), profile: gridProfileSchema.nullable().optional(),
   publishedControlCount: z.int().nonnegative().optional(),
+  /** Widgets a refit left without a place, until someone moves, places or removes them. */
+  widgetsToPlace: z.int().nonnegative().optional(),
 })
 export const v1DisplayPageSchema = page(v1DisplaySummarySchema)
 export const v1DisplayDraftSchema = z.object({
@@ -103,8 +105,10 @@ export const v1IntegrationSchema = z.object({
   rejectedReports: z.int().nonnegative().optional(),
   /** Resources left out to stay within the resource limit. */
   resourcesOmitted: z.int().nonnegative().optional(),
-  /** With `invalidCredentials`: the extension's reason, such as a permission its API key is missing (HAK-540). */
+  /** While the connection is broken: the extension's reason, such as a service that is busy or a permission its API key is missing. */
   problem: z.string().max(500).optional(),
+  /** Why the community catalog blocked its extension, which then doesn't run (HAK-764). */
+  blocked: z.string().max(200).nullable().optional(),
 })
 export const v1IntegrationPageSchema = page(v1IntegrationSchema)
 /**
@@ -248,7 +252,7 @@ export const v1IntegrationAddressTestSchema = z.discriminatedUnion('result', [
   z.object({ result: z.literal('reachable'), address: z.string(), detail: z.string().optional() }),
   z.object({ result: z.literal('allowed'), address: z.string() }),
   z.object({ result: z.enum(['refused', 'unreachable']), message: z.string() }),
-  z.object({ result: z.literal('untrustedCertificate'), address: z.string(), fingerprint: z.string() }),
+  z.object({ result: z.literal('untrustedCertificate'), address: z.string(), fingerprint: z.string(), detail: z.string().optional() }),
 ])
 /** What a link pasted into an extension's list of addresses is (HAK-554). */
 export const v1IntegrationAddressCheckSchema = z.discriminatedUnion('result', [

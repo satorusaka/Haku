@@ -285,4 +285,38 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   const paused = await inject('POST', '/runtime/commands', { commandId: randomUUID(), revisionId: second, instanceId: coverId, inputKey: 'player', action: 'pause', args: {} }, device)
   assert.equal(paused.statusCode, 202, paused.body)
   await waitFor(() => fixture.serviceCalls.find(call => call.domain === 'media_player' && call.service === 'media_pause'))
+
+  // Another display of the Space has the speaker on a page and this one no longer does: Now playing still opens here,
+  // and its artwork loads for as long as the cover shows it (HAK-750).
+  const lounge = await owner('POST', `/spaces/${space.id}/displays`, { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Lounge screen' }, 201)
+  const loungeDraft = (await owner('GET', `/displays/${lounge.id}/draft`)).configuration
+  const loungeMedia = randomUUID()
+  loungeDraft.pages[0].widgets.push({ id: loungeMedia, definitionId: media.id, bindings: { player: player.id }, settings: {} })
+  loungeDraft.pages[0].layouts.landscape.placements.push({ instanceId: loungeMedia, col: 0, row: 0, cols: 4, rows: 2 })
+  await owner('PUT', `/displays/${lounge.id}/draft`, { expectedVersion: 0, configuration: loungeDraft })
+  await owner('POST', `/displays/${lounge.id}/publications`, { expectedVersion: 1, expectedRevisionId: null }, 201)
+  const bare = structuredClone(draft)
+  for (const page of bare.pages) {
+    const kept = page.widgets.filter(widget => widget.definitionId !== media.id || page.cover).map(widget => widget.id)
+    page.widgets = page.widgets.filter(widget => kept.includes(widget.id))
+    for (const layout of Object.values(page.layouts)) if (layout.placements) layout.placements = layout.placements.filter(item => kept.includes(item.instanceId))
+  }
+  const bareDraft = await owner('PUT', displayPath + '/draft', { expectedVersion: saved.version, configuration: bare })
+  const third = (await owner('POST', displayPath + '/publications', { expectedVersion: bareDraft.version, expectedRevisionId: second }, 201)).id
+  assert.equal((await pool.query('SELECT 1 FROM haku_v1.display_revision_bindings WHERE display_id = $1 AND revision_id = $2 AND resource_id = $3',
+    [display.id, third, player.id])).rowCount, 0, 'no widget of this display is bound to the speaker')
+  smartRotate.invalidate()
+  await smartRotate.evaluate()
+  const alone = v1RuntimeSnapshotSchema.parse((await inject('GET', '/runtime/snapshot?revisionId=' + third, undefined, device)).json())
+  const alonePage = alone.events?.find(item => item.kind === 'media.playing')?.pageId
+  assert.ok(alonePage, JSON.stringify(alone.events))
+  const aloneId = alone.configuration.pages.find(page => page.id === alonePage).fullPage.instanceId
+  const cover = alone.widgets.find(widget => widget.instanceId === aloneId).inputs.player.value.artwork
+  const shown = await inject('GET', cover, undefined, device)
+  assert.equal(shown.statusCode, 200, shown.body)
+  assert.equal(shown.headers['content-type'], 'image/webp')
+  await rotate({ 'media.playing': 'off' })
+  clock += 1000
+  await smartRotate.evaluate()
+  assert.equal((await inject('GET', cover, undefined, device)).statusCode, 404, 'a speaker neither bound nor on a cover stays private')
 })

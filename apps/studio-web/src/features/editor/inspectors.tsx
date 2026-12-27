@@ -22,7 +22,7 @@ import { orientationLabel, type DraftWidget, type EditorPage } from "./model"
 import { findPlacement } from "./placement"
 import { widgetName } from "./widget-inspector"
 import { isLight, pageBackgroundOf, type WidgetCatalog } from "./catalog"
-import { LayoutsControl, PageZoomControl, ScreenControls } from "./screen-inspector"
+import { LayoutsControl, PageZoomControl, ScreenControls, type ChangeScreen } from "./screen-inspector"
 import { InspectorCard, inspectorList, PageCards } from "./page-cards"
 import type { Screen } from "./screen"
 
@@ -108,7 +108,7 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
   onRevealPage: (id: string) => void
   readOnly?: boolean
   reportedScreen?: Screen | null
-  onChangeConfiguration?: (configuration: V1Configuration) => void
+  onChangeConfiguration?: ChangeScreen
   /** The display's look, such as "Dark · Solid", and how to open its settings. */
   displaySettings?: DisplaySettingsEntry
   preview?: PreviewStyle
@@ -125,7 +125,7 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
         : <span className="text-haku-tertiary">Not measured yet</span>} />}
       {profile && !onChangeConfiguration && <Property icon={CornersOutIcon} label="Resolution" value={`${profile.widthCssPx} × ${profile.heightCssPx}`} />}
       {profile && <Property icon={GridFourIcon} label="Grid" value={`${profile.cols} × ${profile.rows}`} />}
-      {onChangeConfiguration && enabled.length > 0 && <div className="mt-2 grid gap-3">
+      {onChangeConfiguration && enabled.length > 0 && <div className="mt-2 grid grid-cols-1 gap-3">
         <ScreenControls configuration={configuration} orientation={orientation} reportedScreen={reportedScreen} readOnly={readOnly}
           labelClassName="text-sm text-haku-secondary" onChange={onChangeConfiguration} />
         <LayoutsControl configuration={configuration} readOnly={readOnly} labelClassName="text-sm text-haku-secondary" onChange={onChangeConfiguration} />
@@ -149,7 +149,7 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
   page: EditorPage
   /** For the page's zoom, which moves its placements onto a new grid. */
   configuration?: V1Configuration
-  onChangeConfiguration?: (configuration: V1Configuration) => void
+  onChangeConfiguration?: ChangeScreen
   index: number
   profile?: GridProfile
   orientation: Orientation

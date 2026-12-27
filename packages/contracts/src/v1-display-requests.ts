@@ -170,6 +170,8 @@ export const v1NotificationSchema = z.discriminatedUnion('kind', [
    * (HAK-713). `version` is the installed one. Disappears once another version is installed. Owners only.
    */
   z.object({ ...notificationBase, kind: z.literal('extensionOutdated'), extension: z.object({ id: z.string().min(1).max(200), label: name, repository: z.string().max(200) }), version: z.string().max(64) }),
+  /** Derived: the community catalog blocked the installed release, so Haku stopped it (HAK-764). Owners only. */
+  z.object({ ...notificationBase, kind: z.literal('extensionBlocked'), extension: z.object({ id: z.string().min(1).max(200), label: name, repository: z.string().max(200) }), reason: z.string().max(200) }),
   /** Derived: a build `haku dev` sent waits for the Owner: the first one, or one that needs new access (HAK-621). Owners only. */
   z.object({ ...notificationBase, kind: z.literal('extensionBuildWaiting'), extension: z.object({ id: z.string().min(1).max(200), label: name, repository: z.string().max(200) }),
     computer: name, first: z.boolean() }),
@@ -182,7 +184,7 @@ export const v1NotificationSchema = z.discriminatedUnion('kind', [
     kept: z.string().max(64), latest: z.string().max(64), problem: z.object({ code: z.string().max(64), message: z.string().max(512) }).nullable() }),
 ])
 export type V1Notification = z.infer<typeof v1NotificationSchema>
-export const v1NotificationKinds = ['displayRequest', 'displayPaired', 'displayOffline', 'extensionUpdated', 'extensionRolledBack', 'extensionUpdateAvailable', 'extensionOutdated', 'extensionBuildWaiting', 'integrationDisconnected', 'displayHeldBack'] as const
+export const v1NotificationKinds = ['displayRequest', 'displayPaired', 'displayOffline', 'extensionUpdated', 'extensionRolledBack', 'extensionUpdateAvailable', 'extensionOutdated', 'extensionBlocked', 'extensionBuildWaiting', 'integrationDisconnected', 'displayHeldBack'] as const
 
 /** GET /api/v1/notifications: newest first, display requests first of all. */
 export const v1NotificationFeedSchema = z.object({

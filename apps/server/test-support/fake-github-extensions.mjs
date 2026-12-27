@@ -10,9 +10,10 @@ import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
  *
  * A release may be re-tagged under another `version` to stage failures: `tamper` serves its first widget with bytes
  * that no longer match the manifest digest, and `haku` names the oldest Haku it works on.
- * `catalog` publishes a curated haku-catalog.json listing the given repositories, pinned to their fake releases.
+ * `catalog` publishes a haku-catalog.json listing the given repositories, pinned to their fake releases, and
+ * `community` publishes a haku-community.json the same way, with what `state.blocked` holds.
  */
-export async function fakeGitHubExtensions(releases, { catalog } = {}) {
+export async function fakeGitHubExtensions(releases, { catalog, community } = {}) {
   const files = new Map()
   const tags = new Map()
   const repositories = new Map()
@@ -46,14 +47,15 @@ export async function fakeGitHubExtensions(releases, { catalog } = {}) {
     register(manifest.repository)
     if (isLatest) latest.set(manifest.repository, manifest.version)
   }
-  // `state.catalogVersions` ({ repository: version }) moves a curated entry's pin, as a catalog maintainer would.
-  const state = { available: true, catalogVersions: {} }
-  const catalogFile = () => file(Buffer.from(JSON.stringify({ formatVersion: 1, repositories: catalog.entries.map(entry => {
+  // `state.catalogVersions` ({ repository: version }) moves an entry's pin, as a catalog maintainer would.
+  const state = { available: true, catalogVersions: {}, blocked: undefined }
+  const catalogFile = ({ entries }, list) => file(Buffer.from(JSON.stringify({ formatVersion: 1, [list]: entries.map(entry => {
     const version = state.catalogVersions[entry.repository] ?? entry.version
     // Entries are pinned to the fake releases' commits and manifest digests unless they give their own (HAK-401).
     return { ...pins.get(entry.repository + '@' + version), ...entry, version }
-  }) })))
+  }), ...list === 'extensions' && state.blocked && { blocked: state.blocked } })))
   if (catalog) register(catalog.repository)
+  if (community) register(community.repository)
   return {
     state,
     async read(path) {
@@ -64,7 +66,8 @@ export async function fakeGitHubExtensions(releases, { catalog } = {}) {
       if (tail === '/releases/latest') return { tag_name: 'v' + latest.get(repo), draft: false }
       if (tail.startsWith('/releases?')) return [...(listed.get(repo) ?? [])].reverse()
       const contents = tail.startsWith('/contents/') ? repo + '/' + tail.slice('/contents/'.length) : undefined
-      const found = catalog && contents === catalog.repository + '/haku-catalog.json?ref=HEAD' ? catalogFile()
+      const found = catalog && contents === catalog.repository + '/haku-catalog.json?ref=HEAD' ? catalogFile(catalog, 'repositories')
+        : community && contents === community.repository + '/haku-community.json?ref=HEAD' ? catalogFile(community, 'extensions')
         : contents ? files.get(contents) : tags.get(repo + tail)
       if (!found) throw new HttpReadError('httpStatus', 404)
       return found

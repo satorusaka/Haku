@@ -26,6 +26,8 @@ export const v1HttpProblemSchema = z.object({
   githubConnected: z.boolean().optional(),
   /** With INCOMPATIBLE_EXTENSION: the oldest Haku the release works on, when it says (HAK-604). */
   needsHaku: z.string().max(32).optional(),
+  /** With EXTENSION_BLOCKED: why the community catalog blocked the release (HAK-764). */
+  reason: z.string().max(200).optional(),
   /** With EXTENSION_ARTIFACT_MISMATCH: the release file that failed and its digests (K10). Older servers omit it. */
   artifact: z.object({
     path: z.string().min(1).max(256),
@@ -70,7 +72,9 @@ export const v1PendingInvitationPageSchema = z.object({
 export const v1AuthStateSchema = z.object({
   bootstrapRequired: z.boolean(),
   /** The signed-in Owner hasn't finished the guided first-time setup. */
-  setupOpen: z.boolean(), oidcAvailable: z.boolean(), account: v1AccountSchema.nullable(),
+  setupOpen: z.boolean(), oidcAvailable: z.boolean(),
+  /** False in home network mode (ADR-043): plain HTTP, and displays that can't reopen their pages without Haku. */
+  encrypted: z.boolean(), account: v1AccountSchema.nullable(),
 })
 
 export const v1OidcRedirectSchema = z.object({

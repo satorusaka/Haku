@@ -130,7 +130,7 @@ export async function resolveEventResource(pool: Pool, integrationId: string, ke
 const signalOf = (kind: DisplayEventKind) => kind === 'media.playing' ? 'mediaPlaying' as const : kind === 'calendar.starting' ? 'calendarEvent' as const : undefined
 
 type Options = {
-  now?: () => number; tickMs?: number; reportFailure?: () => void
+  now?: () => number; tickMs?: number; reportFailure?: (error: unknown) => void
   /** Finds the resource a raised event names: its integration's resource with the catalog key and the capability. */
   resolveKey?: (integrationId: string, key: string, capability: string) => Promise<{ id: string; label: string } | undefined>
 }

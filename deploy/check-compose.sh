@@ -6,6 +6,7 @@ workspace=$(mktemp -d)
 suffix=$(openssl rand -hex 6)
 project="haku-smoke-$suffix"
 restored="$project-restore"
+home="$project-home"
 provider_container="$project-provider"
 provider_network="$project-providers"
 proxy_pid=
@@ -25,10 +26,20 @@ restore_compose() {
     docker compose --env-file /dev/null -p "$restored" -f "$workspace/recovery/compose.yaml" "$@"
 }
 
+# No .env and nothing set but a free port, the way a first install at home runs.
+home_compose() {
+  env -u HAKU_ORIGIN -u HAKU_BIND_ADDRESS -u HAKU_TRUSTED_PROXIES HAKU_IMAGE="$original_image" HAKU_HOST_PORT="$home_port" "${home_env[@]}" \
+    docker compose --env-file /dev/null -p "$home" -f "$workspace/home/compose.yaml" "$@"
+}
+home_port=3000
+home_env=()
+
 cleanup() {
   if (( $? != 0 )); then
     compose ps -a || true
     restore_compose ps -a || true
+    home_compose ps -a || true
+    home_compose logs --no-color haku || true
     compose logs --no-color db migrate || true
     restore_compose logs --no-color db migrate || true
     cat "$workspace/proxy.log" 2>/dev/null || true
@@ -40,6 +51,7 @@ cleanup() {
   docker rm -f "$provider_container" >/dev/null 2>&1 || true
   compose down -v >/dev/null 2>&1 || true
   restore_compose down -v >/dev/null 2>&1 || true
+  home_compose down -v >/dev/null 2>&1 || true
   # The setup job writes the secrets as root.
   docker run --rm --user 0:0 --volume "$workspace:/workspace" --entrypoint chown "$original_image" -R "$(id -u)" /workspace || true
   docker network rm "$provider_network" >/dev/null 2>&1 || true
@@ -49,7 +61,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-for target in source recovery; do
+for target in source recovery home; do
   install -d -m 0700 "$workspace/$target" "$workspace/$target/secrets" "$workspace/$target/backups"
   cp compose.yaml "$workspace/$target/"
 done
@@ -404,4 +416,18 @@ HAKU_SMOKE_RESTORE_FIXTURE="$v1_restore_fixture" HAKU_SMOKE_PROVIDER_ID="$enroll
   restore_compose exec -T -e HAKU_SMOKE_OWNER_PASSWORD -e HAKU_SMOKE_RESTORE_FIXTURE -e HAKU_SMOKE_PROVIDER_ID \
   -e HAKU_SMOKE_RESOURCE_ID -e HAKU_SMOKE_PROVIDER_TOKEN -e HAKU_SMOKE_PROVIDER_ENDPOINT haku node --input-type=module - verify < deploy/smoke-v1-restore.mjs
 test "$(docker volume inspect -f '{{index .Labels "haku.smoke"}}' "${project}_pg_data")" = preview
-echo 'V1 Compose install, upgrade, and isolated restoration passed.'
+echo 'Install from the Compose file with no settings, and open it over plain HTTP from the home network.'
+restore_compose down -v >/dev/null
+home_port=$(node -e "const server = require('node:net').createServer().listen(0, () => { console.log(server.address().port); server.close() })")
+rmdir "$workspace/home/secrets" "$workspace/home/backups"
+home_compose up -d --wait --wait-timeout 90
+test "$(docker inspect -f '{{(index (index .HostConfig.PortBindings "8080/tcp") 0).HostIp}}' "$(home_compose ps -q haku)")" = ''
+setup_link=$(home_compose logs --no-log-prefix --no-color haku | sed -n 's/^Or open //p')
+home_cookie=$(HAKU_SMOKE_SETUP_LINK="$setup_link" HAKU_SMOKE_PORT="$home_port" node deploy/smoke-home-network.mjs)
+
+echo 'Give that server an HTTPS address: only this server reaches the port, and the HTTP sign-in ends.'
+home_env=(HAKU_ORIGIN=https://haku-home.invalid)
+home_compose up -d --wait --wait-timeout 90
+test "$(home_compose port haku 8080)" = "127.0.0.1:$home_port"
+test "$(curl -fsS -H "Cookie: $home_cookie" "http://127.0.0.1:$home_port/api/v1/auth/state" | node -p 'JSON.parse(require("node:fs").readFileSync(0)).account')" = null
+echo 'V1 Compose install, upgrade, isolated restoration, and plain HTTP install passed.'

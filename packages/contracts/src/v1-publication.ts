@@ -177,8 +177,9 @@ export type V1Configuration = z.infer<typeof v1ConfigurationSchema>
 export const v1DraftParkingSchema = z.array(z.strictObject({
   instanceId: id,
   orientation,
-  x: z.int().min(-100000).max(100000),
-  y: z.int().min(-100000).max(100000),
+  // Where someone put it on the work board. A widget a refit left out has no position until then: it needs a place.
+  x: z.int().min(-100000).max(100000).optional(),
+  y: z.int().min(-100000).max(100000).optional(),
   // The footprint the widget had when it was unplaced, so it keeps its size off the page and when placed again.
   cols: z.int().min(1).max(40).optional(),
   rows: z.int().min(1).max(40).optional(),
@@ -280,9 +281,6 @@ export function v1PublicationIssues(config: V1Configuration, requireEnabledLayou
           inBounds.push(widget)
         }
       }
-      if (page.widgets.some(widget => !placed.has(widget.id))) {
-        add(path + '/placements', 'MISSING_PLACEMENT', 'Place every widget in this layout.')
-      }
     }
   }
   if (count > 100) add('/configuration/pages', 'TOO_MANY_WIDGETS', 'A display can contain up to 100 widget instances.')
@@ -322,6 +320,29 @@ export function withBuiltInCovers(configuration: V1Configuration, definitionFor:
 /** What a person published, without the built-in cover pages publishing added (Studio shows and edits only these). */
 export function withoutBuiltInCovers(configuration: V1Configuration): V1Configuration {
   return configuration.pages.some(isBuiltInCover) ? { ...configuration, pages: configuration.pages.filter(page => !isBuiltInCover(page)) } : configuration
+}
+
+/**
+ * The widgets of a page that no layout the display uses has a place for: they are on the work board, outside the pages
+ * (HAK-730). A widget placed in one of two layouts isn't: it shows in that one.
+ */
+export function workBoardWidgets(configuration: Pick<V1Configuration, 'profiles'>, page: V1Configuration['pages'][number]) {
+  if (page.fullPage) return []
+  const placed = new Set(orientation.options.flatMap(side =>
+    configuration.profiles[side] ? page.layouts[side]?.placements.map(item => item.instanceId) ?? [] : []))
+  return page.widgets.filter(widget => !placed.has(widget.id))
+}
+
+/** What publishing shows: the draft without its work board. Returns the same object when the board is empty. */
+export function withoutWorkBoard(configuration: V1Configuration): V1Configuration {
+  let changed = false
+  const pages = configuration.pages.map(page => {
+    const board = new Set(workBoardWidgets(configuration, page))
+    if (!board.size) return page
+    changed = true
+    return { ...page, widgets: page.widgets.filter(widget => !board.has(widget)) }
+  })
+  return changed ? { ...configuration, pages } : configuration
 }
 
 /**

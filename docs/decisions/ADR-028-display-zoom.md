@@ -11,8 +11,12 @@ Displays range from small panels viewed across a room to large monitors seen up 
 - Each display profile has a **zoom** of 75%, 100% (default), 125%, 150% or 200%.
 - Zoom scales the cell pitch, which changes the grid. On the 800 × 480 reference the grids are 13 × 8, 10 × 6, 8 × 5, 7 × 4 and 5 × 3. The display profile contract fixes the exact grids, rounded so that cells stay close to square, with even margins (amended 30 November 2026; see [Generated grids](#generated-grids)).
 - The renderer sizes type roles, icons, spacing, corner radius and touch targets from the cell pitch. A widget looks the same at every zoom, only physically larger or smaller. Authors design in cells and roles and never see zoom.
-- Zoom is set in Studio as part of the display profile and takes effect when the display is published. Studio shows which widgets no longer fit and keeps them Unplaced until they're moved. The device shows the zoom but can't change it.
+- Zoom is set in Studio as part of the display profile and takes effect when the display is published. Studio shows which widgets no longer fit and keeps them on the work board until they're moved. The device shows the zoom but can't change it.
 - Touch targets stay at least 44 × 44 CSS px at 75%. Studio doesn't offer a widget at a footprint where its controls would fall below that size.
+
+## Calibration goes live
+
+Amended on 27 December 2026 (HAK-731), at the project owner's request. Calibrating used to change only the draft, so the display showed its old layout scaled until someone published. It now also publishes the active revision again on the new grid, with the widget versions it pins. The draft is refitted on its own, so unpublished edits stay unpublished. A size or zoom changed in Studio is still part of the draft and waits for a publish.
 
 ## Generated grids
 
@@ -39,9 +43,9 @@ Portrait screens use the same grids transposed.
 
 Added on 2 December 2026, at the project owner's request: a page of large controls and a page of small readouts can share one display.
 
-- A page may set its own zoom, one of the same steps. Without one, the page follows the display's zoom, as before.
-- The page's grid in each orientation is generated from that orientation's profile screen at the page's zoom (`pageProfile` in `@haku/contracts`). The page's placements are laid out and checked against that grid, and the renderer takes the cell pitch from it. Every page stays the display's screen size.
-- Studio sets it in the Page inspector. Choosing the display's zoom clears it. A change moves the page's placements onto the new grid like a display zoom change does, and asks first when widgets would go to Unplaced.
+- A page may set its own zoom, one of the same steps. Without one, the page follows the display's zoom, as before. For a Full Page, zoom is the only thing that scales its type (HAK-729), and Studio leaves out the zooms over 100% that leave less room than 590 × 384.
+- The page's grid in each orientation is generated from that orientation's profile screen at the page's zoom (`pageProfile` in `@haku/contracts`). The page's placements are laid out and checked against that grid, and the renderer takes the cell pitch from it. Every page stays the display's screen size, except that a Full Page or cover fills the screen it is on (27 December 2026, HAK-758).
+- Studio sets it in the Page inspector. Choosing the display's zoom clears it. A change moves the page's placements onto the new grid like a display zoom change does, and asks first when widgets would go to the work board.
 - A screen change keeps a page's zoom, on the grid it generates for the new screen. A zoom the new screen has no grid for is dropped, and the page follows the display. Publishing fails with `PAGE_ZOOM_UNAVAILABLE` if a page's zoom has no grid for a profile's screen.
 - Revisions without page zooms run unchanged.
 

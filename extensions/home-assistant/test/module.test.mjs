@@ -5,6 +5,7 @@ import { startModule } from 'haku-sdk/testing'
 import { fakeHomeAssistant } from '../../../apps/server/test-support/fake-ha-v1.mjs'
 import config from '../haku.config.ts'
 import { kinds } from '../src/settings.ts'
+import { taskReport } from '../src/tasks.ts'
 
 const root = new URL('..', import.meta.url).pathname
 const now = '2026-12-22T06:20:00Z'
@@ -185,6 +186,83 @@ test('answers history from the recorder, and the change of a meter from its stat
   const change = await module.history(id(0), { kind: 'delta', window: '6h', resolution: 'hour', maxItems: 24 })
   assert.deepEqual(change.buckets.map(({ delta }) => delta), [0.4])
   assert.equal(await module.history(id(1), { kind: 'sample', window: '6h', resolution: 'raw', maxItems: 100 }), null, 'a light has no samples')
+})
+
+const list = (name, features = 4 | 16 | 32) => state(`todo.${name}`, '2', { friendly_name: name, supported_features: features })
+const task = (uid, summary, extra) => ({ uid, summary, status: 'needs_action', ...extra })
+
+test('a to-do list reports its tasks, follows what changes, and ticks them (HAK-736)', async t => {
+  const { home, module, until } = await start(t, [list('home'), list('work')])
+  const [plants, bins] = [task('a', 'Water the plants', { due: '2026-12-22' }), task('b', 'Bins', { due: '2026-12-22T21:00:00+08:00' })]
+  home.todo = { 'todo.home': [plants, bins], 'todo.work': [task('c', 'Slides')] }
+  assert.deepEqual((await module.catalog()).map(({ label, capabilities, icon }) => [label, capabilities, icon]),
+    [['home', ['tasks.list.v1'], 'checklist'], ['work', ['tasks.list.v1'], 'checklist']])
+  assert.deepEqual(values(await module.follow([id(0)])), [[id(0), undefined]])
+  assert.deepEqual([home.followsTasks('todo.home'), home.followsTasks('todo.work')], [true, false])
+  assert.deepEqual((await module.refresh([id(0)]))[0].value, { open: 2, items: [
+    { id: 'a', title: 'Water the plants', done: false, due: '2026-12-22', timed: false },
+    { id: 'b', title: 'Bins', done: false, due: '2026-12-22T21:00:00+08:00', timed: true },
+  ] })
+
+  // Two at once, each its own command.
+  const tick = (item, done, key = id(0)) => module.invoke({ key, capability: 'tasks.list.v1', action: 'setDone', args: { item, done } })
+  assert.deepEqual(await Promise.all([tick('a', true), tick('b', true)]), ['accepted', 'accepted'])
+  assert.deepEqual(home.serviceCalls.map(({ domain, service, service_data, target }) => [domain, service, service_data, target.entity_id]), [
+    ['todo', 'update_item', { item: 'a', status: 'completed' }, 'todo.home'], ['todo', 'update_item', { item: 'b', status: 'completed' }, 'todo.home'],
+  ])
+  assert.equal(await tick('gone', true), 'declined')
+  home.tasksChange('todo.home', [{ ...plants, status: 'completed', completed: '2026-12-22T14:20:00+08:00' }, bins])
+  const [report] = (await until(reports => reports.some(({ value }) => value?.open === 1))).slice(-1)
+  assert.deepEqual(report.value.items.map(({ done, doneAt }) => [done, doneAt]), [[true, '2026-12-22T14:20:00+08:00'], [false, undefined]])
+  assert.equal(await tick('a', false), 'accepted')
+  assert.equal(home.serviceCalls.at(-1).service_data.status, 'needs_action')
+
+  await module.follow([id(1)])
+  await until(reports => reports.length)
+  assert.deepEqual([home.followsTasks('todo.home'), home.followsTasks('todo.work')], [false, true])
+})
+
+test('a to-do list that went away is followed afresh, and one that only reads takes no ticks', async t => {
+  const { home, module, until } = await start(t, [list('home', 0)])
+  home.todo = { 'todo.home': [task('a', 'Bins')] }
+  await module.catalog()
+  await module.follow([id(0)])
+  await module.refresh([id(0)])
+  assert.equal(await module.invoke({ key: id(0), capability: 'tasks.list.v1', action: 'setDone', args: { item: 'a', done: true } }), 'declined')
+  home.stateChange('todo.home', { ...list('home', 0), state: 'unavailable', last_updated: '2026-12-22T06:21:00Z' })
+  assert.equal((await until(reports => reports.some(({ value }) => !value))).at(-1).value, null)
+  assert.equal(home.followsTasks('todo.home'), false)
+  home.stateChange('todo.home', { ...list('home', 0), last_updated: '2026-12-22T06:22:00Z' })
+  await until(reports => reports.some(({ value }) => value))
+  assert.equal(home.followsTasks('todo.home'), true)
+})
+
+test('a to-do list too long to be pushed is read again instead', async t => {
+  const { home, module, until } = await start(t, [list('home')])
+  home.todo = { 'todo.home': [task('a', 'Bins')] }
+  await module.catalog()
+  await module.follow([id(0)])
+  await until(reports => reports.length)
+  home.tasksChange('todo.home', Array.from({ length: 2000 }, (_, index) => task(`${index}`, `Task ${index}`, { description: 'A long note. '.repeat(20) })))
+  const { value } = (await until(reports => reports.some(({ value }) => value?.open === 2000))).at(-1)
+  assert.deepEqual([value.items.length, value.items[0].title], [80, 'Task 0'])
+  assert.equal(home.connections(), 1)
+})
+
+test('a long to-do list keeps what is due first and was finished last, in its own order', () => {
+  const at = Date.parse(now)
+  const many = Array.from({ length: 100 }, (_, index) => task(`t${index}`, `Task ${index}`))
+  const finished = Array.from({ length: 30 }, (_, index) => ({ uid: `d${index}`, summary: 'Done', status: 'completed', completed: new Date(at - index * 3600_000).toISOString() }))
+  const old = { uid: 'old', summary: 'Old', status: 'completed', completed: '2026-12-01T00:00:00Z' }
+  const { report } = taskReport([...many, task('due', 'Due', { due: '2026-12-30' }), old, ...finished], at)
+  assert.deepEqual([report.open, report.items.length, report.items.filter(({ done }) => done).length], [101, 80, 20])
+  assert.deepEqual([report.items[0].id, report.items[59].id, report.items.at(-1).id], ['t0', 'due', 'd19'])
+
+  const long = 'AAMk'.repeat(60)
+  const odd = taskReport([task(long, 'From Outlook'), task('x', ''), task(undefined, 'No id'), task('y', 'Bad date', { due: 'soon' }), task('y', 'Again')], at)
+  assert.deepEqual(odd.report.items.map(({ title, due }) => [title, due]), [['From Outlook', null], ['No id', null], ['Bad date', null]])
+  assert.ok(odd.report.items[0].id.length <= 48)
+  assert.deepEqual([...odd.uids.values()], [long, 'No id', 'y'])
 })
 
 test('the Owner can switch each kind off', () => {

@@ -15,7 +15,7 @@ import { testDeviceAddress } from '../src/v1/modules/integrations/runtime/addres
 import { createBroker } from '@haku/extension-host/broker'
 import { startRunner } from '@haku/extension-host/host'
 import { defaultRunnerLimits } from '@haku/extension-host/protocol'
-import { loadRuntimeModuleRegistry, runtimeDeclarationSchema } from '@haku/extension-host/registry'
+import { loadRuntimeModuleRegistry, runtimeDeclarationFromManifest, runtimeDeclarationSchema } from '@haku/extension-host/registry'
 import { connectRuntimeModule, moduleProblem, providerInstanceFor } from '../src/v1/modules/integrations/runtime/session.ts'
 
 const sentinel = 'sentinel-secret-7d1f'
@@ -296,6 +296,44 @@ test('the Test button checks a typed device address under the module’s rules, 
   await assert.rejects(testDeviceAddress(manifest, 'plain', origin, options), { code: 'ADDRESS_NOT_TESTABLE' }, 'only a device the module reaches is tested')
 })
 
+test('the Test button asks the module what answers, with nothing but the address', { skip: !hasOpenssl }, async () => {
+  let reply
+  const service = await serve(nasTls, (_req, res) => { res.writeHead(reply.status ?? 200, reply.headers ?? {}).end(reply.body ?? '') })
+  const manifest = v1ExtensionManifestSchema.parse({
+    formatVersion: 1, id: 'example.shelf', title: 'Shelf', repository: 'example/shelf', version: '1.0.0', compatibility: { serverMajor: 1 }, widgets: [],
+    connection: { settings: [{ key: 'address', label: 'Address', type: 'address' }, { key: 'token', label: 'Token', secret: true }] },
+    runtime: { module: { path: 'runtime/module.js', sha256: 'a'.repeat(64) }, local: [{ setting: 'address', protocols: ['https'], purpose: 'Your shelf' }], sendTo: { token: ['local:address'] } },
+  })
+  const code = body => `globalThis.__module = { catalog: async () => [], refresh: async () => [], ${body} }`
+  const identify = code(`identify: async (ctx, key) => {
+    const answer = await ctx.fetch(ctx.settings[key] + '/about')
+    if (answer.status === 410) throw new Error('Update Shelf first.')
+    const about = answer.ok && await answer.json()
+    return about && about.app === 'shelf' ? 'Shelf ' + about.version : null
+  }`)
+  const origin = `https://nas.lan:${service.port}`, address = `nas.lan:${service.port}`
+  const ask = (given, { module = identify, trusted = true } = {}) => {
+    reply = given
+    return testDeviceAddress(manifest, 'address', origin, { ...fixtures(), route: () => ({ address: '127.0.0.1', port: service.port }), timeoutMs: 2000,
+      ...trusted ? { trustedCertificates: { [origin]: fingerprint() } } : {}, module: { code: module, runtime: runtimeDeclarationFromManifest(manifest) } })
+  }
+  const shelf = { body: '{"app":"shelf","version":"2.1"}' }
+  const refused = message => ({ result: 'unreachable', message })
+  assert.deepEqual(await ask(shelf), { result: 'reachable', address, detail: 'Shelf 2.1' })
+  assert.deepEqual(await ask(shelf, { trusted: false }), { result: 'untrustedCertificate', address, fingerprint: fingerprint(), detail: 'Shelf 2.1' }, 'a self-signed service is named too')
+  assert.deepEqual(await ask({ body: '{"app":"other"}' }), refused('There’s no Shelf at this address.'))
+  assert.deepEqual(await ask({ body: '<html>' }), refused('There’s no Shelf at this address.'), 'a web page isn’t the service')
+  assert.deepEqual(await ask({ status: 404 }), refused('There’s no Shelf at this address.'))
+  assert.deepEqual(await ask({ status: 502 }), refused('This address answered 502. Check that Shelf is running.'), 'a proxy with nothing behind it')
+  assert.deepEqual(await ask({ status: 301, headers: { location: 'https://nas.lan/about' } }), refused('This address forwards to another. Use https://nas.lan instead.'))
+  assert.deepEqual(await ask({ status: 302, headers: { location: 'https://login.lan/?next=1' } }), refused('This address forwards to login.lan. Use one that leads straight to Shelf.'))
+  assert.deepEqual(await ask({ status: 410 }), refused('Update Shelf first.'), 'the module’s own sentence')
+  assert.deepEqual(await ask(shelf, { module: code('') }), { result: 'reachable', address }, 'a module that can’t tell')
+  const before = service.seen.length
+  await ask(shelf, { module: code(`identify: async ctx => { await ctx.fetch(ctx.settings.address, { headers: { authorization: ctx.secret('token') } }); return 'Shelf' }`) })
+  assert.equal(service.seen.length, before, 'no secret is filled in yet')
+})
+
 test('a module reads a number setting as a number and a toggle as a boolean', async () => {
   const declaration = runtimeDeclarationSchema.parse({ settings: [{ key: 'every', type: 'number' }, { key: 'history', type: 'toggle' }, { key: 'name' }, { key: 'unset' }] })
   const runner = await startRunner({
@@ -511,6 +549,20 @@ test('a module that stops while starting gives the Owner its own reason (HAK-363
   assert.equal(session.problem(), 'Set the household location in Haku first.')
   assert.equal(moduleProblem(new Error('TypeError: x is not a function')), 'x is not a function')
   assert.equal(moduleProblem(undefined), undefined)
+})
+
+test('a module that keeps failing gives the last error as its reason once the connection goes offline (HAK-732)', async () => {
+  const code = `let reads = 0
+  globalThis.__module = {
+    catalog: async () => [{ key: 'one', label: 'One', capabilities: ['sensor.number.v1'] }],
+    refresh: async () => { throw new Error('The service answered 503, time ' + ++reads + '.') },
+  }`
+  const registry = new Map([['down', { name: 'down', code, runtime: runtimeDeclarationSchema.parse({}), trustedCertificates: {} }]])
+  const session = await connectRuntimeModule({
+    integrationId: randomUUID(), generation: randomUUID(), endpoint: 'haku-runtime://down', capabilities: v2StandardCapabilities, context: { settings: {} },
+  }, async () => {}, { runtimeModules: registry, runtimeTesting: { refreshMs: 10 } })
+  assert.equal(await session.closed, 'offline')
+  assert.match(session.problem(), /^The service answered 503, time \d\.$/)
 })
 
 test('an unregistered module, or the runtime turned off, is refused before anything starts', async () => {

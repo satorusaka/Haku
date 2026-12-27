@@ -48,6 +48,8 @@ export type SettingsPageProps = {
   banners: boolean
   onBanners: (value: boolean) => void
   onCalibrate: () => void
+  /** The screen size notice asked for Calibrate: it opens once Settings is unlocked. */
+  calibrateWanted?: boolean
   onUnpair: () => Promise<void>
 }
 
@@ -62,6 +64,9 @@ export function SettingsPage(props: SettingsPageProps) {
     return () => window.clearTimeout(timer)
   }, [active])
   const unlock = useCallback(() => setUnlocked(true), [])
+  const { calibrateWanted, onCalibrate } = props
+  const open = !pin || unlocked
+  useEffect(() => { if (active && open && calibrateWanted) onCalibrate() }, [active, open, calibrateWanted, onCalibrate])
   // The page follows the display zoom like the grid does (ADR-028): its contents are drawn at zoom / 100 and lay out
   // for the width that leaves, so 150% on a 1280-wide screen gets the 853-wide layout, without the section list.
   const zoom = (props.profile?.zoom ?? 100) / 100

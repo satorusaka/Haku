@@ -28,6 +28,11 @@ export const samples = {
     { id: 'a', name: 'Immich', updating: false }, { id: 'b', name: 'Paperless', updating: true }, { id: 'c', name: 'Home Assistant', updating: false },
     { id: 'd', name: 'Jellyfin', updating: false }, { id: 'e', name: 'Uptime Kuma', updating: false },
   ] } }),
+  'tick-list': sample({ tasks: { items: [
+    { id: 'a', title: 'Water the plants', done: false }, { id: 'b', title: 'Book the dentist', done: true }, { id: 'c', title: 'Return the library books', done: false }, { id: 'd', title: 'Ring Mei', done: false },
+  ] } }),
+  'wrap-list': sample({ tasks: { items: ['Oat milk', 'Eggs', 'Spring onions', 'Rice', 'Dish soap', 'Coffee beans'].map((title, index) => ({ id: String(index), title, done: false })) } }),
+  pen: sample({ door: { isOn: true } }),
   'repeat-list': sample({ weather: forecast() }),
   columns: sample({ weather: forecast() }),
   entries: sample({ lights: { entries: [
@@ -62,6 +67,9 @@ export const capabilities = [
   { name: 'demo.updates.v1', report: { type: 'object', properties: { items: { type: 'array', maxItems: 40, items: { type: 'object', properties: {
     id: { type: 'string', maxLength: 64 }, name: { type: 'string', maxLength: 64 }, updating: { type: 'boolean' } }, required: ['id', 'name', 'updating'] } } }, required: ['items'] },
   actions: { update: { args: { type: 'object', properties: { id: { type: 'string', maxLength: 64 } }, required: ['id'] } } } },
+  { name: 'demo.tasks.v1', report: { type: 'object', properties: { items: { type: 'array', maxItems: 40, items: { type: 'object', properties: {
+    id: { type: 'string', maxLength: 64 }, title: { type: 'string', maxLength: 200 }, done: { type: 'boolean' } }, required: ['id', 'title', 'done'] } } }, required: ['items'] },
+  actions: { setDone: { args: { type: 'object', properties: { id: { type: 'string', maxLength: 64 }, done: { type: 'boolean' } }, required: ['id', 'done'] } } } },
   { name: 'demo.server.v1', report: { type: 'object', properties: {}, required: [] },
     actions: Object.fromEntries(['start', 'pause', 'stop', 'restart', 'logs'].map(name => [name, { args: { type: 'object', properties: {}, required: [] } }])) },
 ]

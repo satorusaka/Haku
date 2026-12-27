@@ -2,6 +2,7 @@ import * as client from 'openid-client'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { Pool, PoolClient } from 'pg'
 import { z } from 'zod'
+import { originOf, readCookie } from '../../address.ts'
 import { inV1Transaction } from '../../database.ts'
 import { humanAudit, recordAudit } from '../operations/audit.ts'
 import { V1Problem } from '../../problem.ts'
@@ -37,7 +38,6 @@ type ProviderSettings = { issuer: string; clientId: string; clientSecret: string
 
 export type OidcOptions = {
   pool: Pool
-  origin: string
   provider?: ProviderSettings
   providerFetch?: client.CustomFetch
   sessionCookie: string
@@ -112,13 +112,13 @@ async function signIn(connection: PoolClient, issuer: string, subject: string, p
 }
 
 export function registerOidcRoutes(app: FastifyInstance, options: OidcOptions) {
-  const { pool, provider, origin, sessionCookie } = options
+  const { pool, provider, sessionCookie } = options
   const challenges = new Map<string, Challenge>()
   const localLimits = options.passwordLimits
   const providerLimits = createAuthLimits()
 
   async function reauthenticate(request: FastifyRequest, password: string) {
-    const actor = await currentSession(pool, request.cookies[sessionCookie])
+    const actor = await currentSession(pool, readCookie(request, sessionCookie))
     if (!actor) throw new V1Problem(401, 'SESSION_REQUIRED', 'Unauthorized')
     if (!localLimits.allow(`reauth:${actor.id}`, 8)) throw throttle()
     const release = localLimits.reserve()
@@ -150,7 +150,7 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcOptions) {
       const state = client.randomState()
       const nonce = client.randomNonce()
       const url = client.buildAuthorizationUrl(configuration, {
-        redirect_uri: origin + callbackPath, scope: 'openid', state, nonce,
+        redirect_uri: originOf(request) + callbackPath, scope: 'openid', state, nonce,
         code_challenge: await client.calculatePKCECodeChallenge(verifier), code_challenge_method: 'S256',
         ...(link ? { prompt: 'select_account' } : {}),
       })
@@ -184,7 +184,7 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcOptions) {
         || parameters.data.state !== challenge.state || !parameters.data.code || parameters.data.error) {
         throw rejected()
       }
-      const callback = new URL(callbackPath, origin)
+      const callback = new URL(callbackPath, originOf(request))
       callback.searchParams.set('state', parameters.data.state)
       callback.searchParams.set('code', parameters.data.code)
       if (parameters.data.iss) callback.searchParams.set('iss', parameters.data.iss)
@@ -199,7 +199,7 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcOptions) {
         throw rejected()
       }
       if (claims.iss !== challenge.configuration.serverMetadata().issuer) throw rejected()
-      const session = request.cookies[sessionCookie]
+      const session = readCookie(request, sessionCookie)
       if (challenge.link) {
         const link = challenge.link
         await inV1Transaction(pool, async db => {
@@ -224,7 +224,7 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcOptions) {
     const { actor, hash } = await reauthenticate(request, input.data.password)
     await inV1Transaction(pool, async db => {
       await lockAccount(db, actor.id)
-      const current = await currentSession(db, request.cookies[sessionCookie])
+      const current = await currentSession(db, readCookie(request, sessionCookie))
       if (current?.sessionId !== actor.sessionId || await accountPassword(db, actor.id) !== hash) throw rejected()
       await db.query('DELETE FROM haku_v1.oidc_identities WHERE account_id = $1', [actor.id])
       await db.query('DELETE FROM haku_v1.human_sessions WHERE account_id = $1', [actor.id])

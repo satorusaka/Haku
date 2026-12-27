@@ -1,5 +1,31 @@
 # haku-sdk changelog
 
+## 0.8.0
+
+Widgets that use these need Haku 0.3.0.
+
+### What’s new
+
+- **To-do lists:** report `tasks.list.v1`, and Haku’s own to-do widgets show your service’s tasks and tick them off. Your widgets can read it too.
+- **Due by a day:** a condition with `days` holds for what is over or due in the next few days, such as `{ field: item.due, days: 1 }` for by today. `clock.today` tells what is overdue.
+- **Lists to tick off:** a row of a `fitList` with a `key` can hold a `toggle`, whose `args` read the row. `linger` keeps a ticked row for a few seconds, so a wrong tap can be taken back.
+- **Rows that move:** when a row of a `fitList` with a `key` comes or goes, the others close up around it.
+- **Rows that wrap:** `flow: 'wrap'` sets rows one after the other, such as chips.
+- **Strokes that draw themselves:** `trim` draws part of a line, an arc or a path, and `pen` draws it at the pace of a pen when that part changes.
+- **Drawing over things:** `over` draws a scene over a whole node, or over each line of its text, such as a line through the words.
+- **Room beside a picture:** `frame({ maxWidth: '50%' })` is the most of its stack’s width a node takes. A picture with a ratio keeps it.
+- **Drawings that follow a yes or no:** a `glide` moves between the two numbers of a `select` on a yes-or-no field.
+
+## 0.7.0
+
+### What’s new
+
+- **A Test button that knows your service:** export `identify` to say what answers at an `address` setting, such as “Jellyfin 10.11.6”. Haku tells the Owner when it is something else.
+- **Settings that reach your module:** name a widget’s settings on its input, such as `input('books', 'demo.books.v1', { settings: ['sort'] })`, and export `report` to answer for that widget. Filters and sorting then cover lists too long for one report. Needs Haku 0.3.0.
+- **More room:** a release holds up to 24 widgets and 24 capabilities, up from 8, and a text setting up to 4,096 characters, up from 512.
+- **Optional keys:** the setting in `apiKey` may have `required: false`, for an extension that also works without a key.
+- **Quicker taps:** `ctx.resources.reload()` in `invoke` lists and reads at once. Elsewhere it still runs at most every 10 seconds.
+
 ## 0.6.0
 
 ### Breaking changes

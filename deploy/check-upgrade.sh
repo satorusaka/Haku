@@ -65,6 +65,8 @@ echo "Upgrade to $new_image the way the notes say."
 install_release compose.yaml "$new_image"
 compose up -d --wait --wait-timeout 90
 verify upgrade
+# With HAKU_ORIGIN set, the port stays closed to the network (ADR-043).
+[[ $(compose port haku 8080) == 127.0.0.1:* ]]
 new_migrations=$(migrations)
 
 echo 'Undo the upgrade.'

@@ -1,4 +1,6 @@
-import { compareVersions, extensionRepositorySchema, extensionVersionSchema, isNewerVersion, v1ExtensionCatalogSchema } from '@haku/contracts'
+import { compareVersions, extensionRepositorySchema, extensionVersionSchema, isNewerVersion, v1CommunityCatalogSchema, v1ExtensionCatalogSchema } from '@haku/contracts'
+import { blockReason } from './blocked.ts'
+import type { CatalogBlock } from './blocked.ts'
 import type { V1ReleaseNote } from '@haku/contracts'
 import { z } from 'zod'
 import { V1Problem } from '../../problem.ts'
@@ -67,6 +69,9 @@ export function catalogRepository(setting = '') {
   return parseRepositoryUrl(value || 'https://github.com/satorusaka/haku-extension-catalog')
 }
 
+/** The community catalog `HAKU_COMMUNITY_CATALOG` names, in the same way (HAK-763). */
+export const communityRepository = (setting = '') => catalogRepository(setting.trim() || 'https://github.com/satorusaka/haku-community-catalog')
+
 const invalidSource = () => new V1Problem(422, 'INVALID_EXTENSION_SOURCE', 'Unprocessable Content')
 const unavailable = () => new V1Problem(503, 'EXTENSION_CATALOG_UNAVAILABLE', 'Service Unavailable')
 /** GitHub's limit for this server's address is used up until `retryAt` (HAK-374): not an outage, and not for long. */
@@ -84,7 +89,8 @@ export function releaseProblem(error: unknown) {
 export type GitHubExtensionOptions = {
   /** This server's version, which a release's `haku` line is compared with. */
   serverVersion?: string
-  curatedRepository?: string
+  officialRepository?: string
+  communityRepository?: string
   read?: GitHubReader
   raw?: GitHubRawReader
   /** The token of a GitHub account the Owner connected, if any, sent only to api.github.com. */
@@ -93,15 +99,38 @@ export type GitHubExtensionOptions = {
   tokenRejected?: (token: string) => void | Promise<void>
 }
 
+type Catalog = { items: CatalogEntry[]; blocked: CatalogBlock[] }
+type CatalogEntry = { repository: string; title: string; version: string; commit: string; manifestDigest: string; author?: string; description?: string }
+export type CatalogStatus = 'unconfigured' | 'ready' | 'stale' | 'unavailable'
+
+/** A catalog cached for five minutes, and kept for a day while GitHub doesn't answer. `fresh` reads it again so a moved pin shows at once. */
+function createCatalog(repository: string | undefined, load: (repository: string) => Promise<Catalog>) {
+  let cache: { time: number; value: Catalog } | undefined
+  let nextRefresh = 0
+  let refresh: Promise<Catalog | undefined> | undefined
+  return async function browse(fresh = false): Promise<{ status: CatalogStatus } & Catalog> {
+    if (!repository) return { status: 'unconfigured', items: [], blocked: [] }
+    if (!fresh && cache && Date.now() < cache.time + refreshAfter) return { status: 'ready', ...cache.value }
+    if (!refresh && (fresh || Date.now() >= nextRefresh)) {
+      nextRefresh = Date.now() + 30000
+      refresh = load(repository).then(value => {
+        cache = { value, time: Date.now() }
+        return value
+      }).catch(() => undefined).finally(() => { refresh = undefined })
+    }
+    const read = await refresh
+    if (read) return { status: 'ready', ...read }
+    if (cache && Date.now() < cache.time + retainCatalogFor) return { status: 'stale', ...cache.value }
+    return { status: 'unavailable', items: [], blocked: [] }
+  }
+}
+
 /**
  * Reads extension catalogs and releases from GitHub. File contents (the catalog, manifests and release files) come from
  * raw.githubusercontent.com; only what has no other source uses the rate-limited API: a repository's id, its release
  * list and a tag's commit, each cached. While the API is rate-limited no further API call is made until it resets.
  */
-export function createGitHubExtensions({ serverVersion = 'dev', curatedRepository, read = readGitHub, raw = readRaw, token, tokenRejected }: GitHubExtensionOptions = {}) {
-  let cache: { time: number; value: Awaited<ReturnType<typeof curated>> } | undefined
-  let nextRefresh = 0
-  let refresh: Promise<Awaited<ReturnType<typeof curated>> | undefined> | undefined
+export function createGitHubExtensions({ serverVersion = 'dev', officialRepository, communityRepository, read = readGitHub, raw = readRaw, token, tokenRejected }: GitHubExtensionOptions = {}) {
   let active = 0
   const releaseLists = new Map<string, { time: number; value: ExtensionReleaseSummary[] }>()
   const compatibilities = new Map<string, { time: number; value: ReturnType<typeof releaseCompatibility> }>()
@@ -169,13 +198,21 @@ export function createGitHubExtensions({ serverVersion = 'dev', curatedRepositor
     }
   }
 
-  async function curated(repository: string, signal: AbortSignal) {
-    // HEAD is the default branch, so reading the catalog makes no API call.
-    const data = await contents(repository, 'HEAD', 'haku-catalog.json', 32 * 1024, signal)
-    const result = v1ExtensionCatalogSchema.safeParse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(data)))
-    if (!result.success || new Set(result.data.repositories.map(item => item.repository)).size !== result.data.repositories.length) throw invalidSource()
-    return result.data.repositories
+  // HEAD is the default branch, so reading a catalog makes no API call.
+  async function catalogFile(repository: string, path: string, limit: number) {
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await contents(repository, 'HEAD', path, limit, AbortSignal.timeout(15000))))
   }
+  function eachOnce(entries: CatalogEntry[] | undefined) {
+    if (!entries || new Set(entries.map(item => item.repository)).size !== entries.length) throw invalidSource()
+    return entries
+  }
+  const browseOfficial = createCatalog(officialRepository, async repository => ({ blocked: [],
+    items: eachOnce(v1ExtensionCatalogSchema.safeParse(await catalogFile(repository, 'haku-catalog.json', 32 * 1024)).data?.repositories) }))
+  // A blocked release isn't listed, even while its entry is still there.
+  const browseCommunity = createCatalog(communityRepository, async repository => {
+    const { extensions, blocked = [] } = v1CommunityCatalogSchema.safeParse(await catalogFile(repository, 'haku-community.json', 512 * 1024)).data ?? {}
+    return { items: eachOnce(extensions).filter(item => !blockReason(blocked, item.repository, item.version)), blocked }
+  })
 
   const api = {
     /** Adding a source records the repository's id, so it reads GitHub again rather than a cached lookup. */
@@ -239,22 +276,18 @@ export function createGitHubExtensions({ serverVersion = 'dev', curatedRepositor
         return items
       })
     },
-    /** The curated catalog, cached for five minutes; `fresh` (Check now) reads it again so a moved pin shows at once. */
-    async browse(fresh = false) {
-      if (!curatedRepository) return { curatedStatus: 'unconfigured', items: [] } as const
-      if (!fresh && cache && Date.now() < cache.time + refreshAfter) return { curatedStatus: 'ready', items: cache.value } as const
-      if (!refresh && (fresh || Date.now() >= nextRefresh)) {
-        const repository = curatedRepository
-        nextRefresh = Date.now() + 30000
-        refresh = bounded(signal => curated(repository, signal)).then(value => {
-          cache = { value, time: Date.now() }
-          return value
-        }).catch(() => undefined).finally(() => { refresh = undefined })
-      }
-      const items = await refresh
-      if (items) return { curatedStatus: 'ready', items } as const
-      if (cache && Date.now() < cache.time + retainCatalogFor) return { curatedStatus: 'stale', items: cache.value } as const
-      return { curatedStatus: 'unavailable', items: [] } as const
+    browseOfficial,
+    browseCommunity,
+    /** The catalog entry an extension from this origin follows. The Owner's own repositories have none. */
+    async listed(repository: string, origin: 'official' | 'community', fresh = false) {
+      const { status, items } = await (origin === 'official' ? browseOfficial : browseCommunity)(fresh)
+      if (status === 'unavailable') throw new V1Problem(503, 'EXTENSION_CATALOG_UNAVAILABLE', 'Service Unavailable')
+      return items.find(item => item.repository === repository)
+    },
+    /** Refuses a community release that is blocked. */
+    async refuseBlocked(repository: string, version: string) {
+      const reason = blockReason((await browseCommunity()).blocked, repository, version)
+      if (reason) throw new V1Problem(409, 'EXTENSION_BLOCKED', 'Conflict', undefined, { reason })
     },
     /**
      * A release's own icon, drawn by this server, when its file has this digest. It reads only raw files, one icon at
@@ -272,7 +305,7 @@ export function createGitHubExtensions({ serverVersion = 'dev', curatedRepositor
       })
     },
     /**
-     * What a repository's release holds, for Discover: `version` for a curated one, else its newest. It is read from raw
+     * What a repository's release holds, for Discover: `version` for one in a catalog, else its newest. It is read from raw
      * files, one repository at a time, and kept for an hour, so a page of them hardly touches GitHub's API limit.
      * Never installed from: staging checks the release again at its commit.
      */
@@ -322,9 +355,11 @@ export function createGitHubExtensions({ serverVersion = 'dev', curatedRepositor
         const load = (path: string, limit: number) => contents(repository, commit, path, limit, signal)
         const manifest = await load(manifestPath, manifestMaxBytes)
         if (approvedDigest && sha256(manifest) !== approvedDigest) throw new V1Problem(409, 'EXTENSION_RELEASE_CHANGED', 'Conflict')
-        // A curated catalog pins the commit and manifest digest of the version it reviewed (HAK-401). A tag moved since,
-        // or a manifest rewritten, no longer matches: say so, and let the caller refuse it.
-        const pinned = curatedRepository ? (await api.browse()).items.find(item => item.repository === repository && item.version === version) : undefined
+        // A catalog pins the commit and manifest digest of the version it checked (HAK-401). A tag moved since, or a
+        // manifest rewritten, no longer matches: say so, and let the caller refuse it.
+        const listed = (await browseOfficial()).items.find(item => item.repository === repository)
+          ?? (await browseCommunity()).items.find(item => item.repository === repository)
+        const pinned = listed?.version === version ? listed : undefined
         const pin = pinned ? (pinned.commit === commit && pinned.manifestDigest === sha256(manifest) ? 'match' as const : 'mismatch' as const) : null
         try { return { ...await withDrawnIcon(await validateExtensionRelease(manifest, repository, version, load, serverVersion)), source, commit, pin } }
         catch (error) { throw releaseProblem(error) }

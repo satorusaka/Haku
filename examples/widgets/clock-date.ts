@@ -62,24 +62,17 @@ export const showWhen = (on: Parameters<typeof select>[0], ...children: WidgetSc
 export const isEqual = (a: Parameters<typeof compare>[1], b: Parameters<typeof compare>[2]) => compare('eq', a, b)
 
 /**
- * Full Page (17 Dec): each Clock and Date design also fills a page, replacing the Typography clock. The page layouts are
- * drawn once at the compact size and stepped up by size class (doc 32): `k` scales every size, inset and gap, so type
- * grows with the display instead of staying tile-sized. The steps are the classes' 4:3 shapes over compact's (640 × 480 to
- * 800 × 600 and 1280 × 960), so a layout that fits compact fits each class. Numerals past the text cap are scene text, which has no cap.
- * The pages show the page background (the default), as every Full Page page does.
+ * Full Page: each Clock and Date design also fills a page. Type, insets and gaps are one size on every screen, scaled only
+ * by zoom, so a step up in zoom never draws smaller (HAK-729). Scenes, charts and lists grow into the room that is left.
+ * Numerals past the text cap are scene text, which has no cap. The pages show the page background (the default).
  */
-export const pageScales = { compact: 1, regular: 1.25, expanded: 2 } as const
-export function pageLayouts<L>(landscape: (k: number) => L, portrait: (k: number) => L): Record<string, L> {
-  const layouts: Record<string, L> = {}
-  for (const [size, k] of Object.entries(pageScales)) {
-    layouts[`page/${size}/landscape`] = landscape(k)
-    layouts[`page/${size}/portrait`] = portrait(k)
-  }
-  return layouts
-}
-/** A page inset scaled by `k`. */
-export const pageInset = (k: number, vertical: number, side: number) =>
-  ({ vertical: Math.round(vertical * k), start: Math.round(side * k), end: Math.round(side * k) })
+export const pageLayouts = <L>(landscape: L, portrait: L): Record<string, L> => ({ 'page/landscape': landscape, 'page/portrait': portrait })
+/** Pages that show more, or arrange it differently, with room for it (the regular size class and up). Never other type sizes. */
+export const sizedPageLayouts = <L>(landscape: (roomy: boolean) => L, portrait: (roomy: boolean) => L): Record<string, L> => ({
+  'page/compact/landscape': landscape(false), 'page/compact/portrait': portrait(false),
+  'page/regular/landscape': landscape(true), 'page/regular/portrait': portrait(true),
+})
+export const pageInset = (vertical: number, side: number) => ({ vertical, start: side, end: side })
 /**
  * The quiet mono capitals the pages caption with: weekday, week number, sunset. Wide tracking only up to 24: above it
  * the last letter's .04em hangs past the end of a right-aligned line by a unit or more.

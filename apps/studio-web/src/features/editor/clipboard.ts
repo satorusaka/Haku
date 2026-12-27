@@ -1,3 +1,4 @@
+import { newId as randomId } from "@haku/browser"
 import { useSyncExternalStore } from "react"
 import type { Orientation } from "@haku/contracts"
 import type { DraftWidget, EditorDraft } from "./model"
@@ -42,12 +43,12 @@ export function copyWidgets(draft: EditorDraft, ids: readonly string[]): CopiedW
 
 /**
  * Adds copies of the copied widgets to a page, each with a new id at the size it was copied at, in its first free spot;
- * one with no room goes to Unplaced. Widgets this display can't show (`sizes` gives none) and any past the 100-widget limit
+ * one with no room goes to the work board. Widgets this display can't show (`sizes` gives none) and any past the 100-widget limit
  * are left out. Returns the new draft and the new ids.
  */
 export function pasteWidgets(draft: EditorDraft, pageId: string, widgets: readonly CopiedWidget[],
   sizes: (widget: DraftWidget) => Footprint[], sizeOf?: (widget: DraftWidget, orientation: Orientation) => Footprint,
-  newId: () => string = () => crypto.randomUUID()) {
+  newId: () => string = randomId) {
   let next = draft
   const ids: string[] = []
   for (const { widget, footprints } of widgets) {

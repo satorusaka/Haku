@@ -46,7 +46,9 @@ test('sends the key, and says when it is wrong', async t => {
 | `deliver()` | Hands over what arrived on sockets, and returns the reports |
 | `follow(keys)` | The resources in use |
 | `history(key, request)`, `calendar(key, start, end)` | |
+| `report(key, capability, settings)` | What one widget's settings call for |
 | `search(setting, query)`, `check(setting, id)` | The Owner searching, or pasting a link |
+| `identify(setting)` | The Owner testing an address |
 | `photos.browse()`, `photos.search(query)`, `photos.resolve(picks)` | |
 
 `requests`, `refused`, `logs`, `events`, `resources` and `calls` show what happened.

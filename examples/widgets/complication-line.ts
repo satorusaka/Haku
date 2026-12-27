@@ -22,14 +22,14 @@ export const complicationLine = (name: string, size: number, strong = false) => 
 export const complicationLines = (count: 2 | 3 | 4, size: number, strong = false) => names.slice(0, count).map(name => complicationLine(name, size, strong))
 
 /** A complication as a reading under its icon and name. */
-const complicationDial = (name: string, k: number, align: 'start' | 'center', size: number) => slot(name, item => {
-  const reading = { size: Math.round(size * k), weight: 500, lines: 1, numerals: 'proportional' } as const
-  return stack({ axis: 'vertical', align, gap: Math.round(3 * k) },
-    stack({ axis: 'horizontal', align: 'center', gap: Math.round(5 * k) }, level(icon(item.icon, undefined, Math.round(17 * k)), 'secondary'),
-      when(modify(level(text(item.label, 'body', { size: Math.round(15 * k), weight: 500, lines: 1 }), 'secondary'), layoutPriority(-1)), { field: item.label, present: true })),
+const complicationDial = (name: string, align: 'start' | 'center', size: number) => slot(name, item => {
+  const reading = { size: size, weight: 500, lines: 1, numerals: 'proportional' } as const
+  return stack({ axis: 'vertical', align, gap: 3 },
+    stack({ axis: 'horizontal', align: 'center', gap: 5 }, level(icon(item.icon, undefined, 17), 'secondary'),
+      when(modify(level(text(item.label, 'body', { size: 15, weight: 500, lines: 1 }), 'secondary'), layoutPriority(-1)), { field: item.label, present: true })),
     when(text(item.text, 'body', reading), { field: item.unavailable, equals: false }), when(text('—', 'body', reading), { field: item.unavailable, equals: true }))
 })
 /** A row of dials: spread across the page, or together in its middle or at its start. */
-export const complicationDials = (count: 3 | 4, k: number, look: { justify: 'between' | 'center' | 'start'; gap: number; size?: number }) =>
-  stack({ axis: 'horizontal', align: 'start', justify: look.justify, gap: Math.round(look.gap * k) },
-    ...names.slice(0, count).map(name => complicationDial(name, k, look.justify === 'center' ? 'center' : 'start', look.size ?? 30)))
+export const complicationDials = (count: 3 | 4, look: { justify: 'between' | 'center' | 'start'; gap: number; size?: number }) =>
+  stack({ axis: 'horizontal', align: 'start', justify: look.justify, gap: look.gap },
+    ...names.slice(0, count).map(name => complicationDial(name, look.justify === 'center' ? 'center' : 'start', look.size ?? 30)))

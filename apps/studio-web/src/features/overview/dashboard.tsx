@@ -17,6 +17,7 @@ import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { DisplayPreview, DisplayStatus } from "@/features/displays/display-cards"
+import { extensionPath, useInstalledExtensions } from "@/features/extensions/data"
 import { ConnectionStatus } from "@/features/integrations/integration-state"
 import { actionLabels } from "@/features/operations/activity"
 import { isOnline } from "@/lib/display-profile"
@@ -236,6 +237,7 @@ function AttentionRow({ to, tone, icon, title, detail }: {
 /** What needs the Owner, worst first, each with the place to fix it. */
 function NeedsAttention({ displays, integrations }: { displays: Display[]; integrations: Integration[] }) {
   const readOnly = integrations.filter(item => !item.allowDeviceControl)
+  const extensions = useInstalledExtensions().data ?? []
   const impacts = useQueries({
     queries: readOnly.map(item => ({
       queryKey: ["integrations", item.id, "write-impact"],
@@ -243,7 +245,11 @@ function NeedsAttention({ displays, integrations }: { displays: Display[]; integ
     })),
   })
   const items = [
-    ...integrations.filter(item => item.enabled && item.status !== "ready" && item.status !== "connecting").map(item => ({
+    ...extensions.filter(item => item.update.blocked).map(item => ({
+      key: `blocked-${item.id}`, icon: Alert02Icon, tone: "danger" as const, title: `${item.manifest.title} is blocked`,
+      detail: item.update.blocked, to: extensionPath(item.repository),
+    })),
+    ...integrations.filter(item => item.enabled && !item.blocked && item.status !== "ready" && item.status !== "connecting").map(item => ({
       key: `integration-${item.id}`, icon: Alert02Icon, tone: "danger" as const, title: `${item.name} isn’t connected`,
       detail: <ConnectionStatus status={item.status} />, to: `/integrations/${item.id}`,
     })),
@@ -251,6 +257,11 @@ function NeedsAttention({ displays, integrations }: { displays: Display[]; integ
       key: `display-${display.id}`, icon: Alert02Icon, tone: "warning" as const, title: `${display.name} is offline`,
       detail: `Last seen ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(display.lastSeenAt!))}`,
       to: `/displays/${display.id}`,
+    })),
+    ...displays.filter(display => display.widgetsToPlace).map(display => ({
+      key: `place-${display.id}`, icon: DisplayIcon, tone: "warning" as const,
+      title: `${display.widgetsToPlace} ${display.widgetsToPlace === 1 ? "widget needs" : "widgets need"} a place`,
+      detail: display.name, to: `/displays/${display.id}/editor`,
     })),
     ...displays.filter(display => display.activeRevisionId && !display.lastSeenAt).map(display => ({
       key: `unpaired-${display.id}`, icon: DisplayIcon, tone: "neutral" as const, title: `${display.name} isn’t paired`,

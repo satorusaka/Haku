@@ -22,6 +22,7 @@ const password = 'test-only-runtime-store-password'
 const jsonBytes = value => Buffer.from(JSON.stringify(value))
 const fromFile = bytes => ({ type: 'file', size: bytes.length, encoding: 'base64', content: bytes.toString('base64') })
 const stopPhoto = 'https://api.example.com/stop.png'
+const linePhoto = 'https://api.example.com/line.png'
 const arrivals = {
   name: 'example.buses.arrivals.v1',
   report: { type: 'object', required: ['stop', 'starts'], properties: { stop: { type: 'string', maxLength: 64 }, starts: { type: 'number' }, lat: { type: 'number' }, photo: { type: 'string', maxLength: 200, format: 'picture' } } },
@@ -41,6 +42,7 @@ const code = `globalThis.__module = {
     const starts = await ctx.store.get('starts');
     return keys.map(key => ({ key, capability: 'example.buses.arrivals.v1', value: { stop: key, starts, lat: ctx.household?.latitude ?? 0, photo: '${stopPhoto}' } }));
   },
+  report: async (ctx, { key, settings }) => ({ stop: settings.line + ' at ' + key, starts: 0, photo: '${linePhoto}' }),
 }`
 
 function githubFixture(repository, installed) {
@@ -111,7 +113,9 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   const runtimeModules = installed ? undefined : new Map([['buses', { name: 'buses', code, trustedCertificates: {}, runtime: runtimeDeclarationSchema.parse({
     household: 'precise', settings: [{ key: 'accountKey', secret: true }], refreshSeconds: 15,
   }) }]])
-  const options = { runtimeModules }
+  const logged = []
+  const log = Object.fromEntries(['debug', 'info', 'warn', 'error'].map(level => [level, (fields, message) => logged.push({ level, message, ...fields })]))
+  const options = { runtimeModules, log }
   lifecycle = createIntegrationLifecycle(pool, key, options)
   const repository = 'example-public/buses'
   const setupCode = opaqueToken()
@@ -209,6 +213,17 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   lifecycle.picture = async (id, at, key, reference) => { asked.push([id, key, reference]); return png }
   const shownPhoto = await inject('GET', photo.slice('/api/v1'.length), undefined, ownerCookie)
   assert.equal((await inject('GET', photo.slice('/api/v1'.length).replace(/v=.*/, 'v=0000000000000000'), undefined, ownerCookie)).statusCode, 404)
+  // A widget that passes its settings gets a report of its own (HAK-723), whose pictures load the same way.
+  const own = await owner('GET', `/spaces/${space.id}/resource-report/${listed.id}?` + new URLSearchParams({ capability: arrivals.name, settings: '{"line":"Line 7"}' }))
+  assert.deepEqual([own.report.stop, own.report.starts], ['Line 7 at 59009', 0])
+  assert.notEqual(own.report.photo, photo)
+  assert.equal((await inject('GET', own.report.photo.slice('/api/v1'.length), undefined, ownerCookie)).statusCode, 200)
+  assert.deepEqual(asked.pop(), [created.id, '59009', linePhoto])
+  const refused = async (path, status) => assert.equal((await inject('GET', path, undefined, ownerCookie)).statusCode, status, path)
+  await refused(`/spaces/${space.id}/resource-report/${listed.id}?capability=light.power.v1&settings={}`, 404)
+  await refused(`/spaces/${space.id}/resource-report/${listed.id}?capability=${arrivals.name}&settings=no`, 400)
+  await refused(`/spaces/${randomUUID()}/resource-report/${listed.id}?capability=${arrivals.name}&settings={}`, 404)
+  assert.equal((await inject('GET', `/runtime/resource-report/${listed.id}?capability=${arrivals.name}&settings={}`)).statusCode, 401)
   lifecycle.picture = realPicture
   assert.deepEqual([shownPhoto.statusCode, shownPhoto.headers['content-type']], [200, 'image/webp'], shownPhoto.body)
   assert.deepEqual(asked, [[created.id, '59009', stopPhoto]])
@@ -221,6 +236,9 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   assert.equal(status.failedCalls, 0)
   assert.ok(status.lastRefreshAt)
   assert.deepEqual(status.logs.map(line => [line.level, line.message]), [['info', 'listed 1 stop']])
+  // Haku's own log has them too, with when the connection came up (HAK-757).
+  const about = logged.filter(line => line.integrationId === created.id).map(line => [line.level, line.message, line.module])
+  for (const expected of [['info', 'listed 1 stop'], ['info', 'Integration connected']]) assert.ok(about.some(line => line[0] === expected[0] && line[1] === expected[1] && line[2]), JSON.stringify(about))
   assert.ok(status.usage === null || status.usage.rss > 0)
 
   // The Owner can give a module that asks for a precise location an approximate one; it restarts with it.

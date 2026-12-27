@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { generateGrid, pageProfile, setPageZoom, v1PublicationIssues, withProfile } from '../src/index.ts'
+import { displayZooms, generateGrid, pageProfile, pageZoomAvailable, setPageZoom, v1PublicationIssues, withProfile } from '../src/index.ts'
 
 // A page's own zoom (ADR-028, amended 2 December 2026): its grid comes from the display's screen at that zoom.
 
@@ -32,7 +32,7 @@ test('setting a page zoom moves its placements onto the new grid and leaves othe
   assert.deepEqual([grid.cols, grid.rows], [5, 3])
   // 10 × 6 → 5 × 3: the widget at column 9 moves in from the edge, or is unplaced where no room is left.
   for (const placement of page.layouts.landscape.placements) assert.ok(placement.col + placement.cols <= 5 && placement.row + placement.rows <= 3)
-  assert.equal(page.layouts.landscape.placements.length + (result.unplaced.landscape ?? 0), 2)
+  assert.equal(page.layouts.landscape.placements.length + result.leftOut.length, 2)
   assert.deepEqual(result.configuration.pages[1], configuration().pages[1])
   const back = setPageZoom(result.configuration, 'p', 100)
   assert.equal(back.configuration.pages[0].zoom, undefined, "the display's own zoom clears the page's")
@@ -56,4 +56,25 @@ test('recalibrating keeps a page zoom on the new screen, and drops one the scree
   const small = generateGrid({ widthCssPx: 2560, heightCssPx: 1440 }, 100)
   const tiny = configuration({ zoom: 75 })
   assert.equal(withProfile(tiny, 'landscape', small).configuration.pages[0].zoom, undefined)
+})
+
+test('a Full Page is offered only the zooms that leave its widget room, and always 100% and under', () => {
+  const zooms = (widthCssPx, heightCssPx, fullPage = true) => {
+    const orientation = widthCssPx >= heightCssPx ? 'landscape' : 'portrait'
+    return displayZooms.filter(zoom => pageZoomAvailable({ profiles: { [orientation]: generateGrid({ widthCssPx, heightCssPx }, 100) } }, zoom, fullPage))
+  }
+  assert.deepEqual(zooms(860, 480), [75, 100, 125], 'the 7″ Pi')
+  assert.deepEqual(zooms(860, 480, false), [75, 100, 125, 150, 200], 'a grid page keeps them all')
+  assert.deepEqual(zooms(1180, 820), [75, 100, 125, 150, 200])
+  assert.deepEqual(zooms(820, 1180), [75, 100, 125, 150, 200], 'either way round')
+  assert.deepEqual(zooms(1280, 720), [75, 100, 125, 150])
+  assert.deepEqual(zooms(568, 320), [75, 100], 'a very small screen')
+})
+
+test('recalibrating drops a Full Page zoom the new screen has no room for', () => {
+  const large = { ...configuration({ zoom: 200, fullPage: { instanceId: '00000000-0000-4000-8000-00000000000a' } }),
+    profiles: { landscape: generateGrid({ widthCssPx: 1920, heightCssPx: 1080 }, 100) } }
+  const zoomOn = (widthCssPx, heightCssPx) => withProfile(large, 'landscape', generateGrid({ widthCssPx, heightCssPx }, 100)).configuration.pages[0].zoom
+  assert.equal(zoomOn(1180, 820), 200)
+  assert.equal(zoomOn(860, 480), undefined)
 })

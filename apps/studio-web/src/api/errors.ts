@@ -112,7 +112,9 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
     case "EXTENSION_RELEASE_CHANGED":
       return "The release changed on GitHub since you opened it. Reload and review it again."
     case "EXTENSION_PIN_MISMATCH":
-      return "This release changed on GitHub after the Haku catalog reviewed it, so Haku won’t install it. Wait for the catalog to review it again."
+      return "This release changed on GitHub after it was added to the catalog, so Haku won’t install it. Wait for the catalog to add it again."
+    case "EXTENSION_BLOCKED":
+      return `This version is blocked.${error.problem.reason ? ` ${error.problem.reason}` : ""}`
     case "OAUTH_CLIENT_REQUIRED":
       return "Enter the client ID in this connection’s settings first, then sign in."
     case "TOO_MANY_SIGN_INS":

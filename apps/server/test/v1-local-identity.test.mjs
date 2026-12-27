@@ -88,7 +88,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
   const authCookie = response => response.headers['set-cookie'].split(';')[0]
   const bootstrapPayload = { username: 'HomeOwner', password, code: setupCode }
   try {
-    assert.deepEqual((await request('GET', '/auth/state')).json(), { bootstrapRequired: true, setupOpen: false, oidcAvailable: false, account: null })
+    assert.deepEqual((await request('GET', '/auth/state')).json(), { bootstrapRequired: true, setupOpen: false, oidcAvailable: false, encrypted: true, account: null })
     assert.equal((await request('POST', '/auth/bootstrap', { payload: bootstrapPayload, requestOrigin: 'https://wrong.test' })).statusCode, 403)
     assert.equal((await request('POST', '/auth/bootstrap', { payload: bootstrapPayload, server: expiredApp })).statusCode, 403)
     // A code that still works stays as it is; an expired one is replaced, in the server's log only (HAK-531).
@@ -755,7 +755,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         const added = await owner('POST', integrations, config)
         assert.equal(added.statusCode, 201, added.body)
         const integration = added.json()
-        assert.deepEqual(Object.keys(integration).sort(), ['allowDeviceControl', 'enabled', 'extensionId', 'id', 'kind', 'lastGoodAt', 'name', 'status'])
+        assert.deepEqual(Object.keys(integration).sort(), ['allowDeviceControl', 'blocked', 'enabled', 'extensionId', 'id', 'kind', 'lastGoodAt', 'name', 'status'])
         // ADR-025: writable connections start with device control on, and the create records the same audit as turning it on.
         assert.equal(integration.allowDeviceControl, true)
         assert.deepEqual((await setupDb.query(

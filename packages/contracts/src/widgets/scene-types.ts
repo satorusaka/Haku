@@ -33,10 +33,18 @@ type Rect = {
 type Circle = { type: 'circle'; center: WidgetScenePoint; radius: WidgetSceneNumber }
 type Path = { type: 'path'; commands: WidgetSceneCommand[]; fillRule?: 'nonzero' | 'evenodd' }
 /** `dash` alternates drawn and gap lengths in scene coordinates (up to 8 entries). */
-type Stroke = { stroke: WidgetSceneNumber; paint: string; cap?: 'round' | 'butt' | 'square'; dash?: WidgetSceneNumber[] }
+type Stroke = { stroke: WidgetSceneNumber; paint: string; cap?: 'round' | 'butt' | 'square'; dash?: WidgetSceneNumber[]
+  /**
+   * Draw only the part of the stroke between these fractions of its length, 0 to 1, such as `[0, select(done, 1, 0)]`
+   * for a line that draws itself. Not with `dash`.
+   */
+  trim?: [WidgetSceneNumber, WidgetSceneNumber] }
 export type WidgetSceneClip = Rect | Circle | Path
-/** `move` lets the host glide a mark's geometry, transform and opacity between values; the host picks the curve and duration. */
-export type WidgetSceneTransition = 'move' | 'none'
+/**
+ * `move` lets the host glide a mark's geometry, transform and opacity between values; the host picks the curve and
+ * duration. A `select` on a yes or no glides between its two numbers. `draw` is slower, for a stroke that draws itself.
+ */
+export type WidgetSceneTransition = 'move' | 'draw' | 'none'
 type Animated = { transition?: WidgetSceneTransition }
 /**
  * Text drawn inside a scene in a curated family, weight and width (see `fonts.ts`). `size` is in scene units, so it

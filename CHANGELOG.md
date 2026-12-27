@@ -1,5 +1,62 @@
 # Changelog
 
+## 0.3.0
+
+### New or changed settings
+
+- `HAKU_ORIGIN` is optional. Without it, Haku runs over plain HTTP on your home network. With it, nothing changes.
+- `HAKU_BIND_ADDRESS` is still `127.0.0.1` when you leave it out and `HAKU_ORIGIN` is set. Without `HAKU_ORIGIN`, it is every address of the server.
+- `HAKU_LOG_LEVEL` is new and optional: `error`, `warn`, `info` (the default) or `debug`. Successful requests are only logged with `debug`.
+- `HAKU_COMMUNITY_CATALOG` is new and optional: another community catalog, or `off` for none.
+
+### Migration steps
+
+- Back up first. This version changes the database, so going back to 0.2 needs the backup.
+- Replace `compose.yaml` with the one from this release. The earlier file stays on 0.2. The new one needs Docker Compose 2.8 or later.
+- After the update, Full Pages look smaller at the same zoom on an iPad or a larger screen. Set the page’s Zoom to 125% on an iPad or 200% on a 1080p screen for about the size they had at 100%.
+
+### What’s new
+
+- **To-do lists:** three new widgets show your Home Assistant lists and tick them off: a day’s tasks crossed out by hand, a shopping list, and a Full Page. Apple Reminders can come in through the Home Assistant app.
+- **Install without HTTPS:** download one file, start Haku, and open the setup link. Haku then answers only on your home network, and Studio says what waits for HTTPS. You can add an HTTPS address at any time and keep your pages.
+- **Screen size changed:** tap this notice on a display to calibrate it, after the settings PIN if you have one.
+- **Work board:** widgets without a place on a page no longer block publishing. They stay beside the pages in the editor, and the display doesn’t show them. A second layout now starts from the first one instead of empty.
+- **New screen size:** calibrating a display refits its pages and shows them at once, without publishing. Pages rearrange to keep as many widgets as they can, and the Overview says when some need a place.
+- **Community extensions:** turn them on in **Discover** to browse extensions other people make and support. They are off until you do. If one turns out to be harmful, Haku stops it and tells you why.
+- **Discover as a table:** a third view beside rows and grid, with one line for each extension.
+- **Discover:** Install now opens right there, so you can keep browsing. Clicking anywhere beside an extension’s widgets opens its page.
+- **Test an address:** Test now checks that the service itself answers, such as Home Assistant or Immich, and says what is wrong when it doesn’t. Other extensions do this once they are updated.
+- **Duet clock:** a 4×2 size, with the two dials side by side.
+- **Logs:** download the last 7 days from **About**, or one integration’s from its page. They now say why something failed.
+- **Photos widget:** turn on **Widget label** to show the widget’s label on the photo.
+- **For extension developers:** a widget can pass its settings to its extension, for a list that is filtered or sorted as the widget asks. An extension can have 24 widgets, a longer secret, such as a long access token, and an API key that can be left out. What a tap changes in a list now shows at once, instead of up to 10 seconds later. Rows of a list can be ticked off, and drawings can draw themselves.
+
+### Fixes
+
+- **Server:** uses less memory for each connected extension, and less CPU while integrations report to your displays.
+- **Extensions:** a busy server no longer cuts an extension’s work short, which could blank a long to-do list.
+- **Reduced motion:** gauges, rings and other drawings fade to their new value instead of jumping.
+- **Numbers:** a changing number no longer sits a little too high until it settles, such as on clocks and large readings.
+- **Integrations:** when a service can’t be reached, its page now says why, such as a service that gets too many requests.
+- **Displays:** long titles and lists that scroll by themselves now start from the beginning when you change to their page, instead of part of the way through.
+- **Loading placeholders:** the grey bars no longer show “…” where the text would be cut off.
+- **Lists with pages:** rows you can tap, such as songs, no longer grow a little while the page turns.
+- **Displays:** a display whose widgets use many extensions no longer gets stuck on “Reload this page to update the Haku client.” after you publish.
+- **Displays:** a display that can’t read its pages tries again by itself, so it recovers after your next publish or a Haku update without a reload.
+- **Displays:** a notice such as “Screen size changed” now sits below an event such as “Media playing” instead of behind it.
+- **Displays:** backgrounds, Full Pages and covers fill the whole screen, even when its size differs from the calibrated one.
+- **Studio on a phone:** the page of a display with many pages takes much less memory with the Glass surface. Safari could run out of it and give up on the page.
+- **Studio on a phone:** a display’s Pages keep to the width of the screen, and Full Pages show there instead of “Can’t be shown at this size”.
+- **Studio on a phone:** rows of tabs and filters scroll sideways only.
+- **Editor:** Size, Zoom and Layouts are no longer cut off in the side panel of a display with two layouts.
+- **Editor:** always opens with the latest draft, such as the new size after you calibrate the display.
+- **Editor:** opens with the whole Home page in view, instead of the first page at 100%.
+- **Editor:** a widget with nothing to choose from yet links to the page that sets up its integration.
+- **Integrations:** on the Settings tab, a section with one setting no longer leaves an empty strip under it, and an empty list no longer has a stray line.
+- **Now playing:** the artwork takes at most half the width beside the song’s name, so a squarer screen no longer breaks the name into pieces.
+- **Now playing:** the artwork shows when it opens on a display that has no Media widget for that player.
+- **Full Pages:** a higher zoom always makes a Full Page bigger. On some screens it used to make it smaller.
+
 ## 0.2.0
 
 Extensions have a new look, and show what an update brings before you install it.

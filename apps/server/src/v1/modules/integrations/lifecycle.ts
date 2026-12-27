@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { readAddressAccounts, readAddresses, runtimeOAuthHakuAddress, runtimeOAuthHost, runtimeWidening, v1ExtensionRuntimeSchema } from '@haku/contracts'
 import type { ProviderInvocation, V1ExtensionConnectionSetting, V1IntegrationAccess, V1IntegrationDeviceSignIn, V1IntegrationSignIn, V2CapabilityRegistry } from '@haku/contracts'
+import type { FastifyBaseLogger } from 'fastify'
 import type { Pool } from 'pg'
 import { NotFound } from '@haku/extension-host/devices'
 import { inV1Transaction } from '../../database.ts'
@@ -12,6 +13,7 @@ import type { AuditActor } from '../operations/audit.ts'
 import { connectionCapabilities } from '../extensions/capabilities.ts'
 import { getExtension, getExtensionRelease, lockExtensions } from '../extensions/store.ts'
 import { readGrant, recordGrant } from '../extensions/grants.ts'
+import { readBlock } from '../extensions/blocked.ts'
 import { addressSettings, connectionContext, readActiveManifest, readConnectionDeclaration, readHouseholdLocation, readHouseholdTimeZone, readRuntimeModule, readSettingsDeclaration, resolveConnectionSettings } from './connection-context.ts'
 import type { ConnectionContext } from './connection-context.ts'
 import { ProviderProtocolError } from './provider-ingress.ts'
@@ -30,7 +32,8 @@ import type { PendingSignIn } from './sign-in.ts'
 import { connectRuntimeModule, moduleProblem } from './runtime/session.ts'
 import type { RuntimeHistoryOutcome, RuntimeOptions, RuntimeStatus } from './runtime/session.ts'
 import { providerRegistry } from '@haku/contracts/widgets'
-import type { CivilRange, HistoryRequest } from '@haku/contracts/widgets'
+import type { CivilRange, HistoryRequest, WidgetReportSettings } from '@haku/contracts/widgets'
+import type { ReportOutcome } from '../runtime/reports.ts'
 import { createRuntimeStore } from './runtime/store.ts'
 import { createBroker } from '@haku/extension-host/broker'
 import type { OAuthState } from '@haku/extension-host/broker'
@@ -56,7 +59,10 @@ type SocketOptions = RuntimeOptions & {
   studioLingerMs?: number
   /** What Haku reports about itself to widgets (HAK-607). Without it there is nothing to bind those widgets to. */
   hakuStatus?: HakuStatusOptions
+  log?: Pick<FastifyBaseLogger, 'debug' | 'info' | 'warn' | 'error'>
 }
+/** A module that logs more lines a minute than this would push everything else out of Haku's log. */
+const moduleLinesPerMinute = 60
 /** A connection's session. Most also fetch the pictures their reports name (HAK-132). */
 type Session = {
   closed: Promise<ProviderSessionOutcome>
@@ -74,6 +80,8 @@ type Session = {
   history?: (key: string, request: HistoryRequest, zone: string, at?: number) => Promise<RuntimeHistoryOutcome>
   /** A calendar's events for exact civil dates, past ones too, from an extension runtime module (HAK-553). */
   calendarRange?: (key: string, range: CivilRange, maxItems: number, zone: string) => Promise<CalendarRangeOutcome>
+  /** One widget's own report, made from its settings, from an extension runtime module (HAK-723). */
+  report?: (key: string, capability: string, settings: WidgetReportSettings) => Promise<ReportOutcome | undefined>
   /** Photos an extension runtime module offers (HAK-542). */
   photos?: PhotoSourceSession
   /** An extension runtime module's own words for why it stopped (HAK-363). */
@@ -129,7 +137,7 @@ const tryingSignIn = (state: OAuthState): RuntimeOptions['runtimeStore'] => ({
 })
 
 export function createIntegrationLifecycle(
-  pool: Pool, key: Buffer, socketOptions?: SocketOptions, reportFailure = () => {},
+  pool: Pool, key: Buffer, socketOptions?: SocketOptions, reportFailure: (error: unknown) => void = () => {},
 ) {
   const cipher = integrationCredentialCipher(key)
   const runtimeStore = createRuntimeStore(pool, key)
@@ -142,13 +150,33 @@ export function createIntegrationLifecycle(
   const probes = new Set<Promise<Probe>>()
   let addressTests = 0
   const closing = new AbortController()
+  /** What Haku's log last said about each connection, so one that keeps failing the same way is logged once. */
+  const said = new Map<string, string>()
+  function logState(id: string, module: string | undefined, status: string, problem?: string) {
+    const state = `${status}:${problem ?? ''}`
+    if (said.get(id) === state) return
+    said.set(id, state)
+    const details = { integrationId: id, module, status, problem }
+    if (status === 'ready') socketOptions?.log?.info(details, 'Integration connected')
+    else socketOptions?.log?.warn(details, 'Integration stopped')
+  }
+  const moduleLines = new Map<string, { minute: number; count: number }>()
+  function logModule(id: string, module: string | undefined, level: string, message: string) {
+    const minute = Math.floor(Date.now() / 60_000)
+    let lines = moduleLines.get(id)
+    if (lines?.minute !== minute) moduleLines.set(id, lines = { minute, count: 0 })
+    if (++lines.count > moduleLinesPerMinute + 1) return
+    const details = { integrationId: id, module }
+    if (lines.count > moduleLinesPerMinute) socketOptions?.log?.warn(details, 'The extension logs too much, so the rest of this minute is left out')
+    else socketOptions?.log?.[level === 'debug' || level === 'warn' || level === 'error' ? level : 'info'](details, message)
+  }
   // Reports and events dropped for not matching their capability's schema, per connection, since the server started.
   const rejected = new Map<string, number>()
   /** Times a connection stopped by itself and was started again, since the server started (HAK-516). */
   const restarts = new Map<string, number>()
   const omittedResources = new Map<string, number>()
-  /** Why each extension's API key was refused, in the extension's words (HAK-540). Kept until its next session. */
-  const keyProblems = new Map<string, string>()
+  /** Why each connection last broke, in the extension's words, kept while it tries again (HAK-540). */
+  const problems = new Map<string, string>()
   /** Why each connection's module last stopped and what it had logged, until it runs again (HAK-619). */
   const stopped = new Map<string, Pick<RuntimeStatus, 'logs'> & { problem: string | null }>()
   /** When each connection's accounts last had their password refused (HAK-557), kept across its sessions. */
@@ -252,7 +280,7 @@ export function createIntegrationLifecycle(
       stopped.delete(id)
       restarts.delete(id)
       omittedResources.delete(id)
-      keyProblems.delete(id)
+      problems.delete(id)
       changed(id)
       wake(id)
     }
@@ -267,8 +295,14 @@ export function createIntegrationLifecycle(
     if (!stored || signal.aborted) return null
     const { generation, providerInstanceId } = stored
     changed(id)
-    if (!providerInstanceId || (stored.kind === hakuProvider && !socketOptions?.hakuStatus)) {
+    const blocked = stored.extensionId ? await readBlock(pool, stored.extensionId) : undefined
+    if (blocked || !providerInstanceId || (stored.kind === hakuProvider && !socketOptions?.hakuStatus)) {
       await recordIntegrationStatus(pool, id, generation, 'incompatible')
+      if (blocked) {
+        problems.delete(id)
+        logState(id, undefined, 'incompatible', `Blocked: ${blocked}`)
+        changed(id)
+      }
       return { status: 'incompatible', reachedBaseline: false } as const
     }
     const provider = providerOf(stored.kind)
@@ -282,7 +316,9 @@ export function createIntegrationLifecycle(
     const onRejected = (count: number) => { rejected.set(id, Math.min((rejected.get(id) ?? 0) + count, Number.MAX_SAFE_INTEGER)) }
     let reachedBaseline = false
     let status: Status
-    keyProblems.delete(id)
+    let problem: string | undefined
+    /** Only for the log: the Owner reads `problem`, which holds the extension's own words. */
+    let cause: string | undefined
     const pending: Connected['pending'] = new Map()
     try {
       const onUpdate = async (update: ProviderEvent, sessionSignal: AbortSignal) => {
@@ -313,7 +349,10 @@ export function createIntegrationLifecycle(
         } else if (update.type === 'baseline.end') {
           current = await recordIntegrationStatus(pool, id, generation, 'ready')
           reachedBaseline = current
-          if (current) stopped.delete(id)
+          if (current) {
+            stopped.delete(id)
+            logState(id, runtimeModule?.name, 'ready')
+          }
           if (current && !signal.aborted && !sessionSignal.aborted) observations.setConnected(id, generation, true)
           if (current) changed(id)
         }
@@ -341,25 +380,28 @@ export function createIntegrationLifecycle(
           listeners.add(listener)
           return () => { listeners.delete(listener) }
         },
-      }, onUpdate, haku!) : await connectRuntimeModule(connection, onUpdate, { ...socketOptions, runtimeStore })
+      }, onUpdate, haku!) : await connectRuntimeModule(connection, onUpdate, { ...socketOptions, runtimeStore, onLog: (level, message) => logModule(id, runtimeModule?.name, level, message) })
       connected.set(id, { generation, session, pending })
       if (signal.aborted) session.close()
       else signal.addEventListener('abort', session.close, { once: true })
       const outcome = await session.closed
       signal.removeEventListener('abort', session.close)
       status = outcome === 'invalidCredentials' || outcome === 'incompatible' ? outcome : 'offline'
-      const problem = status === 'invalidCredentials' ? session.problem?.() : undefined
-      if (problem) keyProblems.set(id, problem)
+      problem = session.problem?.()
       if (session.status && !signal.aborted) {
         const { logs } = await session.status()
-        if (!signal.aborted) stopped.set(id, { problem: session.problem?.() ?? null, logs })
+        if (!signal.aborted) stopped.set(id, { problem: problem ?? null, logs })
       }
     } catch (error) {
       status = failure(error)
+      cause = moduleProblem(error)
     } finally {
+      if (problem) problems.set(id, problem)
+      else problems.delete(id)
       if (connected.get(id)?.generation === generation) connected.delete(id)
       for (const finish of pending.values()) finish('unknown')
       observations.setConnected(id, generation, false)
+      if (!signal.aborted) logState(id, runtimeModule?.name, status!, problem ?? cause)
       changed(id)
     }
     // Studio reads the status again once it is saved: the change above came before it.
@@ -375,8 +417,8 @@ export function createIntegrationLifecycle(
       const signal = worker.wake.signal
       let result
       try { result = await attempt(id, signal) }
-      catch {
-        reportFailure()
+      catch (error) {
+        reportFailure(error)
         result = { status: 'offline', reachedBaseline: false }
       }
       if (worker.interrupted) {
@@ -502,6 +544,8 @@ export function createIntegrationLifecycle(
   async function probeCandidate(input: ExternalEnrollment, stored?: Record<string, string>, signIn?: OAuthState) {
     if (closing.signal.aborted) throw new V1Problem(503, 'UNAVAILABLE', 'Service Unavailable')
     if (probes.size >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
+    const reason = input.extensionId ? await readBlock(pool, input.extensionId) : undefined
+    if (reason) throw new V1Problem(409, 'EXTENSION_BLOCKED', 'Conflict', undefined, { reason })
     const capabilities = await enrollmentCapabilities(input)
     const { declaration, settings } = await enrollmentSettings(input, stored)
     const context = await connectionContext(pool, declaration, settings)
@@ -597,6 +641,15 @@ export function createIntegrationLifecycle(
       const connection = connected.get(id)
       if (!connection || connection.generation !== generation || closing.signal.aborted) return undefined
       return connection.session.history?.(key, request, zone, at)
+    },
+    /**
+     * The report one widget's settings call for (HAK-723). Its value is null when the resource's own report serves, and
+     * the answer undefined when the connection isn't live at this generation or its module failed.
+     */
+    async report(id: string, generation: string, key: string, capability: string, settings: WidgetReportSettings): Promise<ReportOutcome | undefined> {
+      const connection = connected.get(id)
+      if (!connection || connection.generation !== generation || closing.signal.aborted) return undefined
+      return connection.session.report ? connection.session.report(key, capability, settings) : { value: null }
     },
     /** A calendar resource's events for exact civil dates (HAK-322). Undefined when the connection can't answer. */
     async calendarRange(id: string, generation: string, key: string, range: CivilRange, maxItems: number, zone: string) {
@@ -979,9 +1032,9 @@ export function createIntegrationLifecycle(
     restarts(id: string) {
       return restarts.get(id) ?? 0
     },
-    /** The reason a connection with refused credentials gives, when its extension has one. */
-    keyProblem(integration: { id: string; status: string }) {
-      return integration.status === 'invalidCredentials' ? keyProblems.get(integration.id) : undefined
+    /** The reason a broken connection gives, when its extension has one. */
+    problem({ id, status }: { id: string; status: string }) {
+      return status === 'offline' || status === 'invalidCredentials' || status === 'incompatible' ? problems.get(id) : undefined
     },
     resourcesOmitted(id: string) {
       return omittedResources.get(id)
@@ -993,7 +1046,9 @@ export function createIntegrationLifecycle(
       if (!manifest) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
       addressTests += 1
       try {
+        const module = socketOptions?.runtimeDisabled ? undefined : await readRuntimeModule(pool, `${runtimeEndpointProtocol}//${manifest.id}`, extensionId)
         return await testDeviceAddress(manifest, key, value, {
+          module,
           reservedHosts: socketOptions?.runtimeReservedHosts, resolve: socketOptions?.runtimeTesting?.resolve,
           ca: socketOptions?.runtimeTesting?.ca, route: socketOptions?.runtimeTesting?.route,
         })

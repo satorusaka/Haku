@@ -3,6 +3,7 @@ import { extensionsV1 } from "@haku/browser/v1"
 import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
 import { problemMessage } from "@/api/errors"
+import { copyText } from "@/components/haku/copy-field"
 import { StudioIcon } from "@/components/haku/icon"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -124,12 +125,7 @@ function ConnectGitHub({ open, onOpenChange, finalFocus }: {
   }, [waiting, client])
 
   async function copy(code: string) {
-    try {
-      await navigator.clipboard.writeText(code)
-      setCopied("Code copied.")
-    } catch {
-      setCopied("Select the code and copy it.")
-    }
+    setCopied(await copyText(code) ? "Code copied." : "Select the code and copy it.")
   }
 
   const close = <Button variant={attempt.kind === "connected" ? "jade" : "ghost"} onClick={() => onOpenChange(false)}>

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react"
-import { availableZooms, displayZooms, pageZoomAvailable, setPageZoom, type DisplayZoom, type Orientation, type V1Configuration } from "@haku/contracts"
+import { availableZooms, displayZooms, pageZoomAvailable, setPageZoom, type DisplayZoom, type LeftOut, type Orientation, type V1Configuration } from "@haku/contracts"
 import { Alert } from "@/components/ui/alert"
 import {
   AlertDialog, AlertDialogClose, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogPopup, AlertDialogTitle,
@@ -13,7 +13,10 @@ import { addOrientation, changeScreen, firstScreen, orientScreen, placementsIn, 
 import { LabelBadge } from "@/shell/status-badge"
 
 // The Display inspector's Screen rows (ADR-028): the screen size and zoom are part of the draft, so a change shows on
-// the display after publishing. A change that moves placements to Unplaced asks first.
+// the display after publishing. A change that leaves placements without room asks first.
+
+/** A changed configuration, and the widgets its new grid had no room for. */
+export type ChangeScreen = (configuration: V1Configuration, leftOut?: LeftOut[]) => void
 
 const zoomLabel = (zoom: DisplayZoom) => `${zoom}%`
 
@@ -24,7 +27,7 @@ export function ScreenControls({ configuration, orientation, reportedScreen, rea
   reportedScreen?: Screen | null
   readOnly: boolean
   labelClassName: string
-  onChange: (configuration: V1Configuration) => void
+  onChange: ChangeScreen
 }) {
   const profile = configuration.profiles[orientation] ?? configuration.profiles[configuration.defaultOrientation]
   const [pending, setPending] = useState<ScreenChange | null>(null)
@@ -40,7 +43,7 @@ export function ScreenControls({ configuration, orientation, reportedScreen, rea
   function apply(next: Screen, nextZoom: DisplayZoom) {
     const change = changeScreen(configuration, next, nextZoom)
     if (!change) return "That size has no grid at this zoom. Try another zoom."
-    if (unplacedSummary(change.unplaced)) setPending(change)
+    if (unplacedSummary(change.leftOut)) setPending(change)
     else onChange(change.configuration)
     return null
   }
@@ -94,13 +97,12 @@ export function ScreenControls({ configuration, orientation, reportedScreen, rea
         <AlertDialogHeader>
           <AlertDialogTitle>Change the screen?</AlertDialogTitle>
           <AlertDialogDescription>
-            The grid becomes {gridLine(pending)}. {unplacedSummary(pending.unplaced)}. Unplaced widgets stay on their pages, so you can
-            place them again before publishing.
+            The grid becomes {gridLine(pending)}. {unplacedSummary(pending.leftOut)}. Widgets without a place go to the work board.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
-          <Button variant="jade" onClick={() => { onChange(pending.configuration); setPending(null) }}>Change screen</Button>
+          <Button variant="jade" onClick={() => { onChange(pending.configuration, pending.leftOut); setPending(null) }}>Change screen</Button>
         </AlertDialogFooter>
       </AlertDialogPopup>}
     </AlertDialog>
@@ -174,22 +176,22 @@ export function ScreenNeeded({ configuration, reportedScreen, readOnly, onChange
 
 /**
  * A page's own zoom (ADR-028): its grid is generated from the display's screen at that zoom, so a page can have bigger
- * or smaller cells than the rest. "Display" follows the display's zoom. A change that unplaces widgets asks first.
+ * or smaller cells than the rest, and a Full Page bigger or smaller type. "Display" follows the display's zoom. A change that unplaces widgets asks first.
  */
 export function PageZoomControl({ configuration, pageId, readOnly, labelClassName, onChange }: {
   configuration: V1Configuration
   pageId: string
   readOnly: boolean
   labelClassName: string
-  onChange: (configuration: V1Configuration) => void
+  onChange: ChangeScreen
 }) {
   const [pending, setPending] = useState<ReturnType<typeof setPageZoom> | null>(null)
   const page = configuration.pages.find(item => item.id === pageId)
   const display = configuration.profiles[configuration.defaultOrientation]
   if (!page || !display) return null
   const displayZoom = display.zoom ?? 100
-  // The display's own zoom is the Display choice, so it isn't listed twice.
-  const zooms = displayZooms.filter(zoom => zoom !== displayZoom && pageZoomAvailable(configuration, zoom))
+  // The display's own zoom is the Display choice, so it isn't listed twice. One saved with too little room stays listed.
+  const zooms = displayZooms.filter(zoom => zoom !== displayZoom && (zoom === page.zoom || pageZoomAvailable(configuration, zoom, Boolean(page.fullPage))))
   const items = [{ value: "display", label: `Display · ${zoomLabel(displayZoom)}` },
     ...zooms.map(zoom => ({ value: String(zoom), label: zoomLabel(zoom) }))]
   const current = page.zoom === undefined ? "display" : String(page.zoom)
@@ -197,7 +199,7 @@ export function PageZoomControl({ configuration, pageId, readOnly, labelClassNam
     if (value === null || value === current) return
     const result = setPageZoom(configuration, pageId, value === "display" ? undefined : Number(value) as DisplayZoom)
     if (!result.changed) return
-    if (unplacedSummary(result.unplaced)) setPending(result)
+    if (unplacedSummary(result.leftOut)) setPending(result)
     else onChange(result.configuration)
   }
   return <Field className="items-stretch gap-1.5">
@@ -211,12 +213,12 @@ export function PageZoomControl({ configuration, pageId, readOnly, labelClassNam
         <AlertDialogHeader>
           <AlertDialogTitle>Change this page's zoom?</AlertDialogTitle>
           <AlertDialogDescription>
-            {unplacedSummary(pending.unplaced)}. Unplaced widgets stay with the display, so you can place them again before publishing.
+            {unplacedSummary(pending.leftOut)}. Widgets without a place go to the work board.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
-          <Button variant="jade" onClick={() => { onChange(pending.configuration); setPending(null) }}>Change zoom</Button>
+          <Button variant="jade" onClick={() => { onChange(pending.configuration, pending.leftOut); setPending(null) }}>Change zoom</Button>
         </AlertDialogFooter>
       </AlertDialogPopup>}
     </AlertDialog>
@@ -233,7 +235,7 @@ export function LayoutsControl({ configuration, readOnly, labelClassName, onChan
   configuration: V1Configuration
   readOnly: boolean
   labelClassName: string
-  onChange: (configuration: V1Configuration) => void
+  onChange: ChangeScreen
 }) {
   const [removing, setRemoving] = useState<Orientation | null>(null)
   const enabled = (["landscape", "portrait"] as const).filter(item => configuration.profiles[item])
@@ -247,17 +249,21 @@ export function LayoutsControl({ configuration, readOnly, labelClassName, onChan
       {enabled.map(item => {
         const grid = configuration.profiles[item]!
         return <li key={item} className="flex min-h-11 items-center gap-2 ps-3 pe-1.5">
-          <span className="text-sm">{layoutNames[item]}</span>
-          <span className="font-mono text-xs whitespace-nowrap text-haku-secondary">{grid.cols} × {grid.rows}</span>
-          {item === configuration.defaultOrientation && enabled.length > 1 &&
-            <LabelBadge>Default</LabelBadge>}
+          <div className="min-w-0 py-1.5">
+            <div className="flex items-center gap-2">
+              <span className="text-sm">{layoutNames[item]}</span>
+              {item === configuration.defaultOrientation && enabled.length > 1 &&
+                <LabelBadge>Default</LabelBadge>}
+            </div>
+            <span className="block font-mono text-xs whitespace-nowrap text-haku-secondary">{grid.cols} × {grid.rows}</span>
+          </div>
           {enabled.length > 1 && !readOnly &&
             <Button variant="ghost" size="sm" className="ms-auto text-haku-secondary" onClick={() => setRemoving(item)}
               aria-label={`Remove ${layoutNames[item].toLowerCase()} layout`}>Remove</Button>}
         </li>
       })}
       {missing && added && !readOnly && <li className="flex min-h-11 items-center ps-1.5 pe-1.5">
-        <Button variant="ghost" size="sm" className="text-haku-secondary" onClick={() => onChange(added)}>
+        <Button variant="ghost" size="sm" className="text-haku-secondary" onClick={() => onChange(added.configuration, added.leftOut)}>
           + Add {layoutNames[missing].toLowerCase()} layout</Button>
       </li>}
     </ul>

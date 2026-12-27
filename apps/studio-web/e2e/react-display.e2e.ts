@@ -391,7 +391,7 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
     await connect.getByRole("textbox", { name: "Name (optional)" }).fill("Living room thermometer")
     await connect.getByRole("textbox", { name: "Thermometer address" }).fill(endpoint!)
     await connect.getByRole("button", { name: "Test Thermometer address" }).click()
-    await expect(connect.getByText(/Haku reached/)).toBeVisible()
+    await expect(connect.getByText(/Something answered at/)).toBeVisible()
     await capture(page, info, "extension-connect-tested")
     await connect.getByRole("button", { name: "Connect", exact: true }).click()
     await page.getByRole("dialog", { name: "Integration added" }).getByRole("link", { name: "Open integration" }).click()
@@ -622,22 +622,56 @@ test("the display flags a different screen size, returns Home when idle, and say
   const noteId = crypto.randomUUID()
   const notes = { ...structuredClone(home), id: crypto.randomUUID(), name: "Notes",
     widgets: [{ id: noteId, definitionId: builtIn("haku.text"), settings: { label: "Note", title: "Hello", body: "Back Home soon." }, bindings: {} }],
-    layouts: { landscape: { type: "grid" as const, placements: [{ instanceId: noteId, col: 0, row: 0, cols: 4, rows: 2 }] } } }
-  configuration.pages.push(notes)
-  configuration.pageOrder.push(notes.id)
+    layouts: { landscape: { type: "grid" as const, placements: [{ instanceId: noteId, col: 0, row: 0, cols: 4, rows: 2 }] } },
+    background: { type: "solid" as const, color: "#204060" } }
+  const shader = { type: "shader" as const, preset: "meshGradient" as const, colors: null, speed: 1 }
+  const glow = { ...structuredClone(notes), id: crypto.randomUUID(), name: "Glow", widgets: [],
+    layouts: { landscape: { type: "grid" as const, placements: [] } }, background: shader }
+  configuration.pages.push(notes, glow)
+  configuration.pageOrder.push(notes.id, glow.id)
   const saved = await send("PUT", path + "/draft", 200, { expectedVersion: version, configuration })
   await send("POST", path + "/publications", 201, { expectedVersion: saved.version, expectedRevisionId: null })
+  // A short idle return, so the test needn't wait minutes.
+  const look = await send("GET", path + "/settings", 200)
+  await send("PUT", path + "/settings", 200, { expectedVersion: look.version, settings: { ...look.settings, background: shader, idleReturnSeconds: 15 } })
   const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width: 1024, height: 600 } })
   try {
-    // A short idle return, as an installer might set on this device.
-    await kiosk.addInitScript(([key]) => localStorage.setItem(key!, "15"), [`haku-idle-return:${id}`])
     const display = await kiosk.newPage()
     await addScreen(page, display, id, origin)
     await expect(display.getByRole("region", { name: "Home", exact: true })).toBeVisible()
     await expect(display.getByRole("status").filter({ hasText: "Screen size changed 1024 × 600 vs 800 × 480" })).toBeVisible()
+    // Every background fills the screen, while the grid keeps its calibrated size in the middle (HAK-753).
+    const fills = async (background: string) => expect.poll(() => display.locator(background).first().boundingBox()).toEqual({ x: 0, y: 0, width: 1024, height: 600 })
+    await fills(".react-display-fixed-background .hd-background")
+    expect(await display.getByRole("region", { name: "Home", exact: true }).boundingBox()).toEqual({ x: 112, y: 60, width: 800, height: 480 })
     await capture(display, info, "display-screen-mismatch")
+    // Tapping the notice opens Calibrate; with a settings PIN, only once the PIN is right (HAK-754).
+    const mismatch = display.getByRole("button", { name: /^Screen size changed/ })
+    const checkEdges = display.getByRole("dialog", { name: "Check the edges" })
+    await mismatch.click()
+    await checkEdges.getByRole("button", { name: "Keep current size" }).click()
+    await expect(checkEdges).toHaveCount(0)
+    await send("PUT", "/household/pin", 200, { pin: "2468" })
+    try {
+      await display.reload()
+      await mismatch.click()
+      await expect(display.getByRole("heading", { name: "Enter PIN" })).toBeVisible()
+      await expect(checkEdges).toHaveCount(0)
+      for (const digit of "2468") await display.getByRole("button", { name: digit, exact: true }).click()
+      await checkEdges.getByRole("button", { name: "Keep current size" }).click()
+      await expect(checkEdges).toHaveCount(0)
+    } finally {
+      await send("DELETE", "/household/pin", 200)
+    }
+    await display.reload()
+    await expect(display.getByRole("region", { name: "Home", exact: true })).toBeVisible()
     await display.keyboard.press("ArrowRight")
     await expect(display.getByRole("region", { name: "Notes", exact: true })).toBeVisible()
+    await fills('.react-display-pane[data-slot="0"] .hd-background')
+    await capture(display, info, "display-screen-mismatch-solid")
+    await display.keyboard.press("ArrowRight")
+    await expect(display.getByRole("region", { name: "Glow", exact: true })).toBeVisible()
+    await fills(`.react-display-page-background[data-view="${glow.id}"] .hd-background`)
     await expect(display.getByRole("status").filter({ hasText: /^Returning to Home 0:\d\d$/ })).toBeVisible({ timeout: 15_000 })
     await capture(display, info, "display-idle-return")
     await expect(display.getByRole("region", { name: "Home", exact: true })).toBeVisible({ timeout: 15_000 })
@@ -664,10 +698,11 @@ test("the display flags a different screen size, returns Home when idle, and say
     const calibration = display.getByRole("dialog", { name: "Check the edges" })
     await expect(calibration).toContainText("Measured 1024 × 600 · grid 12 × 7 · current 800 × 480")
     await capture(display, info, "display-calibration")
-    // It saves the screen to the draft; the display shows it after the next publish.
+    // It refits the draft and the published pages, which the display shows at once (HAK-731).
     await calibration.getByRole("button", { name: "Use this screen" }).click()
     const screenSaved = display.getByRole("dialog", { name: "Screen saved" })
-    await expect(screenSaved).toContainText("1024 × 600")
+    await expect(screenSaved).toContainText("Your pages now fit 1024 × 600")
+    await expect(settings.getByRole("region", { name: "Screen", exact: true })).toContainText("1024 × 600 · 12 × 7 grid")
     await screenSaved.getByRole("button", { name: "Done" }).click()
     await expect(screenSaved).toHaveCount(0)
     const calibrated = await send("GET", path + "/draft", 200) as { configuration: V1Configuration }

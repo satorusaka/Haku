@@ -10,6 +10,7 @@
 // together once the slide ends.
 import { flushSync } from 'react-dom'
 import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type ReactNode } from 'react'
+import { HoldScrolling } from '@haku/renderer-react/widgets'
 import { releaseTarget, releaseVelocity } from './pager-gesture.ts'
 import { paneWindow, type Outgoing, type PaneSlot } from './pager-layout.ts'
 import { fade } from './background-fade.ts'
@@ -40,6 +41,8 @@ export const Pager = forwardRef<PagerHandle, {
   /** Page order, so panes keep a stable DOM order as the window moves. */
   order: string[]
   render: (view: string, current: boolean) => ReactNode
+  /** Whether the pages are moving: a page that leaves keeps scrolling its titles and lists until they rest. */
+  motion: Motion
   /**
    * A page's own background, drawn behind the track instead of in its pane so it stays in place and fades in as its
    * page comes in (null for a page without one). Leave it out and backgrounds travel with their panes.
@@ -48,7 +51,7 @@ export const Pager = forwardRef<PagerHandle, {
   /** Views whose background is a see-through scrim (Settings): it fades in over what is beneath without hiding it. */
   seeThrough?: string[]
   onSettled: () => void
-}>(function Pager({ panes, order, render, background, seeThrough, onSettled }, ref) {
+}>(function Pager({ panes, order, render, motion, background, seeThrough, onSettled }, ref) {
   const track = useRef<HTMLDivElement>(null)
   const stack = useRef<HTMLDivElement>(null)
   const settled = useRef(onSettled)
@@ -201,7 +204,7 @@ export const Pager = forwardRef<PagerHandle, {
       {sorted.map(({ view, slot }) =>
         <div key={view} className="react-display-pane" data-slot={slot ?? 'parked'} aria-hidden={slot !== 0 || undefined} inert={slot !== 0}
           style={slot === null ? undefined : { transform: `translateX(${slot * 100}%)` }}>
-          {render(view, slot === 0)}
+          <PageScrolling current={slot === 0} motion={motion}>{render(view, slot === 0)}</PageScrolling>
         </div>)}
     </div>
   </div>
@@ -233,6 +236,19 @@ function createMotion(): Motion {
 /** True while the pages move. */
 export function useMoving(motion: Motion) {
   return useSyncExternalStore(motion.subscribe, motion.get)
+}
+
+/**
+ * Long titles and scrolling lists run only on the page being shown (HAK-721): a page beside it waits with their starts
+ * showing, and they begin once it becomes the current page. The page that leaves keeps them running until it has slid
+ * off, so nothing jumps in sight. It reads the motion itself, so its page isn't re-rendered.
+ */
+function PageScrolling({ current, motion, children }: { current: boolean; motion: Motion; children: ReactNode }) {
+  const moving = useMoving(motion)
+  const [running, setRunning] = useState(current)
+  const runs = current || (running && moving)
+  if (runs !== running) setRunning(runs)
+  return <HoldScrolling held={!runs}>{children}</HoldScrolling>
 }
 
 type Swipe = { x: number; y: number; id: number; base: number; horizontal?: boolean; samples: { x: number; t: number }[] }

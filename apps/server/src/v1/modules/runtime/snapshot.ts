@@ -10,11 +10,12 @@ import { readCapabilityRegistry } from '../extensions/capabilities.ts'
 import { unavailableObservation } from '../integrations/observations.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
 import type { DisplayEvents } from '../display-events/engine.ts'
-import type { WidgetVersion } from '../widgets/catalog.ts'
 import { displayReport, ownerPictureRoute, type PictureRoute } from './pictures.ts'
 import { servesPicturesSql } from '../integrations/providers.ts'
 import { combineInputs } from './combine.ts'
 import { coverGrants, presentedResources, presentingInput } from './covers.ts'
+import { readRevisionPackages } from './packages.ts'
+import type { RevisionPackage } from './packages.ts'
 import { convertReport, readHouseholdUnits } from './units.ts'
 import { iconDrawings, snapshotIconLimit, usedIconNames } from './icons.ts'
 import { commandIntervalMs } from './command-interval.ts'
@@ -91,14 +92,8 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
     'SELECT document FROM haku_v1.display_revisions WHERE display_id = $1 AND id = $2', [displayId, revisionId],
   )
   const configuration = v1ConfigurationSchema.parse(revision.document)
-  const { rows: packageVersions } = await db.query<WidgetVersion>(`
-    SELECT DISTINCT version.id, version.definition_id AS "definitionId", version.digest,
-      version.artifact AS "package", version.created_at AS "createdAt"
-    FROM haku_v1.display_revision_widgets AS widget
-    JOIN haku_v1.widget_versions AS version ON version.definition_id = widget.definition_id AND version.id = widget.version_id
-    WHERE widget.display_id = $1 AND widget.revision_id = $2
-    ORDER BY "definitionId"
-  `, [displayId, revisionId])
+  const packages = await readRevisionPackages(db, displayId, revisionId)
+  const packageVersions = packages.map(({ version }) => version)
   const used = new Set(packageVersions.flatMap(version => Object.values(version.package.inputs).map(input => input.capability)))
   const extensionNames = [...used].filter(name => !Object.hasOwn(v2StandardCapabilities, name)).sort()
   const contracts = extensionNames.length ? await readCapabilityRegistry(db) : v2StandardCapabilities
@@ -217,13 +212,13 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
     }
   }
   const capabilities = extensionNames.filter(name => Object.hasOwn(contracts, name)).map(name => ({ name, ...contracts[name]! }))
-  return { configuration, packageVersions, bindings, widgets, capabilities }
+  return { configuration, packages, packageVersions, bindings, widgets, capabilities }
 }
 
 /** The drawings for every icon a snapshot's configuration, widgets and reports name (HAK-300). */
-function viewIcons(view: Pick<V1RuntimeSnapshot, 'configuration' | 'definitions' | 'widgets' | 'members'>): V1IconDrawings {
+function viewIcons(view: Pick<V1RuntimeSnapshot, 'configuration' | 'widgets' | 'members'>, packages: readonly RevisionPackage[]): V1IconDrawings {
   const names = usedIconNames(view.configuration)
-  usedIconNames(view.definitions.map(version => version.package), names)
+  for (const { icons } of packages) for (const name of icons) names.add(name)
   usedIconNames(view.widgets, names)
   usedIconNames(view.members, names)
   return iconDrawings(names, snapshotIconLimit)
@@ -241,7 +236,7 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
       }
       if (!revisionId) return { session, snapshot: null, integrationIds: [], configurationDigest: '' }
       const events = displayEvents?.covers(displayId, revisionId) ?? []
-      const { configuration, packageVersions, bindings, widgets, capabilities } = await projectRevision(db, displayId, revisionId, observations, undefined, events)
+      const { configuration, packages, packageVersions, bindings, widgets, capabilities } = await projectRevision(db, displayId, revisionId, observations, undefined, events)
       // Each group's members go once, not in every input bound to the group.
       const shared = hoistGroupMembers(configuration, packageVersions, widgets)
       const view = {
@@ -249,16 +244,19 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
         ...(Object.keys(shared.members).length ? { members: shared.members } : {}),
         navigation: displayEvents?.navigation(displayId, revisionId, configuration) ?? null,
         ...(events.length ? { events } : {}),
-        definitions: packageVersions.map(version => ({ ...version, createdAt: version.createdAt.toISOString() })),
+        definitions: packages.map(({ definition }) => definition),
         ...(capabilities.length ? { capabilities } : {}),
       }
-      const digest = createHash('sha256').update(JSON.stringify(view)).digest('hex')
+      // A package is known by its version and digest, so a report doesn't write every package out again.
+      const digest = createHash('sha256').update(JSON.stringify({ ...view, definitions: packageVersions.map(version => [version.id, version.digest]) })).digest('hex')
       const previous = versionsByDisplay.get(displayId)
       const projectionVersion = previous?.digest === digest ? previous.version : (previous?.version ?? 0) + 1
       // The drawings follow from the view, so they are found again only when it changes (HAK-300).
-      const icons = previous?.digest === digest ? previous.icons : viewIcons(view)
+      const icons = previous?.digest === digest ? previous.icons : viewIcons(view, packages)
       const snapshot = { ...view, ...(Object.keys(icons).length ? { icons } : {}), projectionVersion }
-      if (Buffer.byteLength(JSON.stringify(snapshot)) > v1SnapshotMaxBytes) {
+      const bytes = Buffer.byteLength(JSON.stringify({ ...snapshot, definitions: [] }))
+        + packages.reduce((sum, item) => sum + item.bytes, Math.max(0, packages.length - 1))
+      if (bytes > v1SnapshotMaxBytes) {
         throw new V1Problem(503, 'SNAPSHOT_TOO_LARGE', 'Service Unavailable')
       }
       versionsByDisplay.set(displayId, { digest, version: projectionVersion, icons })
@@ -291,15 +289,15 @@ export async function readOwnerDisplaySnapshot(pool: Pool, displayId: string, ob
     )
     if (!display) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     if (!display.revisionId) return null
-    const { configuration, packageVersions, widgets, capabilities } = await projectRevision(db, displayId, display.revisionId, observations, ownerPictureRoute)
+    const { configuration, packages, widgets, capabilities } = await projectRevision(db, displayId, display.revisionId, observations, ownerPictureRoute)
     const view = {
       // The Overview only looks: it offers no controls.
       revisionId: display.revisionId, projectionVersion: 0, configuration, navigation: null,
       widgets: widgets.map(({ commandIntervals: _, ...widget }) => ({ ...widget, availableActions: [] })),
-      definitions: packageVersions.map(version => ({ ...version, createdAt: version.createdAt.toISOString() })),
+      definitions: packages.map(({ definition }) => definition),
       ...(capabilities.length ? { capabilities } : {}),
     }
-    const icons = viewIcons(view)
+    const icons = viewIcons(view, packages)
     return { ...view, ...(Object.keys(icons).length ? { icons } : {}) }
   })
 }

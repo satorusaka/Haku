@@ -114,10 +114,10 @@ Space around the node, the same on every side or different across and down.
 ### frame
 
 ```ts
-frame(size: { width?:number | 'fill';height?:number | 'fill' } | 'fill')
+frame(size: { width?:number | 'fill';height?:number | 'fill';maxWidth?:string } | 'fill')
 ```
 
-A size in units, or `fill` for all the room there is.
+A size in units, or `fill` for all the room there is. `maxWidth`, such as `50%`, is the most of its stack's width it takes.
 
 ### background
 
@@ -150,6 +150,20 @@ overlay(content: WidgetNode, anchor?: WidgetOverlayAnchor, inset?: number)
 ```
 
 Draws something over a corner of the node, or just past its end with `trailingTop` and `trailingBottom`. It takes no space.
+
+### over
+
+```ts
+over(content: WidgetNode, options?)
+```
+
+Draws something over the whole node, at its size, or larger with a negative `inset`. `each: 'line'` draws it over each line of the node's text instead, such as a line through the words, and a scene reads which one as `sceneLine`. `behind` draws it behind the node.
+
+| Option | Type | |
+| --- | --- | --- |
+| `inset` | `number` | How far in from the edges. Negative reaches past them |
+| `each` | `'line'` | Over each line of the text |
+| `behind` | `true` | Behind the node |
 
 ### tone
 
@@ -406,6 +420,9 @@ Shows as many rows as fit, and "2 more" for the rest.
 | `emptyDay` | `WidgetNode` | Drawn for today when it has no rows |
 | `heading` | `(key) => WidgetNode` | Draws the heading of a group |
 | `empty` | `WidgetNode` | Drawn when there are none |
+| `linger` | `number` | Keeps a row that stops matching `filter` this many seconds before it leaves. Needs `key` |
+| `flow` | `'wrap'` | Rows one after the other, on to a new line when they don't fit, `gap` apart |
+| `gap` | `number` | The space between items |
 
 ### repeatList
 
@@ -645,6 +662,7 @@ Switches something on and off. It sends the opposite of `value` as `arg`. `plain
 | `arg` * | `string` | The argument of the action that takes the new value |
 | `label` * | `string` | Its name, for a screen reader |
 | `policy` | `WidgetPolicy` | When to send, and whether to show the new value at once or wait for the device |
+| `args` | `Record<string, WidgetRef \| WidgetScalar>` | Other arguments, such as the row it is on |
 | `plain` | `boolean` | Leaves out Haku's own look |
 | `emphasis` | `'accent' \| 'muted' \| 'subdued'` | The colour of a plain one |
 | `outset` | `boolean` | A small glyph that is still easy to tap |

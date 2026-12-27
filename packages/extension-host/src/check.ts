@@ -3,7 +3,7 @@
 import { providerResourceSchema, v2ReportValidator } from '@haku/contracts'
 import type { V2CapabilityContract } from '@haku/contracts'
 import { historyWindowSpan, negotiateHistory } from '@haku/contracts/widgets'
-import type { HistoryIssue, HistoryReport, HistoryRequest } from '@haku/contracts/widgets'
+import type { HistoryIssue, HistoryReport, HistoryRequest, WidgetReportSettings } from '@haku/contracts/widgets'
 import { shapeCalendarRange } from './calendar-dates.ts'
 import type { CalendarDatesOutcome } from './calendar-dates.ts'
 import { shapeHistory } from './history.ts'
@@ -48,14 +48,49 @@ export function checkReports(value: unknown, contracts: Contracts): Checked<Reco
   })
 }
 
+const line = (item: unknown) => typeof item === 'string' ? item.replace(/[\p{Cc}\p{Cs}]/gu, ' ').trim().slice(0, 120).trim() || null : null
+
+/**
+ * Asks a module for the report one widget's settings call for (HAK-723), and checks it against its capability. The value
+ * is null when the module leaves it to what the resource reports for everyone, as one without the handler does.
+ */
+export async function askReport(runner: Pick<Runner, 'call'>, request: { key: string; capability: string; settings: WidgetReportSettings }, contract: V2CapabilityContract | undefined):
+Promise<Omit<CallResult, 'value'> & { value?: Record<string, unknown> | null; problem?: string }> {
+  const { value, ...rest } = await runner.call('report', [request])
+  if (rest.error?.includes('The module has no report handler')) return { value: null, cpuMs: rest.cpuMs, wallMs: rest.wallMs }
+  if (rest.error !== undefined) return rest
+  if (value == null) return { ...rest, value: null }
+  if (!contract) return { ...rest, problem: `unknown capability ${request.capability}` }
+  const parsed = v2ReportValidator(contract).safeParse(value)
+  return parsed.success ? { ...rest, value: value as Record<string, unknown> } : { ...rest, problem: reasons(parsed.error) }
+}
+
 /** What a module makes of a link the Owner pasted (HAK-554): what it is called and holds, or why it can't be used. */
 export type AddressCheck = { label: string | null; detail: string | null } | { problem: string }
 export async function askAddressCheck(runner: Pick<Runner, 'call'>, { key, id }: { key: string; id: string }): Promise<AddressCheck> {
   const { value, error } = await runner.call('check', [{ key, id }])
   if (error !== undefined) return { problem: error.replace(/^(?:[A-Z]\w*)?Error: /, '').slice(0, 300) }
-  const text = (item: unknown) => typeof item === 'string' ? item.replace(/[\p{Cc}\p{Cs}]/gu, ' ').trim().slice(0, 120).trim() || null : null
   const { label, detail } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
-  return { label: text(label), detail: text(detail) }
+  return { label: line(label), detail: line(detail) }
+}
+
+/** What a module says answers at the address in one of its settings: `name` is null when it can't tell, or why it isn't the service. */
+export type AddressIdentity = { name: string | null } | { problem: string }
+export async function askIdentity(runner: Pick<Runner, 'call' | 'broker'>, key: string, title: string): Promise<AddressIdentity> {
+  const { value, error } = await runner.call('identify', [key])
+  if (error === 'Error: The module has no identify handler') return { name: null }
+  if (typeof value === 'string' && value.trim()) return { name: line(value) }
+  const said = error?.replace(/^Error: /, '')
+  // The module's own sentence. Any other kind of error is an answer it couldn't read, such as a web page in place of JSON.
+  if (said && !/^[A-Z]\w*: /.test(said)) return { problem: said.slice(0, 300) }
+  const answer = runner.broker.answered()
+  const next = answer?.location !== undefined && answer.status >= 300 && answer.status < 400 ? URL.parse(answer.location, answer.url) : null
+  if (next && next.origin !== answer!.url.origin) {
+    return { problem: next.hostname === answer!.url.hostname ? `This address forwards to another. Use ${next.origin} instead.`
+      : `This address forwards to ${next.host}. Use one that leads straight to ${title}.` }
+  }
+  if (answer && answer.status >= 500) return { problem: `This address answered ${answer.status}. Check that ${title} is running.` }
+  return { problem: `There’s no ${title} at this address.` }
 }
 
 /** The code a module's own sign-in starts with (HAK-703), and what it wants back with each `poll`. */

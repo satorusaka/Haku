@@ -84,28 +84,35 @@ services:
       <<: *haku-db
       HAKU_DB_USER: haku_app
       HAKU_DB_PASSWORD_FILE: /run/haku/db-app/password
-      HAKU_ORIGIN: ${HAKU_ORIGIN:?Set HAKU_ORIGIN in .env to the HTTPS address of Haku}
+      # Haku's HTTPS address. Without one, Haku answers over plain HTTP on the home network only.
+      HAKU_ORIGIN: ${HAKU_ORIGIN:-}
       HAKU_EXTENSION_CATALOG: ${HAKU_EXTENSION_CATALOG:-}
+      HAKU_COMMUNITY_CATALOG: ${HAKU_COMMUNITY_CATALOG:-}
       HAKU_GITHUB_CLIENT_ID: ${HAKU_GITHUB_CLIENT_ID:-}
       HAKU_EXTENSION_AUTO_UPDATES: ${HAKU_EXTENSION_AUTO_UPDATES:-}
+      HAKU_LOG_LEVEL: ${HAKU_LOG_LEVEL:-}
       HAKU_TRUSTED_PROXIES: ${HAKU_TRUSTED_PROXIES:-}
       HAKU_CACHE_DIR: /var/cache/haku
       HAKU_HOST: "0.0.0.0"
       HAKU_PORT: "8080"
+      # Where Docker publishes Haku, for the setup link in the logs. Docker Compose older than 2.8 stops at this line,
+      # which keeps it from misreading the same setting under ports and opening Haku to the network.
+      HAKU_BIND_ADDRESS: ${HAKU_BIND_ADDRESS:-${HAKU_ORIGIN:+127.0.0.1}}
+      HAKU_HOST_PORT: ${HAKU_HOST_PORT:-}
       HAKU_SECRET_FILE: /run/haku/encryption/key
     volumes:
       - ./secrets/db-app:/run/haku/db-app:ro
       - ./secrets/encryption:/run/haku/encryption:ro
       - v1_cache:/var/cache/haku
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health/ready', {signal: AbortSignal.timeout(3000)}).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      # A new Node process for every check would use more CPU than an idle Haku.
+      test: ["CMD", "wget", "-q", "-Y", "off", "-T", "3", "-O", "/dev/null", "http://127.0.0.1:8080/health/ready"]
       interval: 5s
       timeout: 4s
       retries: 12
+    # Behind a proxy, only this server reaches the port. Without an HTTPS address, the home network does too.
     ports:
-      - target: 8080
-        published: "${HAKU_HOST_PORT:-3000}"
-        host_ip: ${HAKU_BIND_ADDRESS:-127.0.0.1}
+      - "${HAKU_BIND_ADDRESS:-${HAKU_ORIGIN:+127.0.0.1}}:${HAKU_HOST_PORT:-3000}:8080"
     networks: [data, egress]
 
   # docker compose run --rm backup

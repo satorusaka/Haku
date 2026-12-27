@@ -27,7 +27,14 @@ export const statusLabel: Record<Integration["status"], string> = {
   disabled: "Disabled",
 }
 
-export function ConnectionStatus({ status, apiKey }: { status: Integration["status"]; /** Whether it signs in with an API key. */ apiKey?: boolean }) {
+export function ConnectionStatus({ status, apiKey, blocked }: {
+  status: Integration["status"]
+  /** Whether it signs in with an API key. */
+  apiKey?: boolean
+  /** Why its extension was blocked (HAK-764). */
+  blocked?: string | null
+}) {
+  if (blocked && status !== "disabled") return <StatusBadge tone="danger">Blocked</StatusBadge>
   const tone = status === "ready" ? "positive" : status === "offline" ? "warning"
     : status === "invalidCredentials" || status === "incompatible" ? "danger" : "neutral"
   return <StatusBadge tone={tone} busy={status === "connecting"}>{apiKey && status === "invalidCredentials" ? "API key refused" : statusLabel[status]}</StatusBadge>

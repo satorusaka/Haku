@@ -1,6 +1,7 @@
+import { newId } from "@haku/browser"
 import "@haku/renderer-react/widgets.css"
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentProps } from "react"
-import { boundIds, calendarRangeFor, policiesFor, readAgainMs, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, spacePaths, unboundCalendar, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/widget-runtime"
+import { boundIds, calendarRangeFor, policiesFor, readAgainMs, readCalendarRange, readHistory, readsOnRequest, readsWithSettings, readWithSettings, serverAsset, settingsReportMs, slotTexts, spacePaths, unboundCalendar, withSettings, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/widget-runtime"
 import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1HouseholdBindingFor, v1HouseholdFollows, type GridProfile, type Orientation, type V1Configuration, type V1ResolvedHouseholdDefaults } from "@haku/contracts"
 import { alignListUnits, combineList, calendarRangeCapability, chosenPhotos, findPreset, presetManifest, civilDateOf, isListInput, listAvailability, listReport, widgetFootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, widgetGridScale, widgetPageSize, type ComplicationManifest, type WidgetManifest, type WidgetPackage, type WidgetPreset, type WidgetRegistry } from "@haku/contracts/widgets"
 import { useSelectionPhoto } from "@/features/backgrounds/photo-data"
@@ -108,7 +109,7 @@ export function unplacedSpots(configuration: V1Configuration, parking: ParkedPos
   const spots = parkingSpots(configuration, page.id, orientation, widgets.map(widget => unplacedSize(catalog, parking, orientation, widget)))
   return new Map<string, Point>(widgets.map((widget, index) => {
     const parked = parking.find(item => item.orientation === orientation && item.instanceId === widget.id)
-    return [widget.id, parked ? { x: parked.x, y: parked.y } : spots[index]!]
+    return [widget.id, parked?.x !== undefined && parked.y !== undefined ? { x: parked.x, y: parked.y } : spots[index]!]
   }))
 }
 
@@ -173,7 +174,7 @@ export function placementSizes(entry?: CatalogEntry): Footprint[] {
  * A fresh instance of a catalog widget with its declared setting defaults (a preset's, from a preset's entry). Calendars, weather and media inputs follow
  * the household's defaults (P-HAK-17); every other input starts unbound, for `withStartingResources` to fill (HAK-665).
  */
-export function newWidget(entry: CatalogEntry, id: string = crypto.randomUUID()): DraftWidget {
+export function newWidget(entry: CatalogEntry, id: string = newId()): DraftWidget {
   const settings: DraftWidget["settings"] = Object.fromEntries(Object.entries(entry.manifest.settings).map(([name, setting]) => [name, setting.default]))
   if ("label" in settings) settings.label = typeof settings.label === "string" && settings.label ? settings.label : entry.title
   return {
@@ -261,10 +262,13 @@ export function studioResources(widget: DraftWidget, entry: CatalogEntry, resour
     }
     const report = resource.values && Object.hasOwn(resource.values, input.capability) ? resource.values[input.capability] as Record<string, unknown> | null : undefined
     const actions = resource.allowDeviceControl ? Object.keys(contract?.actions ?? {}) : []
+    const live = { value: report ?? null, availability: report ? resource.availability as "ready" | "stale" : "loading" as const }
+    // An input that passes its settings shows the report made for them (HAK-723).
+    const own = readsWithSettings(manifest, key) ? withSettings(live as Parameters<typeof withSettings>[0], requested[key]) : live
     return [key, {
-      ...base, id: resourceId, label: resource.label, report: report ?? null,
-      availability: report ? resource.availability as "ready" | "stale" : "loading",
-      actions, complete: !!report, policies: policiesFor(actions),
+      ...base, id: resourceId, label: resource.label, report: own.value,
+      availability: own.availability,
+      actions, complete: !!own.value, policies: policiesFor(actions),
     }]
   }))
 }
@@ -272,12 +276,21 @@ export function studioResources(widget: DraftWidget, entry: CatalogEntry, resour
 /** The Space whose history and calendar ranges Studio reads for the widgets it draws. Unset: those inputs stay loading. */
 export const StudioSpaceContext = createContext<string | undefined>(undefined)
 
-/** History and calendar range inputs of a placed widget, read from the Space's routes (doc 33 §C). */
+/** A number for each report object, so an effect can follow a report without comparing it. */
+const reportNumbers = new WeakMap<object, number>()
+let lastReportNumber = 0
+function reportNumber(report: unknown) {
+  if (!report || typeof report !== "object") return 0
+  if (!reportNumbers.has(report)) reportNumbers.set(report, ++lastReportNumber)
+  return reportNumbers.get(report)!
+}
+
+/** Inputs of a placed widget read from the Space's routes: history, calendar ranges (doc 33 §C) and those that pass settings (HAK-723). */
 function useRequested(entry: CatalogEntry | undefined, widget: DraftWidget, timeZone: string, firstWeekday: number, resources: readonly BindableLight[] = [], footprint?: string) {
   const spaceId = useContext(StudioSpaceContext)
   const [requested, setRequested] = useState<Record<string, RuntimeResource>>({})
   const manifest = entry?.manifest
-  const keys = manifest ? Object.keys(manifest.inputs).filter(key => readsOnRequest(manifest, key) && boundIds(widget.bindings[key]).length > 0) : []
+  const keys = manifest ? Object.keys(manifest.inputs).filter(key => (readsOnRequest(manifest, key) || readsWithSettings(manifest, key)) && boundIds(widget.bindings[key]).length > 0) : []
   const day = civilDateOf(Date.now(), timeZone)
   // A list of histories (HAK-481) names its entries as the resources and the Owner's overrides do.
   const names = (key: string) => boundIds(widget.bindings[key]).map(id => {
@@ -285,7 +298,9 @@ function useRequested(entry: CatalogEntry | undefined, widget: DraftWidget, time
     const own = widget.inputEntries?.[key]?.[id]
     return { key: id, name: own?.name ?? item?.label ?? "", ...(item?.icon ? { icon: item.icon } : {}), ...(own?.color ? { color: own.color } : {}) }
   })
-  const signature = JSON.stringify([spaceId, keys.map(key => [key, widget.bindings[key], names(key)]), widget.settings, timeZone, firstWeekday, day, footprint])
+  const reported = (key: string) => manifest && readsWithSettings(manifest, key)
+    ? reportNumber(resources.find(item => item.id === boundIds(widget.bindings[key])[0])?.values?.[manifest.inputs[key]!.capability]) : 0
+  const signature = JSON.stringify([spaceId, keys.map(key => [key, widget.bindings[key], names(key), reported(key)]), widget.settings, timeZone, firstWeekday, day, footprint])
   useEffect(() => {
     if (!manifest || !spaceId || !keys.length) return
     const abort = new AbortController()
@@ -293,6 +308,7 @@ function useRequested(entry: CatalogEntry | undefined, widget: DraftWidget, time
     let timer: number | undefined
     const read = () => void Promise.all(keys.map(async (key): Promise<[string, RuntimeResource]> => {
       const ids = boundIds(widget.bindings[key])
+      if (readsWithSettings(manifest, key)) return [key, await readWithSettings(paths, manifest, key, ids[0]!, widget.settings, abort.signal)]
       // An input may read another window at this size (HAK-488) or the Owner's period (P-HAK-18).
       if (manifest.inputs[key]!.history) return [key, await readHistory(paths, manifest, key, ids, abort.signal, names(key), { footprint, settings: widget.settings })]
       const range = calendarRangeFor(manifest, key, widget.settings, Date.now(), timeZone, firstWeekday)
@@ -303,6 +319,7 @@ function useRequested(entry: CatalogEntry | undefined, widget: DraftWidget, time
       if (abort.signal.aborted) return
       setRequested(Object.fromEntries(entries))
       if (entries.some(([key, resource]) => !manifest.inputs[key]!.history && resource.availability === "unavailable")) timer = window.setTimeout(read, readAgainMs)
+      else if (keys.some(key => readsWithSettings(manifest, key))) timer = window.setTimeout(read, settingsReportMs)
     }).catch(() => undefined)
     read()
     return () => { abort.abort(); window.clearTimeout(timer) }

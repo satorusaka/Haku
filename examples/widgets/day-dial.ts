@@ -167,21 +167,21 @@ const column = (...children: WidgetNode[]) => stack({ axis: 'vertical', justify:
 // smallest grids to a few over on the largest. The 2x1 is only 44 units tall inside the regular inset, so it takes a
 // shallower one top and bottom.
 /** The page's time; on a 12-hour clock a step smaller with AM/PM beside it. Value text stops at 200. */
-const pageTime = (k: number, size: number, h12: number) => stack({ axis: 'horizontal', gap: 0 },
-  when(time(Math.min(200, Math.round(size * k)), 300), { field: clock.h12, equals: false }),
-  when(modify(time(Math.min(200, Math.round(h12 * k)), 300), dayPeriod(Math.round(20 * k), Math.round(10 * k))), { field: clock.h12, equals: true }))
+const pageTime = (size: number, h12: number) => stack({ axis: 'horizontal', gap: 0 },
+  when(time(size, 300), { field: clock.h12, equals: false }),
+  when(modify(time(h12, 300), dayPeriod(20, 10)), { field: clock.h12, equals: true }))
 /** The day and the next sunset (by day) or sunrise (by night) in mono capitals. */
-const pageSun = (k: number, align: 'start' | 'end') => {
-  const cap = (field: Parameters<typeof text>[0]) => pageCaption(field, 20 * k), gap = Math.round(8 * k)
-  return stack({ axis: 'vertical', align, gap: Math.round(4 * k) },
+const pageSun = (align: 'start' | 'end') => {
+  const cap = (field: Parameters<typeof text>[0]) => pageCaption(field, 20), gap = 8
+  return stack({ axis: 'vertical', align, gap: 4 },
     stack({ axis: 'horizontal', gap }, cap(clock.weekdayLong), cap(clock.day)),
     when(stack({ axis: 'horizontal', gap }, paint(cap('Sunset'), 'warm'), paint(cap(sun.setTime), 'warm')), { field: sun.daylight, equals: true }),
     when(stack({ axis: 'horizontal', gap }, cap('Sunrise'), cap(sun.riseTime)), { field: sun.daylight, equals: false }))
 }
 
 /** The time and the sun, with the complications under them. */
-const pageHead = (k: number, time: WidgetNode, gap: number) => modify(stack({ axis: 'vertical', align: 'stretch', gap: Math.round(20 * k) }, time,
-  complicationDials(3, k, { justify: 'start', gap })), frame({ width: 'fill' }))
+const pageHead = (time: WidgetNode, gap: number) => modify(stack({ axis: 'vertical', align: 'stretch', gap: 20 }, time,
+  complicationDials(3, { justify: 'start', gap })), frame({ width: 'fill' }))
 
 export default widget('haku.day-dial', '1.0.0', 'Day dial', [], {
   // A 12-hour sunrise or sunset ("↑ 6:58 AM") is three characters longer, so the time steps down beside it.
@@ -195,8 +195,8 @@ export default widget('haku.day-dial', '1.0.0', 'Day dial', [], {
   '4x2': column(header(when(time(52, 350), { field: clock.h12, equals: false }),
     when(modify(time(46, 350), dayPeriod(11, 5)), { field: clock.h12, equals: true }), sunCaptions), curve(70)),
   // Full Page: the 4x2's sun path across the page under a large time, its marks scaled up with the page.
-  ...pageLayouts(k => ({ padding: pageInset(k, 32, 48), root: column(
-    pageHead(k, header(pageTime(k, 120, 104), pageSun(k, 'end')), 44), curve(Math.round(170 * k), 2 * k)) }),
-    k => ({ padding: pageInset(k, 48, 36), root: column(
-      pageHead(k, stack({ axis: 'vertical', align: 'start', gap: Math.round(14 * k) }, pageTime(k, 104, 92), pageSun(k, 'start')), 32), curve(Math.round(220 * k), 2 * k)) })),
+  ...pageLayouts({ padding: pageInset(32, 48), root: column(
+    pageHead(header(pageTime(120, 104), pageSun('end')), 44), curve(170, 2)) },
+    { padding: pageInset(48, 36), root: column(
+      pageHead(stack({ axis: 'vertical', align: 'start', gap: 14 }, pageTime(104, 92), pageSun('start')), 32), curve(220, 2)) }),
 }, { label: textSetting('Name', 'Day dial'), hourCycle: hourCycleSetting(), background: backgroundSetting() }, palette, undefined, places(3))

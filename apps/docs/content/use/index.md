@@ -12,8 +12,8 @@ Haku is a self-hosted smart display for your home. It runs in Docker, and shows 
 ## Start here
 
 1. [Install Haku](install.md) with Docker.
-2. Put it behind your [reverse proxy](reverse-proxy.md).
-3. Open the setup link, and make your account and first page.
+2. Open the setup link, and make your account and first page.
+3. Give it an [HTTPS address](reverse-proxy.md).
 4. [Back it up](back-up.md), with its encryption key.
 
 ## Get help

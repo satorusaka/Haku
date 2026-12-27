@@ -37,11 +37,11 @@ const manifest = (repository: string, version: string) => ({
     sendTo: { accountKey: ["transport.example"] }, storageBytes: 1_048_576, actions: false },
 })
 const pin = { githubId: "9000", commit: "a".repeat(40), manifestDigest: "9f".repeat(32) }
-const releaseOf = (repository: string) => ({ ...pin, version: "1.1.0", repository, curated: true, manifest: manifest(repository, "1.1.0"), codeNoticeSeen: true,
+const releaseOf = (repository: string) => ({ ...pin, version: "1.1.0", repository, origin: "official", manifest: manifest(repository, "1.1.0"), codeNoticeSeen: true,
   widgets: [{ key: "example.bus.readout", title: "Arrivals", release: "1.1.0", package: { ...readout, key: "example.bus.readout", title: "Arrivals", release: "1.1.0" } }] })
-const installed = { id: id(80), packageKey: "example.bus", repository: repositories[0]!, curated: true, githubId: "9000", activeVersion: "1.0.0", previousVersion: null, testBuild: null,
+const installed = { id: id(80), packageKey: "example.bus", repository: repositories[0]!, origin: "official", githubId: "9000", activeVersion: "1.0.0", previousVersion: null, testBuild: null,
   manifest: manifest(repositories[0]!, "1.0.0"), commit: pin.commit, manifestDigest: pin.manifestDigest,
-  update: { policy: "notify", override: null, outdated: false, checkedAt: ago(20), problem: null, skipped: [], candidate: { version: "1.1.0", seenAt: ago(20), waiting: null, appliesAfter: null }, watchUntil: null, lastEvent: null } }
+  update: { policy: "notify", override: null, outdated: false, blocked: null, checkedAt: ago(20), problem: null, skipped: [], candidate: { version: "1.1.0", seenAt: ago(20), waiting: null, appliesAfter: null }, watchUntil: null, lastEvent: null } }
 const source = (n: number, label: string) => ({ id: id(n), label, integrationName: "Google", enabled: true, color: "blue" })
 const calendars = [source(90, "Family"), source(91, "Work"), source(92, "School")]
 const release = { version: "0.2.0", publishedAt: ago(9_000), url: "https://github.com/satorusaka/Haku/releases", notes: ["Guided first-time setup", "Displays page as a grid", "Overview in ruled sections"], moreNotes: 0 }
@@ -51,7 +51,7 @@ const answers: Record<string, unknown> = {
   "/notifications": { items: [], unreadCount: 0, readThrough: null },
   "/integrations": list(integrations),
   "/integration-providers": integrationProviders([installed, ...repositories.slice(1).map((repository, index) => ({ ...installed, id: id(81 + index), manifest: manifest(repository, "1.0.0") }))], 2),
-  "/extensions/catalog": { curatedStatus: "ready", items: repositories.map(repository => ({ repository, curated: true, title: manifest(repository, "1.1.0").title, version: "1.1.0" })) },
+  "/extensions/catalog": { officialStatus: "ready", community: { enabled: false, offered: false, status: null }, items: repositories.map(repository => ({ repository, origin: "official", title: manifest(repository, "1.1.0").title, version: "1.1.0", author: null, description: null })) },
   "/extensions/installed": list([installed]), "/extensions/sources": list([{ id: id(95), repository: repositories[1], githubId: "9001" }]),
   [`/extensions/installed/${installed.id}`]: { extension: installed, release: { commit: pin.commit, manifestDigest: pin.manifestDigest, version: "1.0.0", manifest: installed.manifest }, rollback: null },
   [`/extensions/installed/${installed.id}/update`]: { update: { ...releaseOf(installed.repository), runtimeWidening: [] } },
@@ -113,7 +113,7 @@ export async function mockStudio(page: Page, { role = "owner" } = {}) {
   await page.route("**/api/v1/**", async route => {
     const url = new URL(route.request().url())
     const path = url.pathname.replace(/^\/api\/v1/, "")
-    if (path === "/auth/state") return route.fulfill({ json: { bootstrapRequired: false, setupOpen: false, account: { ...owner, role }, oidcAvailable: true } })
+    if (path === "/auth/state") return route.fulfill({ json: { bootstrapRequired: false, setupOpen: false, encrypted: true, account: { ...owner, role }, oidcAvailable: true } })
     await gate
     if (path === "/extensions/icon") return route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192"><rect width="192" height="192" fill="#0b8f5a"/></svg>' })
     const repository = url.searchParams.get("repository") ?? ""

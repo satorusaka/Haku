@@ -326,3 +326,12 @@ test('takes a sign-in the module writes through its steps, and ends one the serv
   const standard = await start(t, code, { runtime: { network } })
   await assert.rejects(standard.signIn.start(), /declare oauth\.flow 'module'/)
 })
+
+test('asks for one widget’s report, and refuses what Haku would (HAK-723)', async t => {
+  const module = await start(t, `${catalog}export const refresh = () => ${report('{ value: 1 }')}
+  export const report = (ctx, { settings }) => settings.most === undefined ? null : { value: settings.most }`)
+  await module.catalog()
+  assert.deepEqual(await module.report('a', 'sensor.number.v1', { most: 5 }), { value: 5 })
+  assert.equal(await module.report('a', 'sensor.number.v1'), null)
+  await assert.rejects(module.report('a', 'sensor.number.v1', { most: 'five' }), /Haku would refuse a: value/)
+})

@@ -1,6 +1,6 @@
 // The pieces the three Full Page weather widgets share (HAK-460): Weather 1, Weather 2 and Weather 3 replace the Weather station.
-// Each reads one weather.forecast.v1 input. Their page layouts are drawn once at the compact size and stepped up by size
-// class (doc 32), as the Clock and Date pages are: `k` scales every size, inset and gap.
+// Each reads one weather.forecast.v1 input. Their type is one size on every screen, scaled only by zoom, as the
+// Clock and Date pages' is.
 import { icon, input, level, stack, text, textSetting, value, weatherCondition, when } from 'haku-sdk/widgets'
 import type { WidgetNode, WidgetRef } from 'haku-sdk/widgets'
 import { pageLayouts } from './clock-date.ts'
@@ -36,5 +36,3 @@ export const glyph = (condition: WidgetRef, size: number) => icon(weatherConditi
 /** Whole degrees, a dash while unknown. */
 export const degrees = (ref: WidgetRef, typography: Typography, tone?: 'secondary' | 'tertiary') =>
   value(ref, { unit: '°', digits: 0, fallback: '—', typography, ...(tone ? { level: tone } : {}) })
-/** Sizes scaled by `k`, rounded to whole units. */
-export const scaler = (k: number) => (n: number) => Math.round(n * k)

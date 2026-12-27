@@ -47,12 +47,15 @@ const coordinate = z.int().positive().max(40)
 const modifiers = z.array(z.discriminatedUnion('op',[
   z.strictObject({op:z.literal('padding'),all:length.optional(),horizontal:length.optional(),vertical:length.optional()})
     .refine(x => x.all !== undefined ? x.horizontal === undefined && x.vertical === undefined : x.horizontal !== undefined && x.vertical !== undefined),
-  z.strictObject({op:z.literal('frame'),width:z.union([length,z.literal('fill')]).optional(),height:z.union([length,z.literal('fill')]).optional()}).refine(x => x.width !== undefined || x.height !== undefined),
+  z.strictObject({op:z.literal('frame'),width:z.union([length,z.literal('fill')]).optional(),height:z.union([length,z.literal('fill')]).optional(),
+    maxWidth:z.custom<`${number}%`>(value => typeof value === 'string' && /^([1-9]\d?|100)%$/.test(value),{message:'maxWidth must be a whole share of the stack from "1%" to "100%"'}).optional()})
+    .refine(x => x.width !== undefined || x.height !== undefined || x.maxWidth !== undefined),
   z.strictObject({op:z.literal('clip'),radius:z.union([length,z.literal('concentric')])}),
   z.strictObject({op:z.literal('background'),paint:z.enum(['primary','surface','accent','accentWash'])}),
   z.strictObject({op:z.literal('tone'),index:expr,tinted:z.literal('keep').optional()}),
   z.strictObject({op:z.literal('overlay'),content:z.lazy((): z.ZodType<WidgetNode> => node),
     anchor:z.enum(['topStart','topEnd','bottomStart','bottomEnd','trailingTop','trailingBottom']),inset:length}),
+  z.strictObject({op:z.literal('over'),content:z.lazy((): z.ZodType<WidgetNode> => node),inset:z.number().min(-40).max(40),each:z.literal('line').optional(),behind:z.literal(true).optional()}),
   z.strictObject({op:z.literal('bleed'),sides:z.enum(['all','horizontal','vertical','top','bottom','leading','trailing'])}),
   z.strictObject({op:z.literal('opensCover'),event:z.string().min(1).max(64),input:z.string().min(1).max(64)}),
   z.strictObject({op:z.literal('scaleToFill'),min:z.number().min(0.25).max(8).optional(),max:z.number().min(0.25).max(8).optional(),
@@ -71,6 +74,7 @@ const fieldCondition = z.union([
   z.strictObject({field:ref,among:ref,not:z.boolean().optional()}),
   z.strictObject({field:ref,after:ref,not:z.boolean().optional()}),
   z.strictObject({field:ref,before:ref,not:z.boolean().optional()}),
+  z.strictObject({field:ref,days:z.union([z.int().min(1).max(31),ref]),not:z.boolean().optional()}),
 ])
 const conditions = z.array(z.union([fieldCondition, z.strictObject({any:z.array(fieldCondition).min(2).max(8)})])).max(8)
 const common = { when:conditions.optional(), modifiers:modifiers.optional(), priority: z.enum(['required', 'preferred', 'optional']).optional(), accent: z.boolean().optional(), redact: z.literal(false).optional() }
@@ -130,7 +134,7 @@ const node: z.ZodType<WidgetNode> = z.lazy(() => z.discriminatedUnion('type', [
     domain:z.union([z.strictObject({choices:ref}),z.strictObject({
       min:z.union([z.number(),ref]),max:z.union([z.number(),ref]),step:z.union([z.number().positive(),ref]),
     })]) }),
-  z.strictObject({ ...control, ...buttonFace, type: z.literal('toggle') }),
+  z.strictObject({ ...control, ...buttonFace, type: z.literal('toggle'), args:z.record(name,z.union([ref,scalar])).optional() }),
   z.strictObject({ ...common, value: ref, action, arg: name, label: title, policy: control.policy, ...choiceOptions, type: z.literal('choice'),
     limit: z.int().min(1).max(widgetChoiceBudgets.maxOptions), arrangement: z.enum(['row','stack','balanced']).optional(),
     show: z.union([z.enum(['label','icon','both']), ref]).optional(), appearance: z.enum(['segments','chips']).optional(), selected: conditions.optional() }),
@@ -170,6 +174,7 @@ const node: z.ZodType<WidgetNode> = z.lazy(() => z.discriminatedUnion('type', [
     ...common, type: z.literal('fitList'), source: ref, key: ref.optional(), limit: z.int().min(1).max(developmentEnvelope.items),
     row: node, groupBy: ref.optional(), where: ref.optional(), end: ref.optional(), heading: node.optional(), empty: node.optional(),
     sortBy:ref.optional(), leading:node.optional(), emptyDay:node.optional(), remainder:z.union([z.literal(false),node]).optional(), mark:conditions.optional(), pin:conditions.optional(), filter:conditions.optional(), overflow:z.enum(['scroll','page']).optional(),
+    linger:z.number().min(0).max(10).optional(), flow:z.literal('wrap').optional(), gap:z.number().min(0).max(40).optional(),
     days:z.union([z.int().min(1).max(31),ref]).optional(),
   }),
 ]))
@@ -236,13 +241,16 @@ const historyRequest = z.strictObject({ window: z.union([z.enum(['6h','24h','7d'
   // P-HAK-18: a choice setting of windows, so the Owner picks the period.
   z.strictObject({ ref: z.string().regex(/^\$settings\.[A-Za-z]\w{0,63}$/) })]), resolution: z.enum(['raw','minute','hour','day']),
   maxItems: z.int().min(1).max(developmentEnvelope.items), compare: z.literal('previous').optional() })
+/** How many settings an input may pass to its extension, and the most characters they take as JSON (HAK-723). */
+export const widgetReportSettings = { most: 16, characters: 4096 } as const
 const inputs = z.record(name, z.strictObject({ capability: v2CapabilityNameSchema, optional: z.boolean().optional(),
   multiple: z.strictObject({ max: z.int().min(2).optional(), combine: z.record(name, z.union([z.enum(['sum', 'max', 'first']),
     z.strictObject({ by: z.array(name).min(1).max(4), descending: z.literal(true).optional() })])).optional() }).optional(),
   history: historyRequest.optional(),
   historyByFootprint: z.record(z.string().max(16).regex(/^\d{1,2}x\d{1,2}$/), historyRequest).refine(sizes => Object.keys(sizes).length <= 16, 'Give at most 16 sizes.').optional(),
   range: z.strictObject({ span: z.enum(['upcoming','days3','week','month','twoMonths']),
-    maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional() }))
+    maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional(),
+  settings: z.array(name).min(1).max(widgetReportSettings.most).optional() }))
 // Preview samples (doc 30): reports are checked against their capability semantically, so authors get the report codes.
 const settingValue = z.union([scalar, z.null(), z.array(z.string().max(64)).max(widgetChoiceBudgets.maxOptions), z.record(z.string().max(64), z.string().max(64))])
 const previewSample = { reports: z.record(name, z.record(z.string(), z.unknown())).optional(), settings: z.record(name, settingValue).optional() }
@@ -358,7 +366,7 @@ export function guardData(value: unknown): WidgetDiagnostic | undefined {
         (!Array.isArray(item) && ![Object.prototype,null].includes(Object.getPrototypeOf(item)))) {
       return error('INVALID_JSON', path, 'finite JSON data', typeof item, 'Use literals and acyclic plain records.')
     }
-    if (stack.size >= developmentEnvelope.depth * 2 + 4) {
+    if (stack.size >= developmentEnvelope.depth * 2 + 10) {
       return error('COST_LIMIT', path, 'bounded JSON depth', String(stack.size), 'Flatten nested structures.')
     }
     stack.add(item)

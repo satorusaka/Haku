@@ -320,6 +320,21 @@ Events between two dates. A widget reads it with [`calendarInput`](../widgets/ti
 | `calendars` * | up to 400 of `{ name, holiday, color }` |
 | `events` * | up to 80 of `{ id, title, start, end, allDay, location, calendarIndex, color }` |
 
+## To-do lists
+
+### tasks.list.v1
+
+The tasks of a to-do list, in its order. `due` is a date, or a time with the household’s offset when `timed` is true. `open` counts every unfinished task, also those that don’t fit.
+
+| Field | Holds |
+| --- | --- |
+| `items` * | up to 80 of `{ id, title, done, due, timed, doneAt }` |
+| `open` * | whole number, 0 to 10,000 |
+
+| Action | Takes |
+| --- | --- |
+| `setDone` | `item`: text<br/>`done`: true or false |
+
 ## History
 
 ### history.sample.v1

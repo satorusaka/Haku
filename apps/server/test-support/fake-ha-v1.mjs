@@ -19,6 +19,7 @@ export async function fakeHomeAssistant(t, address, port = 0) {
     if (url.pathname === '/api/') {
       return response.writeHead(fixture.accepts(bearer) ? 200 : 401, { 'content-type': 'application/json' }).end('{"message":"API running."}')
     }
+    if (url.pathname === '/manifest.json') return response.writeHead(200, { 'content-type': 'application/manifest+json' }).end('{"name":"Home Assistant","short_name":"Home Assistant"}')
     fixture.httpRequests.push({ path: url.pathname + url.search, authorization: request.headers.authorization })
     const image = fixture.images.get(url.pathname + url.search)
     // A cover opens with the connection's token, or with the player's own in its address.
@@ -54,6 +55,8 @@ export async function fakeHomeAssistant(t, address, port = 0) {
     ],
     timeZone: 'Europe/London',
     serviceCalls: [],
+    /** The tasks of each to-do list, by entity. */
+    todo: {},
     registryRequests: [],
     displayRegistry: { entities: [] },
     bulkRegistry: true,
@@ -177,6 +180,20 @@ export async function fakeHomeAssistant(t, address, port = 0) {
         send({ type: 'event', id, event: { a: Object.fromEntries([...last].map(([entity, item]) => [entity, compact(item)])) } })
         return
       }
+      if (type === 'todo/item/subscribe') {
+        if (!fixture.todo[message.entity_id]) return send({ type: 'result', id, success: false, error: { code: 'invalid_entity_id' } })
+        const subscriptions = subscribers.get(socket) ?? new Map()
+        subscriptions.set('entities ' + id, { id, send, list: message.entity_id })
+        subscribers.set(socket, subscriptions)
+        send({ type: 'result', id, success: true, result: null })
+        send({ type: 'event', id, event: { items: fixture.todo[message.entity_id] } })
+        return
+      }
+      if (type === 'todo/item/list') {
+        const items = fixture.todo[message.entity_id]
+        send(items ? { type: 'result', id, success: true, result: { items } } : { type: 'result', id, success: false, error: { code: 'not_found' } })
+        return
+      }
       if (type === 'unsubscribe_events') {
         subscribers.get(socket)?.delete('entities ' + message.subscription)
         send({ type: 'result', id, success: true, result: null })
@@ -231,6 +248,12 @@ export async function fakeHomeAssistant(t, address, port = 0) {
         send({ type: 'event', id, event: !next ? { r: [entity] } : before ? { c: { [entity]: difference(before, next) } } : { a: { [entity]: compact(next) } } })
       }
       event('state_changed', { entity_id: entity, new_state: next, old_state: prior })
+    },
+    /** Whether a connection hears each change to a list's tasks. */
+    followsTasks: entity => [...subscribers.values()].some(subscriptions => [...subscriptions.values()].some(({ list }) => list === entity)),
+    tasksChange(entity, items) {
+      fixture.todo[entity] = items
+      for (const subscriptions of subscribers.values()) for (const { id, send, list } of subscriptions.values()) if (list === entity) send({ type: 'event', id, event: { items } })
     },
     registryChange(entity, changes, action = 'update') {
       event('entity_registry_updated', { entity_id: entity, changes, action })

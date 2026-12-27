@@ -3,7 +3,7 @@ title: Single sign-on
 description: Sign in to Studio with your OpenID Connect provider.
 ---
 
-Haku works with any OpenID Connect provider that supports a client secret. Your password keeps working too.
+Haku works with any OpenID Connect provider that supports a client secret. It needs Haku's [HTTPS address](reverse-proxy.md). Your password keeps working too.
 
 1. Add an application at the provider with this redirect address:
 

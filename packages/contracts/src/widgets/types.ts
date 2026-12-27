@@ -79,8 +79,9 @@ export type WidgetCell = { row:number; column:number; rowSpan:number; columnSpan
 export type WidgetModifier =
   /** Either `all`, or `horizontal` and `vertical` for different insets across and down (HAK-312). */
   | { op:'padding'; all?:number; horizontal?:number; vertical?:number }
-  /** A size in units, or `fill`: take all the room the parent offers on that axis, as SwiftUI's `.frame(maxWidth: .infinity)` (HAK-455). */
-  | { op:'frame'; width?:number | 'fill'; height?:number | 'fill' }
+  /** A size in units, or `fill`: take all the room the parent offers on that axis, as SwiftUI's `.frame(maxWidth: .infinity)` (HAK-455).
+   * `maxWidth` is the most of its stack's width the node may take, such as `50%`; a picture with an `aspect` keeps it. */
+  | { op:'frame'; width?:number | 'fill'; height?:number | 'fill'; maxWidth?:`${number}%` }
   /**
    * Round and clip the node. `concentric` (doc 31 §2b) takes the corner of its container (the tile, or the nearest
    * concentric ancestor) minus its inset from that container's edges, the same on every corner (a node flush with an
@@ -100,6 +101,12 @@ export type WidgetModifier =
    * the baseline), such as AM/PM beside a time. An overlay never takes layout space, so the node doesn't move.
    */
   | { op:'overlay'; content:WidgetNode; anchor:WidgetOverlayAnchor; inset:number }
+  /**
+   * Draw `content` over the node at the node's own size, or `inset` larger on every side when it is negative. With
+   * `each: 'line'` it is drawn once over each line of the node's text, at the size of that line; a scene then reads
+   * `$scene.line`, from 0, and `$scene.lines`.
+   */
+  | { op:'over'; content:WidgetNode; inset:number; each?:'line'; /** Behind the node instead. */ behind?:true }
   /** Reach past the tile inset to the tile edge on these sides (doc 24). The tile still clips to its shape. */
   | { op:'bleed'; sides:WidgetBleedSides }
   /**
@@ -146,7 +153,12 @@ export type WidgetFieldPredicate = { field:WidgetRef } & ({ equals:WidgetScalar;
    * A time later or earlier than another (HAK-705), usually `$clock.now`. A time is an instant, or a whole day such as
    * 2026-12-26, which starts at midnight where the field comes from. A time that is missing is neither.
    */
-  | { after:WidgetRef; not?:boolean } | { before:WidgetRef; not?:boolean })
+  | { after:WidgetRef; not?:boolean } | { before:WidgetRef; not?:boolean }
+  /**
+   * The field's day is over or among the next `days` days, today being the first (HAK-736), as a list's own `days`: 1 is
+   * by today, 2 by tomorrow. A ref that reads 0 takes every day. A time that is missing is by any day.
+   */
+  | { days:number|WidgetRef; not?:boolean })
 /** A condition list holds when all of its conditions do; `any` holds when one of its field conditions does (HAK-291). */
 export type WidgetPredicate = WidgetFieldPredicate | { any: WidgetFieldPredicate[] }
 export type WidgetCommon = {
@@ -250,7 +262,7 @@ export type WidgetNode = WidgetCommon & (
    */
   | { type:'image'; source:WidgetRef; fallback:WidgetNode; label?:string; aspect?:WidgetAspect }
   | ({ type: 'stepper'; /** v2's surface stepper: the tile's halves are the targets, plain glyphs, a hairline between. */ plain?: boolean; controls?:'leading'|'trailing'; axis?:'horizontal'|'vertical'; domain: { min: number | WidgetRef; max: number | WidgetRef; step: number | WidgetRef } | { choices: WidgetRef }; decrement?: WidgetNode; increment?: WidgetNode } & Control)
-  | ({ type: 'toggle'; plain?:boolean; emphasis?:'accent'|'muted'|'subdued'; /** As a button's. */ outset?: boolean } & Control)
+  | ({ type: 'toggle'; /** Other arguments of the command, as a button's, such as which row of a list. */ args?: Record<string,WidgetScalar | WidgetRef>; plain?:boolean; emphasis?:'accent'|'muted'|'subdued'; /** As a button's. */ outset?: boolean } & Control)
   /**
    * One option from a list of strings (HAK-294): flush segments, the current one lit, as v2's segmented control. The host
    * draws it; a tap sends the option as `arg`. It shows the first `limit` options in list order; the rest wait for the
@@ -356,7 +368,11 @@ export type WidgetNode = WidgetCommon & (
      * Only rows whose day (of `sortBy`, else `groupBy`; one under way counts as today) is within this many days from
      * today, 1–31, such as v2's Calendar agenda of the next 1, 3 or 7 days (HAK-354). A ref that reads 0 keeps every day.
      */
-    days?: number | WidgetRef; /** `scroll` loops rows that don't fit like the marquee instead of fitting them (HAK-347): pinned rows stay, the rest pause at the top, scroll up past the end and round to the top again; no "N more" line and no marquee inside. Reduced motion and Low power fit rows as usual. `page` shows whole rows a page at a time, with arrows when they don't all fit (HAK-616). */ overflow?:'scroll' | 'page' }
+    days?: number | WidgetRef; /** `scroll` loops rows that don't fit like the marquee instead of fitting them (HAK-347): pinned rows stay, the rest pause at the top, scroll up past the end and round to the top again; no "N more" line and no marquee inside. Reduced motion and Low power fit rows as usual. `page` shows whole rows a page at a time, with arrows when they don't all fit (HAK-616). */ overflow?:'scroll' | 'page'
+    /** A row that stops matching `filter` stays this many seconds, so a wrong tap can be taken back, then leaves. Needs `key`. */
+    linger?: number
+    /** Rows one after the other, on to a new line when they don't fit, such as chips, `gap` apart. */
+    flow?: 'wrap'; gap?: number }
 )
 /** What a history input asks for. The server negotiates it against the source and the kind's cap (doc 16). */
 /**
@@ -442,6 +458,12 @@ export type WidgetInputDeclaration = {
    * read for today at 4×2 and for the month at 4×4. Keys are fixed layout footprints such as `4x4`.
    */
   historyByFootprint?: Record<string, WidgetHistoryRequest>
+  /**
+   * The widget's own settings its extension needs to make this input's report, such as a filter over a long list
+   * (HAK-723). The extension's module then answers for this widget, in the same capability. Controls still act on the
+   * bound resource.
+   */
+  settings?: string[]
 }
 /** Up to `max` resources (2–8) bound to one input, combined into one report in the order they are bound. */
 /** Several resources in order. `max` limits how many the Owner may pick; without it there is no limit (P-HAK-17). */

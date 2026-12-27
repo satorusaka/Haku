@@ -76,7 +76,7 @@ async function mockIntegrations(page: Page) {
       status, contentType: "application/problem+json",
       body: JSON.stringify({ type: "about:blank", title: "Request failed", status, code, requestId: "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e99" }),
     })
-    if (path === "/auth/state") return ok({ bootstrapRequired: false, setupOpen: false, account: owner, oidcAvailable: false })
+    if (path === "/auth/state") return ok({ bootstrapRequired: false, setupOpen: false, encrypted: true, account: owner, oidcAvailable: false })
     if (path === "/spaces") return ok(paged([home]))
     if (path === "/extensions/installed") return ok(paged(state.installed))
     if (path === "/integration-providers") {
@@ -221,6 +221,8 @@ test("device parts sit under their device by their own name (ADR-036)", async ({
   const state = await mockIntegrations(page)
   state.parts = true
   await page.goto(`integrations/${incumbent}?tab=resources`)
+  // The kinds scroll sideways only.
+  await expect(page.getByRole("group", { name: "Kind" })).toHaveCSS("overflow-y", "hidden")
   const catalog = page.getByRole("table", { name: "Resources", exact: true })
   const rows = catalog.getByRole("row")
   await expect(rows.filter({ hasText: "Fan mode" })).toHaveAttribute("data-part", "true")
@@ -420,6 +422,7 @@ test("a connection that runs extension code shows its status and recent log (HAK
   await expect(section.getByText("2 failed calls", { exact: true })).toBeVisible()
   await expect(section.getByText("tracker.example.net (3)")).toBeVisible()
   await expect(section.getByText("59 MB")).toBeVisible()
+  await expect(section.getByRole("link", { name: "Download log" })).toHaveAttribute("href", `/api/v1/owner/logs?integrationId=${buses}`)
   await section.getByRole("button", { name: "Show log" }).click()
   const log = section.getByRole("list", { name: "Recent log, newest first" })
   await expect(log.getByRole("listitem")).toHaveCount(5)
@@ -451,13 +454,15 @@ test("a connection that runs extension code shows its status and recent log (HAK
   await page.reload()
   await expect(section.getByText("Not running", { exact: true })).toBeVisible()
   await expect(section.getByRole("list", { name: "Recent log, newest first" })).toHaveCount(0)
+  // What it logged before it stopped can still be downloaded.
+  await expect(section.getByRole("link", { name: "Download log" })).toBeVisible()
 })
 
 // An installed extension that runs its code on the server (ADR-041) is listed beside the built-ins.
 const busExtension = {
-  id: "61e0b3a2-5c1d-4f7e-8a90-000000000061", packageKey: "example.bus", repository: "example-public/haku-bus-arrivals", curated: false,
+  id: "61e0b3a2-5c1d-4f7e-8a90-000000000061", packageKey: "example.bus", repository: "example-public/haku-bus-arrivals", origin: "own",
   githubId: "9002", activeVersion: "1.0.1", previousVersion: null, commit: "a".repeat(40), manifestDigest: "9".repeat(64),
-  update: { policy: "automatic", override: null, outdated: false, checkedAt: lastGoodAt, problem: null, skipped: [], candidate: null, watchUntil: null, lastEvent: null },
+  update: { policy: "automatic", override: null, outdated: false, blocked: null, checkedAt: lastGoodAt, problem: null, skipped: [], candidate: null, watchUntil: null, lastEvent: null },
   manifest: {
     formatVersion: 1, id: "example.bus", title: "Bus arrivals", description: "Next buses at the stops you choose, from LTA DataMall.", icon: "directions_bus", repository: "example-public/haku-bus-arrivals", version: "1.0.1",
     compatibility: { serverMajor: 1 }, widgets: [{ path: "arrivals.widget.json", sha256: "c".repeat(64) }],
@@ -627,6 +632,8 @@ test("extension settings ask for a choice, a number, a toggle and a testable add
     const body = route.request().postDataJSON() as { value: string }
     tested.push(body)
     const result = body.value.includes("nas.lan") ? { result: "reachable", address: "nas.lan:5001" }
+      : body.value.includes("192.168.1.20") ? { result: "reachable", address: "192.168.1.20:5001", detail: "NAS stats 7.2" }
+      : body.value.includes("proxy.lan") ? { result: "unreachable", message: "This address answered 502. Check that NAS stats is running." }
       : { result: "unreachable", message: "No answer from 192.168.1.99 within 4000 ms." }
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(result) })
   })
@@ -639,9 +646,18 @@ test("extension settings ask for a choice, a number, a toggle and a testable add
   await dialog.getByRole("textbox", { name: "NAS address" }).fill("192.168.1.99:5001")
   await dialog.getByRole("button", { name: "Test NAS address" }).click()
   await expect(dialog.getByText("No answer from 192.168.1.99 within 4000 ms.")).toBeVisible()
+  // The module says what answers, so another service or a proxy with nothing behind it doesn't pass (HAK-719).
+  await dialog.getByRole("textbox", { name: "NAS address" }).fill("https://proxy.lan")
+  await dialog.getByRole("button", { name: "Test NAS address" }).click()
+  await expect(dialog.getByText("This address answered 502. Check that NAS stats is running.")).toBeVisible()
+  await capture(page, info, "K12a-address-wrong-service")
+  await dialog.getByRole("textbox", { name: "NAS address" }).fill("192.168.1.20:5001")
+  await dialog.getByRole("button", { name: "Test NAS address" }).click()
+  await expect(dialog.getByText("Haku reached NAS stats 7.2 at 192.168.1.20:5001.")).toBeVisible()
+  await capture(page, info, "K12a-address-service")
   await dialog.getByRole("textbox", { name: "NAS address" }).fill("https://nas.lan:5001")
   await dialog.getByRole("button", { name: "Test NAS address" }).click()
-  await expect(dialog.getByText("Haku reached nas.lan:5001.")).toBeVisible()
+  await expect(dialog.getByText("Something answered at nas.lan:5001.")).toBeVisible()
   expect(tested.at(-1)).toEqual({ extensionId: nas.id, key: "address", value: "https://nas.lan:5001" })
   await dialog.getByLabel("API key").fill("fixture-api-key")
   await capture(page, info, "K12a-typed-settings")
@@ -900,6 +916,14 @@ test("Home Assistant's Settings tab chooses what comes in, names and read ahead,
   await expect(page.getByRole("switch", { name: "Lights", exact: true })).toBeChecked()
   await expect(page.getByRole("combobox", { name: "Add an area" })).toHaveCount(0)
   await capture(page, info, "K16a-home-assistant-settings")
+  // A section with one row is as tall as that row, so the row's highlight reaches the line under it.
+  for (const title of ["Names", "Calendars", "Device control"]) {
+    const gap = await page.getByRole("region", { name: title, exact: true }).evaluate(section =>
+      section.getBoundingClientRect().bottom - section.querySelector("[data-slot=settings-row]")!.getBoundingClientRect().bottom)
+    expect(gap, `${title}: space under its row`).toBeLessThanOrEqual(1)
+  }
+  // An empty list has nothing under its search box to divide it from.
+  await expect(page.getByRole("region", { name: "Also bring in" }).locator("> div > div")).toHaveCSS("border-bottom-width", "0px")
 
   // Chosen areas shows the area list; the search lists every area.
   await page.getByRole("combobox", { name: "Bring in", exact: true }).click()

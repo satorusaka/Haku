@@ -32,16 +32,16 @@ Studio is a precise, dense administration tool. Display Runtime is a tactile, gl
 ### Integrations and Extensions
 
 - Each connection is its own integration (for example Home Assistant · Home and · Cabin).
-- **Extensions** is the single catalog for widget and integration bundles: Browse (Curated = Haku's index, Custom = a repository the Owner added), Installed and Sources. The design is on Flows page 13 (HAK-88); the shipped model is described in [Server v1 extension packages](../sdk/extensions.md).
+- **Extensions** is the single catalog for widget and integration bundles: Browse (Official = Haku's index, Yours = a repository the Owner added), Installed and Sources. The design is on Flows page 13 (HAK-88); the shipped model is described in [Server v1 extension packages](../sdk/extensions.md).
 - **Integrations** opens in the sidebar to Connected and Add integration, like Extensions. **Connected** lists every connection, problems first with the action that fixes them.
 - **Add integration** shows Home Assistant, installed extensions that run code on the server, and catalog extensions still to install. Each card has its widgets, what it brings in and what connecting asks for.
 - An integration's page has the tabs Overview, Resources and Settings.
 
 ### Display editor
 
-- A dotted canvas workspace (pan and zoom) shows all of a display's pages side by side, each in a bezel with a label row (number, name, Home badge, ⋯). Widgets always snap to the page's fixed grid.
+- A dotted canvas workspace (pan and zoom) shows all of a display's pages side by side, each in a bezel with a label row (number, name, Home badge, ⋯). Widgets always snap to the page's fixed grid. It opens with the whole Home page fitted and centred between the controls, never above 100%.
 - A Landscape / Portrait toggle at the top left switches the whole canvas when the display enables both orientations ([ADR-019](../decisions/ADR-019-display-level-orientation.md)).
-- Widgets that don't fit a layout are Unplaced: they float on the canvas outside the pages, are kept in the draft, and block publishing until placed or removed.
+- Widgets that don't fit a layout are Unplaced: they float on the canvas outside the pages, are kept in the draft as a work board, and publishing leaves them out.
 - Floating bottom toolbar: Add widget · Add page │ select / hand │ undo / redo │ zoom │ fit. Top right: Cancel · **Review & publish (n)** · **Live | Draft**.
 - The widget picker follows the macOS Control Center editor: categories on the left, live previews at real footprints on the right, multi-select, and a "From extensions" category.
 - The grid (hairlines and intersection dots) shows only on the page being edited or dragged onto.

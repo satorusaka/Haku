@@ -76,6 +76,10 @@ export const builtinSources = {
   'haku.parts': 'examples/widgets/parts.ts',
   'haku.category-bars': 'examples/widgets/category-bars.ts',
   'haku.columns': 'examples/widgets/columns.ts',
+  // To-do lists (HAK-737): from Home Assistant, or any extension that reports `tasks.list.v1`.
+  'haku.to-do': 'examples/widgets/to-do.ts',
+  'haku.shopping': 'examples/widgets/shopping.ts',
+  'haku.to-do-page': 'examples/widgets/to-do-page.ts',
   // Haku about itself (HAK-607): is everything working, and what has an update. `haku.status` is the sensor widget.
   'haku.server-status': 'examples/widgets/haku-server-status.ts',
   'haku.integrations': 'examples/widgets/haku-integrations.ts',

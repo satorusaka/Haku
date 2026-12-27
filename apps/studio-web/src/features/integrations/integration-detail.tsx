@@ -1,4 +1,4 @@
-import { AlertCircleIcon, ArrowLeft02Icon as ArrowLeftIcon, Plug01Icon as PlugIcon, ReloadIcon as RefreshIcon, TouchInteraction01Icon } from "@hugeicons/core-free-icons"
+import { ArrowLeft02Icon as ArrowLeftIcon, Plug01Icon as PlugIcon, ReloadIcon as RefreshIcon, TouchInteraction01Icon } from "@hugeicons/core-free-icons"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useLocation, useNavigate, useParams, useSearchParams, Link } from "react-router"
 import type { Integration, IntegrationProvider } from "@/api/client"
@@ -6,6 +6,7 @@ import { isNotFound, problemMessage } from "@/api/errors"
 import { EmptyState } from "@/components/haku/empty-state"
 import { StudioIcon } from "@/components/haku/icon"
 import { ParentCrumb } from "@/components/haku/parent-crumb"
+import { ProblemBand } from "@/components/haku/problem-band"
 import { RuledSection } from "@/components/haku/ruled-section"
 import { SearchField } from "@/components/haku/search-field"
 import { SettingsRow } from "@/components/haku/settings-card"
@@ -13,6 +14,7 @@ import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { IntegrationSkeleton, ResourcesSkeleton, SettingRowsSkeleton } from "@/features/skeletons/integrations"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
+import { extensionPath, useInstalledExtensions } from "@/features/extensions/data"
 import { IconTile } from "@/features/extensions/extension-icon"
 import { inset } from "@/features/extensions/updates"
 import { PageName } from "@/features/studio-shell"
@@ -147,12 +149,12 @@ function IntegrationContent({ integration, heading, error }: {
             <div className="min-w-0">
               <h1 ref={heading} tabIndex={-1} className="wrap-anywhere text-2xl leading-7 font-normal outline-none">{integration.name}</h1>
               {provider && !integration.name.includes(provider.title) && <p className="mt-0.5 text-sm text-haku-secondary">{provider.title}</p>}
-              <div className="mt-2 flex flex-wrap gap-1.5"><ConnectionStatus status={integration.status} apiKey={Boolean(provider?.apiKey)} /><SourceBadge builtIn={kindOf(integration) === "Built-in"} /></div>
+              <div className="mt-2 flex flex-wrap gap-1.5"><ConnectionStatus status={integration.status} blocked={integration.blocked} apiKey={Boolean(provider?.apiKey)} /><SourceBadge builtIn={kindOf(integration) === "Built-in"} /></div>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
             <IntegrationActions integration={integration} phone={phone} fallbackFocus={heading} reconnect={reconnect}
-              offerReconnect={integration.status !== "offline"} onNotice={setNotice} rotateRef={rotate} />
+              offerReconnect={integration.status !== "offline" && !integration.blocked} onNotice={setNotice} rotateRef={rotate} />
           </div>
         </div>
         <p role="status" className={message ? "mt-4 text-sm text-haku-secondary" : "sr-only"}>{message}</p>
@@ -174,7 +176,7 @@ function IntegrationContent({ integration, heading, error }: {
           <div className={cn("flex flex-wrap items-center gap-2 py-4", inset)}>
             <SearchField label="Search resources" value={search} onSearch={setSearch} className="min-w-0 flex-1 md:max-w-80" />
             <Button variant="outline" size="icon" loading={catalog.isFetching} onClick={() => void catalog.refetch()} aria-label="Refresh resources"><StudioIcon icon={RefreshIcon} aria-hidden /></Button>
-            {kinds.length > 1 && <div role="group" aria-label="Kind" className="flex max-w-full gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] max-md:w-full">
+            {kinds.length > 1 && <div role="group" aria-label="Kind" className="flex max-w-full gap-1.5 overflow-x-auto overflow-y-hidden py-0.5 [scrollbar-width:none] max-md:w-full">
               {[{ id: "", label: "All", count: undefined }, ...kinds].map(item => { const on = item.id === (kinds.some(each => each.id === kind) ? kind : ""); return <Button key={item.id} variant={on ? "secondary" : "ghost"} size="sm"
                 aria-pressed={on} className={cn("shrink-0", !on && "text-haku-secondary")} onClick={() => setKind(item.id)}>{item.label}
                 {item.count !== undefined && <span className="font-mono text-xs text-haku-tertiary tabular-nums">{item.count}</span>}</Button> })}
@@ -208,9 +210,13 @@ function Problem({ integration, provider, reconnect, onReplaceKey, onRotate, onO
   onReplaceKey: () => void; onRotate: () => void; onOpenSettings: () => void
 }) {
   const signIn = useSignInAgain(integration)
-  const { status } = integration
+  const { status, blocked } = integration
+  const extension = useInstalledExtensions(Boolean(blocked)).data?.find(item => item.id === integration.extensionId)
   if (status !== "offline" && status !== "invalidCredentials" && status !== "incompatible") return null
   const name = provider?.title ?? integration.name
+  if (blocked) return <ProblemBand title={`${name} is blocked`} reason={blocked}>
+    {extension && <Button variant="outline" render={<Link to={extensionPath(extension.repository)} />}>Open extension</Button>}
+  </ProblemBand>
   const button = (label: string, onClick: () => void, loading = false): ReactNode => <Button variant="jade" loading={loading} onClick={onClick}>{label}</Button>
   const [title, fix] = status === "offline" ? [`Couldn’t reach ${integration.name}`, button("Reconnect", () => reconnect.mutate(), reconnect.isPending)]
     : status === "incompatible" ? [`This ${name} doesn’t work with this version of Haku`, null]
@@ -218,10 +224,5 @@ function Problem({ integration, provider, reconnect, onReplaceKey, onRotate, onO
     : signIn.available ? [`${name} ended the sign-in`, button("Sign in again", signIn.start, signIn.pending)]
     : provider?.token ? [`${name} refused the token`, button("Rotate token", onRotate)]
     : [`${name} refused the sign-in`, provider?.settings.some(setting => setting.secret) ? button("Open Settings", onOpenSettings) : null]
-  return <div role="alert" className={cn("flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-haku-divider-subtle bg-destructive/6 py-4", inset)}>
-    <StudioIcon icon={AlertCircleIcon} aria-hidden className="size-5 shrink-0 text-destructive-foreground" />
-    <div className="min-w-0 flex-1 basis-56"><p className="text-sm font-medium">{title}</p>
-      {integration.problem && <p className="text-sm text-haku-secondary">{integration.problem}</p>}</div>
-    {fix}
-  </div>
+  return <ProblemBand title={title} reason={integration.problem}>{fix}</ProblemBand>
 }

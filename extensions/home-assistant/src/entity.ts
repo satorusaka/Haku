@@ -26,10 +26,11 @@ export const calendar = 'calendar.events.v1'
 export const calendarRange = 'calendar.range.v1'
 export const climate = 'climate.control.v1'
 export const weather = 'weather.forecast.v1'
+export const tasks = 'tasks.list.v1'
 /** The Home Assistant entity domains Haku maps, and the capability each reports. */
-const domains: Readonly<Record<string, string>> = { light, media_player: media, calendar, climate, weather, cover }
-/** Capabilities whose report Haku fetches from a service (an event list, a forecast) rather than reading it from the state. */
-export const fetched = new Set([calendar, weather])
+const domains: Readonly<Record<string, string>> = { light, media_player: media, calendar, climate, weather, cover, todo: tasks }
+/** Capabilities whose report Haku fetches from a service (an event list, a forecast, a to-do list's tasks) rather than reading it from the state. */
+export const fetched = new Set([calendar, weather, tasks])
 
 export function capabilityOf(id: string) {
   const domain = id.slice(0, id.indexOf('.'))

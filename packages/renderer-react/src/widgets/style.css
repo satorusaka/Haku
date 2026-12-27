@@ -49,6 +49,7 @@
   --hw-dur-travel: 1000ms;
   /* A list's page turn: a whole width is far to go, so it takes longer than a move (HAK-674). */
   --hw-dur-turn: 420ms;
+  --hw-dur-glyph: 360ms;
 }
 /* Low power: every change is instant. Reduced motion keeps durations, and each motion rule drops movement for opacity. */
 .hw[data-motion="off"] { --hw-dur-quick: 0ms; --hw-dur-base: 0ms; --hw-dur-move: 0ms; --hw-dur-travel: 0ms; --hw-dur-turn: 0ms; }
@@ -161,10 +162,12 @@
 .hw [data-trim="cap"] { padding-block: .12em; margin-block: -.12em; }
 /* A rolling digit in trimmed text rolls in a cap-height window that reaches .06em past the cap top and baseline, so the
    still digit and its overshoot are never cut, and the old digit leaves and fades inside its own line, not over its
-   neighbours. Padding makes the window; the matching negative margin keeps the layout trimmed. */
+   neighbours. Padding makes the window; the matching negative margin keeps the layout trimmed. The window stands on the baseline:
+   aligned to the top of the untrimmed line, as other digits are, it was drawn too high until the roll ended. */
 .hw [data-trim="cap"] :is(.hw-roll, .hw-roll-in, .hw-roll-out) { text-box: trim-both cap alphabetic; }
 .hw [data-trim="cap"] .hw-roll { padding-block: .06em; margin-block: -.06em; }
 .hw [data-trim="cap"] .hw-roll-out { inset: .06em auto auto 0; }
+.hw [data-trim="cap"] .hw-rolling-layer > .hw-roll { vertical-align: baseline; }
 @supports not (text-box: trim-both cap alphabetic) {
   .hw [data-trim="cap"] { line-height: 1 !important; margin-block: calc((var(--hw-cap-over) + .12) * -1em) calc((var(--hw-cap-under) + .12) * -1em);
     --hw-cap-over: .121; --hw-cap-under: .160; }
@@ -314,6 +317,10 @@
 .hw .hw-swap-out { animation: hw-swap-out var(--hw-dur-base) var(--hw-ease-out) forwards; pointer-events: none; }
 @keyframes hw-swap-in { from { transform: scale(0.9); opacity: 0; } }
 @keyframes hw-swap-out { to { transform: scale(0.9); opacity: 0; } }
+/* A scene mark that would glide fades from its old drawing to its new one instead (scene-glide.ts). */
+.hw-mark-fade { isolation: isolate; }
+.hw-mark-fade > g { mix-blend-mode: plus-lighter; animation: hw-fade-in var(--hw-dur-move) linear both; }
+.hw-mark-fade > g:first-child { animation-name: hw-fade-out; }
 .hw[data-motion="reduced"] .hw-swap-in { animation-name: hw-fade-in; animation-duration: var(--hw-dur-quick); }
 .hw[data-motion="reduced"] .hw-swap-out { animation-name: hw-fade-out; animation-duration: var(--hw-dur-quick); }
 /* Chart motion (doc 28, HAK-254): bars grow from their baseline, old paths fade out beneath new ones, `reveal` sweeps paths in once. */
@@ -424,6 +431,8 @@
 .hw[data-skeleton] .hw-redact-block { color: transparent !important; }
 .hw[data-skeleton] .hw-bar { position: relative; color: transparent !important; }
 .hw[data-skeleton] .hw-bar * { color: transparent !important; }
+/* Sample text too long for its place is still cut off, and the "…" takes the colour of the element that cuts it. */
+.hw[data-skeleton] :is(.hw-text, .hw-value):has(> .hw-bar) { color: transparent !important; }
 /* The bar sits on the text's middle at about its x-height and a bit: 0.62 em tall, corners a sixth of that. */
 .hw[data-skeleton] :is(.hw-bar, .hw-line-bar)::before {
   content: ""; position: absolute; inset-inline: 0; top: 50%; height: .62em; transform: translateY(-50%);
@@ -453,7 +462,7 @@
    another's place (pause for play) springs in. Under reduced motion only the swap fades; Low power and motion off stay still. */
 .hw .hw-control[data-plain="true"] > * { transition: transform var(--hw-dur-move) cubic-bezier(.34, 1.56, .64, 1), opacity var(--hw-dur-quick) ease-out; }
 .hw .hw-control[data-plain="true"]:active:not([aria-disabled="true"]) > * { transform: scale(.84); opacity: .72; transition-duration: 90ms; transition-timing-function: ease-out; }
-.hw .hw-control[data-plain="true"][data-appear] > * { animation: hw-glyph-in 360ms cubic-bezier(.34, 1.56, .64, 1) both; }
+.hw .hw-control[data-plain="true"][data-appear] > * { animation: hw-glyph-in var(--hw-dur-glyph) cubic-bezier(.34, 1.56, .64, 1) both; }
 @keyframes hw-glyph-in { from { transform: scale(.55); opacity: 0; } }
 .hw[data-motion="reduced"] .hw-control[data-plain="true"] > * { transition: none; }
 .hw[data-motion="reduced"] .hw-control[data-plain="true"][data-appear] > * { animation: hw-fade-in var(--hw-dur-quick) ease-out both; }

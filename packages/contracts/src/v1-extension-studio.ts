@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import {
-  extensionDigestSchema, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema,
-  extensionVersionSchema, hakuVersionSchema, v1ExtensionManifestSchema,
+  extensionDigestSchema, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema, extensionSummarySchema,
+  extensionPartsMax, extensionVersionSchema, hakuVersionSchema, v1ExtensionManifestSchema,
 } from './v1-extensions.ts'
 import { v2CapabilityDefinitionSchema } from './v2-capabilities.ts'
 import { v1StoredPackageSchema } from './v1-runtime.ts'
@@ -15,12 +15,27 @@ const releasePin = z.object({
   manifestDigest: extensionDigestSchema,
 })
 
+/** Where an extension comes from: Haku's catalog, the community catalog, or a repository the Owner added (HAK-763). */
+export const v1ExtensionOriginSchema = z.enum(['official', 'community', 'own'])
+export type V1ExtensionOrigin = z.infer<typeof v1ExtensionOriginSchema>
+const catalogStatus = z.enum(['unconfigured', 'ready', 'stale', 'unavailable'])
+
 export const v1ExtensionBrowseSchema = z.object({
-  curatedStatus: z.enum(['unconfigured', 'ready', 'stale', 'unavailable']),
+  officialStatus: catalogStatus,
+  community: z.object({
+    enabled: z.boolean(),
+    /** Off, not hidden yet, and with something in it: Discover offers to turn it on. */
+    offered: z.boolean(),
+    /** `null` while it is off. */
+    status: catalogStatus.nullable(),
+  }),
   items: z.array(z.object({
-    repository, curated: z.boolean(), title: extensionLabelSchema, version: version.nullable(),
-  })).max(132),
+    repository, origin: v1ExtensionOriginSchema, title: extensionLabelSchema, version: version.nullable(),
+    /** What the community catalog says, so a long list needs none of the releases. */
+    author: extensionLabelSchema.nullable(), description: extensionSummarySchema.nullable(),
+  })).max(632),
 })
+export const v1ExtensionCommunitySchema = z.object({ enabled: z.boolean() })
 
 /** A line of a release's notes as plain text. The publisher writes them, so they carry no markup, links or images. */
 export const v1ReleaseNoteSchema = z.object({ kind: z.enum(['heading', 'text', 'item']), text: z.string().min(1).max(401) })
@@ -74,9 +89,9 @@ const releaseContents = z.object({
     key: z.string().min(1).max(128), title: extensionLabelSchema, release: z.string().min(1).max(64),
     /** A widget format 1 package (HAK-330). */
     package: v1StoredPackageSchema,
-  })).max(8),
+  })).max(extensionPartsMax),
   /** The capabilities this release defines (ADR-031), so Studio draws its widgets' previews before it is installed. */
-  capabilities: z.array(v2CapabilityDefinitionSchema).max(8).default([]),
+  capabilities: z.array(v2CapabilityDefinitionSchema).max(extensionPartsMax).default([]),
 })
 
 /** The release Discover shows for a repository that isn't installed (HAK-594). It can't be installed from: it carries no pin. */
@@ -89,7 +104,7 @@ const runtimeWideningList = z.array(z.object({
 })).max(64)
 
 export const v1ExtensionPreviewSchema = releasePin.extend(releaseContents.shape).extend({
-  curated: z.boolean(),
+  origin: v1ExtensionOriginSchema,
   /** Whether the Owner has seen the one-time notice about extensions that run code. */
   codeNoticeSeen: z.boolean().default(false),
   /**
@@ -120,7 +135,7 @@ const testBuild = z.object({ file: z.string().min(1).max(120), uploadedAt: z.iso
 const installation = z.object({
   /** Null until a test build's extension is installed from GitHub. */
   githubId: githubId.nullable(),
-  id: z.uuid(), packageKey: extensionIdSchema, repository, curated: z.boolean(),
+  id: z.uuid(), packageKey: extensionIdSchema, repository, origin: v1ExtensionOriginSchema,
   activeVersion: version, previousVersion: version.nullable(),
   /** Set while a test build is active. `previousVersion` is then the published version it replaced. */
   testBuild: testBuild.nullable(),
@@ -145,6 +160,8 @@ export const v1ExtensionUpdateStateSchema = z.object({
   override: v1ExtensionUpdatePolicySchema.nullable(),
   /** This Haku can't draw some of the installed release's widgets (HAK-713). */
   outdated: z.boolean(),
+  /** Why the community catalog blocked the installed release: its code doesn't run (HAK-764). */
+  blocked: extensionSummarySchema.nullable(),
   checkedAt: z.iso.datetime().nullable(),
   problem: z.string().max(64).nullable(),
   skipped: z.array(version).max(20),

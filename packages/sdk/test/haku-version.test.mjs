@@ -57,6 +57,24 @@ test('the build names what needs a newer Haku than the line says', () => {
   for (const { since } of hakuFeatures) assert.ok(!hakuIsAtLeast(oldestHaku, since), `${since} is after ${oldestHaku}`)
 })
 
+test('what came after the oldest Haku is found in a release that uses it', () => {
+  const widget = settings => ({ inputs: { list: { capability: 'example.list.v1', ...settings } } })
+  const problems = (manifest, widgets = []) => hakuVersionProblems({ manifest: { ...base, compatibility: { serverMajor: 1, haku: oldestHaku }, ...manifest }, widgets, capabilities: [] })
+  assert.deepEqual(problems({ connection: { settings: [{ key: 'token', maxLength: 512 }] }, capabilities: Array(8).fill({}) }, [widget({})]), [])
+  assert.match(problems({}, [widget({ settings: ['sort'] })]).join(), /passes its settings to the module needs Haku 0\.3\.0/)
+  const drawn = root => problems({}, [{ ...widget({}), layouts: [{ footprint: '4x4', root }] }])
+  assert.deepEqual(drawn({ type: 'text', typography: { trim: 'cap' } }), [])
+  assert.match(drawn({ type: 'text', modifiers: [{ op: 'over', content: { type: 'scene', marks: [{ type: 'line', trim: [0, 1] }] } }] }).join(), /drawing over a node.*needs Haku 0\.3\.0[^]*stroke drawn in part/)
+  assert.deepEqual(drawn({ type: 'text', modifiers: [{ op: 'frame', width: 'fill' }] }), [])
+  assert.match(drawn({ type: 'image', modifiers: [{ op: 'frame', maxWidth: '50%' }] }).join(), /maxWidth needs Haku 0\.3\.0/)
+  assert.match(drawn({ type: 'fitList', linger: 2, row: { type: 'toggle', args: { item: 'a' } } }).join(), /switch with arguments[^]*linger or wrap/)
+  assert.match(drawn({ type: 'text', when: [{ field: { ref: 'a.due' }, days: 1 }] }).join(), /condition on the next few days needs Haku 0\.3\.0/)
+  assert.match(drawn({ type: 'text', text: { ref: '$clock.today' } }).join(), /clock\.today needs Haku 0\.3\.0/)
+  assert.match(problems({}, [widget({ capability: 'tasks.list.v1' })]).join(), /to-do list.*needs Haku 0\.3\.0/)
+  assert.match(problems({ capabilities: Array(9).fill({}) }).join(), /More than 8 widgets or capabilities needs Haku 0\.3\.0/)
+  assert.match(problems({ connection: { settings: [{ key: 'token', maxLength: 4096 }] } }).join(), /longer than 512 characters needs Haku 0\.3\.0/)
+})
+
 /** Every distinct object and list of values an extension's files can hold. */
 function shapes(schema, found = new Set()) {
   if (Array.isArray(schema)) for (const item of schema) shapes(item, found)

@@ -13,7 +13,7 @@ import assert from 'node:assert/strict'
 const out = 'examples/widgets/dist/evidence/'
 const video = process.argv.includes('--video')
 const manifests = JSON.parse(readFileSync('apps/server/src/v1/modules/widgets/builtins.json','utf8'))
-  .filter(manifest=>Object.keys(manifest.inputs).length)
+  .filter(manifest=>manifest.layouts && Object.keys(manifest.inputs).length)
 mkdirSync(out,{recursive:true})
 const result = await build({configFile:false,envFile:false,logLevel:'error',
   define:{'process.env.NODE_ENV':'"production"'},
@@ -43,6 +43,10 @@ try {
     assert.ok(shown.every(phase=>phase==='skeleton'),'skeleton after 300 ms: '+shown)
     const bars = await page.locator('.hw-bar, .hw-redact-block').count()
     console.log(theme,shown.length,'tiles',bars,'bars and blocks')
+    // The browser draws a cut-off text's "…" in the colour of the element that cuts it, not of the bar inside.
+    const dots = await page.evaluate(()=>Array.from(document.querySelectorAll('.hw-bar'),bar=>bar.parentElement)
+      .filter(el=>getComputedStyle(el).color!=='rgba(0, 0, 0, 0)').length)
+    assert.equal(dots,0,'texts whose ellipsis would show on their bar')
     await page.waitForTimeout(200)
     if (frames) await film(2 * 1600)
     await page.locator('main').screenshot({path:out+'skeleton-'+theme+'.png',scale:'css',animations:'disabled'})

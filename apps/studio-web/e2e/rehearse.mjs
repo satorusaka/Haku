@@ -4,7 +4,7 @@
 import { spawn } from 'node:child_process'
 import { createHash, X509Certificate, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
-import { request as httpRequest } from 'node:http'
+import { createServer as createHttpServer, request as httpRequest } from 'node:http'
 import { createServer } from 'node:https'
 import { connect } from 'node:net'
 import { networkInterfaces } from 'node:os'
@@ -31,6 +31,12 @@ import { createTemperatureFixture } from '../../../examples/sample-temperature/p
 const root = process.env.HAKU_REHEARSAL_DIR
 // A server nobody has set up yet, for guided setup (setup.e2e.ts) or to click through it yourself in serve mode.
 const empty = process.env.HAKU_REHEARSAL_EMPTY === '1'
+// Plain HTTP at a private address, the way Haku runs with no HAKU_ORIGIN (ADR-043).
+const http = process.env.HAKU_REHEARSAL_HTTP === '1'
+// The Home Assistant connector also permits cleartext only to private addresses.
+const fixtureAddress = Object.values(networkInterfaces()).flat().find(item =>
+  item?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(item.address))?.address
+if (http && !fixtureAddress) throw new Error('A rehearsal over plain HTTP needs a private IPv4 address.')
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' }
 const accounts = {
@@ -41,7 +47,7 @@ const accounts = {
 const database = new URL(process.env.HAKU_REHEARSAL_DATABASE)
 const admin = new pg.Client({ connectionString: database.href })
 const rolePassword = randomBytes(18).toString('hex')
-let pool, app, front, issuerServer, commands, integrations, smartRotate, rotateHomeAssistant, closeRotateHomeAssistant, closeHomeAssistant, closeMediaHomeAssistant, sensorHomeAssistant, closeSensorHomeAssistant, thermometer, github, displayEvents
+let pool, app, front, issuerServer, commands, integrations, smartRotate, rotateHomeAssistant, closeRotateHomeAssistant, closeHomeAssistant, closeMediaHomeAssistant, sensorHomeAssistant, closeSensorHomeAssistant, listsHomeAssistant, closeListsHomeAssistant, thermometer, github, displayEvents
 try {
   await admin.connect()
   await admin.query("CREATE ROLE v1_rehearsal_serve LOGIN PASSWORD '" + rolePassword + "'")
@@ -64,7 +70,7 @@ try {
   let outageUntil = 0
   const tunnels = new Set()
   const down = url => Date.now() < outageUntil && !url.pathname.startsWith('/studio') && !url.pathname.startsWith('/__rehearsal/')
-  front = createServer({ cert, key }, async (req, res) => {
+  front = (http ? createHttpServer : createServer)(http ? {} : { cert, key }, async (req, res) => {
     const url = new URL(req.url, 'https://rehearsal')
     if (url.pathname === '/__rehearsal/github' && req.method === 'PUT' && github) {
       // Lets the e2e suite take the fake GitHub offline to show the cached catalog.
@@ -101,6 +107,10 @@ try {
       sensorHomeAssistant.states[index] = next
       sensorHomeAssistant.stateChange(entity, next, prior)
       return res.writeHead(204).end()
+    }
+    if (url.pathname === '/__rehearsal/lists' && req.method === 'GET' && listsHomeAssistant) {
+      // What Home Assistant holds now, so a test sees which list a task was ticked in.
+      return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(listsHomeAssistant.todo))
     }
     if (/^\/__rehearsal\/(media|calendar)\//.test(url.pathname) && req.method === 'PUT' && rotateHomeAssistant) {
       // Lets a test or a person play music and start an event for the Rotate reactions.
@@ -143,8 +153,8 @@ try {
   // Serve mode uses a fixed port (HAKU_REHEARSAL_PORT, default 8443) so the address stays the same.
   const serve = process.env.HAKU_REHEARSAL_SERVE === '1'
   const port = serve ? Number(process.env.HAKU_REHEARSAL_PORT ?? 8443) : 0
-  await new Promise((resolve, reject) => { front.once('error', reject); front.listen(port, '127.0.0.1', resolve) })
-  const origin = 'https://127.0.0.1:' + front.address().port
+  await new Promise((resolve, reject) => { front.once('error', reject); front.listen(port, http ? fixtureAddress : '127.0.0.1', resolve) })
+  const origin = `${http ? `http://${fixtureAddress}` : 'https://127.0.0.1'}:${front.address().port}`
 
   let issuerCallback
   issuerServer = createServer({ cert, key }, (req, res) => issuerCallback(req, res))
@@ -191,9 +201,6 @@ try {
   ], { catalog: { repository: 'example-public/haku-catalog', entries: [
     { repository: 'example-public/haku-sample-temperature', title: 'Sample temperature readout', version: '1.0.0' },
   ] } })
-  // The Home Assistant connector permits cleartext only to private addresses.
-  const fixtureAddress = Object.values(networkInterfaces()).flat().find(item =>
-    item?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(item.address))?.address
   integrations = createIntegrationLifecycle(pool, randomBytes(32), {
     runtimeTesting: { ...fakeOpenMeteo, respond: async request => fakeCalendar(request) ?? fakeOpenMeteo.respond(request) },
   })
@@ -201,15 +208,15 @@ try {
   commands = createRuntimeCommands(pool, integrations)
   const code = opaqueToken()
   app = createV1App(() => true, false, {
-    pool, origin, cursorKey: randomBytes(32), serveDisplay: true, serveStudio: true, integrations, commands, displayEvents,
-    oidc: { issuer, clientId, clientSecret },
+    pool, origin: http ? null : origin, cursorKey: randomBytes(32), serveDisplay: true, serveStudio: true, integrations, commands, displayEvents,
+    ...http ? {} : { oidc: { issuer, clientId, clientSecret } },
     // Sample fleet health every five seconds, so the Overview's charts have data within a rehearsal.
     overviewSampleMs: 5000,
     // The sample temperature extension (examples/sample-temperature), served as if from GitHub and listed in a
     // curated catalog. 1.0.1 fails its digest check and 2.0.0 needs a newer Haku, for the release error states.
     serverVersion: '0.2.0',
     extensions: {
-      curatedRepository: 'example-public/haku-catalog', githubRead: github.read, githubRaw: githubRawFromContents(github.read),
+      officialRepository: 'example-public/haku-catalog', githubRead: github.read, githubRaw: githubRawFromContents(github.read),
       // "Connect GitHub" (HAK-375) against a fake device flow: the code is approved on the second check.
       githubClientId: 'haku-rehearsal', githubDevice: fakeGitHubDevice(),
     },
@@ -349,6 +356,30 @@ try {
     sensorHomeAssistant.registry = sensorHomeAssistant.states.map(({ entity_id }) =>
       ({ id: randomUUID().replaceAll('-', ''), entity_id, disabled_by: null }))
     sensorHomeAssistant.displayRegistry = { entities: [{ ei: 'sensor.temperature', dp: 1 }] }
+    // Three to-do lists whose tasks can be ticked, for to-do.e2e.ts.
+    listsHomeAssistant = await fakeHomeAssistant({ after: cleanup => { closeListsHomeAssistant = cleanup } }, fixtureAddress)
+    listsHomeAssistant.credential = randomBytes(24).toString('hex')
+    const day = days => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+    const task = (summary, due) => ({ uid: randomUUID(), summary, status: 'needs_action', ...due ? { due } : {} })
+    listsHomeAssistant.todo = {
+      'todo.home': [task('Book the ferry', day(-1)), task('Water the balcony plants', day(0)), task('Take out the recycling', day(0)), task('Renew the library books', day(1))],
+      'todo.work': [task('Send Priya the slides', day(0)), task('Call the dentist', day(0))],
+      'todo.groceries': ['6 bananas', 'Spinach', '4 limes', 'Sourdough', '2 oat milk', 'Greek yoghurt'].map(summary => task(summary)),
+    }
+    listsHomeAssistant.states = [['todo.home', 'Fixture home'], ['todo.work', 'Fixture work'], ['todo.groceries', 'Fixture groceries']].map(([entity_id, friendly_name]) =>
+      ({ entity_id, state: String(listsHomeAssistant.todo[entity_id].length), last_updated, attributes: { friendly_name, supported_features: 127 } }))
+    listsHomeAssistant.registry = listsHomeAssistant.states.map(({ entity_id }) => ({ id: randomUUID().replaceAll('-', ''), entity_id, disabled_by: null }))
+    // Tells everyone who follows the list, as Home Assistant does once a task changed.
+    listsHomeAssistant.serviceReply = call => {
+      const list = call.target?.entity_id
+      const { item, status } = call.service_data ?? {}
+      const items = listsHomeAssistant.todo[list]
+      if (call.service !== 'update_item' || !items?.some(({ uid }) => uid === item)) return { success: false, error: { code: 'not_found' } }
+      const completed = status === 'completed' ? { completed: new Date().toISOString() } : {}
+      queueMicrotask(() => listsHomeAssistant.tasksChange(list, listsHomeAssistant.todo[list].map(({ completed: before, ...prior }) =>
+        prior.uid === item ? { ...prior, status, ...completed } : { ...prior, ...before ? { completed: before } : {} })))
+      return { success: true, result: {} }
+    }
   }
   console.log('Rehearsal server ready at', origin)
 
@@ -364,6 +395,7 @@ ${empty ? `  Setup             ${setupLink(origin, code)}` : `  Studio          
   Speaker, calendar ${rotateHomeAssistant ? `Home Assistant at ${rotateHomeAssistant.origin}, token ${rotateHomeAssistant.credential}
                     Play: curl -k -X PUT ${origin}/__rehearsal/media/play` : 'needs a private IPv4 interface'}
   Paging speaker    ${mediaHomeAssistant ? `Home Assistant at ${mediaHomeAssistant.origin}, token ${mediaHomeAssistant.credential} (a playing speaker with a cover)` : 'needs a private IPv4 interface'}
+  To-do lists       ${listsHomeAssistant ? `Home Assistant at ${listsHomeAssistant.origin}, token ${listsHomeAssistant.credential}` : 'needs a private IPv4 interface'}
   Thermometer       ${thermometer ? `http://${fixtureAddress}:${thermometer.server.address().port}/temperature` : 'needs a private IPv4 interface'}
 
 To add a display, open ${origin}/display in a separate browser window (a private
@@ -397,6 +429,8 @@ window or another browser profile) and enter the code it shows in Studio.
           HAKU_E2E_MEDIA_HOME_ASSISTANT_TOKEN: mediaHomeAssistant?.credential ?? '',
           HAKU_E2E_SENSOR_HOME_ASSISTANT_ORIGIN: sensorHomeAssistant?.origin ?? '',
           HAKU_E2E_SENSOR_HOME_ASSISTANT_TOKEN: sensorHomeAssistant?.credential ?? '',
+          HAKU_E2E_LISTS_HOME_ASSISTANT_ORIGIN: listsHomeAssistant?.origin ?? '',
+          HAKU_E2E_LISTS_HOME_ASSISTANT_TOKEN: listsHomeAssistant?.credential ?? '',
           HAKU_E2E_ROTATE_HOME_ASSISTANT_ORIGIN: rotateHomeAssistant?.origin ?? '',
           HAKU_E2E_ROTATE_HOME_ASSISTANT_TOKEN: rotateHomeAssistant?.credential ?? '',
           HAKU_E2E_TEMPERATURE_ENDPOINT: thermometer ? `http://${fixtureAddress}:${thermometer.server.address().port}/temperature` : '',
@@ -414,6 +448,7 @@ window or another browser profile) and enter the code it shows in Studio.
   await closeHomeAssistant?.()
   await closeMediaHomeAssistant?.()
   await closeSensorHomeAssistant?.()
+  await closeListsHomeAssistant?.()
   thermometer?.server.closeAllConnections()
   thermometer?.server.close()
   await app?.close()

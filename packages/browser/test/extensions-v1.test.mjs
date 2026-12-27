@@ -10,7 +10,7 @@ const manifest = {
   compatibility: { serverMajor: 1 }, widgets: [{ path: 'storage.widget.json', sha256: 'c'.repeat(64) }],
 }
 const preview = {
-  ...pin, repository, curated: true, manifest,
+  ...pin, repository, origin: 'official', manifest,
   widgets: [{
     key: 'example.metrics.storage', title: 'Available storage', release: pin.version,
     package: {
@@ -21,11 +21,12 @@ const preview = {
   }],
 }
 const installed = {
-  id: randomUUID(), packageKey: manifest.id, repository, curated: true, githubId: pin.githubId,
+  id: randomUUID(), packageKey: manifest.id, repository, origin: 'official', githubId: pin.githubId,
   activeVersion: pin.version, previousVersion: null, testBuild: null,
 }
 const response = (value, status = 200, type = 'application/json') =>
   new Response(JSON.stringify(value), { status, headers: { 'content-type': type } })
+const community = { enabled: false, offered: false, status: null }
 
 test('the Extensions browser client discovers and installs only the inspected release', async t => {
   const reads = []
@@ -38,7 +39,7 @@ test('the Extensions browser client discovers and installs only the inspected re
     const { pathname, searchParams } = new URL(path, 'https://haku.test')
     if (options.method === 'GET') reads.push(pathname)
     if (pathname.endsWith('/catalog')) {
-      return response({ curatedStatus: 'ready', items: [{ repository, curated: true, version: pin.version, title: manifest.title }] })
+      return response({ officialStatus: 'ready', community, items: [{ repository, origin: 'official', version: pin.version, title: manifest.title, author: null, description: null }] })
     }
     if (pathname.endsWith('/catalog/release')) {
       assert.equal(searchParams.get('repository'), repository)
@@ -51,7 +52,7 @@ test('the Extensions browser client discovers and installs only the inspected re
       const { githubId: _, ...release } = pin
       return response({ extension: installed, release: { ...release, manifest }, affectedDisplayIds: [], heldDisplayIds: [], integrationIds: [] }, 201)
     }
-    const update = { policy: 'automatic', override: null, outdated: false, checkedAt: null, problem: null, skipped: [], candidate: null, watchUntil: null, lastEvent: null }
+    const update = { policy: 'automatic', override: null, outdated: false, blocked: null, checkedAt: null, problem: null, skipped: [], candidate: null, watchUntil: null, lastEvent: null }
     return response({ items: [{ ...installed, manifest, commit: pin.commit, manifestDigest: pin.manifestDigest, update }] })
   })
   const catalog = await extensionsV1.browse(signal)
@@ -67,9 +68,9 @@ test('the Extensions browser client discovers and installs only the inspected re
 
 test('the browser preserves the catalog outage state and refuses mismatched release metadata', async t => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => response({
-    curatedStatus: 'stale', items: [{ repository, curated: true, version: pin.version, title: manifest.title }],
+    officialStatus: 'stale', community, items: [{ repository, origin: 'official', version: pin.version, title: manifest.title, author: null, description: null }],
   }))
-  assert.equal((await extensionsV1.browse()).curatedStatus, 'stale')
+  assert.equal((await extensionsV1.browse()).officialStatus, 'stale')
   fetch.mock.mockImplementation(async () => response({ ...preview, manifest: { ...manifest, version: '1.0.0' } }))
   await assert.rejects(extensionsV1.preview(repository), { status: 426 })
   fetch.mock.mockImplementation(async () => response({
@@ -104,7 +105,7 @@ test('a test build is checked, then sent again as it was checked (HAK-600)', asy
   t.mock.method(globalThis, 'fetch', async (path, options) => {
     sent.push({ path, type: options.headers['Content-Type'], body: await options.body.text() })
     if (path.endsWith('/check')) {
-      const { githubId: _, commit: __, curated: ___, ...release } = preview
+      const { githubId: _, commit: __, origin: ___, ...release } = preview
       return response({ ...release, capabilities: [], codeNoticeSeen: true, icon: null, replaces: null, displayIds: [],
         runtimeWidening: [{ kind: 'host', text: 'Contact example.net' }] })
     }

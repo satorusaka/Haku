@@ -31,13 +31,24 @@ test("editor page actions preserve Home independently of order", async ({ page }
     const workspace = page.getByRole("region", { name: "Editor workspace" })
     const label = home.locator(".editor-page-label")
     const bezel = home.locator(".display-bezel")
+    // HAK-728: the editor opens on the whole Home page, centred between its controls and the canvas tools.
+    const expectHomeFitted = async () => {
+      const [bezelBox, canvasBox, controls, tools] = await Promise.all([bezel.boundingBox(), canvas.boundingBox(),
+        page.locator("[data-editor-chrome]").boundingBox(), page.getByRole("toolbar", { name: "Canvas tools" }).boundingBox()])
+      if (!bezelBox || !canvasBox || !controls || !tools) throw new Error("Expected Home on the canvas.")
+      expect(bezelBox.x + bezelBox.width / 2).toBeCloseTo(canvasBox.x + canvasBox.width / 2, 0)
+      expect(bezelBox.x).toBeGreaterThan(canvasBox.x)
+      expect(bezelBox.y).toBeGreaterThan(controls.y + controls.height)
+      expect(bezelBox.y + bezelBox.height).toBeLessThan(tools.y)
+    }
+    await expect(expectHomeFitted).toPass()
+    await zoom.click()
     await expect(zoom).toHaveText("100%")
     await expect.poll(async () => (await screen.boundingBox())?.width).toBeCloseTo(800, 1)
-    const bezelBounds = await home.locator(".display-bezel").boundingBox()
+    const bezelBounds = await bezel.boundingBox()
     const screenBounds = await screen.boundingBox()
     if (!bezelBounds || !screenBounds) throw new Error("Expected a screen inside a bezel.")
     expect(screenBounds.height).toBeCloseTo(480, 1)
-    expect(bezelBounds.x).toBeCloseTo(32, 1)
     expect(screenBounds.x - bezelBounds.x).toBeCloseTo(8 / 0.55, 1)
     const expectLabelAligned = async () => {
       const [labelBox, bezelBox, viewport] = await Promise.all([label.boundingBox(), bezel.boundingBox(), canvas.boundingBox()])
@@ -169,4 +180,19 @@ test("editor page actions preserve Home independently of order", async ({ page }
     await page.getByRole("button", { name: "Fit pages" }).click()
   }
   await page.screenshot({ path: info.outputPath("editor-pages.png"), scale: "css", animations: "disabled" })
+})
+
+test("the phone preview keeps to the screen's width and draws a Full Page", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone-390", "Wider screens have the canvas.")
+  // Narrow enough that the page tabs don't fit.
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.goto("__editor?fullpage=date")
+  const tabs = page.getByRole("tablist", { name: "Display pages" })
+  await tabs.getByRole("tab", { name: "Clock" }).tap()
+  const tile = page.getByRole("tabpanel", { name: "Clock" }).locator(".hw")
+  await expect(tile).toHaveAttribute("data-footprint", "page")
+  await expect(tile).not.toHaveAttribute("data-fallback")
+  const strip = tabs.locator("..")
+  expect(await strip.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
 })

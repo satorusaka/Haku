@@ -25,21 +25,32 @@ async function fixture(page: Page, path: string) {
   expect(response.status()).toBe(204)
 }
 
-test("Rotate reactions show the Music and Agenda pages while the fixture plays and an event starts", async ({ page, browser }, info) => {
-  await page.context().addCookies([{ name: "haku_session", value: session!, url: origin, secure: true, httpOnly: true }])
+/** Connects the fixture, once for the run, and waits for its player and calendar. */
+async function connectFixture(page: Page) {
+  const name = "Media and calendar fixture"
   const api = (path: string) => `${origin}/api/v1${path}`
-
-  // Connect the fixture and find its player and calendar.
-  const connected = await page.request.post(api("/integrations"), {
-    headers, data: { name: "Media and calendar fixture", ...await homeAssistant(page.request, origin), endpoint, credential: token },
-  })
-  expect(connected.status(), await connected.text()).toBe(201)
-  const integration = await connected.json()
+  const { items } = await (await page.request.get(api("/integrations"))).json() as { items: Array<{ id: string; name: string }> }
+  let integration = items.find(item => item.name === name)
+  if (!integration) {
+    const connected = await page.request.post(api("/integrations"), {
+      headers, data: { name, ...await homeAssistant(page.request, origin), endpoint, credential: token },
+    })
+    expect(connected.status(), await connected.text()).toBe(201)
+    integration = await connected.json() as { id: string; name: string }
+  }
   let resources: Array<{ id: string; label: string; availability: string }> = []
   await expect.poll(async () => {
     resources = (await (await page.request.get(api(`/integrations/${integration.id}/resources`))).json()).items
     return resources.filter(item => item.availability === "ready").map(item => item.label)
   }).toEqual(expect.arrayContaining(["Living room speaker", "Family"]))
+  return resources
+}
+
+test("Rotate reactions show the Music and Agenda pages while the fixture plays and an event starts", async ({ page, browser }, info) => {
+  await page.context().addCookies([{ name: "haku_session", value: session!, url: origin, secure: true, httpOnly: true }])
+  const api = (path: string) => `${origin}/api/v1${path}`
+
+  const resources = await connectFixture(page)
   const speaker = resources.find(item => item.label === "Living room speaker")!
   const family = resources.find(item => item.label === "Family")!
   const widgets = (await (await page.request.get(api("/widgets"))).json()).items as Array<{ id: string; key: string }>
@@ -128,5 +139,76 @@ test("Rotate reactions show the Music and Agenda pages while the fixture plays a
   } finally {
     await fixture(page, "media/stop").catch(() => {})
     await kiosk.close()
+  }
+})
+
+// Calibration lays out grids. A Full Page and a cover hold one widget, which fills the screen as it is (HAK-758).
+test("Full Pages and covers fill a screen of another size than the calibrated one", async ({ page, browser }, info) => {
+  await page.context().addCookies([{ name: "haku_session", value: session!, url: origin, secure: true, httpOnly: true }])
+  const api = (path: string) => `${origin}/api/v1${path}`
+  const speaker = (await connectFixture(page)).find(item => item.label === "Living room speaker")!
+  const widgets = (await (await page.request.get(api("/widgets?limit=100"))).json()).items as Array<{ id: string; key: string }>
+  const { items: spaces } = await (await page.request.get(api("/spaces"))).json() as { items: Array<{ id: string; name: string }> }
+  const created = await page.request.post(api(`/spaces/${spaces.find(item => item.name === "Home")!.id}/displays`), {
+    headers, data: { name: "Hallway", screen: { widthCssPx: 800, heightCssPx: 480 } },
+  })
+  expect(created.status()).toBe(201)
+  const { id } = await created.json()
+  const display = (path = "") => api(`/displays/${id}${path}`)
+  const { version, configuration } = await (await page.request.get(display("/draft"))).json() as { version: number; configuration: V1Configuration }
+  // Only players a Space's displays show are covered.
+  const playerId = crypto.randomUUID()
+  configuration.pages[0]!.widgets.push({ id: playerId, definitionId: widgets.find(item => item.key === "haku.media")!.id, bindings: { player: speaker.id }, settings: {} })
+  configuration.pages[0]!.layouts.landscape!.placements.push({ instanceId: playerId, col: 0, row: 0, cols: 4, rows: 4 })
+  const instanceId = crypto.randomUUID()
+  configuration.pages.push({
+    ...structuredClone(configuration.pages[0]!), id: "clock", name: "Clock", fullPage: { instanceId }, zoom: 125,
+    widgets: [{ id: instanceId, definitionId: widgets.find(item => item.key === "haku.words")!.id, bindings: {}, settings: {} }],
+    layouts: { landscape: { type: "grid", placements: [] } },
+  })
+  configuration.pageOrder.push("clock")
+  const saved = await page.request.put(display("/draft"), { headers, data: { expectedVersion: version, configuration } })
+  expect(saved.status(), await saved.text()).toBe(200)
+  const published = await page.request.post(display("/publications"), {
+    headers, data: { expectedVersion: (await saved.json()).version, expectedRevisionId: null },
+  })
+  expect(published.status(), await published.text()).toBe(201)
+
+  const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width: 1024, height: 600 } })
+  try {
+    const screen = await kiosk.newPage()
+    await addScreen(page, screen, id, origin)
+    const home = screen.getByRole("region", { name: "Home", exact: true })
+    const clock = screen.getByRole("region", { name: "Clock", exact: true })
+    const cover = screen.locator(".react-display-cover .hw")
+    await expect(home).toBeVisible()
+    await screen.keyboard.press("ArrowRight")
+    // Larger, smaller and turned: the page and its widget are the screen's size, at real size rather than scaled.
+    const sizes = [{ width: 1024, height: 600 }, { width: 720, height: 430 }, { width: 480, height: 800 }]
+    for (const size of sizes) {
+      await screen.setViewportSize(size)
+      const whole = { x: 0, y: 0, ...size }
+      await expect.poll(() => clock.boundingBox()).toEqual(whole)
+      await expect.poll(() => clock.locator(".hw").boundingBox()).toEqual(whole)
+      expect(await clock.locator(".hw").evaluate(node => (node as HTMLElement).offsetWidth)).toBe(size.width)
+      await capture(screen, info, `full-page-${size.width}x${size.height}`)
+    }
+    // Grid pages keep their calibrated size.
+    await screen.setViewportSize(sizes[0]!)
+    await screen.keyboard.press("Home")
+    await expect.poll(() => home.boundingBox()).toEqual({ x: 112, y: 60, width: 800, height: 480 })
+
+    await fixture(screen, "media/play")
+    await expect(cover.or(screen.locator(".cover-pill")).first()).toBeVisible({ timeout: 15_000 })
+    if (!await cover.isVisible()) await screen.locator(".cover-pill").click()
+    for (const size of sizes) {
+      await screen.setViewportSize(size)
+      await expect.poll(() => cover.boundingBox()).toEqual({ x: 0, y: 0, ...size })
+      await capture(screen, info, `cover-${size.width}x${size.height}`)
+    }
+  } finally {
+    await fixture(page, "media/stop").catch(() => {})
+    await kiosk.close()
+    await page.request.delete(display(), { headers })
   }
 })

@@ -22,6 +22,7 @@ var __module = (() => {
   __export(module_exports, {
     browse: () => browse,
     catalog: () => catalog,
+    identify: () => identify,
     refresh: () => refresh,
     resolve: () => resolve,
     search: () => search
@@ -165,6 +166,7 @@ var __module = (() => {
     const version = response.ok ? await response.json().catch(() => void 0) : void 0;
     if (typeof version?.major !== "number") throw new Error("There\u2019s no Immich server at this address.");
     if (version.major < 3) throw new Error(`Haku needs Immich 3 or later. This server has ${version.major}.${version.minor}.${version.patch}.`);
+    return `${version.major}.${version.minor}.${version.patch}`;
   }
   var image = (ctx, path) => ({ url: `${new URL(server(ctx)).origin}/api${path}`, headers: { "x-api-key": ctx.secret("apiKey") } });
   var picture = (ctx, id, size) => image(ctx, `/assets/${id}/thumbnail?size=${size}`);
@@ -330,7 +332,8 @@ var __module = (() => {
       next: start + chosenAtOnce < picks.length ? String(start + chosenAtOnce) : null
     };
   }
-  var { catalog, refresh, browse, search, resolve } = defineRuntimeModule({
+  var { identify, catalog, refresh, browse, search, resolve } = defineRuntimeModule({
+    identify: async (ctx) => `Immich ${await checkServer(ctx)}`,
     // Checks the address and the key while the Owner is adding them. Photos need every permission here; the library's counts
     // need more, and its widgets say so, so a key made for photos keeps working.
     async catalog(ctx) {

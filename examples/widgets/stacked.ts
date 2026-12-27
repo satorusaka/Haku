@@ -38,12 +38,12 @@ const time = (size: [number, number], h: [number, number, Anchor], m: [number, n
 /** The numerals fill the room beside the week. */
 const numerals = (digits: WidgetNode) => stack({ axis: 'vertical', align: 'stretch', justify: 'center', fill: true }, digits)
 /** The week down the side, smaller on a low page with complications under it, AM/PM over it on 12-hour households (an overlay on the numerals would stop them filling). */
-const pageWeek = (k: number, size: number, gap: number) => modify(stack({ axis: 'vertical', align: 'stretch' }, modify(stack({ axis: 'vertical', justify: 'center', gap: Math.round(14 * k) },
-  when(text(clock.dayPeriod, 'caption', { family: 'mono', weight: 600, size: Math.round(size * k), transform: 'uppercase', tracking: 'wide' }), { field: clock.h12, equals: true }),
-  weekColumn(Math.round(300 * k), Math.round(size * k), 3, Math.round(gap * k))), scaleToFill({ min: 0.7, max: 1, align: 'end' }))),
-  frame({ width: Math.ceil((size * MONO_ADVANCE * 5 + gap) * k) + 2, height: 'fill' }))
+const pageWeek = (size: number, gap: number) => modify(stack({ axis: 'vertical', align: 'stretch' }, modify(stack({ axis: 'vertical', justify: 'center', gap: 14 },
+  when(text(clock.dayPeriod, 'caption', { family: 'mono', weight: 600, size, transform: 'uppercase', tracking: 'wide' }), { field: clock.h12, equals: true }),
+  weekColumn(300, size, 3, gap)), scaleToFill({ min: 0.7, max: 1, align: 'end' }))),
+  frame({ width: Math.ceil(size * MONO_ADVANCE * 5 + gap) + 2, height: 'fill' }))
 /** The clock, and the complications along the page's foot. */
-const over = (k: number, clock: WidgetNode, dials: WidgetNode) => stack({ axis: 'vertical', align: 'stretch', gap: Math.round(20 * k), fill: true }, clock, dials)
+const over = (clock: WidgetNode, dials: WidgetNode) => stack({ axis: 'vertical', align: 'stretch', gap: 20, fill: true }, clock, dials)
 export default widget('haku.stacked', '1.0.0', 'Stacked clock', [], {
   // A 1x1 tile is only about 53 units inside the regular inset at 75% zoom, so it takes the tight one.
   '1x1': { padding: 'tight', root: face(stack({ axis: 'vertical', gap: 5 }, hours(32), minutes(32)), weekColumn(50, 6.5, 2, 2)) },
@@ -56,8 +56,8 @@ export default widget('haku.stacked', '1.0.0', 'Stacked clock', [], {
   '4x4..6x6': { padding: 28, root: face(stack({ axis: 'vertical', justify: 'center', gap: 17 },
     hours(161), modify(minutes(161), dayPeriod(27, 8.1))), weekColumn(256, 19, 3, 6), 12) },
   '4x2..6x3': face(line(168, 8, light), weekColumn(126, 11, 3, 5)),
-  ...pageLayouts(k => ({ padding: pageInset(k, 32, 48), root: over(k, stack({ axis: 'horizontal', align: 'stretch', gap: Math.round(48 * k), fill: true },
-    numerals(time([W, H], [W / 2 - G, H / 2, 'end'], [W / 2 + G, H / 2, 'start'])), pageWeek(k, 22, 10)), complicationDials(4, k, { justify: 'between', gap: 24 })) }),
-  k => ({ padding: pageInset(k, 48, 36), root: over(k, stack({ axis: 'horizontal', align: 'stretch', gap: Math.round(28 * k), fill: true },
-    numerals(time([100, 172], [50, 42, 'middle'], [50, 130, 'middle'])), pageWeek(k, 20, 8)), complicationDials(4, k, { justify: 'between', gap: 16, size: 24 })) })),
+  ...pageLayouts({ padding: pageInset(32, 48), root: over(stack({ axis: 'horizontal', align: 'stretch', gap: 48, fill: true },
+    numerals(time([W, H], [W / 2 - G, H / 2, 'end'], [W / 2 + G, H / 2, 'start'])), pageWeek(22, 10)), complicationDials(4, { justify: 'between', gap: 24 })) },
+  { padding: pageInset(48, 36), root: over(stack({ axis: 'horizontal', align: 'stretch', gap: 28, fill: true },
+    numerals(time([100, 172], [50, 42, 'middle'], [50, 130, 'middle'])), pageWeek(20, 8)), complicationDials(4, { justify: 'between', gap: 16, size: 24 })) }),
 }, { label: textSetting('Name', 'Stacked clock'), hourCycle: hourCycleSetting(), background: backgroundSetting() }, palette, undefined, places(4))

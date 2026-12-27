@@ -46,7 +46,7 @@ async function mockStudio(page: Page, signedIn = false) {
       body: JSON.stringify({ type: "about:blank", title: "Request failed", status, code }),
     })
 
-    if (path === "/auth/state") return ok({ bootstrapRequired: false, setupOpen: false, account: state.signedIn ? owner : null, oidcAvailable: state.oidcAvailable })
+    if (path === "/auth/state") return ok({ bootstrapRequired: false, setupOpen: false, encrypted: true, account: state.signedIn ? owner : null, oidcAvailable: state.oidcAvailable })
     if (path === "/auth/session" && route.request().method() === "POST") {
       state.signedIn = true
       return ok(owner)
@@ -208,6 +208,31 @@ for (const [shape, width, height] of [["landscape", 1920, 1200], ["portrait", 12
     await expect(page.getByRole("region", { name: "Preview" })).toContainText("not on the screen")
   })
 }
+
+test("a display's small page previews have no blur, and only the pages near the screen are drawn", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 })
+  // Reduced motion turns the blur off everywhere.
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  const state = await mockStudio(page, true)
+  await page.route(`**/displays/${display.id}/settings`, route => route.fulfill({ json: { version: 1, viewport: null,
+    settings: { ...defaultDisplaySettings, surface: "glass" }, schedule: { source: "custom", timeZone: "Asia/Singapore", days: [] } } }))
+  const pages = Array.from({ length: 32 }, (_, index) => {
+    const instanceId = `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`
+    return { id: `page-${index + 1}`, name: `Page ${index + 1}`, background: null,
+      widgets: [{ id: instanceId, definitionId: "00000000-0000-4000-8000-0000000000ff", settings: {}, bindings: {} }],
+      layouts: { landscape: { type: "grid" as const, placements: [{ instanceId, col: 0, row: 0, cols: 2, rows: 2 }] } } }
+  })
+  state.revision = { ...configuration, pages, pageOrder: pages.map(item => item.id) }
+  await page.goto(`displays/${display.id}`)
+  const strip = page.getByRole("list", { name: "Pages" })
+  const drawn = (name: string) => strip.getByRole("button", { name, exact: true }).locator(".hw")
+  await expect(drawn("Page 2")).toHaveCSS("backdrop-filter", "none")
+  await expect(page.locator(".hw").first()).toHaveCSS("backdrop-filter", /blur/)
+  await expect(drawn("Page 32")).toHaveCount(0)
+  await strip.getByRole("button", { name: "Page 32", exact: true }).scrollIntoViewIfNeeded()
+  await expect(drawn("Page 32")).toBeVisible()
+  await expect(drawn("Page 2")).toHaveCount(0)
+})
 
 test("a failed fleet read can retry, and an expired session clears the live view", async ({ page }) => {
   const server = await mockStudio(page, true)

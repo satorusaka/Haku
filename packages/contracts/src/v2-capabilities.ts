@@ -707,6 +707,38 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
     },
     actions: {},
   },
+  {
+    // The tasks of one to-do list, in the list's own order (HAK-736). due is a date, or an ISO 8601 time with the offset
+    // where the household is, so dates and times sort together; timed says which. Finished tasks may be left out: doneAt says
+    // when one was finished, where the service keeps it. open counts every unfinished task, also those that didn't fit.
+    // setDone carries the state the display wants, so a second tap undoes the first.
+    name: 'tasks.list.v1',
+    report: {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array', maxItems: 80,
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string', maxLength: 48 },
+              title: { type: 'string', maxLength: 120 },
+              done: { type: 'boolean' },
+              due: { type: 'string', maxLength: 32, nullable: true },
+              timed: { type: 'boolean' },
+              doneAt: { type: 'string', maxLength: 32, nullable: true },
+            },
+            required: ['id', 'title', 'done'],
+          },
+        },
+        open: { type: 'integer', minimum: 0, maximum: 10_000 },
+      },
+      required: ['items', 'open'],
+    },
+    actions: {
+      setDone: { args: { type: 'object', properties: { item: { type: 'string', maxLength: 48 }, done: { type: 'boolean' } }, required: ['item', 'done'] } },
+    },
+  },
   ...hakuCapabilityDefinitions,
 ]
 

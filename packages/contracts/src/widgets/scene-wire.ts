@@ -37,8 +37,8 @@ const circle = {type:z.literal('circle'),center:point,radius:numberValue}
 const path = {type:z.literal('path'),commands:z.array(command).min(2).max(sceneDevelopmentEnvelope.pathCommands),
   fillRule:z.enum(['nonzero','evenodd']).optional()}
 const clip: z.ZodType<WidgetSceneClip> = z.discriminatedUnion('type',[z.strictObject(rect),z.strictObject(circle),z.strictObject(path)])
-const stroke = {stroke:numberValue,paint:name,cap:z.enum(['round','butt','square']).optional(),dash:z.array(numberValue).min(1).max(8).optional()}
-const transition = z.enum(['move','none']).optional()
+const stroke = {stroke:numberValue,paint:name,cap:z.enum(['round','butt','square']).optional(),dash:z.array(numberValue).min(1).max(8).optional(),trim:z.tuple([numberValue,numberValue]).optional()}
+const transition = z.enum(['move','draw','none']).optional()
 const mark: z.ZodType<WidgetSceneMark> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({type:z.literal('text'),transition,at:point,text:z.union([z.string().min(1).max(32),numberValue]),size:numberValue,paint:name,
     family:fontFamilySchema.optional(),weight:fontWeightSchema.optional(),width:fontWidthSchema.optional(),roundness:roundnessSchema.optional(),numerals:numeralsSchema.optional(),italic:z.boolean().optional(),caseForms:z.boolean().optional(),
@@ -47,7 +47,7 @@ const mark: z.ZodType<WidgetSceneMark> = z.lazy(() => z.discriminatedUnion('type
   z.strictObject({...stroke,transition,type:z.literal('arc'),center:point,radius:numberValue,start:numberValue,sweep:numberValue}),
   z.strictObject({...rect,transition,fill:name}),
   z.strictObject({...circle,transition,fill:name}),
-  z.strictObject({...path,transition,fill:name.optional(),stroke:numberValue.optional(),paint:name.optional(),cap:stroke.cap,dash:stroke.dash,join:z.enum(['round','bevel']).optional()}),
+  z.strictObject({...path,transition,fill:name.optional(),stroke:numberValue.optional(),paint:name.optional(),cap:stroke.cap,dash:stroke.dash,trim:stroke.trim,join:z.enum(['round','bevel']).optional()}),
   z.strictObject({type:z.literal('group'),transition,children:z.array(mark).min(1),transforms:z.array(transform).min(1).max(sceneDevelopmentEnvelope.transforms).optional(),
     rotate:z.tuple([numberValue,numberValue,numberValue]).optional(),clip:name.optional(),opacity:numberValue.optional(),
     sweep:z.enum(['hour','minute','second']).optional(),shadow:z.literal('soft').optional(),blur:z.number().gt(0).max(sceneBlurLimit).optional()}),

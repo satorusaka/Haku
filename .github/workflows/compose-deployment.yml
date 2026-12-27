@@ -46,3 +46,5 @@ jobs:
       - run: bash deploy/check-compose.sh
       - if: matrix.architecture == 'amd64'
         run: bash deploy/check-v1-clients.sh
+      - if: matrix.architecture == 'amd64'
+        run: npm run rehearse:http --workspace @haku/studio-web -- --trace off

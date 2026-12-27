@@ -38,7 +38,7 @@ export const widgetPages = {
     title: 'Layout reference', description: 'Stacks, text, lists, controls and the drawer.',
     sections: [
       section('Layout', 'stack row column baseline grid cell fixed intrinsic flex rule'),
-      section('Modifiers', 'modify padding frame background clip bleed overlay tone scaleToFill opensCover'),
+      section('Modifiers', 'modify padding frame background clip bleed overlay over tone scaleToFill opensCover'),
       section('When space is short', 'alternatives optional preferred layoutPriority fixedSize'),
       section('Text and values', 'text label caption value joined marquee level paint snap unredacted'),
       section('Icons and pictures', 'icon weatherCondition disc image strip'),
@@ -56,8 +56,8 @@ export const widgetPages = {
   'reference/drawing.md': {
     title: 'Drawing reference', description: 'Scenes, their marks, and arithmetic on data.',
     sections: [
-      section('Scenes', 'scene sceneSize'), section('Marks', 'line rect circle arc path sceneText hand'),
-      section('Groups', 'group rotate repeat index glide transform rotation scale'),
+      section('Scenes', 'scene sceneSize sceneLine'), section('Marks', 'line rect circle arc path sceneText hand'),
+      section('Groups', 'group rotate repeat index glide pen transform rotation scale'),
       section('Numbers', 'add sub mul div min max clamp mapClamp sinDeg cosDeg coalesce select compare'),
     ],
   },
@@ -90,6 +90,7 @@ export const capabilityPage = {
     { title: 'Lights, fans and blinds', names: ['light.control.v1', 'light.power.v1', 'light.warmth.v1', 'fan.control.v1', 'cover.position.v1'] },
     { title: 'Climate and media', names: ['climate.control.v1', 'media.playback.v1'] },
     { title: 'Weather and calendars', names: ['weather.forecast.v1', 'calendar.events.v1', 'calendar.range.v1'] },
+    { title: 'To-do lists', names: ['tasks.list.v1'] },
     { title: 'History', names: ['history.sample.v1', 'history.envelope.v1', 'history.delta.v1', 'history.state.v1'] },
     { title: 'Haku itself', names: ['haku.status.v1', 'haku.integrations.v1', 'haku.displays.v1', 'haku.updates.v1'] },
   ],
@@ -111,6 +112,7 @@ export const capabilityPage = {
     'weather.forecast.v1': 'The weather now, with the coming hours and days.',
     'calendar.events.v1': 'What is next in a calendar.',
     'calendar.range.v1': 'Events between two dates. A widget reads it with [`calendarInput`](../widgets/time-and-weather.md#calendars), and a module answers it from [`calendar`](../modules/history-and-calendars.md).',
+    'tasks.list.v1': 'The tasks of a to-do list, in its order. `due` is a date, or a time with the household’s offset when `timed` is true. `open` counts every unfinished task, also those that don’t fit.',
     'history.sample.v1': 'Readings at a moment. A widget reads history with [`historyInput`](../widgets/charts.md), and a module answers it from [`history`](../modules/history-and-calendars.md).',
     'history.envelope.v1': 'The lowest and highest in each period.',
     'history.delta.v1': 'How much was added in each period, such as energy used.',
@@ -124,10 +126,10 @@ export const optionDocs = {
   // haku.config.ts
   'config.id': 'Its name, such as `demo.air`. It never changes', 'config.title': 'Its name in Studio', 'config.description': 'One line on what it brings, up to 160 characters', 'config.version': 'This release, such as `1.2.0`', 'config.repository': 'Where it lives on GitHub, such as `example/haku-air`, in lower case',
   'config.haku': 'The oldest Haku it works on. `haku build` says when it needs a newer one', 'config.icon': 'A Material Symbol', 'config.iconFile': 'Its own icon: a 512×512 PNG, up to 256 KB, in place of `icon`', 'config.credit': 'A service that asks for a credit, linked in Studio',
-  'config.widgets': 'Up to 8, from `widget`', 'config.capabilities': 'Up to 8, from `defineCapability`', 'config.settings': 'What the Owner enters, up to 24', 'config.apiKey': 'The secret setting that holds an API key, and the page that creates one: a `url`, or a `path` on the address in another setting', 'config.runtime': 'The module, and what it may reach. The Owner approves it',
+  'config.widgets': 'Up to 24, from `widget`', 'config.capabilities': 'Up to 24, from `defineCapability`', 'config.settings': 'What the Owner enters, up to 24', 'config.apiKey': 'The secret setting that holds an API key, and the page that creates one: a `url`, or a `path` on the address in another setting', 'config.runtime': 'The module, and what it may reach. The Owner approves it',
 
   'config.settings.key': 'The name the module reads it by', 'config.settings.label': 'Its name in the form', 'config.settings.type': 'What it holds. `text` unless you say', 'config.settings.icon': 'A Material Symbol', 'config.settings.help': 'One line under the field', 'config.settings.section': 'Fields with the same section share a card', 'config.settings.visibleWhen': 'Shows the field only for a value of another',
-  'config.settings.secret': 'Text only. Stored encrypted, and never shown again', 'config.settings.required': 'True unless you say', 'config.settings.default': 'What it starts with, for a choice, number, toggle or location', 'config.settings.maxLength': 'For text: up to 512. 256 unless you say',
+  'config.settings.secret': 'Text only. Stored encrypted, and never shown again', 'config.settings.required': 'True unless you say', 'config.settings.default': 'What it starts with, for a choice, number, toggle or location', 'config.settings.maxLength': 'For text: up to 4,096. 256 unless you say',
   'config.settings.options': 'For a choice: 2 to 32', 'config.settings.min': 'For a number', 'config.settings.max': 'For a number', 'config.settings.step': 'For a number', 'config.settings.unit': 'For a number, such as `min`', 'config.settings.placeholder': 'For an address or `choices`: an example, or what to search for',
   'config.settings.maxItems': 'Needed for `choices`, up to 50, and `addresses`, up to 20', 'config.settings.allowNone': 'For a location: whether None is a choice. True unless you say', 'config.settings.addresses': 'For `addresses`: what a link is and where to find it',
   'config.settings.visibleWhen.key': 'The other setting', 'config.settings.visibleWhen.equals': 'The value it must have',
@@ -149,6 +151,7 @@ export const optionDocs = {
   'TestModule.logs': 'What the module logged', 'TestModule.stop': 'Ends the sandbox',
   // Inputs and settings
   'input.optional': 'The widget also works without it',
+  'input.settings': 'The settings your module needs, by name. It answers for them in [`report`](../modules/capabilities.md#a-report-for-one-widget)',
   multiple: 'The Owner may pick several, at most `max`',
   footprints: 'Another request at some sizes, such as `4x4`',
   required: 'The Owner must pick one',
@@ -160,7 +163,7 @@ export const optionDocs = {
   // Values
   'event.kind': 'Which event, such as `calendar.starting`', 'event.title': 'Its title', 'event.at': 'When it started', 'event.source': 'The name of what it came from',
 
-  'clock.secondAngle': "For the angle of a group with `sweep: 'second'`", 'clock.now': 'Now, to compare a time with in a condition', 'clock.shortTime': 'The time, such as 10:42 or 3:42 pm', 'clock.hours': 'The hour, such as 09 on a 24-hour clock or 9 on a 12-hour one', 'clock.minutes': 'The minutes, 00 to 59', 'clock.minute': 'The minutes as a number', 'clock.minuteOfDay': 'Minutes since midnight', 'clock.hourAngle': 'The angle of the hour hand, 0 at 12', 'clock.minuteAngle': 'The angle of the minute hand',
+  'clock.secondAngle': "For the angle of a group with `sweep: 'second'`", 'clock.now': 'Now, to compare a time with in a condition', 'clock.today': 'Today, to compare a day with in a condition', 'clock.shortTime': 'The time, such as 10:42 or 3:42 pm', 'clock.hours': 'The hour, such as 09 on a 24-hour clock or 9 on a 12-hour one', 'clock.minutes': 'The minutes, 00 to 59', 'clock.minute': 'The minutes as a number', 'clock.minuteOfDay': 'Minutes since midnight', 'clock.hourAngle': 'The angle of the hour hand, 0 at 12', 'clock.minuteAngle': 'The angle of the minute hand',
   'clock.words': '"Just after twenty to eleven". In English only, else the time', 'clock.wordsSentence': '"It’s just after twenty to eleven". In English only, else the time', 'clock.hour': 'The hour as a number, 0 to 23', 'clock.pm': 'True from noon', 'clock.dayPeriod': 'Such as am or pm. Show it with `h12`', 'clock.h12': 'True on a 12-hour clock',
   'clock.weekdayIndex': "Where today is in the household's week, from 0", 'clock.dayPadded': 'The day of the month, 01 to 31', 'clock.day': 'The day of the month', 'clock.dateWords': '"Tuesday, the fifteenth of December"', 'clock.dateWordsDay': '"Tuesday, the fifteenth"', 'clock.dateWordsMonth': '"of December". Empty in other languages', 'clock.week': 'The seven days of this week, for a `fitList`. Each has the fields of `clockWeekDay`',
   'clock.weekday': 'Tue', 'clock.weekdayLong': 'Tuesday', 'clock.month': 'The month, 1 to 12', 'clock.monthShort': 'Dec', 'clock.monthLong': 'December', 'clock.year': 'The year', 'clock.daysInMonth': 'How many days this month has', 'clock.weekNumber': 'The ISO week', 'clock.weeksInYear': 'How many ISO weeks this year has', 'clock.dayOfYear': 'The day of the year, from 1', 'clock.daysInYear': '365 or 366',
@@ -215,7 +218,7 @@ export const optionDocs = {
   // Controls and drawer rows
   arg: 'The argument of the action that takes the new value', label: 'Its name, for a screen reader', style: 'Draws it your way. `state` has the value and whether it is busy',
   policy: 'When to send, and whether to show the new value at once or wait for the device', plain: "Leaves out Haku's own look", emphasis: 'The colour of a plain one', outset: 'A small glyph that is still easy to tap',
-  'button.label': 'Its name, drawn when it has a `shape`', 'button.arg': 'With `sendValue`: the argument to send', 'button.args': "The action's arguments", 'button.sendValue': 'The value to send as `arg`',
+  'button.label': 'Its name, drawn when it has a `shape`', 'button.arg': 'With `sendValue`: the argument to send', 'button.args': "The action's arguments", 'toggle.args': 'Other arguments, such as the row it is on', 'button.sendValue': 'The value to send as `arg`',
   'button.shape': '`round` is a circle, `pill` fits its label, `wide` shares the row', 'button.look': '`accent` in the key colour, `regular` grey, `quiet` without a background, `danger` red', 'button.size': 'For rows of a list', 'button.color': "An `accent` button's colour",
   'button.icon': 'Its icon, or an icon setting', 'button.filled': 'Fills the icon', 'button.show': 'Its icon, its label or both. A round one shows its icon, the others both',
   'button.confirm': 'Needs a second tap within 4 seconds. A string says what it asks', 'button.busy': 'Shows it is working, and takes no taps, while these hold', 'button.disabled': 'Dimmed, and takes no taps, while these hold',
@@ -245,8 +248,10 @@ export const optionDocs = {
   // Drawing
   'scene.equivalent': 'What it says in words, or its value', 'scene.fallback': 'Said when there is no value', 'scene.unit': 'Said after the value', 'scene.cadence': 'Draws again every minute', 'scene.paints': 'Gradients, by a name of your own', 'scene.clips': 'Shapes to clip to, by a name of your own',
   'scene.align': 'Where it sits when its box has another shape',
+  'over.inset': 'How far in from the edges. Negative reaches past them', 'over.each': 'Over each line of the text', 'over.behind': 'Behind the node',
+  'sceneLine.index': 'Which line, from 0', 'sceneLine.count': 'How many lines there are',
   'sceneSize.width': 'How wide it is', 'sceneSize.height': 'How tall it is',
-  join: 'How corners meet', fill: 'Fills it with a paint', cap: 'How a line ends', stroke: 'How thick its line is', dash: 'The lengths of dashes and gaps, in turn', 'path.fillRule': '`evenodd` leaves holes where the path crosses itself', 'path.transition': '`move` glides to new values', 'group.transition': '`move` glides to new values',
+  join: 'How corners meet', fill: 'Fills it with a paint', cap: 'How a line ends', stroke: 'How thick its line is', dash: 'The lengths of dashes and gaps, in turn', 'path.fillRule': '`evenodd` leaves holes where the path crosses itself', 'path.transition': '`move` glides to new values, and `draw` is slower, for a `trim`', 'group.transition': '`move` glides to new values, and `draw` is slower',
   family: 'Its typeface', weight: 'A name, or a number from 1 to 1,000', width: 'A name, or a percentage from 25 to 151', roundness: 'A name, or a number from 0 to 100', numerals: '`tabular` digits are equally wide', italic: 'Slanted', caseForms: 'Centres a colon or a dash on the digits',
   'sceneText.anchor': 'Which part of the text is at the point', 'sceneText.digits': 'How many decimals', 'sceneText.suffix': 'Drawn after a number, such as °', 'sceneText.grouping': '`false` writes 2026, not 2,026', 'sceneText.case': 'Draws capitals', 'sceneText.maxWidth': 'Draws longer text smaller',
   'hand.sweep': 'Turns smoothly, as this hand', 'group.sweep': 'Turns smoothly, as this hand. `rotate` must use the same angle of `clock`',

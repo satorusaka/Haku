@@ -15,8 +15,8 @@ import type { RunnerHandler, RunnerLimits, RunnerReply, RunnerRequest } from './
 import type { RuntimeDeclaration } from './registry.ts'
 import { createEventGate } from './events.ts'
 import type { EventSink } from './events.ts'
+import { processFolder } from './process-folder.ts'
 
-const here = dirname(fileURLToPath(import.meta.url))
 // The runner may read only its own code and the engine's packages.
 const packageRoot = (name: string) => {
   const entry = fileURLToPath(import.meta.resolve(name))
@@ -25,15 +25,16 @@ const packageRoot = (name: string) => {
 }
 // The engine's own dependency, found from the engine, wherever a package manager puts it.
 const engineTypes = dirname(dirname(createRequire(import.meta.resolve('quickjs-emscripten-core')).resolve('@jitl/quickjs-ffi-types')))
-const readable = [here, packageRoot('quickjs-emscripten-core'), packageRoot('@jitl/quickjs-wasmfile-release-sync'), engineTypes]
-// Source here, compiled in the `haku-sdk` package.
-const runnerPath = `${here}/runner.${import.meta.url.endsWith('.ts') ? 'ts' : 'js'}`
+/** Where the processes start from: compiled in the image and in the `haku-sdk` package, the source otherwise. */
+const runners = processFolder()
+const readable = [runners.folder, packageRoot('quickjs-emscripten-core'), packageRoot('@jitl/quickjs-wasmfile-release-sync'), engineTypes]
+const runnerPath = `${runners.folder}/runner.${runners.extension}`
 const startDeadlineMs = 10_000
 /** How often Haku renews a sign-in nothing used. Home Assistant, for one, forgets one unused for 90 days. */
 const keepSignedInMs = 6 * 3600_000
 /** Handlers that shape hundreds of items get more CPU time than the rest. */
 const cpuBudget: Partial<Record<RunnerHandler, 'catalogCpuMs' | 'resolveCpuMs'>> = {
-  catalog: 'catalogCpuMs', follow: 'catalogCpuMs', history: 'catalogCpuMs', calendar: 'catalogCpuMs', browse: 'catalogCpuMs', search: 'catalogCpuMs', check: 'catalogCpuMs', resolve: 'resolveCpuMs',
+  catalog: 'catalogCpuMs', follow: 'catalogCpuMs', history: 'catalogCpuMs', calendar: 'catalogCpuMs', report: 'catalogCpuMs', browse: 'catalogCpuMs', search: 'catalogCpuMs', check: 'catalogCpuMs', resolve: 'resolveCpuMs',
 }
 
 /** What a module says about its resources, not yet checked. */
@@ -54,7 +55,7 @@ export async function startRunner(options: {
   /** The household's time zone, for the dates of calendar files. The household's place needs a permission; this doesn't. */
   timeZone?: string
   trustedCertificates?: Record<string, string>
-  reservedHosts?: ReadonlySet<string>
+  reservedHosts?: Pick<ReadonlySet<string>, 'has'>
   /** The module's stored entries, kept by the caller so they survive a restart of its runner. */
   store?: RunnerStore
   /** Saves an entry, or deletes it when the value is null, before the module hears it succeeded. */

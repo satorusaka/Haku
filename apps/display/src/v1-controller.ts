@@ -1,4 +1,4 @@
-import { errorMessage, RequestError } from '@haku/browser'
+import { errorMessage, RequestError, newId } from '@haku/browser'
 import { displayV1 } from '@haku/browser/v1'
 import { checkWidgetFormat, isFormatMismatch, readSnapshot } from '@haku/browser/widget-runtime'
 import { v1DisplaySettingsSubprotocol, v1DisplayStreamSchema, v1DisplaySubprotocol } from '@haku/contracts'
@@ -34,6 +34,8 @@ type Mode = 'starting' | 'pairing' | 'waiting' | 'live' | 'offline' | 'update' |
 type Session = Awaited<ReturnType<typeof displayV1.session>>
 type Settled = Exclude<V1Command['status'], 'accepted' | 'dispatching'>
 type Pending = { deadline: number; settle: (status: Settled) => void }
+/** How long a display waits before it asks again for pages it couldn't read. Each try loads the whole snapshot. */
+const incompatibleRetryMs = 30_000
 const settledStatuses = new Set<string>(['confirmed', 'different', 'failed', 'unknown', 'canceled'])
 
 /** onSettings runs for each settings frame: the server's display settings or household schedule changed (ADR-030). */
@@ -209,8 +211,9 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     apply(snapshot, fresh) { try { apply(snapshot, fresh) } catch { reconnect() } },
     loading() {
       ready.value = false
-      if (!view.value) firstLoad.value = true
       clearCommands()
+      if (mode.value === 'update') return
+      if (!view.value) firstLoad.value = true
       status.value = 'Updating display…'
     },
     failed(error) {
@@ -241,11 +244,16 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     status.value = navigator.onLine ? 'Reconnecting' : 'Offline'
   }
 
+  /**
+   * The server's answer isn't one this display can read. A later publish or a server update can fix that with nobody at
+   * the screen, so it keeps trying, and the message stays until a try works or fails in another way.
+   */
   function incompatible(error: unknown) {
     stopConnection()
     offline()
     mode.value = 'update'
     status.value = errorMessage(error)
+    retry = window.setTimeout(() => { void connect() }, incompatibleRetryMs)
   }
 
   /** The display was retired in Studio (R17): clear its saved pages and stop. */
@@ -319,8 +327,10 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
       session = current
       if (current.displayName) displayName.value = current.displayName
       void identifyV1Display(current).catch(cacheError)
-      mode.value = view.value ? 'offline' : 'starting'
-      status.value = wasLive ? 'Reconnecting' : 'Connecting to Haku…'
+      if (mode.value !== 'update') {
+        mode.value = view.value ? 'offline' : 'starting'
+        status.value = wasLive ? 'Reconnecting' : 'Connecting to Haku…'
+      }
       const url = new URL('/api/v1/runtime/stream', location.href)
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
       // A browser can't set headers on a WebSocket, so the stream declares the widget format in its query.
@@ -379,7 +389,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     if (!ready.value || !current?.allowedActions.get(instanceId)?.has(actionKey(intent.inputKey, intent.action, intent.resourceId))) {
       return Promise.reject(new CommandRefused('Not allowed', 'danger'))
     }
-    const id = crypto.randomUUID()
+    const id = newId()
     const revisionId = current.revisionId
     return new Promise<void>((resolve, reject) => {
       const settle = (result: Settled | CommandRefused) => {

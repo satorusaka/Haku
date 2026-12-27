@@ -13,6 +13,8 @@ type Problem = {
   artifact?: { path: string; expectedSha256: string; receivedSha256: string }
   /** With INCOMPATIBLE_EXTENSION: the oldest Haku the release works on, when it says (HAK-604). */
   needsHaku?: string
+  /** With EXTENSION_BLOCKED: why the community catalog blocked the release. */
+  reason?: string
   testResult?: 'unreachable' | 'invalidCredentials' | 'incompatible' | 'restrictedEndpoint'
   /** An extension module's own words for why its connection test failed (HAK-363). */
   testMessage?: string
@@ -24,6 +26,14 @@ type Problem = {
 export type RequestOptions = {
   method?: string; body?: unknown; signal?: AbortSignal; /** Sent as is, such as an uploaded image. */ file?: Blob
   headers?: Record<string, string>
+}
+
+/** A random UUID. Browsers leave their own out over plain HTTP, where Haku also runs (ADR-043). */
+export function newId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = bytes[6]! & 0x0f | 0x40
+  bytes[8] = bytes[8]! & 0x3f | 0x80
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-')
 }
 
 export class RequestError extends Error {
@@ -58,9 +68,9 @@ async function request(path: string, options: RequestOptions) {
     if (contentType === 'application/problem+json') {
       const parsed = v1HttpProblemSchema.safeParse(failed)
       if (parsed.success && parsed.data.status === response.status) {
-        const { title, detail, code, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact, needsHaku, testResult, testMessage, retryAt, githubConnected } = parsed.data
+        const { title, detail, code, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact, needsHaku, reason, testResult, testMessage, retryAt, githubConnected } = parsed.data
         throw new RequestError(response.status, {
-          code, message: detail ?? title, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact, needsHaku, testResult, testMessage, retryAt, githubConnected,
+          code, message: detail ?? title, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact, needsHaku, reason, testResult, testMessage, retryAt, githubConnected,
         })
       }
     } else if (failed && typeof failed === 'object' && 'error' in failed) {

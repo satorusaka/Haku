@@ -166,9 +166,9 @@ export type AddressOutcome = { ok: boolean; text: string }
 
 export function addressOutcome(result: V1IntegrationAddressTest): AddressOutcome {
   switch (result.result) {
-    case "reachable": return { ok: true, text: result.detail ? `Haku reached ${result.detail} at ${result.address}.` : `Haku reached ${result.address}.` }
+    case "reachable": return { ok: true, text: result.detail ? `Haku reached ${result.detail} at ${result.address}.` : `Something answered at ${result.address}.` }
     case "allowed": return { ok: true, text: "Haku can use this address. UDP can’t be tested before you save." }
-    case "untrustedCertificate": return { ok: true, text: "Haku reached it. Its certificate isn’t from a public authority: you can trust it on the connection page after adding." }
+    case "untrustedCertificate": return { ok: true, text: `Haku reached ${result.detail ?? "it"}. Its certificate isn’t from a public authority: you can trust it on the connection page after adding.` }
     default: return { ok: false, text: result.message }
   }
 }

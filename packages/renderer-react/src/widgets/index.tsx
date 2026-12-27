@@ -798,7 +798,7 @@ function WidgetBody(props: WidgetProps & { morph?: string }) {
       if (text) explain(text, article.current)
     }}
     data-skeleton={skeleton ? loading.phase : undefined} data-reveal={loading.phase === 'ready' && loading.reveal && !own ? true : undefined} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='object' ? 'split' : layout.padding!==undefined ? undefined : 'regular'}>
-    <MotionProvider value={{level,active:animating.current,clock:frames.current}}><AppearContext.Provider value={settled}><MarqueeProvider value={marquees}>
+    <MotionProvider value={{level,active:animating.current,clock:frames.current}}><AppearContext.Provider value={settled}><MarqueeProvider group={marquees}>
     {/* The next song's artwork fades in over the last, as an image node's picture does (HAK-256). */}
     {/* A photo crosses over more slowly, as a Photos background does. On a page the host draws it, and only its shade is here. */}
     {art && (art.scrim || art.image) && (showsPhoto || !bare) && <div className="hw-artwork" aria-hidden="true" data-scrim={art.scrim}>
@@ -832,5 +832,5 @@ export { toneDark, toneLight } from './tones.ts'
 export { SceneRenderer, deriveSceneClock, deriveSweepAngles, sweepPeriods, type SceneRendererProps, type SweepAngles } from './scene-renderer.tsx'
 export { widgetBackground, type WidgetBackground } from './page-background.tsx'
 export { CannotShowTile } from './cannot-show.tsx'
-export { StillWidgets } from './still.tsx'
+export { HoldScrolling, StillWidgets } from './still.tsx'
 export { WidgetPreview, previewResources, type WidgetPreviewProps } from './preview.tsx'

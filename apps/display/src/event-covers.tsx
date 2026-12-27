@@ -4,7 +4,7 @@
 // arrive as navigation and never enter this layer.
 import { useEffect, useRef, useState } from 'react'
 import type { V1Background, V1Configuration, V1DisplayEvent, V1RuntimeWidgetState, GridProfile } from '@haku/contracts'
-import { DisplayGrid, type BackgroundImageUrl, type BackgroundPhoto } from '@haku/renderer-react'
+import { DisplayBackground, DisplayGrid, WidgetBackgroundLayer, type BackgroundImageUrl, type BackgroundPhoto } from '@haku/renderer-react'
 import type { WidgetManifest, WidgetRegistry } from '@haku/contracts/widgets'
 import type { WidgetIntent } from '@haku/renderer-react/widgets'
 import { close, emptyCovers, eventSignal, raise, tick, type CoverState } from './cover-runtime.ts'
@@ -86,13 +86,16 @@ export function useEventCovers(events: readonly V1DisplayEvent[], configuration:
  * event's resource, or the plain built-in cover when no cover page presents the kind. A critical cover has no handle
  * bar: it stays until its integration resolves it.
  */
-export function EventCover({ event, configuration, packages, registry, frames, profile, host, returnTo, background, photoFor, imageUrl, resting = false, onDismiss, onIntent }: {
+export function EventCover({ event, configuration, packages, registry, frames, profile, profileFor, host, returnTo, background, photoFor, imageUrl, resting = false, onDismiss, onIntent }: {
   event: V1DisplayEvent
   configuration: V1Configuration
   packages: ReadonlyMap<string, WidgetManifest>
   registry: WidgetRegistry | undefined
   frames: Map<string, V1RuntimeWidgetState>
+  /** The display's calibrated profile, whose size background images are asked for at. */
   profile: GridProfile
+  /** What a page is drawn on: a cover page fills the screen at its own zoom (HAK-758). */
+  profileFor: (page: V1Configuration['pages'][number]) => GridProfile
   host: TileHost
   returnTo: string
   /** The display's background, shown under a cover page without its own (doc 35). */
@@ -120,13 +123,20 @@ export function EventCover({ event, configuration, packages, registry, frames, p
     </section>
     {handle}
   </>
+  const drawn = profileFor(page!)
+  const own = fullPageBackground(manifest, widget, frames.get(widget.id), drawn, photoFor?.(widget.id))
+  const shown = page!.background ?? background
+  const photo = photoFor?.(page!.background ? page!.id : '')
   return <>
-    {/* Doc 35: a cover page is a page, so the grid draws its background: what the widget asks for, else the page's, else
-        the display's, whose tone the widget takes. */}
+    {/* Doc 35: a cover page is a page, so it has a background: what the widget asks for, else the page's, else
+        the display's, whose tone the widget takes. Both it and the widget fill the cover layer, also on a screen of another
+        size than the calibrated one (HAK-753, HAK-758). */}
     <div className="react-display-cover" data-cover-page={page!.id}>
-      <DisplayGrid page={page!} layout={undefined} profile={profile} background={page!.background ?? background}
-        widgetBackground={fullPageBackground(manifest, widget, frames.get(widget.id), profile, photoFor?.(widget.id))} imageUrl={imageUrl} photo={photoFor?.(page!.background ? page!.id : '')}
-        renderWidget={() => <DisplayTile widget={widget} manifest={manifest} photo={photoFor?.(widget.id)} registry={registry} profile={profile} cols={0} rows={0} state={frames.get(widget.id)}
+      {own ? <WidgetBackgroundLayer background={own} />
+        : <DisplayBackground background={shown} screenCssPx={{ width: profile.widthCssPx, height: profile.heightCssPx }} imageUrl={imageUrl} photo={photo} />}
+      <DisplayGrid page={page!} layout={undefined} profile={drawn} background={null} backdrop={shown} transparent
+        widgetBackground={own} imageUrl={imageUrl} photo={photo}
+        renderWidget={() => <DisplayTile widget={widget} manifest={manifest} photo={photoFor?.(widget.id)} registry={registry} profile={drawn} cols={0} rows={0} state={frames.get(widget.id)}
           host={host} ambient={resting && !critical} live onIntent={onIntent && (intent => onIntent(widget.id, intent))}
           cover={{ event: { kind: event.kind, title: event.title, at: event.at, source: event.source }, endsAt, returnTo, onDismiss }} />} />
     </div>

@@ -69,7 +69,7 @@ export function SpaceSkeleton({ title }: { title?: string }) {
     </header>
     <div inert>
       <Tabs value="displays" className="gap-0"><div className="mx-4 border-b border-haku-divider-subtle sm:mx-6 lg:mx-10">
-        <TabsList variant="underline" size="sm" className="max-w-full justify-start overflow-x-auto">
+        <TabsList variant="underline" size="sm" className="max-w-full justify-start overflow-x-auto overflow-y-hidden">
           <TabsTab value="displays" className="text-xs sm:text-sm">Displays<span className="invisible"> · 0</span></TabsTab>
           {owner && <TabsTab value="members" className="text-xs sm:text-sm">Members</TabsTab>}
         </TabsList>

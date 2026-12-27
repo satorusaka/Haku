@@ -1,3 +1,4 @@
+import { newId as randomId } from "@haku/browser"
 import { overlaps, pageProfile, pageZoomAvailable, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
 import { displayEventKinds, type DisplayEventKind } from "@haku/contracts/widgets"
 import { orderedPages, rotationPages } from "@/features/displays/page-order"
@@ -6,7 +7,8 @@ export type EditorPage = V1Configuration["pages"][number]
 export type DraftWidget = EditorPage["widgets"][number]
 export type GridPlacement = NonNullable<EditorPage["layouts"]["landscape"]>["placements"][number]
 export type Point = { x: number; y: number }
-export type ParkedPosition = Point & { instanceId: string; orientation: Orientation; cols?: number; rows?: number }
+/** A widget's spot and size on the work board. One a refit left out has no spot until someone gives it one. */
+export type ParkedPosition = Partial<Point> & { instanceId: string; orientation: Orientation; cols?: number; rows?: number }
 export type EditorDraft = { configuration: V1Configuration; parking: ParkedPosition[] }
 export const PAGE_ORIGIN_Y = 36
 // The Sketch reference scale defines the existing canvas distances.
@@ -23,9 +25,31 @@ export function pageTopInset(chrome: number) {
   return chrome + pageLabelSpace + 16
 }
 
-/** Opens at 100%, one display pixel per CSS pixel, with the first bezel 32 px in and below the controls. */
-export function defaultViewport(chrome: number) {
-  return { x: 32 + PAGE_BEZEL_SIZE, y: pageTopInset(chrome) - pageTop, zoom: 1 }
+export const minCanvasZoom = 0.15
+/** Space a fitted page keeps at each side of the canvas, as a share of its width. */
+export const fitSideShare = 0.09
+/** Space a fitted page keeps below it, for the canvas tools. */
+export const fitBottomInset = 78
+
+/**
+ * Where the canvas opens: one page, Home unless `pageId` names another, fitted between the controls and the canvas
+ * tools and never above 100%. Worked out here, without the canvas library, so the loading placeholders open the same.
+ */
+export function openingViewport(configuration: V1Configuration, profile: GridProfile, canvas: { width: number; height: number }, chrome: number, pageId?: string | null) {
+  const origins = pageOrigins(configuration, profile)
+  const origin = origins.get(pageId ?? "") ?? origins.get(configuration.homePageId ?? "") ?? { x: 0, y: PAGE_ORIGIN_Y }
+  const width = profile.widthCssPx + 2 * PAGE_BEZEL_SIZE
+  const height = profile.heightCssPx + 2 * PAGE_BEZEL_SIZE
+  const top = pageTopInset(chrome)
+  const roomX = canvas.width * (1 - 2 * fitSideShare)
+  const roomY = canvas.height - top - fitBottomInset
+  const zoom = Math.min(1, Math.max(minCanvasZoom, Math.min(roomX / width, roomY / height)))
+  return {
+    x: canvas.width / 2 - (origin.x - PAGE_BEZEL_SIZE + width / 2) * zoom,
+    // A page too tall even at the smallest zoom still starts below the controls.
+    y: top + Math.max(0, (roomY - height * zoom) / 2) - (origin.y - PAGE_BEZEL_SIZE) * zoom,
+    zoom,
+  }
 }
 
 export const orientationLabel = { landscape: "Landscape", portrait: "Portrait" } as const
@@ -109,7 +133,7 @@ export function removePage(draft: EditorDraft, id: string, spots: ParkedPosition
   const remaining = order.filter(item => item !== id)
   const index = order.indexOf(id)
   const heir = remaining[Math.min(index, remaining.length - 1)]!
-  // A widget unplaced in any orientation the display uses is in Unplaced, so it stays. Its placements go with the page.
+  // A widget unplaced in any orientation the display uses is on the work board, so it stays. Its placements go with the page.
   const used = (["landscape", "portrait"] as const).filter(direction => configuration.profiles[direction])
   // A Full Page page's widget is the page: it goes with it.
   const unplaced = (widget: DraftWidget) => page.fullPage?.instanceId !== widget.id && used.some(direction => !page.layouts[direction]?.placements.some(item => item.instanceId === widget.id))
@@ -146,17 +170,17 @@ export function reorderPage(configuration: V1Configuration, id: string, offset: 
 /**
  * Adds a copy of `page` to another display's configuration: new page and widget ids, the name suffixed " (copy)".
  * In each orientation the destination supports, placements that fit its grid keep their spot; the rest take the first
- * free spot on the copy at the same size, in reading order. A widget with no room left stays unplaced on the copy, so
- * the destination's editor asks for it to be placed before publishing. `unplaced` counts those widgets.
+ * free spot on the copy at the same size, in reading order. A widget with no room left goes to the
+ * destination's work board. `unplaced` counts those widgets.
  */
-export function copyPageInto(destination: V1Configuration, page: EditorPage, newId: () => string = () => crypto.randomUUID()): {
+export function copyPageInto(destination: V1Configuration, page: EditorPage, newId: () => string = randomId): {
   configuration: V1Configuration; pageId: string; unplaced: number
 } {
   const pageId = newId()
   const ids = new Map(page.widgets.map(widget => [widget.id, newId()]))
   const layouts: EditorPage["layouts"] = {}
   // A page with its own zoom keeps it where the destination's screen has a grid for it.
-  const zoom = page.zoom !== undefined && pageZoomAvailable(destination, page.zoom) ? page.zoom : undefined
+  const zoom = page.zoom !== undefined && pageZoomAvailable(destination, page.zoom, Boolean(page.fullPage)) ? page.zoom : undefined
   for (const orientation of ["landscape", "portrait"] as const) {
     const profile = pageProfile(destination, { zoom }, orientation)
     if (!profile) continue
