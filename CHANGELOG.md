@@ -54,6 +54,7 @@
 - **Studio on a phone:** rows of tabs and filters scroll sideways only.
 - **Editor:** Size, Zoom and Layouts are no longer cut off in the side panel of a display with two layouts.
 - **Editor:** always opens with the latest draft, such as the new size after you calibrate the display.
+- **Editor:** a widget glides to its new size when you let go of its corner or pick another size, instead of jumping.
 - **Editor:** opens with the whole Home page in view, instead of the first page at 100%.
 - **Editor:** a widget with nothing to choose from yet links to the page that sets up its integration.
 - **Integrations:** on the Settings tab, a section with one setting no longer leaves an empty strip under it, and an empty list no longer has a stray line.

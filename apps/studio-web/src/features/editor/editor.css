@@ -94,10 +94,14 @@
 .editor-workspace .react-flow { --xy-background-color: transparent; }
 .editor-small-preview { position: relative; width: 100%; overflow: hidden; container-type: inline-size; }
 .editor-small-preview > div { position: absolute; inset: 0 auto auto 0; transform-origin: top left; transform: scale(calc(100cqw / (var(--editor-width) * 1px))); }
-.editor-widget, .editor-widget > [data-haku-display-theme], .editor-light-preview > [data-haku-display-theme] { width: 100%; height: 100%; }
+.editor-widget, .editor-widget > .hw-resize > [data-haku-display-theme], .editor-light-preview > [data-haku-display-theme] { width: 100%; height: 100%; }
 /* Selection and hover rings run along the grid's gutter centre, half a gap outside the widget, with a stroke that
    keeps its screen size at every zoom. Their corners stay concentric with the widget's own (capsule or corner scale). */
 .editor-widget { position: relative; }
+/* The rings and the resize handle share the widget's box and follow its edges as it glides to a new size. */
+.editor-frame { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+@property --editor-widget-radius { syntax: "<length>"; inherits: true; initial-value: 16px; }
+.editor-widget:has(.hw-resize-shell) { transition: --editor-widget-radius .4s cubic-bezier(.23, 1, .32, 1); }
 .editor-rings { position: absolute; inset: 0; pointer-events: none; --editor-px: calc(1px / var(--editor-zoom, 1)); }
 .editor-rings::after {
   content: "";
@@ -110,25 +114,25 @@
   transition: border-color .12s ease-out;
 }
 /* Hover never replaces the selection ring: a selected widget keeps its accent outline under the pointer. */
-.react-flow__node-widget:hover .editor-widget:not([data-ghost="true"]):not([data-selected="true"]) > .editor-rings::after { border-color: #ffffff4d; }
-.editor-widget[data-selected="true"] > .editor-rings::after { border-color: var(--editor-placement-accent); }
+.react-flow__node-widget:hover .editor-widget:not([data-ghost="true"]):not([data-selected="true"]) > .editor-frame > .editor-rings::after { border-color: #ffffff4d; }
+.editor-widget[data-selected="true"] > .editor-frame > .editor-rings::after { border-color: var(--editor-placement-accent); }
 /* A Full Page widget fills the screen, so it takes the screen's rounded corners, as the page frame below it does. A clip
    path also clips a shader's composited canvas in Safari (see .display-bezel-screen). */
-.editor-widget[data-full-page] > :not(.editor-resize, .editor-rings) {
+.editor-widget[data-full-page] > .hw-resize {
   border-radius: var(--editor-widget-radius);
   overflow: hidden;
   clip-path: inset(0 round var(--editor-widget-radius));
 }
 /* A bare tile (ADR-032 amendment, bare tiles) has no surface to find it by, so while it is neither hovered nor selected its
    ring shows as a faint dashed line. */
-.editor-widget[data-bare]:not([data-selected="true"]):not([data-ghost="true"]) > .editor-rings::after { border-style: dashed; border-color: #8a8a8a66; }
-.react-flow__node-widget:hover .editor-widget[data-bare]:not([data-ghost="true"]):not([data-selected="true"]) > .editor-rings::after { border-style: solid; }
+.editor-widget[data-bare]:not([data-selected="true"]):not([data-ghost="true"]) > .editor-frame > .editor-rings::after { border-style: dashed; border-color: #8a8a8a66; }
+.react-flow__node-widget:hover .editor-widget[data-bare]:not([data-ghost="true"]):not([data-selected="true"]) > .editor-frame > .editor-rings::after { border-style: solid; }
 /* Studio previews are pictures of the display: their controls take no pointer input, so a drag that starts on any part
    of a widget, a disabled button included, moves the widget. */
-.editor-widget > [data-haku-display-theme] { pointer-events: none; }
+.editor-widget > .hw-resize { pointer-events: none; }
 /* Not ready to publish (an input still needs a resource): a dashed amber edge in the widget's own shape, inside the
    selection ring so both show at once. */
-.editor-widget[data-attention] > .editor-rings::before {
+.editor-widget[data-attention] > .editor-frame > .editor-rings::before {
   content: "";
   position: absolute;
   z-index: 1;

@@ -21,7 +21,7 @@ import { DisplayBezel } from "@/components/haku/display-bezel"
 import { fitBottomInset, fitSideShare, minCanvasZoom, openingViewport, PAGE_BEZEL_SIZE, pageLabelSpace, pageOrigins, pageStyle, pageTop, pageTopInset, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
 import { findPlacement, findWidget, parkedFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
-import { showsBackground, StillWidgets } from "@haku/renderer-react/widgets"
+import { showsBackground, StillWidgets, WidgetResize } from "@haku/renderer-react/widgets"
 import { dotsTransform, WorkspaceDots } from "./workspace-dots"
 import { defaultFootprint, footprintsFor, fullPageWidgetOf, needsSetup, PageGrid, presentedInput, unplacedSize, unplacedSpots, useOwnResources, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import "./editor.css"
@@ -422,14 +422,17 @@ function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<Widget
   const showSelection = selected && !data.ghost && !data.dragging
   // Only this widget's own devices: a live value for another device leaves its tile alone.
   const own = useOwnResources(data.widget, data.resources)
+  const frame = useRef<HTMLDivElement>(null)
 
   return <NodeMenu label={`Actions for ${widgetName(data.widget, data.entry)}`} entries={data.ghost ? undefined : data.menu} onOpen={data.openMenu}
     trigger={<div className="editor-widget" data-full-page={data.fullPage || undefined} data-selected={showSelection} data-ghost={data.ghost} data-bare={bare || undefined} data-attention={data.attention && !data.ghost || undefined}
       style={{ "--editor-ring-offset": `${data.ringOffset ?? 4}px`, "--editor-widget-radius": `${corner.radius}px`, "--editor-corner-shape": corner.shape } as CSSProperties} />}>
-    <PagePhotoContext.Provider value={photo}><StillWidgets still={data.still}><WidgetTile style={style} widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols} resources={own} profile={data.profile} /></StillWidgets></PagePhotoContext.Provider>
-    <WidgetRings />
-    {data.resize && showSelection && <ResizeHandle resize={data.resize} offset={data.ringOffset ?? 4} corner={corner} />}
-    {data.parked && !data.ghost && <div aria-hidden className="editor-parked-outline" style={{ borderRadius: corner.radius + 13, cornerShape: corner.shape } as CSSProperties} />}
+    <PagePhotoContext.Provider value={photo}><StillWidgets still={data.still}><WidgetResize footprint={`${data.cols}x${data.rows}`} follow={frame}><WidgetTile style={style} widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols} resources={own} profile={data.profile} /></WidgetResize></StillWidgets></PagePhotoContext.Provider>
+    <div ref={frame} className="editor-frame">
+      <WidgetRings />
+      {data.resize && showSelection && <ResizeHandle resize={data.resize} offset={data.ringOffset ?? 4} corner={corner} />}
+      {data.parked && !data.ghost && <div aria-hidden className="editor-parked-outline" style={{ borderRadius: corner.radius + 13, cornerShape: corner.shape } as CSSProperties} />}
+    </div>
   </NodeMenu>
 }
 
@@ -609,8 +612,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
         const placement = findPlacement(page, orientation, widget.id)
         const entry = catalog.get(widget.definitionId)
         const footprints = footprintsFor(entry)
-        const resizing = !placement && parkedResize?.id === widget.id ? parkedResize.size : undefined
-        const size = placement ?? resizing ?? unplacedSize(catalog, parking, orientation, widget)
+        const size = placement ?? unplacedSize(catalog, parking, orientation, widget)
         // A Full Page widget (0×0) fills the page frame; it isn't dragged or resized.
         const fullPage = page.fullPage?.instanceId === widget.id
         const local = fullPage ? { x: 0, y: 0, width: profile.widthCssPx, height: profile.heightCssPx } : gridRect(grid, { col: 0, row: 0, ...size, ...placement })
@@ -625,9 +627,14 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
             backdrop: placement || fullPage ? page.background ?? displayBackground : null,
             openMenu: () => { if (!selectedWidgets.includes(widget.id)) onSelectWidgets([widget.id]) } },
         }
-        // An unplaced widget resizes in place: the outline follows the drag and the new size is kept on release.
+        // An unplaced widget resizes as a placed one does: an outline shows the new size, which it takes on release.
         if (!readOnly && !fullPage && footprints.length > 1 && !placement && selectedWidgets.length === 1 && selectedWidgets[0] === widget.id) {
-          const current = unplacedSize(catalog, parking, orientation, widget)
+          const current = size, next = parkedResize?.id === widget.id ? parkedResize.size : undefined
+          if (next) {
+            const { width, height } = gridRect(grid, { col: 0, row: 0, ...next })
+            nodes.push({ id: `drop:${widget.id}`, type: "drop", draggable: false, selectable: false, zIndex: 3000, position, width, height,
+              measured: { width, height }, data: { corner: widgetCorner(node.data, width, height, next), invalid: false } })
+          }
           node.data.resize = { size: current, options: footprints, ...gridMetrics(grid), preview: (next, commit) => {
             if (commit) {
               if (next && (next.cols !== current.cols || next.rows !== current.rows)) onMoveWidgets([{ id: widget.id, target: { parking: position, size: next } }])

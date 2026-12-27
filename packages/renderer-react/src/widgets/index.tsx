@@ -833,4 +833,5 @@ export { SceneRenderer, deriveSceneClock, deriveSweepAngles, sweepPeriods, type 
 export { widgetBackground, type WidgetBackground } from './page-background.tsx'
 export { CannotShowTile } from './cannot-show.tsx'
 export { HoldScrolling, StillWidgets } from './still.tsx'
+export { WidgetResize, type WidgetResizeProps } from './resize.tsx'
 export { WidgetPreview, previewResources, type WidgetPreviewProps } from './preview.tsx'

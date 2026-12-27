@@ -16,6 +16,7 @@
 @import "./repeat.css";
 @import "./control-motion.css";
 @import "./offered.css";
+@import "./resize.css";
 
 .hw, .hw * { box-sizing: border-box; margin: 0; padding: 0; letter-spacing: normal; text-transform: none; }
 .hw [hidden] { display: none; }
@@ -50,6 +51,8 @@
   /* A list's page turn: a whole width is far to go, so it takes longer than a move (HAK-674). */
   --hw-dur-turn: 420ms;
   --hw-dur-glyph: 360ms;
+  /* A tile glides to a new size in an editor. */
+  --hw-dur-resize: 520ms;
 }
 /* Low power: every change is instant. Reduced motion keeps durations, and each motion rule drops movement for opacity. */
 .hw[data-motion="off"] { --hw-dur-quick: 0ms; --hw-dur-base: 0ms; --hw-dur-move: 0ms; --hw-dur-travel: 0ms; --hw-dur-turn: 0ms; }

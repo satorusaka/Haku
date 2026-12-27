@@ -18,6 +18,8 @@ export const travelDuration = 1000
 export const turnDuration = 420
 /** --hw-dur-glyph: a glyph button that joins a drawn tile springs in (HAK-752) */
 export const glyphDuration = 360
+/** --hw-dur-resize: a tile glides to a new size (WidgetResize) */
+export const resizeDuration = 520
 /** --hw-dur-reveal */
 export const revealDuration = 600
 /** --hw-ease-out */

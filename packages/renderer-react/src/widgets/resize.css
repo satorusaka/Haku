@@ -1,0 +1,11 @@
+/* A tile changing size (resize.tsx): copies of its surface and of both layouts over the real tile, which waits hidden. */
+.hw-resize { position: relative; width: 100%; height: 100%; }
+.hw[data-resizing] { clip-path: inset(50%) !important; }
+.hw-capsule-shadow:has(+ .hw[data-resizing]) { display: none; }
+.hw.hw-resize-shell { position: absolute; left: 0; top: 0; display: block; padding: 0; pointer-events: none; transition: none; }
+.hw-resize-shell .hw-resize-face { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hw-resize-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+/* A layout alone: the shell draws the surface. */
+.hw-resize-layer > .hw { background: none; box-shadow: none !important; -webkit-backdrop-filter: none; backdrop-filter: none; clip-path: none; }
+.hw-resize-layer > .hw::before, .hw-resize-layer > .hw::after { content: none; }
+.hw-resize-shell *, .hw-resize-shell *::before, .hw-resize-shell *::after { animation: none !important; transition: none !important; }
