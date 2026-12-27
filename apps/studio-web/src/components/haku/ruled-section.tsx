@@ -15,7 +15,8 @@ export function RuledSection({ title, detail, columns, children }: {
   children: ReactNode
 }) {
   return <section aria-label={title} className="grid border-b border-haku-divider-subtle lg:grid-cols-[26rem_minmax(0,1fr)]">
-    <header className="border-haku-divider-subtle px-4 pt-6 max-lg:pb-1 sm:px-6 lg:border-e lg:px-10 lg:py-6">
+    {/* Beside the rows, a name alone is as tall as one row (min-h-14), so a single row fills its section. */}
+    <header className="border-haku-divider-subtle px-4 pt-6 max-lg:pb-1 sm:px-6 lg:border-e lg:px-10 lg:py-4.5">
       <h2 className="text-sm font-medium">{title}</h2>
       {detail && <p className="mt-1 text-sm text-haku-secondary">{detail}</p>}
     </header>
