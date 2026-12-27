@@ -31,6 +31,8 @@ test('layout validation rejects overlap, bad spans, cyclic sizing and missing re
   assert.deepEqual(check(grid([flex()],[flex()],[{...c,rowSpan:2}])),['GRID_BOUNDS'])
   assert.ok(check(modify(label('X'),frame({width:'100%'}))).length)
   assert.deepEqual(check(modify(label('X'),frame('fill'))),[])
+  assert.deepEqual(check(modify(label('X'),frame({maxWidth:'50%'}))),[])
+  for (const maxWidth of ['0%','101%','12.5%','50',50]) assert.ok(check(modify(label('X'),frame({maxWidth}))).length,String(maxWidth))
   assert.deepEqual(check(modify(label('X'),frame({height:'fill',width:40}))),[])
   assert.ok(check(modify(label('X'),overlay(modify(label('Y'),frame({height:-1}))))).length)
   assert.deepEqual(check(alternatives(value(11),value(12))),['REQUIRED_CONTENT'])

@@ -350,7 +350,7 @@ true
 { fill, height, radius, transition, type, width, x, y }
 { fill, image, scrim, tap, when }
 { from, stops, to, type }
-{ height, op, width }
+{ height, maxWidth, op, width }
 { height, radius, type, width, x, y }
 { hidden, shown }
 { high, low }

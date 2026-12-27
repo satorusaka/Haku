@@ -1,5 +1,5 @@
 import {
-  alternatives, imageColors, shader, button, clip, countdown, event, icon, image, input, joined, level, marquee, modify, more, presents, setting, stack, text,
+  alternatives, imageColors, shader, button, clip, countdown, event, frame, icon, image, input, joined, level, marquee, modify, more, presents, setting, stack, text,
   textSetting, when, widget, preview,
 } from 'haku-sdk/widgets'
 import type { WidgetNode, WidgetPredicate } from 'haku-sdk/widgets'
@@ -54,6 +54,8 @@ const row = (size: number) => {
 
 // The artwork is the largest square its space holds, so a short page shrinks it rather than pushing the row off (HAK-345).
 const cover = (radius: number) => modify(image(field('artwork'), icon('music_note', undefined, 96, true), 'Cover artwork', 1), clip(radius))
+/** Beside the words: as tall as its row, but at most half the row, so a squarer page keeps room for the title. */
+const beside = (radius: number) => modify(cover(radius), frame({ maxWidth: '50%' }))
 /** Centred in a column of its own: in a row that is the largest square of its share, so a wide page never stretches it. */
 const square = (radius: number) => stack({ axis: 'vertical', align: 'stretch', justify: 'center', fill: true }, cover(radius))
 
@@ -86,12 +88,12 @@ const heading = when(stack({ axis: 'horizontal', justify: 'between', align: 'cen
 type Inset = { vertical: number; start: number; end: number }
 const page = (inset: Inset, root: WidgetNode, ambient: WidgetNode) => ({ padding: inset, background, root, ambient })
 
-/** Landscape: the artwork as tall as the top row, the words beside it and More in the corner; the bar; the row. */
+/** Landscape: the artwork as tall as the top row and at most half its width, the words beside it and More in the corner; the bar; the row. */
 const landscape = (title: number, control: number, gap: number, inset: Inset) => page(inset,
   stack({ axis: 'vertical', gap: Math.round(gap * 0.75), align: 'stretch', fill: true },
     heading,
     stack({ axis: 'horizontal', gap, align: 'stretch', fill: true },
-      cover(Math.round(title / 5)), words(title, undefined, undefined, 3), stack({ axis: 'vertical', justify: 'start' }, more({ outset: true }))),
+      beside(Math.round(title / 5)), words(title, undefined, undefined, 3), stack({ axis: 'vertical', justify: 'start' }, more({ outset: true }))),
     position(true),
     row(control)),
   // Resting: the artwork the largest square of its half beside larger words, with the bar kept under them.

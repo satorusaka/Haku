@@ -13,6 +13,7 @@ Widgets that use these need Haku 0.3.0.
 - **Rows that wrap:** `flow: 'wrap'` sets rows one after the other, such as chips.
 - **Strokes that draw themselves:** `trim` draws part of a line, an arc or a path, and `pen` draws it at the pace of a pen when that part changes.
 - **Drawing over things:** `over` draws a scene over a whole node, or over each line of its text, such as a line through the words.
+- **Room beside a picture:** `frame({ maxWidth: '50%' })` is the most of its stack’s width a node takes. A picture with a ratio keeps it.
 - **Drawings that follow a yes or no:** a `glide` moves between the two numbers of a `select` on a yes-or-no field.
 
 ## 0.7.0

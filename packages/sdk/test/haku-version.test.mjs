@@ -65,6 +65,8 @@ test('what came after the oldest Haku is found in a release that uses it', () =>
   const drawn = root => problems({}, [{ ...widget({}), layouts: [{ footprint: '4x4', root }] }])
   assert.deepEqual(drawn({ type: 'text', typography: { trim: 'cap' } }), [])
   assert.match(drawn({ type: 'text', modifiers: [{ op: 'over', content: { type: 'scene', marks: [{ type: 'line', trim: [0, 1] }] } }] }).join(), /drawing over a node.*needs Haku 0\.3\.0[^]*stroke drawn in part/)
+  assert.deepEqual(drawn({ type: 'text', modifiers: [{ op: 'frame', width: 'fill' }] }), [])
+  assert.match(drawn({ type: 'image', modifiers: [{ op: 'frame', maxWidth: '50%' }] }).join(), /maxWidth needs Haku 0\.3\.0/)
   assert.match(drawn({ type: 'fitList', linger: 2, row: { type: 'toggle', args: { item: 'a' } } }).join(), /switch with arguments[^]*linger or wrap/)
   assert.match(drawn({ type: 'text', when: [{ field: { ref: 'a.due' }, days: 1 }] }).join(), /condition on the next few days needs Haku 0\.3\.0/)
   assert.match(drawn({ type: 'text', text: { ref: '$clock.today' } }).join(), /clock\.today needs Haku 0\.3\.0/)

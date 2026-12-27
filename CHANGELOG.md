@@ -40,6 +40,7 @@
 - **Editor:** always opens with the latest draft, such as the new size after you calibrate the display.
 - **Editor:** opens with the whole Home page in view, instead of the first page at 100%.
 - **Editor:** a widget with nothing to choose from yet links to the page that sets up its integration.
+- **Now playing:** the artwork takes at most half the width beside the song’s name, so a squarer screen no longer breaks the name into pieces.
 - **Full Pages:** a higher zoom always makes a Full Page bigger. On some screens it used to make it smaller.
 
 ## 0.2.0
