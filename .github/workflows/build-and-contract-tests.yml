@@ -46,6 +46,22 @@ jobs:
       - run: npm run typecheck
       # Also fails on a broken link.
       - run: npm run build
+  site:
+    name: Build the website
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # As Cloudflare does it: npm in a workspace's folder installs only what that workspace names.
+    defaults:
+      run:
+        working-directory: apps/site
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
   build-and-test:
     name: Build and test with PostgreSQL
     runs-on: ubuntu-latest
