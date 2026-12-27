@@ -111,8 +111,8 @@ export function SourceBlocksSkeleton() {
     <DottedGap />
   </>
   return <Loading label="sources" className="border-t border-haku-divider-subtle">
-    {block(<img src={mark} alt="" className="size-7" />, "Haku catalog", "Reviewed by Haku", <TextSkeleton line="text-sm" className="w-16" />)}
-    {block(<StudioIcon icon={GithubIcon} size={22} />, "Your repositories", "Not reviewed by Haku", <ButtonSkeleton className="w-36" />)}
+    {block(<img src={mark} alt="" className="size-7" />, "Official catalog", "Made by Haku", <TextSkeleton line="text-sm" className="w-16" />)}
+    {block(<StudioIcon icon={GithubIcon} size={22} />, "Your repositories", "Not checked by Haku", <ButtonSkeleton className="w-36" />)}
   </Loading>
 }
 

@@ -45,7 +45,7 @@ export type Entry = {
 
 function curatedNotice(status: CuratedStatus) {
   if (status === "stale") return { title: "Showing the saved catalog", detail: "Haku couldn’t reach the catalog just now. Installed extensions keep working, and Haku tries again on its own." }
-  if (status === "unavailable") return { title: "The Haku catalog is unreachable", detail: "Curated extensions will appear when GitHub answers. Installed extensions keep working, and repositories you added are still listed." }
+  if (status === "unavailable") return { title: "The official catalog is unreachable", detail: "Official extensions will appear when GitHub answers. Installed extensions keep working, and repositories you added are still listed." }
   return null
 }
 
@@ -123,7 +123,7 @@ export function Discover({ catalog, installed, addButton }: {
   }
   const notice = catalog.data && curatedNotice(catalog.data.curatedStatus)
   const term = search.trim().toLowerCase()
-  const visible = entries.filter(item => (origin === "all" || item.curated === (origin === "curated"))
+  const visible = entries.filter(item => (origin === "all" || item.curated === (origin === "official"))
     && (!term || `${item.title} ${item.repository} ${item.manifest?.description ?? ""}`.toLowerCase().includes(term)))
   // One that's installed from here stays where it is until Discover is left.
   const added = justAdded.flatMap(repository => visible.find(item => item.repository === repository && (!item.installed || install.asked.includes(repository))) ?? [])
@@ -161,7 +161,7 @@ export function Discover({ catalog, installed, addButton }: {
   </div>
 }
 
-const facts = ({ curated, manifest, version }: Entry) => [curated ? "Curated" : "Custom",
+const facts = ({ curated, manifest, version }: Entry) => [curated ? "Official" : "Yours",
   manifest && (manifest.widgets.length ? `${manifest.widgets.length} ${manifest.widgets.length === 1 ? "widget" : "widgets"}` : "No widgets"), version].filter(Boolean).join(" · ")
 
 const iconOf = (entry: Entry) => entry.manifest ?? { repository: entry.repository, version: "" }
@@ -246,7 +246,7 @@ function Cell({ entry }: { entry: Entry }) {
     </div>
     <p className="line-clamp-2 min-h-10 px-4 text-sm leading-5 text-haku-secondary sm:px-6">{entry.manifest?.description}</p>
     <dl className="mt-4 grid grid-cols-3 divide-x divide-haku-divider-subtle border-t border-haku-divider-subtle">
-      {[["Source", entry.curated ? "Curated" : "Custom"], ["Widgets", entry.manifest?.widgets.length ?? "—"], ["Version", entry.version ?? "—"]].map(([label, value], index) =>
+      {[["Source", entry.curated ? "Official" : "Yours"], ["Widgets", entry.manifest?.widgets.length ?? "—"], ["Version", entry.version ?? "—"]].map(([label, value], index) =>
         <div key={label} className={cn("min-w-0 px-4 py-3", !index && "sm:ps-6")}>
           <dt className="font-mono text-[11px] leading-4 tracking-[0.1em] text-haku-tertiary uppercase">{label}</dt><dd className="truncate text-xs leading-5 tabular-nums">{value}</dd>
         </div>)}

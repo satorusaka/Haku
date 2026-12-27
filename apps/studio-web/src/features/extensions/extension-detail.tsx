@@ -289,7 +289,7 @@ function Overview({ view, repository, releases, installed, rollback, onReleases,
           {view.older.length > 0 && <Fact label="Not shown">{view.older.join(", ")} (older format)</Fact>}
           {testBuild?.computer ? <><Fact label="From">{testBuild.computer}</Fact><Fact label="Last build">{uploadedAt(testBuild.uploadedAt)}</Fact></>
             : testBuild ? <><Fact label="File">{testBuild.file}</Fact><Fact label="Uploaded">{uploadedAt(testBuild.uploadedAt)}</Fact></>
-            : <Fact label="Source">{view.curated ? "Haku catalog" : "Your repository"}</Fact>}
+            : <Fact label="Source">{view.curated ? "Official catalog" : "Your repository"}</Fact>}
           <Fact label="Repository">{repository}</Fact>
           {!testBuild && rollback && <Fact label="Rollback">{rollback} kept</Fact>}
           <Fact label="Digest" mono>{shortDigest(view.digest)}</Fact>

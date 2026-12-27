@@ -25,7 +25,7 @@ const catalogStates = {
 }
 const none: CatalogItem[] = []
 
-/** Extensions › Sources (HAK-594): the Haku catalog and the Owner's repositories, each with its extensions on a line below. */
+/** Extensions › Sources (HAK-594): the official catalog and the Owner's repositories, each with its extensions on a line below. */
 export function Sources({ catalog, query, installed, addButton }: {
   catalog: ReturnType<typeof useCatalog>
   query: ReturnType<typeof useSources>
@@ -42,10 +42,10 @@ export function Sources({ catalog, query, installed, addButton }: {
       : query.isError ? <div className={inset}><EmptyState icon={<StudioIcon icon={PuzzleIcon} />} title="Couldn’t load sources" description={problemMessage(query.error)}
         action={<Button variant="outline" onClick={() => void query.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} /></div>
       : <div className="border-t border-haku-divider-subtle pb-10">
-        {status && status !== "unconfigured" && <Source icon={<img src={mark} alt="" className="size-7" />} title="Haku catalog" detail="Reviewed by Haku" aside={catalogStates[status]}>
+        {status && status !== "unconfigured" && <Source icon={<img src={mark} alt="" className="size-7" />} title="Official catalog" detail="Made by Haku" aside={catalogStates[status]}>
           {entries.filter(item => item.curated).map(item => <SourceRow key={item.repository} entry={item} />)}
         </Source>}
-        <Source icon={<StudioIcon icon={GithubIcon} size={22} />} title="Your repositories" detail="Not reviewed by Haku" aside={addButton()}>
+        <Source icon={<StudioIcon icon={GithubIcon} size={22} />} title="Your repositories" detail="Not checked by Haku" aside={addButton()}>
           {query.data.map(({ id, repository }) => <SourceRow key={id} entry={row(repository)}>
             <Button variant="ghost" size="icon" className="-me-2" aria-label={`Remove ${repository}`} loading={remove.isPending && remove.variables === id}
               onClick={() => remove.mutate(id)}><StudioIcon icon={Delete02Icon} /></Button>
