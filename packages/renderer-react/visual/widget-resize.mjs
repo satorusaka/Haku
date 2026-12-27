@@ -1,5 +1,6 @@
 // WidgetResize in a real browser: the box and its follower glide together from the old size to the new one, the layouts
 // change over, a resize part way carries on from the box as drawn, and nothing is left behind.
+// The first frame looks like the old tile and the last like the new one, so nothing jumps at either end.
 // RESIZE_SHOTS=dir saves pictures of each board through a glide and after it; without it only the checks run.
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
@@ -7,9 +8,13 @@ import { build } from 'vite'
 import { iconCatalog } from '../../../apps/studio-web/icon-catalog.plugin.ts'
 
 const builtins = new Map(JSON.parse(readFileSync('apps/server/src/v1/modules/widgets/builtins.json', 'utf8')).map(manifest => [manifest.key, manifest]))
-const tile = (key, size, style) => ({ manifest: builtins.get(key), size, style })
+// Stands in for artwork: plain shapes, so a stretch or a jump shows.
+const picture = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#17150f"/><circle cx="210" cy="150" r="90" fill="#4f7fb5"/><circle cx="190" cy="190" r="60" fill="#e8b99a"/><path d="M90 400q100-190 240 0z" fill="#b8892f"/></svg>')
+// The built-in preview has no artwork, and a big Media tile is filled with it.
+builtins.get('haku.media').preview.reports.player.artwork = 'cover'
+const tile = (key, size, style) => ({ manifest: builtins.get(key), size, style, picture })
 const boards = {
-  small: [['haku.weather', '2x2', '4x2'], ['haku.media', '4x2', '2x2'], ['haku.switch', '2x2', '2x1'], ['haku.up-next', '4x4', '2x2'], ['haku.stacked', '4x2', '2x2'], ['haku.light', '2x2', '4x1'], ['haku.usage-bars', '4x4', '4x2'], ['haku.gauge', '2x2', '4x2']],
+  small: [['haku.weather', '2x2', '4x2'], ['haku.media', '4x2', '4x4'], ['haku.switch', '2x2', '2x1'], ['haku.up-next', '4x4', '2x2'], ['haku.stacked', '4x2', '2x2'], ['haku.light', '2x2', '4x1'], ['haku.usage-bars', '4x4', '4x2'], ['haku.gauge', '2x2', '4x2']],
   glass: [['haku.weather', '4x2', '2x2'], ['haku.switch', '1x1', '2x2'], ['haku.month', '2x2', '4x3'], ['haku.up-next', '2x2', '4x2']],
 }
 const result = await build({ configFile: false, envFile: false, logLevel: 'error', plugins: [iconCatalog()], define: { 'process.env.NODE_ENV': '"production"' },
@@ -85,6 +90,37 @@ try {
     check(marks[0] === marks[1] && marks[0] > 20, 'a chart that draws late is in the glide: ' + marks)
     await page.close()
   }
+  // Neither end of the glide jumps: a tile whose picture fills it, a lit one and a glass one, both ways.
+  await Promise.all([['haku.media', '4x2', '4x4'], ['haku.media', '4x4', '4x2'], ['haku.photos', '2x2', '4x4'], ['haku.light', '2x2', '4x2'], ['haku.switch', '2x2', '2x1'], ['haku.media', '4x2', '4x4', { surface: 'glass' }], ['haku.weather', '4x2', '2x2', { surface: 'glass' }]].map(async ([key, from, to, style]) => {
+    const { page, draw, resize, at, finish } = await open()
+    // The follower's outline moves with the box and the tile's content may be redrawn, so only the tile is looked at.
+    await page.addStyleTag({ content: '.follow{visibility:hidden}' })
+    const shot = () => page.screenshot({ clip: { x: 0, y: 0, width: 360, height: 360 } }).then(data => 'data:image/png;base64,' + data.toString('base64'))
+    /** The largest difference between two shots among blocks of 8 px, 0 to 255. */
+    const difference = (a, b) => page.evaluate(async sources => {
+      const [one, two] = await Promise.all(sources.map(async source => {
+        const image = new Image(); image.src = source; await image.decode()
+        const canvas = Object.assign(document.createElement('canvas'), { width: 45, height: 45 }), context = canvas.getContext('2d')
+        context.imageSmoothingQuality = 'high'; context.drawImage(image, 0, 0, 45, 45)
+        return context.getImageData(0, 0, 45, 45).data
+      }))
+      return one.reduce((most, value, index) => Math.max(most, Math.abs(value - two[index])), 0)
+    }, [a, b])
+    await draw([tile(key, from, style)])
+    await page.waitForTimeout(700)
+    const before = await shot()
+    await resize([tile(key, to, style)])
+    await at(0)
+    const first = await difference(before, await shot())
+    await at(519.9)
+    const last = await shot()
+    await finish()
+    const settled = await difference(last, await shot())
+    if (process.env.RESIZE_DEBUG) console.log(key, from, to, style ?? '', first, settled)
+    check(first < 12, `${key} ${from} to ${to} jumps as the glide starts: ${first}`)
+    check(settled < 12, `${key} ${from} to ${to} jumps as the glide ends: ${settled}`)
+    await page.close()
+  }))
   if (process.env.RESIZE_SHOTS) for (const [name, board] of Object.entries(boards)) {
     const { page, draw, resize, at, finish } = await open()
     const style = name === 'glass' ? { surface: 'glass' } : undefined

@@ -142,7 +142,7 @@ Give the new size to `footprint`, the box and the widget in the same render. Onl
 * The tile takes its new size at once and waits, hidden, under copies of its surface and layouts, so nothing is laid out or fitted again on the way. The new layout's copy follows the tile, so a chart that draws late is in it.
 * While it glides, the wrapper (`.hw-resize`) carries `data-gliding`, and `resizeTransition()` gives the glide's time and curve as CSS, for anything else a host moves along with it.
 * A resize part way through carries on from the box as drawn.
-* The surface keeps the new layout's paint throughout, and anything that fills the tile (a control's face, artwork, a backdrop) stretches with it unblurred.
+* The old surface dissolves into the new one over the glide: its paint and whatever fills the tile (a control's face, artwork, a backdrop). Artwork and backdrops blur away and come into focus with the layouts on them.
 * `packages/renderer-react/visual/widget-resize.mjs` checks this. `RESIZE_SHOTS=dir` saves pictures of twelve built-in widgets part way through.
 
 ## Edge cases and recordings (HAK-256)
