@@ -421,6 +421,8 @@ function ListSettingCard({ integration, setting, value, onChange, search, resour
       <span className="truncate">{item.label}</span>
       <Button variant="ghost" size="icon-xs" aria-label={`Remove ${item.label}`} className="text-haku-secondary" onClick={() => askRemove(item)}><StudioIcon icon={Cancel01Icon} aria-hidden /></Button>
     </li>)}</ul>}
+    {/* In here, not after the list, where the section would draw a divider above it. */}
+    <p role="status" className="sr-only">{announcement}</p>
     </div>
     {!chips && items.length > 0 && <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]} onDragEnd={end}
       accessibility={{
@@ -442,7 +444,6 @@ function ListSettingCard({ integration, setting, value, onChange, search, resour
         </ul>
       </SortableContext>
     </DndContext>}
-    <p role="status" className="sr-only">{announcement}</p>
     {removing && <ResponsiveOverlay phone={phone} open={removeOpen} onOpenChange={setRemoveOpen}
       onOpenChangeComplete={next => { if (!next) setRemoving(null) }} finalFocus={() => null}
       title={`Remove ${removing.label}?`}

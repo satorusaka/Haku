@@ -913,6 +913,14 @@ test("Home Assistant's Settings tab chooses what comes in, names and read ahead,
   await expect(page.getByRole("switch", { name: "Lights", exact: true })).toBeChecked()
   await expect(page.getByRole("combobox", { name: "Add an area" })).toHaveCount(0)
   await capture(page, info, "K16a-home-assistant-settings")
+  // A section with one row is as tall as that row, so the row's highlight reaches the line under it.
+  for (const title of ["Names", "Calendars", "Device control"]) {
+    const gap = await page.getByRole("region", { name: title, exact: true }).evaluate(section =>
+      section.getBoundingClientRect().bottom - section.querySelector("[data-slot=settings-row]")!.getBoundingClientRect().bottom)
+    expect(gap, `${title}: space under its row`).toBeLessThanOrEqual(1)
+  }
+  // An empty list has nothing under its search box to divide it from.
+  await expect(page.getByRole("region", { name: "Also bring in" }).locator("> div > div")).toHaveCSS("border-bottom-width", "0px")
 
   // Chosen areas shows the area list; the search lists every area.
   await page.getByRole("combobox", { name: "Bring in", exact: true }).click()
