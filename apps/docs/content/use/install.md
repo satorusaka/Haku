@@ -18,9 +18,9 @@ We strongly recommend [setting up HTTPS](reverse-proxy.md), and doing it before 
 | [Single sign-on](single-sign-on.md) | Yes | No |
 | Where Haku answers | At your HTTPS address | Only on your home network |
 
-HTTP also works, for example to try Haku out. Skip the HTTPS setup and Haku uses it by itself. Choose a password you don't use elsewhere, and never forward Haku's port on your router.
+HTTP also works, for example to try Haku out. Skip the HTTPS setup and Haku uses it by itself. Choose a password you don't use elsewhere.
 
-A server with a public address, such as a VPS, needs HTTPS.
+[Keep Haku off the internet](reverse-proxy.md#keep-haku-off-the-internet) either way. A server that already has a public address, such as a VPS, needs HTTPS.
 
 ## Install
 

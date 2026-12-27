@@ -12,7 +12,7 @@ Haku runs with Docker Compose 2.8 or newer, on amd64 or arm64.
 2. Start Haku with `docker compose up -d --wait`.
 3. Open the setup link that `docker compose logs haku` prints.
 
-We strongly recommend [setting up HTTPS](apps/docs/content/use/reverse-proxy.md) before you start Haku, so that the connection is encrypted and displays can restart while the server is away. Haku also works over plain HTTP, on your home network only. A server with a public address needs HTTPS.
+We strongly recommend [setting up HTTPS](apps/docs/content/use/reverse-proxy.md) before you start Haku, so that the connection is encrypted and displays can restart while the server is away. Haku also works over plain HTTP, on your home network only. A server with a public address needs HTTPS. We don't recommend opening Haku to the internet, even with HTTPS.
 
 Then copy `secrets/encryption/key` somewhere safe, away from the server. [Install Haku](apps/docs/content/use/install.md) has the details.
 

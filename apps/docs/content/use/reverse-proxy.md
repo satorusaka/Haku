@@ -17,6 +17,13 @@ Run `docker compose up -d --wait`. Haku now answers only at that address, and on
 
 If you used Haku over plain HTTP before, your pages and settings stay. [Sign in and add your screens again](#move-from-plain-http).
 
+## Keep Haku off the internet
+
+We don't recommend forwarding a port on your router to Haku or its proxy. HTTPS encrypts the connection, but anyone on the internet could still reach the sign-in page.
+
+- **Away from home:** use a VPN to your home network, such as WireGuard or Tailscale.
+- **Certificate:** use your proxy's DNS challenge. It proves that the domain is yours without opening a port. Point the domain at the proxy's private address.
+
 ## Caddy
 
 ```text
