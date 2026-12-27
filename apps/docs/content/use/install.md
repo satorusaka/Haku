@@ -9,8 +9,6 @@ Docker with Docker Compose 2.8 or newer, on amd64 or arm64.
 
 ## Install
 
-On a server with a public address, such as a VPS, [set up HTTPS](reverse-proxy.md) before you start Haku.
-
 1. Download `compose.yaml` from the [newest release](https://github.com/satorusaka/Haku/releases/latest) into an empty folder.
 
    ```sh
@@ -18,29 +16,54 @@ On a server with a public address, such as a VPS, [set up HTTPS](reverse-proxy.m
    curl -fLO https://github.com/satorusaka/Haku/releases/latest/download/compose.yaml
    ```
 
-2. Start Haku.
+2. Optional, but strongly recommended: use HTTPS. Download the example settings as `.env`.
+
+   ```sh
+   curl -fL -o .env https://github.com/satorusaka/Haku/releases/latest/download/example.env
+   ```
+
+   Edit `.env`: remove the `#` before `HAKU_ORIGIN`, and set it to the address you want for Haku. The [other settings](settings.md) can stay as they are.
+
+   ```sh
+   HAKU_ORIGIN=https://haku.example.com
+   ```
+
+   Then point your reverse proxy at `127.0.0.1:3000`, with WebSockets on. [Set up HTTPS](reverse-proxy.md) has examples, and what to add for a proxy in Docker or on another server.
+
+   To use [plain HTTP](#https-or-http), skip this step.
+
+3. Start Haku.
 
    ```sh
    docker compose up -d --wait
    ```
 
-3. Open the setup link that Haku wrote to its logs.
+4. Open the setup link that Haku wrote to its logs.
 
    ```sh
    docker compose logs haku
    ```
 
-   On another device, put the server's address in place of `localhost`, such as `192.168.1.20`.
+   Without HTTPS, on another device, put the server's address in place of `localhost`, such as `192.168.1.20`.
 
 The link works once, for ten minutes. If it has expired, choose **Print a new code** on the setup page and look in the logs again.
 
 Next, [set up Haku](first-setup.md) and [add your screens](add-a-display.md).
 
-## Set up HTTPS
+## HTTPS or HTTP
 
-Haku starts over plain HTTP and answers only on your home network. Anyone on that network could read what you type, so choose a password you don't use elsewhere. Never forward Haku's port on your router.
+We strongly recommend HTTPS. If you [add it later](reverse-proxy.md#move-from-plain-http), you sign in and pair your screens again.
 
-[HTTPS](reverse-proxy.md) encrypts the connection. It also lets displays show their pages after a restart while the server is away, and lets you use [single sign-on](single-sign-on.md). You can add it at any time.
+| | HTTPS | HTTP |
+| --- | --- | --- |
+| Passwords and sign-ins | Encrypted | Anyone on your network could read them |
+| A screen that restarts while the server is away | Shows its pages | Stays empty until the server is back |
+| [Single sign-on](single-sign-on.md) | Yes | No |
+| Where Haku answers | At your HTTPS address | Only on your home network |
+
+HTTP also works, for example to try Haku out. Haku uses it when `HAKU_ORIGIN` isn't set. Choose a password you don't use elsewhere.
+
+[Keep Haku off the internet](reverse-proxy.md#keep-haku-off-the-internet) either way. A server that already has a public address, such as a VPS, needs HTTPS.
 
 ## Change the port
 

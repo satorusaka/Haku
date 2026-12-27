@@ -1,9 +1,11 @@
 ---
-title: Reverse proxy
-description: Give Haku an HTTPS address with Caddy, nginx or another proxy.
+title: Set up HTTPS
+description: Give Haku an HTTPS address with Caddy, nginx or another reverse proxy.
 ---
 
-Your proxy handles HTTPS and passes everything on to Haku at `127.0.0.1:3000`, WebSockets included. Use your own port if you [changed it](install.md#change-the-port), and a certificate your displays trust.
+We strongly recommend HTTPS. [Without it](install.md#https-or-http), passwords cross your network unencrypted.
+
+Your reverse proxy handles HTTPS and passes everything on to Haku at `127.0.0.1:3000`, WebSockets included. Use your own port if you [changed it](install.md#change-the-port), and a certificate your displays trust.
 
 Set `HAKU_ORIGIN` in `.env`, beside `compose.yaml`, to the address the proxy serves.
 
@@ -14,6 +16,13 @@ HAKU_ORIGIN=https://haku.example.com
 Run `docker compose up -d --wait`. Haku now answers only at that address, and only the server itself can reach port `3000`.
 
 If you used Haku over plain HTTP before, your pages and settings stay. [Sign in and add your screens again](#move-from-plain-http).
+
+## Keep Haku off the internet
+
+We don't recommend forwarding a port on your router to Haku or its proxy. HTTPS encrypts the connection, but anyone on the internet could still reach the sign-in page.
+
+- **Away from home:** use a VPN to your home network, such as WireGuard or Tailscale.
+- **Certificate:** use your proxy's DNS challenge. It proves that the domain is yours without opening a port. Point the domain at the proxy's private address.
 
 ## Caddy
 

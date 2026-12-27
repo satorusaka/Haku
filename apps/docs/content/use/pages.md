@@ -22,7 +22,9 @@ Open the **…** menu above a page to rename it, move it earlier or later, delet
 
 ## Home
 
-The display goes back to its Home page after a minute without a touch. Choose **Set as Home** in a page's menu to change it. A Full Page as Home works as a screen saver.
+The display goes back to its Home page after a minute without a touch. Change the time, or turn this off, with **Return to Home** in [Display settings](display-settings.md#behaviour).
+
+To make another page Home, choose **Set as Home** in its menu. A Full Page as Home works as a screen saver.
 
 ## Copy a page
 
