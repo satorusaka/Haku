@@ -110,21 +110,27 @@ function SceneTextView({mark,resolve,fill}:{mark:WidgetSceneText;resolve:SceneRe
   const loading=useFaceLoading(element)
   const [x,y]=point(mark.at,resolve) ?? [],authored=sceneNumber(mark.size,resolve)
   const text=sceneText(mark,resolve)
-  // A text with a widest width is set smaller until it fits, never larger than its size: measured at the authored size.
+  // A text with a widest width is set smaller until it fits, never larger than its size. The width is
+  // measured again at each size it takes, since a face with optical sizes draws small text wider.
   const maxWidth=mark.maxWidth===undefined ? undefined : sceneNumber(mark.maxWidth,resolve)
   const [natural,setNatural]=useState<number>()
+  const size=authored!==undefined&&maxWidth!==undefined&&natural!==undefined&&natural>maxWidth&&maxWidth>0 ? authored*maxWidth/natural : authored
+  const variations=fontVariations(mark.family,scale===undefined||size===undefined ? undefined : size*scale,mark.roundness)
+  const fitted=[text,authored,maxWidth,scale,loading,mark.family,mark.weight,mark.width,mark.italic].join()
+  // Rounded widths can keep small text from settling, so it takes a few passes at most.
+  const passes=useRef({fitted,count:0})
   useLayoutEffect(()=>{
     const node=element.current
     if (maxWidth===undefined||!node||!authored||typeof node.getComputedTextLength!=='function') { setNatural(undefined); return }
+    if (passes.current.fitted!==fitted) passes.current={fitted,count:0}
+    if (passes.current.count++>=6) return
     const drawn=Number(node.getAttribute('font-size'))||authored
     const length=node.getComputedTextLength()*authored/drawn
     setNatural(previous=>previous!==undefined&&Math.abs(previous-length)<0.5 ? previous : length)
-  },[text,authored,maxWidth,loading,mark.family,mark.weight,mark.width])
-  const size=authored!==undefined&&maxWidth!==undefined&&natural!==undefined&&natural>maxWidth&&maxWidth>0 ? authored*maxWidth/natural : authored
+  },[fitted,authored,maxWidth,size,variations])
   if (x===undefined||y===undefined||size===undefined||size<=0) return null
   // Bound and computed text changes in place, so it gets tabular figures; a literal keeps proportional ones.
   const numerals=mark.numerals ?? (typeof mark.text==='string' ? 'proportional' : 'tabular')
-  const variations=fontVariations(mark.family,scale===undefined ? undefined : size*scale,mark.roundness)
   return text===undefined?null:<text ref={element} visibility={loading ? 'hidden' : undefined} className="hw-scene-text" data-family={mark.family} data-numerals={numerals} data-case={mark.case} data-case-forms={mark.caseForms} x={x} y={y}
     fontSize={size} fill={fill} fontWeight={fontWeight(mark.weight ?? 'regular')} textAnchor={mark.anchor ?? 'middle'} dominantBaseline="central"
     style={{...fontStyle({width:mark.width,italic:mark.italic}),...(variations?{fontVariationSettings:variations}:{})}}>{text}</text>
