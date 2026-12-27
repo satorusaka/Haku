@@ -166,6 +166,21 @@ test('a list input binds each resource with its own grants, and the snapshot lis
   assert.deepEqual(tempsState.entries.trend.map(({ key, name, color, index }) => [key, name, color, index]),
     [[sensors[1], 'Outside', 'amber', 0], [sensors[0], 'Inside', 'blue', 1]])
 
+  // The display reads its snapshot again on every report. The packages come from memory, whole, and count only once stored.
+  const read = []
+  const counted = { connect: async () => {
+    const client = await pool.connect()
+    return { query: (...args) => { read.push(String(args[0])); return client.query(...args) }, release: () => client.release() }
+  } }
+  const again = createRuntimeProjection(counted, observations)
+  const before = (await again.read(token)).snapshot
+  report('sensor.inside', 'sensor.number.v1', { value: 22, unit: '°C' })
+  const second = (await again.read(token)).snapshot
+  assert.ok(read.length && !read.some(text => text.includes('artifact')), 'packages are not read from the database again')
+  assert.equal(second.projectionVersion, before.projectionVersion + 1)
+  assert.deepEqual(second.definitions, snapshot.definitions)
+  assert.equal((await again.read(token)).snapshot.projectionVersion, second.projectionVersion, 'nothing new keeps the version')
+
   // A command names its entry, and goes to that entry's binding; a light outside the list is refused.
   const store = createCommandStore(pool, () => true)
   const base = { revisionId: revision.id, instanceId: ids.grid, inputKey: 'lights', action: 'setPower', args: { isOn: true } }
