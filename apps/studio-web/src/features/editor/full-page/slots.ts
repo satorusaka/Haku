@@ -22,5 +22,18 @@ export function slotOptions(slot: WidgetSlotDeclaration, catalog: readonly { dig
 /** A slot's name as Studio shows it: "top" reads "Top". */
 export const slotLabel = (name: string) => name.charAt(0).toUpperCase() + name.slice(1).replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()
 
-/** The slots a Full Page widget declares, in declaration order. Empty for tile widgets. */
-export const slotsOf = (manifest: WidgetManifest) => Object.entries(manifest.slots ?? {})
+/**
+ * The slots a Full Page widget declares, in the order its layouts draw them. Empty for tile widgets. The declaration's
+ * own order can't be used: the database keeps manifests as jsonb, which reorders an object's keys (first, third, fourth, second).
+ */
+export function slotsOf(manifest: Pick<WidgetManifest, "slots" | "layouts">): [string, WidgetSlotDeclaration][] {
+  const drawn = new Set<string>()
+  const walk = (node: unknown) => {
+    if (!node || typeof node !== "object") return
+    if ("type" in node && node.type === "slot" && "slot" in node) drawn.add(String(node.slot))
+    for (const child of Object.values(node)) walk(child)
+  }
+  walk(manifest.layouts)
+  const place = (name: string) => drawn.has(name) ? [...drawn].indexOf(name) : drawn.size
+  return Object.entries(manifest.slots ?? {}).sort(([a], [b]) => place(a) - place(b))
+}

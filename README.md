@@ -9,10 +9,11 @@ An open-source, self-hosted platform for customizable smart displays and dashboa
 Haku runs with Docker Compose 2.8 or newer, on amd64 or arm64.
 
 1. Download `compose.yaml` from the [newest release](https://github.com/satorusaka/Haku/releases/latest) into an empty folder, with `curl -fLO https://github.com/satorusaka/Haku/releases/latest/download/compose.yaml`.
-2. Start Haku with `docker compose up -d --wait`.
-3. Open the setup link that `docker compose logs haku` prints.
+2. Optional, but strongly recommended: [set up HTTPS](apps/docs/content/use/reverse-proxy.md). Download the example settings with `curl -fL -o .env https://github.com/satorusaka/Haku/releases/latest/download/example.env`, then edit it: remove the `#` before `HAKU_ORIGIN` and set it to your HTTPS address.
+3. Start Haku with `docker compose up -d --wait`.
+4. Open the setup link that `docker compose logs haku` prints.
 
-Haku starts over plain HTTP, for your home network only. Next, [give it an HTTPS address](apps/docs/content/use/reverse-proxy.md), so that the connection is encrypted and displays can restart while the server is away. On a server with a public address, do that before you start Haku.
+With HTTPS, the connection is encrypted and displays can restart while the server is away. Haku also works over plain HTTP, on your home network only. A server with a public address needs HTTPS. We don't recommend opening Haku to the internet, even with HTTPS.
 
 Then copy `secrets/encryption/key` somewhere safe, away from the server. [Install Haku](apps/docs/content/use/install.md) has the details.
 

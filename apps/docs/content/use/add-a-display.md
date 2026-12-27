@@ -7,7 +7,7 @@ Any screen with a current browser works: a tablet, a Raspberry Pi with a monitor
 
 ## Pair it
 
-1. On the screen, open Haku's address with `/display` after it, such as `http://192.168.1.20:3000/display`. It shows a code.
+1. On the screen, open Haku's address with `/display` after it, such as `https://haku.example.com/display`, or `http://192.168.1.20:3000/display` without HTTPS. It shows a code.
 
    ![The code on a new screen](pictures/display-code-dark.webp)
 
@@ -27,7 +27,7 @@ The screen stays paired after a restart. The address is the same for every scree
 - **Start by itself:** set the address as the browser's home page.
 - **One app only:** use Guided Access on an iPad, or app pinning on Android.
 
-With [HTTPS](reverse-proxy.md), a screen that restarts shows its pages even when the server is away.
+Set up [HTTPS](reverse-proxy.md) if you can. Without it, a screen that restarts while the server is away stays empty until the server is back.
 
 An older tablet can be slow. Turn on **Low power** in [Display settings](display-settings.md#behaviour).
 
@@ -35,7 +35,7 @@ An older tablet can be slow. Turn on **Low power** in [Display settings](display
 
 ![Checking the edges of the screen](pictures/display-calibrate-dark.webp)
 
-Haku measures the screen when you pair it. If that changes later, for example because you hid the browser's bars, the display says **Screen size changed**.
+Haku measures the screen when you pair it. Calibrate when the size changes later, such as when you change to a different screen or hide the browser's bars. The display then says **Screen size changed**.
 
 1. Tap that notice, or open the display's settings and choose **Calibrate…**.
 2. If you can see all four corners, choose **Use this screen**.

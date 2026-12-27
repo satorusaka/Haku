@@ -11,6 +11,8 @@ Open **Settings** in Studio. Only the Owner sees it.
 
 **Location** is used for the weather, and for sunrise and sunset. **Region** sets the language of dates and how they are written. **Time format**, **Week starts on** and **Units** follow it while they are on **Automatic**.
 
+[Extensions](extensions.md) can use these too. Their widgets follow the same formats and time zone. One that uses your location says so before you install it.
+
 ## Defaults
 
 Widgets set to **Household** follow these, so you change them once for every display.
