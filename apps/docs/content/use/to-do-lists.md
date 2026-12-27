@@ -25,9 +25,11 @@ Reminders Sync is new in the Home Assistant app and may change. Haku hasn't been
 
 Haku reads task lists from the server itself, without Home Assistant. Nextcloud Tasks and Radicale work.
 
-1. In Studio, open **Integrations**, **Add integration**, and connect **Calendar**. If you have it already, open it and add a calendar under **Settings**.
+1. In Studio, open **Integrations**, **Add integration**, and connect **[Calendar](integrations/calendar.md)**. If you have it already, open it and add a calendar under **Settings**.
 2. Choose **Other**, enter the server's address, and sign in. Use an app password if the server offers one.
 3. Pick your lists under **To-do lists**.
+
+![Choosing a server's to-do lists in Studio](pictures/caldav-lists-dark.webp)
 
 A change on the server shows within about a minute, and a tick on the display is saved at once.
 

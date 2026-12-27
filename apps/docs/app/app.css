@@ -177,6 +177,16 @@ body {
     min-width: 10rem;
   }
 
+  & .picture {
+    margin-block: --spacing(6);
+
+    & img {
+      height: auto;
+      border: 1px solid var(--divider);
+      border-radius: 0.625rem;
+    }
+  }
+
   & .example {
     display: flex;
     justify-content: center;
