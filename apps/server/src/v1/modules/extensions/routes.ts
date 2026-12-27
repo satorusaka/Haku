@@ -208,17 +208,20 @@ export function registerExtensionRoutes(
     const enabled = state === 'on'
     // A repository in several lists is the Owner's first, then the official catalog's.
     const seen = new Set(sources.map(source => source.repository))
-    const listed = (entries: typeof official.items, origin: V1ExtensionOrigin) => entries
+    const listed = (entries: typeof official.items, origin: 'official' | 'community') => entries
       .filter(({ repository }) => !seen.has(repository) && seen.add(repository))
-      .map(({ repository, title, version, author = null, description = null }) => ({ repository, origin, title, version, author, description }))
+      .map(({ repository, title, version, author = null, description = null }) => ({ repository, origin, listedIn: origin, title, version, author, description }))
+    const communityItems = enabled ? community!.items : []
+    const has = (entries: typeof official.items, repository: string) => entries.some(item => item.repository === repository)
+    const listedIn = (repository: string) => has(official.items, repository) ? 'official' : has(communityItems, repository) ? 'community' : null
     return {
       officialStatus: official.status,
       community: {
         enabled, offered: state === 'offered' && community!.items.length > 0,
         status: enabled || !options.communityRepository ? community?.status ?? 'unconfigured' : null,
       },
-      items: [...listed(official.items, 'official'), ...listed(enabled ? community!.items : [], 'community'),
-        ...sources.map(({ repository }) => ({ repository, origin: 'own', title: repository, version: null, author: null, description: null }))],
+      items: [...listed(official.items, 'official'), ...listed(communityItems, 'community'),
+        ...sources.map(({ repository }) => ({ repository, origin: 'own', listedIn: listedIn(repository), title: repository, version: null, author: null, description: null }))],
     }
   })
 

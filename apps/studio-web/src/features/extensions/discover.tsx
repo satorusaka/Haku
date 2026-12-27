@@ -38,6 +38,8 @@ import { WidgetStrip } from "./widget-strip"
 export type Entry = {
   repository: string
   origin: V1ExtensionOrigin
+  /** The catalog that has it, also when the Owner added its repository. */
+  listedIn: CatalogItem["listedIn"]
   /** Who makes it and what it does, as the community catalog says. */
   author?: string | null
   description?: string | null
@@ -86,6 +88,7 @@ export function useEntries(items: CatalogItem[], installed: InstalledExtension[]
 }
 
 const none: CatalogItem[] = []
+const emptyOrigins: Record<V1ExtensionOrigin, string> = { official: "No official extensions", community: "No community extensions", own: "No repositories added" }
 
 const titleId = (repository: string) => `extension-${repository}`
 
@@ -143,7 +146,7 @@ export function Discover({ catalog, installed, addButton }: {
   }
   const notice = catalog.data && catalogNotice(catalog.data.officialStatus, catalog.data.community.status)
   const term = search.trim().toLowerCase()
-  const visible = entries.filter(item => (origin === "all" || item.origin === origin)
+  const visible = entries.filter(item => (origin === "all" || item.origin === origin || item.listedIn === origin)
     && (!term || `${item.title} ${item.repository} ${item.author ?? ""} ${item.manifest?.description ?? item.description ?? ""}`.toLowerCase().includes(term)))
   // One that's installed from here stays where it is until Discover is left.
   const added = justAdded.flatMap(repository => visible.find(item => item.repository === repository && (!item.installed || install.asked.includes(repository))) ?? [])
@@ -153,6 +156,8 @@ export function Discover({ catalog, installed, addButton }: {
     action={<Button variant="outline" onClick={() => void catalog.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
     : catalog.data && !entries.length ? <EmptyState icon={<StudioIcon icon={PuzzleIcon} />} title="No extensions to browse"
       description="Add a public GitHub repository that publishes Haku extensions." action={addButton("jade")} />
+    : catalog.data && !visible.length && !term && origin !== "all" ? <EmptyState icon={<StudioIcon icon={PuzzleIcon} />} title={emptyOrigins[origin]}
+      action={origin === "own" ? addButton() : undefined} />
     : catalog.data && !visible.length ? <EmptyState icon={<StudioIcon icon={Search01Icon} />} title="No extensions match"
       description="Check the spelling, or add the repository that publishes it." action={addButton()} /> : null
   return <div className="flex min-h-full flex-col">

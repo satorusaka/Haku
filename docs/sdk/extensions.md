@@ -27,7 +27,7 @@ The community catalog lists extensions other people make and support (HAK-763). 
 
 - Every entry has a pin, checked like the official catalog's. Fields Haku doesn't know are ignored. The file holds up to 500 extensions and 512 KB, and a description up to 160 characters.
 - Discover draws an entry from this file, and reads its release only once it's on screen.
-- A repository in several places counts as the Owner's own first, then official, then community. An installed extension joins the community catalog once the Owner no longer lists its repository and the catalog does.
+- A repository in several places counts as the Owner's own first, then official, then community. Discover's **Official** and **Community** still show it (`listedIn` in `GET /catalog`). An installed extension joins the community catalog once the Owner no longer lists its repository and the catalog does.
 - Community extensions default to **Notify me** for updates, whatever the household's rule.
 - Turning the catalog off hides what isn't installed. Installed extensions keep working and keep following their pins.
 

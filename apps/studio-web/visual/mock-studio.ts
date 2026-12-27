@@ -51,7 +51,7 @@ const answers: Record<string, unknown> = {
   "/notifications": { items: [], unreadCount: 0, readThrough: null },
   "/integrations": list(integrations),
   "/integration-providers": integrationProviders([installed, ...repositories.slice(1).map((repository, index) => ({ ...installed, id: id(81 + index), manifest: manifest(repository, "1.0.0") }))], 2),
-  "/extensions/catalog": { officialStatus: "ready", community: { enabled: false, offered: false, status: null }, items: repositories.map(repository => ({ repository, origin: "official", title: manifest(repository, "1.1.0").title, version: "1.1.0", author: null, description: null })) },
+  "/extensions/catalog": { officialStatus: "ready", community: { enabled: false, offered: false, status: null }, items: repositories.map(repository => ({ repository, origin: "official", listedIn: "official", title: manifest(repository, "1.1.0").title, version: "1.1.0", author: null, description: null })) },
   "/extensions/installed": list([installed]), "/extensions/sources": list([{ id: id(95), repository: repositories[1], githubId: "9001" }]),
   [`/extensions/installed/${installed.id}`]: { extension: installed, release: { commit: pin.commit, manifestDigest: pin.manifestDigest, version: "1.0.0", manifest: installed.manifest }, rollback: null },
   [`/extensions/installed/${installed.id}/update`]: { update: { ...releaseOf(installed.repository), runtimeWidening: [] } },

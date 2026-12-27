@@ -39,7 +39,7 @@ test('the Extensions browser client discovers and installs only the inspected re
     const { pathname, searchParams } = new URL(path, 'https://haku.test')
     if (options.method === 'GET') reads.push(pathname)
     if (pathname.endsWith('/catalog')) {
-      return response({ officialStatus: 'ready', community, items: [{ repository, origin: 'official', version: pin.version, title: manifest.title, author: null, description: null }] })
+      return response({ officialStatus: 'ready', community, items: [{ repository, origin: 'official', listedIn: 'official', version: pin.version, title: manifest.title, author: null, description: null }] })
     }
     if (pathname.endsWith('/catalog/release')) {
       assert.equal(searchParams.get('repository'), repository)
@@ -68,7 +68,7 @@ test('the Extensions browser client discovers and installs only the inspected re
 
 test('the browser preserves the catalog outage state and refuses mismatched release metadata', async t => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => response({
-    officialStatus: 'stale', community, items: [{ repository, origin: 'official', version: pin.version, title: manifest.title, author: null, description: null }],
+    officialStatus: 'stale', community, items: [{ repository, origin: 'official', listedIn: 'official', version: pin.version, title: manifest.title, author: null, description: null }],
   }))
   assert.equal((await extensionsV1.browse()).officialStatus, 'stale')
   fetch.mock.mockImplementation(async () => response({ ...preview, manifest: { ...manifest, version: '1.0.0' } }))

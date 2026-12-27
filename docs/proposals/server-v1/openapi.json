@@ -16388,6 +16388,21 @@
                     "own"
                   ]
                 },
+                "listedIn": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "official",
+                        "community"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The catalog that has it, also when origin is own because the Owner added its repository."
+                },
                 "repository": {
                   "type": "string",
                   "maxLength": 140,
@@ -16439,6 +16454,7 @@
               },
               "required": [
                 "origin",
+                "listedIn",
                 "repository",
                 "title",
                 "version",

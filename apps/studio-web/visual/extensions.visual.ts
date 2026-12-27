@@ -88,8 +88,8 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, offi
     if (path === "/spaces") return route.fulfill({ json: list([{ id: uuid("11"), name: "Home", archived: false, isDefault: true }]) })
     if (path === `/spaces/${uuid("11")}/displays`) return route.fulfill({ json: list([display]) })
     if (path === "/extensions/catalog") return route.fulfill({ json: { officialStatus, community: { enabled: false, offered: false, status: null }, items: [
-      { repository, origin: "official", title: "Sample temperature readout", version: "1.0.0", author: null, description: null },
-      { repository: "kai-lab/haku-extras", origin: "own", title: "kai-lab/haku-extras", version: null, author: null, description: null },
+      { repository, origin: "official", listedIn: "official", title: "Sample temperature readout", version: "1.0.0", author: null, description: null },
+      { repository: "kai-lab/haku-extras", origin: "own", listedIn: null, title: "kai-lab/haku-extras", version: null, author: null, description: null },
     ] } })
     if (path === "/extensions/catalog/summary") {
       // The Owner's repository has a bus extension; the catalog's is the temperature readout.
@@ -265,8 +265,8 @@ test("Discover offers community extensions, and shows them once they're on (HAK-
   })
   await page.route("**/api/v1/extensions/catalog", route => route.fulfill({ json: { officialStatus: "ready",
     community: { enabled: state === "on", offered: state === "offered", status: state === "on" ? "ready" : null }, items: [
-      { repository, origin: "official", title: "Sample temperature readout", version: "1.0.0", author: null, description: null },
-      ...state === "on" ? [community, ...far].map((item, index) => ({ repository: item, origin: "community", title: index ? `More ${index}` : "Tides", version: "1.1.0", author: "Mira", description: "High and low water near you." })) : [],
+      { repository, origin: "official", listedIn: "official", title: "Sample temperature readout", version: "1.0.0", author: null, description: null },
+      ...state === "on" ? [community, ...far].map((item, index) => ({ repository: item, origin: "community", listedIn: "community", title: index ? `More ${index}` : "Tides", version: "1.1.0", author: "Mira", description: "High and low water near you." })) : [],
     ] } }))
   await page.route("**/api/v1/extensions/catalog/summary?**", route => {
     const of = new URL(route.request().url()).searchParams.get("repository")!
@@ -314,12 +314,39 @@ test("Discover offers community extensions, and shows them once they're on (HAK-
   await expect(offer).toHaveCount(0)
 })
 
+test("Community shows what the catalog has, also when the Owner added its repository (HAK-776)", async ({ page }, info) => {
+  await mockExtensions(page)
+  const added = "kai-lab/haku-extras"
+  let listed = true
+  await page.route("**/api/v1/extensions/catalog", route => route.fulfill({ json: { officialStatus: "ready", community: { enabled: true, offered: false, status: "ready" }, items: [
+    { repository, origin: "official", listedIn: "official", title: "Sample temperature readout", version: "1.0.0", author: null, description: null },
+    { repository: added, origin: "own", listedIn: listed ? "community" : null, title: added, version: null, author: null, description: null },
+  ] } }))
+  await page.goto("extensions")
+  const cards = page.getByRole("list", { name: "Extensions" })
+  for (const name of ["Community", "Yours"]) {
+    await page.getByRole("radio", { name }).click()
+    await expect(cards.getByRole("heading", { level: 2 })).toHaveText(["Bus arrivals"])
+  }
+  await page.getByRole("radio", { name: "Community" }).click()
+  await capture(page, info, "HAK-776-community-own")
+  await page.goto("extensions/sources")
+  await expect(page.getByRole("region", { name: "Community catalog" }).getByRole("listitem")).toHaveCount(1)
+  // Nothing was searched for, so an empty catalog isn't a misspelling.
+  listed = false
+  await page.goto("extensions")
+  await page.getByRole("radio", { name: "Community" }).click()
+  await expect(page.getByText("No community extensions")).toBeVisible()
+  await expect(page.getByText("Check the spelling")).toHaveCount(0)
+  await capture(page, info, "HAK-776-community-empty")
+})
+
 test("Hide takes the community offer away (HAK-763)", async ({ page }) => {
   await mockExtensions(page)
   let offered = true
   await page.route("**/api/v1/extensions/community", route => { offered = false; return route.fulfill({ json: { enabled: false } }) })
   await page.route("**/api/v1/extensions/catalog", route => route.fulfill({ json: { officialStatus: "ready", community: { enabled: false, offered, status: null },
-    items: [{ repository, origin: "official", title: "Sample temperature readout", version: "1.0.0", author: null, description: null }] } }))
+    items: [{ repository, origin: "official", listedIn: "official", title: "Sample temperature readout", version: "1.0.0", author: null, description: null }] } }))
   await page.goto("extensions")
   const offer = page.getByRole("region", { name: "Community extensions" })
   await offer.getByRole("button", { name: "Hide" }).click()
@@ -371,8 +398,8 @@ test("an added repository comes first in Discover until it's installed (HAK-657)
     return route.fulfill({ status: 201, json: { id: uuid("72"), repository: busRepository, githubId: "9002" } })
   })
   await page.route("**/api/v1/extensions/catalog", route => route.fulfill({ json: { officialStatus: "ready", community: { enabled: false, offered: false, status: null }, items: [
-    { repository, origin: "official", title: "Sample temperature readout", version: "1.0.0", author: null, description: null },
-    ...state === "before" ? [] : [{ repository: busRepository, origin: "own", title: busRepository, version: null, author: null, description: null }],
+    { repository, origin: "official", listedIn: "official", title: "Sample temperature readout", version: "1.0.0", author: null, description: null },
+    ...state === "before" ? [] : [{ repository: busRepository, origin: "own", listedIn: null, title: busRepository, version: null, author: null, description: null }],
   ] } }))
   await page.route("**/api/v1/extensions/installed", route => state === "installed" ? route.fulfill({ json: { items: [busInstalled], nextCursor: null } }) : route.fallback())
   await page.goto("extensions")

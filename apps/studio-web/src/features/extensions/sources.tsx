@@ -37,7 +37,7 @@ export function Sources({ catalog, query, installed, addButton }: {
   const entries = useEntries(catalog.data?.items ?? none, installed)
   const status = catalog.data?.officialStatus
   const community = catalog.data?.community
-  const row = (repository: string) => entries.find(item => item.repository === repository) ?? { repository, origin: "own", title: repository, version: null }
+  const row = (repository: string) => entries.find(item => item.repository === repository) ?? { repository, origin: "own", listedIn: null, title: repository, version: null }
   return <>
     <PageHeader title="Sources" />
     {query.isPending ? <SourceBlocksSkeleton />
@@ -45,14 +45,14 @@ export function Sources({ catalog, query, installed, addButton }: {
         action={<Button variant="outline" onClick={() => void query.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} /></div>
       : <div className="border-t border-haku-divider-subtle pb-10">
         {status && status !== "unconfigured" && <Source icon={<img src={mark} alt="" className="size-7" />} title="Official catalog" detail="Made by Haku" aside={catalogStates[status]}>
-          {entries.filter(item => item.origin === "official").map(item => <SourceRow key={item.repository} entry={item} />)}
+          {entries.filter(item => item.listedIn === "official").map(item => <SourceRow key={item.repository} entry={item} />)}
         </Source>}
         {community && community.status !== "unconfigured" && <Source icon={<StudioIcon icon={UserGroupIcon} size={22} />} title="Community catalog" detail="Made by other people, checked automatically"
           empty={community.enabled ? undefined : "Off"} aside={<>
             {community.status && community.status !== "ready" && catalogStates[community.status]}
             <CommunitySwitch enabled={community.enabled} />
           </>}>
-          {community.enabled ? catalog.data!.items.flatMap(({ repository, origin }) => origin === "community" ? <SourceRow key={repository} entry={row(repository)} /> : []) : []}
+          {community.enabled ? catalog.data!.items.flatMap(({ repository, listedIn }) => listedIn === "community" ? <SourceRow key={repository} entry={row(repository)} /> : []) : []}
         </Source>}
         <Source empty="No repositories added" icon={<StudioIcon icon={GithubIcon} size={22} />} title="Your repositories" detail="Not checked by Haku" aside={addButton()}>
           {query.data.map(({ id, repository }) => <SourceRow key={id} entry={row(repository)}>
