@@ -16,6 +16,7 @@
 @import "./repeat.css";
 @import "./control-motion.css";
 @import "./offered.css";
+@import "./resize.css";
 
 .hw, .hw * { box-sizing: border-box; margin: 0; padding: 0; letter-spacing: normal; text-transform: none; }
 .hw [hidden] { display: none; }
@@ -59,6 +60,8 @@
   --hw-ease-state: cubic-bezier(.4, 0, .2, 1);
   --hw-dur-ink: 100ms;
   --hw-delay-ink: 60ms;
+  /* A tile glides to a new size in an editor. */
+  --hw-dur-resize: 520ms;
 }
 /* Low power: every change is instant. Reduced motion keeps durations, and each motion rule drops movement for opacity. */
 .hw[data-motion="off"] { --hw-dur-quick: 0ms; --hw-dur-base: 0ms; --hw-dur-move: 0ms; --hw-dur-travel: 0ms; --hw-dur-turn: 0ms; --hw-dur-press: 0ms; --hw-dur-state: 0ms; --hw-dur-ink: 0ms; --hw-delay-ink: 0ms; }

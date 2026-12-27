@@ -116,7 +116,7 @@ A scene mark with `transition: 'move'` (use `glide(mark)`) eases the **numbers i
 * Clock angles (`$clock.*Angle`) take the short way round: 354° to 0° is a 6° step forward, never a turn backwards.
 * A `select` on a yes or no glides between its two numbers.
 * A `pen` stroke that arrives after its tile was drawn, such as the one in an empty list's message, draws itself from nothing.
-* `$index` and `$scene.*` never glide, so resizing a tile does not animate.
+* `$index` and `$scene.*` never glide, so a scene doesn't animate its own marks when its tile is resized (see [Changing size](#changing-size)).
 * A live sweeping hand keeps its CSS sweep; `move` only matters when its time is pinned, such as in Studio.
 * Clips don't glide.
 * Only `full` motion glides, because a glide is movement. Under reduced motion the old drawing fades into the new one over the move duration, unless the mark also changed within the last 1.5 s: then it snaps. Low power draws the new value at once. Switching either on mid-glide lands the mark on its value at once; so do control glides.
@@ -143,6 +143,33 @@ In the examples:
 * Updates inside the 1.5 s quiet gap snap, as with icons and text.
 * A chart in motion holds one slot of the tile's 24-element budget.
 * Legend text is SVG, so it fades rather than rolling its digits.
+
+## Changing size
+
+A host that lets someone resize a tile, such as Studio's editor or Haku's website, wraps it in `WidgetResize` from `@haku/renderer-react/widgets`. A display never does this: its tiles only change size with a new page.
+
+```tsx
+const frame = useRef<HTMLDivElement>(null)
+<div style={{ position: 'relative', width, height }}>
+  <WidgetResize footprint="4x2" follow={frame}>
+    <WidgetPreview manifest={manifest} footprint="4x2" env={{ width, height }} />
+  </WidgetResize>
+  <div ref={frame} style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}>selection ring, handle</div>
+</div>
+```
+
+Give the new size to `footprint`, the box and the widget in the same render. Only a change of `footprint` glides; a change of zoom or grid is instant.
+
+| Full | Reduced motion (the browser's setting) |
+| --- | --- |
+| The surface springs from the old box to the new one, corners included. The old layout stretches with it and blurs away, and the new one comes into focus. `follow` keeps to the box. | The box changes at once and the layouts crossfade |
+
+* It takes `--hw-dur-resize` (520 ms), copied as `resizeDuration`. The display's Low power setting doesn't turn it off: the motion belongs to the editor, not to the display it draws.
+* The tile takes its new size at once and waits, hidden, under copies of its surface and layouts, so nothing is laid out or fitted again on the way. The new layout's copy follows the tile, so a chart that draws late is in it.
+* While it glides, the wrapper (`.hw-resize`) carries `data-gliding`, and `resizeTransition()` gives the glide's time and curve as CSS, for anything else a host moves along with it.
+* A resize part way through carries on from the box as drawn.
+* The old surface dissolves into the new one over the glide: its paint and whatever fills the tile (a control's face, artwork, a backdrop). Artwork and backdrops blur away and come into focus with the layouts on them.
+* `packages/renderer-react/visual/widget-resize.mjs` checks this. `RESIZE_SHOTS=dir` saves pictures of twelve built-in widgets part way through.
 
 ## Edge cases and recordings (HAK-256)
 
