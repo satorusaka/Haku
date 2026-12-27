@@ -6,7 +6,7 @@
     "---Start---", "install", "first-setup",
     "---Studio---", "studio", "pages", "widgets", "full-pages", "household", "people",
     "---Displays---", "add-a-display", "use-a-display", "display-settings",
-    "---Integrations and extensions---", "add-an-integration", "extensions", "to-do-lists", "integrations",
+    "---Integrations---", "add-an-integration", "...integrations", "extensions", "to-do-lists",
     "---Run Haku---", "reverse-proxy", "settings", "single-sign-on", "update", "back-up"
   ]
 }

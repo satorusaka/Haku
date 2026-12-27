@@ -1,5 +1,5 @@
 ---
-title: Integrations
+title: All integrations
 description: Every integration made by Haku, and what each one shows.
 ---
 
