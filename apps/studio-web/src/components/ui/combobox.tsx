@@ -67,6 +67,7 @@ export function ComboboxInput({
   size,
   triggerProps,
   clearProps,
+  onKeyDown,
   ...props
 }: Omit<ComboboxPrimitive.Input.Props, "size"> & {
   showTrigger?: boolean;
@@ -103,6 +104,11 @@ export function ComboboxInput({
           className,
         )}
         data-slot="combobox-input"
+        onKeyDown={(event) => {
+          onKeyDown?.(event);
+          // Base UI clears the choice on Escape while the list is closed; only Clear and Backspace should.
+          if (event.key === "Escape" && event.currentTarget.getAttribute("aria-expanded") !== "true") event.preventBaseUIHandler();
+        }}
         render={
           <Input
             className="has-disabled:opacity-100"
