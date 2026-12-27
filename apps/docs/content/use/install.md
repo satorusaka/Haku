@@ -16,10 +16,16 @@ Docker with Docker Compose 2.8 or newer, on amd64 or arm64.
    curl -fLO https://github.com/satorusaka/Haku/releases/latest/download/compose.yaml
    ```
 
-2. Optional, but strongly recommended: use HTTPS. Put the address you want for Haku in a file named `.env` beside `compose.yaml`.
+2. Optional, but strongly recommended: use HTTPS. Download the example settings as `.env`.
 
    ```sh
-   echo 'HAKU_ORIGIN=https://haku.example.com' >> .env
+   curl -fL -o .env https://github.com/satorusaka/Haku/releases/latest/download/example.env
+   ```
+
+   Edit `.env`: remove the `#` before `HAKU_ORIGIN`, and set it to the address you want for Haku. The [other settings](settings.md) can stay as they are.
+
+   ```sh
+   HAKU_ORIGIN=https://haku.example.com
    ```
 
    Then point your reverse proxy at `127.0.0.1:3000`, with WebSockets on. [Set up HTTPS](reverse-proxy.md) has examples, and what to add for a proxy in Docker or on another server.

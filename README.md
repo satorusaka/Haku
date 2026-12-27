@@ -9,7 +9,7 @@ An open-source, self-hosted platform for customizable smart displays and dashboa
 Haku runs with Docker Compose 2.8 or newer, on amd64 or arm64.
 
 1. Download `compose.yaml` from the [newest release](https://github.com/satorusaka/Haku/releases/latest) into an empty folder, with `curl -fLO https://github.com/satorusaka/Haku/releases/latest/download/compose.yaml`.
-2. Optional, but strongly recommended: [set up HTTPS](apps/docs/content/use/reverse-proxy.md), with `HAKU_ORIGIN=https://haku.example.com` in a file named `.env` beside `compose.yaml`.
+2. Optional, but strongly recommended: [set up HTTPS](apps/docs/content/use/reverse-proxy.md). Download the example settings with `curl -fL -o .env https://github.com/satorusaka/Haku/releases/latest/download/example.env`, then edit it: remove the `#` before `HAKU_ORIGIN` and set it to your HTTPS address.
 3. Start Haku with `docker compose up -d --wait`.
 4. Open the setup link that `docker compose logs haku` prints.
 
