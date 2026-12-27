@@ -431,6 +431,8 @@
 .hw[data-skeleton] .hw-redact-block { color: transparent !important; }
 .hw[data-skeleton] .hw-bar { position: relative; color: transparent !important; }
 .hw[data-skeleton] .hw-bar * { color: transparent !important; }
+/* Sample text too long for its place is still cut off, and the "…" takes the colour of the element that cuts it. */
+.hw[data-skeleton] :is(.hw-text, .hw-value):has(> .hw-bar) { color: transparent !important; }
 /* The bar sits on the text's middle at about its x-height and a bit: 0.62 em tall, corners a sixth of that. */
 .hw[data-skeleton] :is(.hw-bar, .hw-line-bar)::before {
   content: ""; position: absolute; inset-inline: 0; top: 50%; height: .62em; transform: translateY(-50%);
