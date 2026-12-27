@@ -156,6 +156,43 @@ test("sidebar sections slide open, and stay as they were left", async ({ page })
   await expect(nav.getByRole("link", { name: "Sources" })).toHaveAttribute("aria-current", "page")
 })
 
+test("in the collapsed sidebar, a section's pages open in a menu", async ({ page }, info) => {
+  desktopOnly()
+  await mockSlowStudio(page, { api: 0, code: 0 })
+  await page.addInitScript(() => localStorage.setItem("haku.studio.sidebar", "collapsed"))
+  await page.goto("overview")
+  const nav = page.getByRole("navigation", { name: "Main" })
+  const section = nav.getByRole("button", { name: "Extensions" })
+  const menu = page.getByRole("menu", { name: "Extensions" })
+
+  // Hovering opens it, and the pointer can cross the gap to it.
+  await section.hover()
+  await expect(menu.getByRole("menuitem")).toHaveText(["Discover", "Installed", "Updates", "Sources"])
+  const from = (await section.boundingBox())!, to = (await menu.getByRole("menuitem", { name: "Sources" }).boundingBox())!
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.move(to.x + 20, to.y + to.height / 2, { steps: 15 })
+  await page.screenshot({ path: info.outputPath("collapsed-sidebar-menu.png"), animations: "disabled" })
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect(page.getByRole("heading", { name: "Sources", level: 1 })).toBeVisible()
+  await expect(menu).toBeHidden()
+  await page.mouse.move(700, 600)
+
+  // The keyboard opens it, moves through it and closes it.
+  await section.focus()
+  await page.keyboard.press("Enter")
+  await expect(menu.getByRole("menuitem", { name: "Sources" })).toHaveAttribute("aria-current", "page")
+  await page.keyboard.press("Escape")
+  await expect(menu).toBeHidden()
+  await expect(section).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(menu.getByRole("menuitem", { name: "Discover" })).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("heading", { name: "Installed", level: 1 })).toBeVisible()
+  await expect(menu).toBeHidden()
+})
+
 test("the phone menu slides all the way shut after a tap", async ({ page }) => {
   test.skip(test.info().project.name !== "phone-390", "Only the phone layout has the sheet.")
   await page.emulateMedia({ reducedMotion: "no-preference" })
