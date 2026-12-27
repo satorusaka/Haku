@@ -23,6 +23,8 @@ export function springStops(count = 40) {
 }
 const spring = `linear(${springStops().join(', ')})`
 const easing = () => CSS.supports('transition-timing-function', 'linear(0, 1)') ? spring : 'cubic-bezier(0.23, 1, 0.32, 1)'
+/** The glide's time and curve as a CSS transition's, for what a host moves along with it. */
+export const resizeTransition = () => `${resizeDuration}ms ${easing()}`
 
 /** The tile's box and corner. A capsule's corner is its real one, half its short side, so it can glide to another. */
 function boxOf(tile: HTMLElement): Box {
@@ -60,6 +62,8 @@ export class WidgetResize extends Component<WidgetResizeProps> {
   // Before React changes the tile: what it looks like at the old size, or part way through the last glide.
   getSnapshotBeforeUpdate(before: WidgetResizeProps): Leaving | null {
     if (before.footprint === this.props.footprint) return null
+    // Marked before anything changes, so a host's own transitions for the glide apply to the change itself.
+    this.root.current?.setAttribute('data-gliding', '')
     const run = this.run, tile = this.tile()
     if (run) {
       const seen = run.layers.map(layer => ({ layer, opacity: Number(getComputedStyle(layer).opacity) })).sort((a, b) => b.opacity - a.opacity)[0]!
@@ -73,8 +77,9 @@ export class WidgetResize extends Component<WidgetResizeProps> {
     if (before.footprint === this.props.footprint) return
     this.stop()
     const tile = this.tile()
-    if (!leaving || !tile || typeof tile.animate !== 'function') return
-    this.start(tile, leaving)
+    if (leaving && tile && typeof tile.animate === 'function') this.start(tile, leaving)
+    if (this.run) this.root.current?.setAttribute('data-gliding', '')
+    else this.root.current?.removeAttribute('data-gliding')
   }
 
   componentWillUnmount() { this.stop() }
@@ -155,6 +160,7 @@ export class WidgetResize extends Component<WidgetResizeProps> {
     for (const animation of run.animations) animation.cancel()
     run.shell.remove()
     run.tile.removeAttribute('data-resizing')
+    this.root.current?.removeAttribute('data-gliding')
   }
 
   render() { return <div ref={this.root} className="hw-resize">{this.props.children}</div> }

@@ -98,10 +98,10 @@
 /* Selection and hover rings run along the grid's gutter centre, half a gap outside the widget, with a stroke that
    keeps its screen size at every zoom. Their corners stay concentric with the widget's own (capsule or corner scale). */
 .editor-widget { position: relative; }
-/* The rings and the resize handle share the widget's box and follow its edges as it glides to a new size. */
+/* The rings share the widget's box and follow its edges as it glides to a new size. */
 .editor-frame { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
 @property --editor-widget-radius { syntax: "<length>"; inherits: true; initial-value: 16px; }
-.editor-widget:has(.hw-resize-shell) { transition: --editor-widget-radius .4s cubic-bezier(.23, 1, .32, 1); }
+.editor-widget:has(> .hw-resize[data-gliding]) { transition: --editor-widget-radius var(--editor-glide); }
 .editor-rings { position: absolute; inset: 0; pointer-events: none; --editor-px: calc(1px / var(--editor-zoom, 1)); }
 .editor-rings::after {
   content: "";
@@ -155,11 +155,12 @@
 .editor-widget[data-ghost="true"] { opacity: .28; pointer-events: none; }
 .editor-drop { border: 3px dashed var(--editor-placement-accent); background: color-mix(in srgb, var(--editor-placement-accent) 12%, transparent); border-radius: 16px; /* set to the widget's corners */ }
 .editor-drop[data-invalid="true"] { border-color: var(--destructive); background: color-mix(in srgb, var(--destructive) 12%, transparent); }
-/* A zero-size anchor at the widget's bottom-right corner, scaled back to screen pixels; the arc inside takes the pointer. */
+/* A zero-size anchor at the widget's bottom-right corner, scaled back to screen pixels; the arc inside takes the pointer.
+   While it is dragged it steps with the outline's corner, and it is already there as the widget glides to that size.
+   A size picked elsewhere moves it along with the glide. */
 .editor-resize {
   position: absolute;
-  left: 100%;
-  top: 100%;
+  transition: left .15s ease-out, top .15s ease-out;
   width: 0;
   height: 0;
   padding: 0;
@@ -171,6 +172,8 @@
   /* Above the selection ring, which comes before it and would otherwise paint over the arc. */
   z-index: 1;
 }
+.editor-widget:has(> .hw-resize[data-gliding]) > .editor-resize { transition: left var(--editor-glide), top var(--editor-glide); }
+@media (prefers-reduced-motion: reduce) { .editor-widget, .editor-widget > .editor-resize { transition: none !important; } }
 .editor-resize-arc { position: absolute; overflow: visible; cursor: nwse-resize; touch-action: none; pointer-events: none; }
 .editor-resize-hit { fill: none; stroke: transparent; stroke-width: 18px; stroke-linecap: round; pointer-events: stroke; }
 /* A canvas-coloured border separates the arc from the selection ring underneath it. */

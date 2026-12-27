@@ -115,8 +115,12 @@ test("a widget glides to its new size once the handle is released", async ({ pag
   await page.mouse.move(handle.x - 3, handle.y - 3)
   await page.mouse.down()
   await page.mouse.move(handle.x - before.width / 2, handle.y - 3, { steps: 5 })
-  // The outline shows the new size while the widget keeps its own.
-  await expect(page.locator(".react-flow__node-drop")).toBeVisible()
+  // The outline shows the new size while the widget keeps its own, and the handle sits on the outline's corner.
+  const outline = page.locator(".react-flow__node-drop")
+  await expect(outline).toBeVisible()
+  const grip = tile.getByRole("button", { name: "Resize widget" })
+  const corner = await bounds(outline)
+  await expect.poll(async () => (await bounds(grip)).x).toBeCloseTo(corner.x + corner.width, 0)
   await expect(page.locator(".hw-resize-shell")).toHaveCount(0)
   expect((await bounds(tile)).width).toBeCloseTo(before.width, 0)
   // Hold the glide as soon as it starts, so its first and last boxes can be read.
@@ -133,6 +137,8 @@ test("a widget glides to its new size once the handle is released", async ({ pag
   await seek(0)
   expect((await bounds(shell)).width).toBeCloseTo(before.width, 0)
   expect((await bounds(frame)).width).toBeCloseTo(before.width, 0)
+  // The handle waits at the new corner while the widget glides to it.
+  expect((await bounds(grip)).x).toBeCloseTo(corner.x + corner.width, 0)
   await seek(100)
   const middle = await bounds(shell)
   expect(middle.width).toBeLessThan(before.width - 5)
