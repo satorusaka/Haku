@@ -14,6 +14,7 @@ import { createGitHubAccount } from './github-account.ts'
 import type { GitHubDeviceTransport } from './github-account.ts'
 import { extensionFileMaxBytes, readExtensionFile } from '@haku/extension-host/extension-file'
 import { createGitHubExtensions, parseRepositoryUrl, releaseProblem } from './github.ts'
+import { databaseReadStore } from './github-reads.ts'
 import { withDrawnIcon } from './icons.ts'
 import type { ExtensionRelease } from './icons.ts'
 import type { GitHubRawReader, GitHubReader, StagedExtension } from './github.ts'
@@ -102,6 +103,7 @@ export function registerExtensionRoutes(
   const github = createGitHubExtensions({
     serverVersion: options.serverVersion, officialRepository: options.officialRepository, communityRepository: options.communityRepository, read: options.githubRead, raw: options.githubRaw,
     token: account.token, tokenRejected: account.tokenRejected,
+    store: databaseReadStore(pool), changed: () => noticeStudio(null, { topic: 'extensions', ids: [], audience: 'owner' }),
   })
   const conflict = () => new V1Problem(409, 'EXTENSION_SOURCE_CHANGED', 'Conflict')
   /** The release no longer matches what its catalog checked (HAK-401). */

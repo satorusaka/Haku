@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { compareVersions } from '@haku/contracts'
 import { createGitHubExtensions } from '../src/v1/modules/extensions/github.ts'
+import { memoryReadStore } from '../src/v1/modules/extensions/github-reads.ts'
 import { releaseNotes } from '../src/v1/modules/extensions/release-notes.ts'
 import { HttpReadError, rateLimitRetryAt } from '../src/v1/modules/integrations/bounded-http.ts'
 
@@ -87,6 +88,64 @@ test('a rate limit is its own problem, stops further API calls and keeps showing
 
   await assert.rejects(extensions.stage(repository, '1.1.0'), { code: 'GITHUB_RATE_LIMITED' })
   assert.equal(github.state.api.length, calls)
+})
+
+test('what was read before shows at once and is read again behind it (HAK-774)', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  const commit = 'a'.repeat(40)
+  const state = { notes: 'First.', gone: false, api: 0, raw: 0, changed: 0 }
+  const store = memoryReadStore()
+  const options = {
+    store, changed: () => { state.changed++ },
+    async read(path) {
+      state.api++
+      if (path === '/repos/' + repository) return { id: 7, full_name: repository, private: false, default_branch: 'main' }
+      if (state.gone) throw new HttpReadError('httpStatus', 404)
+      if (path.includes('/releases?')) return [{ tag_name: 'v1.1.0', draft: false, prerelease: false, published_at: null, body: state.notes }]
+      return { ref: 'refs/tags/v1.1.0', object: { type: 'commit', sha: commit } }
+    },
+    async raw(_repo, _ref, path) {
+      state.raw++
+      return readFile(new URL('releases/1.1.0/' + path, sample))
+    },
+  }
+  const extensions = createGitHubExtensions(options)
+  const notes = async () => (await extensions.releases(repository))[0].notes[0].text
+  const settle = () => new Promise(resolve => setTimeout(resolve, 50))
+  assert.equal(await notes(), 'First.')
+  const staged = await extensions.stage(repository, '1.1.0')
+
+  // A restarted server has it all without asking GitHub, the release's files included.
+  Object.assign(state, { api: 0, raw: 0 })
+  const restarted = createGitHubExtensions(options)
+  assert.equal((await restarted.releases(repository))[0].version, '1.1.0')
+  assert.deepEqual(await restarted.stage(repository, '1.1.0'), staged)
+  assert.deepEqual([state.api, state.raw], [0, 0])
+  // Installing doesn't use what a preview kept.
+  await extensions.stage(repository, '1.1.0', staged.manifestDigest)
+  assert.ok(state.api === 2 && state.raw > 1)
+
+  t.mock.timers.tick(6 * 60 * 1000)
+  assert.equal(await notes(), 'First.')
+  await settle()
+  assert.equal(state.changed, 0, 'Nothing changed, so Studio hears nothing.')
+  t.mock.timers.tick(6 * 60 * 1000)
+  state.notes = 'Second.'
+  assert.equal(await notes(), 'First.', 'Nobody waits for GitHub.')
+  await settle()
+  assert.equal(state.changed, 1)
+  assert.equal(await notes(), 'Second.')
+
+  t.mock.timers.tick(3 * 24 * 60 * 60 * 1000)
+  state.notes = 'Third.'
+  assert.equal(await notes(), 'Third.', 'What is days old is read again first.')
+
+  t.mock.timers.tick(6 * 60 * 1000)
+  state.gone = true
+  assert.equal(await notes(), 'Third.')
+  await settle()
+  assert.equal(state.changed, 2)
+  await assert.rejects(extensions.releases(repository), { code: 'INVALID_EXTENSION_SOURCE' })
 })
 
 test('a rate-limited raw file is a rate limit too', async () => {

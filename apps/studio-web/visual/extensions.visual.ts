@@ -767,6 +767,50 @@ test("Installed shows the update rule and what each extension's updates are doin
   await capture(page, info, "K29f-sources")
 })
 
+test("Update all updates what needs nothing decided and leaves the rest (HAK-775)", async ({ page }, info) => {
+  const named = (suffix: string, title: string, waiting: string | null = null) => ({ ...installed, id: uuid(suffix), packageKey: `example.${suffix}`,
+    repository: `example-public/haku-${suffix}`, manifest: { ...manifest("1.0.0"), title }, update: updateState({ candidate: { version: "1.1.0", seenAt: date, waiting, appliesAfter: null } }) })
+  const extensions = [named("63", "Jellyfin"), named("64", "Uptime Kuma", "minor"), named("65", "Seerr", "permissions"), named("66", "Synology"), named("67", "Plex")]
+  await mockExtensions(page, { installed: true, extensions })
+  const updated: string[] = []
+  await page.route("**/api/v1/extensions/installed/*/update-impact?*", route => route.fulfill({ json: {
+    displays: route.request().url().includes(uuid("66")) ? [{ id: display.id, name: display.name, widgets: ["Storage"], photos: false }] : [] } }))
+  await page.route("**/api/v1/extensions/installed/*/release", route => {
+    const extension = extensions.find(item => route.request().url().includes(item.id))!
+    if (extension.id === uuid("64") && !updated.includes("refused")) {
+      updated.push("refused")
+      return route.fulfill({ status: 503, contentType: "application/problem+json",
+        body: JSON.stringify({ type: "about:blank", status: 503, title: "Service Unavailable", code: "EXTENSION_CATALOG_UNAVAILABLE", requestId: uuid("99") }) })
+    }
+    updated.push(extension.manifest.title)
+    extensions.splice(extensions.indexOf(extension), 1)
+    const { githubId: _, ...release } = { ...pin, version: "1.1.0", manifest: extension.manifest }
+    return route.fulfill({ json: { extension: { ...extension, activeVersion: "1.1.0" }, release, affectedDisplayIds: [], heldDisplayIds: [], integrationIds: [] } })
+  })
+  await page.goto("extensions/updates")
+  await expect(page.getByRole("button", { name: "Update to 1.1.0" })).toHaveCount(5)
+  await capture(page, info, "HAK-775-updates")
+  await page.getByRole("button", { name: "Update all" }).click()
+  const dialog = page.getByRole("dialog", { name: "Update all extensions?" })
+  await expect(dialog.getByRole("listitem").filter({ hasText: "Seerr" })).toContainText("Skipped: asks for more access")
+  await expect(dialog.getByRole("listitem").filter({ hasText: "Synology" })).toContainText("Skipped: removes something from a display")
+  await expect(dialog.getByRole("button", { name: "Update 3 extensions" })).toBeEnabled()
+  await capture(page, info, "HAK-775-dialog")
+  await dialog.getByRole("button", { name: "Update 3 extensions" }).click()
+  // One that fails says why and doesn't stop the next.
+  await expect(dialog.getByRole("listitem").filter({ hasText: "Uptime Kuma" }).getByRole("alert")).toBeVisible()
+  await expect(dialog.getByRole("img", { name: "Updated" }).or(dialog.getByLabel("Updated"))).toHaveCount(2)
+  expect(updated).toEqual(["Jellyfin", "refused", "Plex"])
+  await capture(page, info, "HAK-775-failed")
+  await dialog.locator("[data-slot$=footer]").getByRole("button", { name: "Close" }).click()
+  await expect(page.getByRole("button", { name: "Update to 1.1.0" })).toHaveCount(3)
+  // What is left can be tried again.
+  await page.getByRole("button", { name: "Update all" }).click()
+  await dialog.getByRole("button", { name: "Update 1 extension" }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText("1 extension updated.")).toBeVisible()
+})
+
 test("an extension's page shows its update rule, the waiting update and skipped versions (HAK-399)", async ({ page }, info) => {
   const temperature = { ...installed, previousVersion: "0.9.0", update: updateState({ policy: "notify", override: "notify",
     skipped: ["1.0.5"], lastEvent: { kind: "updated", from: "0.9.0", to: "1.0.0", at: new Date(Date.now() - 5 * 3_600_000).toISOString() } }) }

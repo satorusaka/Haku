@@ -125,6 +125,7 @@ export const budgetHitLimit = 5
 export function createExtensionUpdates({ pool, github, notify, restart, now = Date.now, autoApply = true, health }: ExtensionUpdateOptions) {
   let running: Promise<void> | undefined
   let blocksReadAt = -Infinity
+  let startedReading = false
   // Each watched connection's dropped-report count when its update applied. Lost on restart, like the counts themselves.
   const rejectedAtUpdate = new Map<string, number>()
 
@@ -252,6 +253,17 @@ export function createExtensionUpdates({ pool, github, notify, restart, now = Da
     }
   }
 
+  /**
+   * Reads what the Updates page shows of each waiting update, unless it's kept from before, so nobody waits for it
+   * there: after Haku itself was updated, a release has to be checked again.
+   */
+  async function readWaiting() {
+    const { rows } = await pool.query<{ repository: string; version: string }>(`
+      SELECT repository, candidate_version AS version FROM haku_v1.extensions WHERE active_version IS NOT NULL AND candidate_version IS NOT NULL ORDER BY id
+    `)
+    for (const { repository, version } of rows) await Promise.allSettled([github.releases(repository), github.stage(repository, version)])
+  }
+
   /** Looks for an update now and records what it found. Throws only for a missing extension. */
   async function check(id: string) {
     if (await communityState(pool) === 'on') await adoptCommunityExtensions(pool, (await github.browseCommunity()).items.map(item => item.repository))
@@ -274,6 +286,8 @@ export function createExtensionUpdates({ pool, github, notify, restart, now = Da
         } else await saveCandidate(id, null, null)
       } else {
         const staged = await github.stage(extension.repository, version, undefined, true)
+        // Its release notes, for the Updates page. The update counts without them.
+        await github.releases(extension.repository, extension.origin !== 'own').catch(() => undefined)
         if (staged.source.githubId !== extension.githubId || staged.manifest.id !== extension.packageKey) {
           throw new V1Problem(409, 'EXTENSION_SOURCE_CHANGED', 'Conflict')
         }
@@ -443,6 +457,10 @@ export function createExtensionUpdates({ pool, github, notify, restart, now = Da
     if (running) return running
     running = (async () => {
       const at = new Date(now())
+      if (!startedReading) {
+        startedReading = true
+        await readWaiting()
+      }
       if (at.getTime() >= blocksReadAt + blocksEveryMs) await syncBlocks()
       await updateOutdated(at)
       const { rows: [due] } = await pool.query<{ id: string }>(`

@@ -97,7 +97,12 @@ function githubFixture() {
     if (!files.has(path)) throw new HttpReadError('httpStatus', 404)
     return files.get(path)
   }
-  return { publish, remove, read }
+  const state = { reads: 0, available: true }
+  return { state, publish, remove, read: async path => {
+    state.reads++
+    if (!state.available) throw new HttpReadError('unreachable')
+    return read(path)
+  } }
 }
 
 test('extensions update on their own when it is safe, wait for the Owner when not, and roll back a broken update', { skip: !database, timeout: 120_000 }, async t => {
@@ -182,6 +187,16 @@ test('extensions update on their own when it is safe, wait for the Owner when no
   assert.equal(found.checkedAt, new Date(clock).toISOString())
   assert.deepEqual(found.candidate, { version: '1.0.1', seenAt: new Date(clock).toISOString(), waiting: null, appliesAfter: '2026-12-21T02:00:00.000Z' })
   assert.deepEqual(await tray(), [], 'An update that will apply on its own isn\'t news yet.')
+  // The check already read what the Updates page shows (HAK-774), so opening it needs nothing from GitHub.
+  github.state.reads = 0
+  github.state.available = false
+  assert.deepEqual((await owner('GET', '/extensions/releases?repository=' + repository)).items.map(item => item.version), ['1.0.1', '1.0.0'])
+  const offered = (await owner('GET', path + '/update')).update
+  assert.deepEqual([offered.version, offered.capabilities.length], ['1.0.1', 1])
+  assert.deepEqual(await owner('GET', path + '/update-impact?version=1.0.1'), { displays: [] })
+  assert.equal(github.state.reads, 0)
+  assert.ok((await pool.query('SELECT count(*)::int AS n FROM haku_v1.github_reads')).rows[0].n >= 4, 'It is there after a restart too.')
+  github.state.available = true
   at('2026-12-21T03:30:00+08:00')
   await updates.tick()
   assert.equal((await state()).activeVersion, '1.0.0', 'Inside the window, but not a day old yet.')

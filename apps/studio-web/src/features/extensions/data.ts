@@ -3,7 +3,7 @@ import { extensionsV1 } from "@haku/browser/v1"
 import type {
   V1ExtensionComputer, V1ExtensionOrigin, V1ExtensionPreview, V1ExtensionRemoval, V1ExtensionUpdateImpact, V1ExtensionReleaseList, V1ExtensionTestBuildCheck, V1ExtensionSummary, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
 } from "@haku/contracts"
-import { skipToken, useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { queryOptions, skipToken, useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { widgetFootprint, widgetFootprintCovers, widgetFootprintLabel, widgetFootprintSpan, type WidgetManifest } from "@haku/contracts/widgets"
 import { studioApi } from "@/api/client"
 
@@ -72,7 +72,7 @@ export const useReleasePreview = (repository: string, version: string | undefine
   queryFn: ({ signal }) => extensionsV1.preview(repository, version, signal),
 })
 
-/** A repository's newest releases with compatibility (K11). The server caches GitHub's answer for five minutes. */
+/** A repository's newest releases with compatibility (K11). The server answers from what it read before and says when that changed. */
 export const useReleases = (repository: string) => useQuery({
   queryKey: extensionKeys.releases(repository), retry: false, staleTime: 300_000,
   queryFn: ({ signal }) => oneAtATime(() => extensionsV1.releases(repository, signal)),
@@ -199,10 +199,11 @@ export const useSummaries = (repositories: string[]) => useQueries({
  * The verified update an installed extension should take, or null when it's current: newer than the active release,
  * compatible, and the catalog's pick for one from a catalog. Kept for ten minutes; "Check for updates" refreshes it.
  */
-export const useAvailableUpdate = (id: string) => useQuery({
+const availableUpdate = (id: string) => queryOptions({
   queryKey: extensionKeys.update(id), retry: false, staleTime: 600_000,
   queryFn: ({ signal }) => oneAtATime(() => extensionsV1.availableUpdate(id, signal)),
 })
+export const useAvailableUpdate = (id: string) => useQuery(availableUpdate(id))
 
 /** What an update takes off displays, checked each time its dialog opens. */
 export const useUpdateImpact = (id: string, version: string | undefined, enabled: boolean) => useQuery({
@@ -280,6 +281,53 @@ export function useUpdate(id: string) {
   return useMutation({
     mutationFn: ({ preview, expectedVersion }: { preview: ExtensionPreview; expectedVersion: string }) =>
       extensionsV1.update(id, preview, expectedVersion),
+    onSettled: () => refreshActivation(client),
+  })
+}
+
+/** One extension's part in Update all: ready with its checked release, left for the Owner to look at, or failed its check. */
+export type UpdateAllCheck = { preview: ExtensionPreview } | { left: "permissions" | "widgets" | "gone" } | { error: unknown }
+
+/** Checks each update as its own dialog would. One that asks for more access or takes something off a display is left for the Owner. */
+export const useUpdateAllChecks = (extensions: InstalledExtension[]) => {
+  const client = useQueryClient()
+  return useQueries({
+    queries: extensions.map(({ id }) => ({
+      queryKey: ["extensions-update-all", id], retry: false, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false,
+      queryFn: async ({ signal }: { signal: AbortSignal }): Promise<UpdateAllCheck> => {
+        try {
+          const preview = await client.fetchQuery(availableUpdate(id))
+          if (!preview) return { left: "gone" }
+          if (preview.runtimeWidening.length) return { left: "permissions" }
+          const { displays } = await oneAtATime(() => extensionsV1.updateImpact(id, preview.version, signal))
+          return displays.length ? { left: "widgets" } : { preview }
+        } catch (error) { return { error } }
+      },
+    })),
+    combine: results => results.map(result => result.data),
+  })
+}
+
+/** Updates extensions one after another. One that fails doesn't stop the rest. */
+export function useUpdateAll() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ updates, onResult }: {
+      updates: { extension: InstalledExtension; preview: ExtensionPreview }[]; onResult: (id: string, result: "updating" | "updated" | { error: unknown }) => void
+    }) => {
+      let failed = 0
+      for (const { extension: { id, activeVersion }, preview } of updates) {
+        onResult(id, "updating")
+        try {
+          await extensionsV1.update(id, preview, activeVersion)
+          onResult(id, "updated")
+        } catch (error) {
+          failed++
+          onResult(id, { error })
+        }
+      }
+      return failed
+    },
     onSettled: () => refreshActivation(client),
   })
 }

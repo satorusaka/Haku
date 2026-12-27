@@ -416,7 +416,9 @@ test('extensions verify GitHub releases and retain published bindings through up
   await expectBinding('1.1.0', 3)
   github.available = false
   assert.equal((await body('GET', installed)).items[0].activeVersion, '1.1.0')
-  await call('GET', path + '/release?version=1.1.0', undefined, 503)
+  // What was read before still shows (HAK-774), but installing reads GitHub.
+  const { repository: _repository, ...seen } = approval(await body('GET', path + '/release?version=1.1.0'))
+  await call('PUT', path + '/release', { ...seen, expectedVersion: '1.1.0' }, 503)
   assert.equal((await body('POST', path + '/rollback', { expectedVersion: '1.1.0' })).extension.activeVersion, '1.0.0')
   await expectBinding('1.0.0', 2)
   // Rolling back keeps the resource identities, so the binding still points at the same disk.

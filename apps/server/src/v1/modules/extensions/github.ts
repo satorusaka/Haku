@@ -7,6 +7,9 @@ import { V1Problem } from '../../problem.ts'
 import { HttpReadError, readHttpBytes, readHttpJson } from '../integrations/bounded-http.ts'
 import { ExtensionReleaseError, manifestMaxBytes, manifestPath, readIconFile, readManifest, releaseCompatibility, sha256, validateExtensionRelease } from '@haku/extension-host/release'
 import { createIconCache, drawIcon, withDrawnIcon } from './icons.ts'
+import { memoryReadStore } from './github-reads.ts'
+import type { GitHubReadStore } from './github-reads.ts'
+import type { ExtensionRelease } from './icons.ts'
 import { releaseNotes } from './release-notes.ts'
 
 const commitSha = z.string().regex(/^[a-f0-9]{40}$/)
@@ -15,6 +18,10 @@ const repositoryResponse = z.object({ id: z.int().positive(), full_name: z.strin
 const refreshAfter = 5 * 60 * 1000
 // A repository's id and default branch rarely change, and each lookup is an API call.
 const repositoryRetainedFor = 60 * 60 * 1000
+/** How old an answer may be and still be shown at once, while it's read again behind it. The daily check keeps installed ones newer. */
+const shownFor = 48 * 60 * 60 * 1000
+/** After reading something again in the background failed, how long until the next try. */
+const retryBehindAfter = 60 * 1000
 const retainCatalogFor = 24 * 60 * 60 * 1000
 const releaseListSize = 10
 const summaryRetainedFor = 60 * 60 * 1000
@@ -97,6 +104,10 @@ export type GitHubExtensionOptions = {
   token?: () => string | undefined | Promise<string | undefined>
   /** GitHub refused `token` (401): Haku forgets it and reads anonymously from then on. */
   tokenRejected?: (token: string) => void | Promise<void>
+  /** Where release lists and releases are kept between reads. In memory when left out. */
+  store?: GitHubReadStore
+  /** Something shown from the store turned out to have changed on GitHub. */
+  changed?: () => void
 }
 
 type Catalog = { items: CatalogEntry[]; blocked: CatalogBlock[] }
@@ -129,16 +140,16 @@ function createCatalog(repository: string | undefined, load: (repository: string
  * Reads extension catalogs and releases from GitHub. File contents (the catalog, manifests and release files) come from
  * raw.githubusercontent.com; only what has no other source uses the rate-limited API: a repository's id, its release
  * list and a tag's commit, each cached. While the API is rate-limited no further API call is made until it resets.
+ * Studio gets what was read before at once, and what is due is read again behind it.
  */
-export function createGitHubExtensions({ serverVersion = 'dev', officialRepository, communityRepository, read = readGitHub, raw = readRaw, token, tokenRejected }: GitHubExtensionOptions = {}) {
+export function createGitHubExtensions({ serverVersion = 'dev', officialRepository, communityRepository, read = readGitHub, raw = readRaw, token, tokenRejected, store = memoryReadStore(), changed }: GitHubExtensionOptions = {}) {
   let active = 0
-  const releaseLists = new Map<string, { time: number; value: ExtensionReleaseSummary[] }>()
   const compatibilities = new Map<string, { time: number; value: ReturnType<typeof releaseCompatibility> }>()
-  const repositories = new Map<string, { time: number; value: { repository: string; githubId: string; branch: string } }>()
   const icons = createIconCache()
   const summaries = new Map<string, { time: number; version?: string; value: ExtensionSummary }>()
   let lastSummary: Promise<unknown> = Promise.resolve()
-  const tagCommits = new Map<string, { time: number; value: string }>()
+  const readingBehind = new Map<string, number>()
+  let lastBehind: Promise<unknown> = Promise.resolve()
   // When GitHub takes requests again, separately for anonymous reads and a connected account's: they have their own limits.
   const limitedUntil = { anonymous: 0, account: 0 }
 
@@ -172,21 +183,90 @@ export function createGitHubExtensions({ serverVersion = 'dev', officialReposito
     }
   }
 
-  /** A value cached for `retainFor`, read again once it is older or when `fresh`. */
-  async function cached<T>(cache: Map<string, { time: number; value: T }>, key: string, retainFor: number, load: () => Promise<T>, fresh = false) {
-    const known = cache.get(key)
-    if (!fresh && known && Date.now() < known.time + retainFor) return known.value
-    const value = await load()
-    cache.set(key, { time: Date.now(), value })
+  type Load<T> = (signal: AbortSignal) => Promise<T>
+
+  async function readNow<T>(key: string, load: Load<T>, signal: AbortSignal, keep: (value: T) => boolean = () => true) {
+    const value = await load(signal)
+    if (keep(value)) await store.set(key, { time: Date.now(), value })
     return value
   }
 
-  function repo(repository: string, signal: AbortSignal, fresh = false) {
-    return cached(repositories, repository, repositoryRetainedFor, async () => {
-      const result = repositoryResponse.safeParse(await get('/repos/' + repository, 64 * 1024, signal))
-      if (!result.success || result.data.full_name.toLowerCase() !== repository) throw invalidSource()
-      return { repository, githubId: String(result.data.id), branch: result.data.default_branch }
-    }, fresh)
+  /** Reads `key` again without anyone waiting, one at a time and outside `bounded`, so it can't get a request refused. */
+  function readBehind<T>(key: string, known: T, load: Load<T>, keep?: (value: T) => boolean) {
+    if (Date.now() < (readingBehind.get(key) ?? 0)) return
+    readingBehind.set(key, Infinity)
+    lastBehind = lastBehind.then(async () => {
+      try {
+        const value = await readNow(key, load, AbortSignal.timeout(15000), keep)
+        if (keep && !keep(value)) return void readingBehind.set(key, Date.now() + retryBehindAfter)
+        readingBehind.delete(key)
+        if (JSON.stringify(value) !== JSON.stringify(known)) changed?.()
+      } catch (error) {
+        readingBehind.set(key, Date.now() + retryBehindAfter)
+        // It's gone from GitHub, so it isn't shown again.
+        if (error instanceof V1Problem && error.code === 'INVALID_EXTENSION_SOURCE') {
+          await store.delete(key)
+          changed?.()
+        }
+      }
+    }).catch(() => undefined)
+  }
+
+  /** What was read before, at once, and read again behind it once older than `refreshAfter`. Only what was never read, or long ago, is waited for. */
+  async function remembered<T>(key: string, refreshAfter: number, load: Load<T>, keep?: (value: T) => boolean): Promise<T> {
+    const known = await store.get(key) as { time: number; value: T } | undefined
+    if (!known || Date.now() >= known.time + shownFor) return bounded(signal => readNow(key, load, signal, keep))
+    if (Date.now() >= known.time + refreshAfter) readBehind(key, known.value, load, keep)
+    return known.value
+  }
+
+  // What a release is to this server can differ in another version of it.
+  const listKey = (repository: string) => ['releases', serverVersion, repository].join(' ')
+  const releaseKey = (repository: string, commit: string) => ['release', serverVersion, repository, commit].join(' ')
+  const repositoryKey = (repository: string) => 'repository ' + repository
+  const tagKey = (repository: string, tag: string) => ['tag', repository, tag].join(' ')
+
+  const readRepository = (repository: string) => async (signal: AbortSignal) => {
+    const result = repositoryResponse.safeParse(await get('/repos/' + repository, 64 * 1024, signal))
+    if (!result.success || result.data.full_name.toLowerCase() !== repository) throw invalidSource()
+    return { repository, githubId: String(result.data.id), branch: result.data.default_branch }
+  }
+
+  const readTagCommit = (repository: string, tag: string) => async (signal: AbortSignal) => {
+    const ref = z.object({ ref: z.literal('refs/tags/' + tag), object: gitObject }).safeParse(
+      await get('/repos/' + repository + '/git/ref/tags/' + tag, 16 * 1024, signal))
+    if (!ref.success) throw invalidSource()
+    let object = ref.data.object
+    for (let depth = 0; object.type === 'tag' && depth < 4; depth++) {
+      const target = z.object({ object: gitObject }).safeParse(await get('/repos/' + repository + '/git/tags/' + object.sha, 16 * 1024, signal))
+      if (!target.success) throw invalidSource()
+      object = target.data.object
+    }
+    if (object.type !== 'commit') throw invalidSource()
+    return object.sha
+  }
+
+  /** A release's files at a commit, which never change, so a release read once is only read again to install or check it. */
+  async function readRelease(repository: string, version: string, commit: string, signal: AbortSignal, approvedDigest?: string) {
+    const load = (path: string, limit: number) => contents(repository, commit, path, limit, signal)
+    const manifest = await load(manifestPath, manifestMaxBytes)
+    if (approvedDigest && sha256(manifest) !== approvedDigest) throw new V1Problem(409, 'EXTENSION_RELEASE_CHANGED', 'Conflict')
+    let release: ExtensionRelease
+    try { release = await withDrawnIcon(await validateExtensionRelease(manifest, repository, version, load, serverVersion)) }
+    catch (error) { throw releaseProblem(error) }
+    const { icon, ...rest } = release
+    await store.set(releaseKey(repository, commit), { time: Date.now(), value: { ...rest, icon: icon?.toString('base64') } })
+    return release
+  }
+
+  async function knownRelease(repository: string, version: string, commit: string): Promise<ExtensionRelease> {
+    const known = await store.get(releaseKey(repository, commit))
+    if (known) {
+      const { icon, ...release } = known.value as Omit<ExtensionRelease, 'icon'> & { icon?: string }
+      // Two tags can name one commit, but its manifest has one version.
+      if (release.manifest.version === version) return { ...release, ...(icon && { icon: Buffer.from(icon, 'base64') }) }
+    }
+    return bounded(signal => readRelease(repository, version, commit, signal))
   }
 
   async function contents(repository: string, ref: string, path: string, limit: number, signal: AbortSignal) {
@@ -196,6 +276,39 @@ export function createGitHubExtensions({ serverVersion = 'dev', officialReposito
       if (error instanceof HttpReadError && error.code === 'incompatible') throw invalidSource()
       throw failure(error)
     }
+  }
+
+  async function readReleases(repository: string, signal: AbortSignal) {
+    const listed = releaseResponse.safeParse(await get('/repos/' + repository + '/releases?per_page=' + releaseReadSize, 1024 * 1024, signal))
+    if (!listed.success) throw invalidSource()
+    const tagged = listed.data.flatMap(release => {
+      const version = extensionVersionSchema.safeParse(release.tag_name.startsWith('v') ? release.tag_name.slice(1) : undefined)
+      return !release.draft && version.success ? [{ version: version.data, publishedAt: release.published_at, prerelease: release.prerelease, notes: releaseNotes(release.body ?? '') }] : []
+    }).sort((left, right) => compareVersions(left.version, right.version))
+    // When there are too many, the oldest prereleases go first, so a run of them can't push stable releases off.
+    const dropped = new Set(tagged.filter(release => release.prerelease).slice(Math.max(0, releaseListSize - tagged.filter(release => !release.prerelease).length)))
+    const kept = tagged.filter(release => !dropped.has(release)).slice(0, releaseListSize)
+    return Promise.all(kept.map(async (release): Promise<ExtensionReleaseSummary> => {
+      const known = await compatibilityOf(repository, release.version, signal)
+      return { ...release, ...(known ?? { compatibility: 'unknown', needsHaku: null }) }
+    }))
+  }
+
+  /** Whether a release can run on this server, from its manifest alone. Undefined when GitHub didn't answer. */
+  async function compatibilityOf(repository: string, version: string, signal: AbortSignal) {
+    const key = repository + '@' + version
+    const known = compatibilities.get(key)
+    if (known && Date.now() < known.time + compatibilityRetainedFor) return known.value
+    let value: ReturnType<typeof releaseCompatibility>
+    try {
+      value = releaseCompatibility(await contents(repository, 'v' + version, manifestPath, manifestMaxBytes, signal), repository, version, serverVersion)
+    } catch (error) {
+      if (error instanceof V1Problem && error.code === 'GITHUB_RATE_LIMITED') throw error
+      if (!(error instanceof V1Problem && error.code === 'INVALID_EXTENSION_SOURCE')) return undefined
+      value = { compatibility: 'invalid', needsHaku: null }
+    }
+    compatibilities.set(key, { time: Date.now(), value })
+    return value
   }
 
   // HEAD is the default branch, so reading a catalog makes no API call.
@@ -216,7 +329,7 @@ export function createGitHubExtensions({ serverVersion = 'dev', officialReposito
 
   const api = {
     /** Adding a source records the repository's id, so it reads GitHub again rather than a cached lookup. */
-    lookupRepository: (repository: string) => bounded(signal => repo(repository, signal, true)),
+    lookupRepository: (repository: string) => bounded(signal => readNow(repositoryKey(repository), readRepository(repository), signal)),
     /**
      * The release to offer: the newest compatible one, a stable release unless `current` is itself a prerelease, and,
      * given `current`, only one newer than it and not `skipped` (null when there's none). Without `current`, when no listed release can
@@ -235,46 +348,18 @@ export function createGitHubExtensions({ serverVersion = 'dev', officialReposito
      * The newest tagged releases with whether each can run on this server (K11). Reads only each manifest; a release
      * GitHub didn't answer for is `unknown` rather than failing the list.
      */
-    releases(repository: string, fresh = false) {
-      const before = releaseLists.get(repository)
-      if (!fresh && before && Date.now() < before.time + refreshAfter) return Promise.resolve(before.value)
-      return bounded(async signal => {
-        let response
-        try { response = await get('/repos/' + repository + '/releases?per_page=' + releaseReadSize, 1024 * 1024, signal) }
-        catch (error) {
-          // A list GitHub won't give now is still worth showing as it was.
-          if (before && error instanceof V1Problem && error.code !== 'INVALID_EXTENSION_SOURCE') return before.value
-          throw error
-        }
-        const listed = releaseResponse.safeParse(response)
-        if (!listed.success) throw invalidSource()
-        const tagged = listed.data.flatMap(release => {
-          const version = extensionVersionSchema.safeParse(release.tag_name.startsWith('v') ? release.tag_name.slice(1) : undefined)
-          return !release.draft && version.success ? [{ version: version.data, publishedAt: release.published_at, prerelease: release.prerelease, notes: releaseNotes(release.body ?? '') }] : []
-        }).sort((left, right) => compareVersions(left.version, right.version))
-        // When there are too many, the oldest prereleases go first, so a run of them can't push stable releases off.
-        const dropped = new Set(tagged.filter(release => release.prerelease).slice(Math.max(0, releaseListSize - tagged.filter(release => !release.prerelease).length)))
-        const kept = tagged.filter(release => !dropped.has(release)).slice(0, releaseListSize)
-        const items: ExtensionReleaseSummary[] = []
-        for (const release of kept) {
-          const key = repository + '@' + release.version
-          let known = compatibilities.get(key)
-          if (!known || Date.now() >= known.time + compatibilityRetainedFor) {
-            try {
-              const bytes = await contents(repository, 'v' + release.version, manifestPath, manifestMaxBytes, signal)
-              known = { time: Date.now(), value: releaseCompatibility(bytes, repository, release.version, serverVersion) }
-            } catch (error) {
-              if (error instanceof V1Problem && error.code === 'GITHUB_RATE_LIMITED') throw error
-              known = error instanceof V1Problem && error.code === 'INVALID_EXTENSION_SOURCE'
-                ? { time: Date.now(), value: { compatibility: 'invalid', needsHaku: null } } : undefined
-            }
-            if (known) compatibilities.set(key, known)
-          }
-          items.push({ ...release, ...(known?.value ?? { compatibility: 'unknown', needsHaku: null }) })
-        }
-        if (items.every(item => item.compatibility !== 'unknown')) releaseLists.set(repository, { time: Date.now(), value: items })
-        return items
-      })
+    async releases(repository: string, fresh = false): Promise<ExtensionReleaseSummary[]> {
+      const key = listKey(repository)
+      const load = (signal: AbortSignal) => readReleases(repository, signal)
+      const complete = (items: ExtensionReleaseSummary[]) => items.every(item => item.compatibility !== 'unknown')
+      try {
+        return fresh ? await bounded(signal => readNow(key, load, signal, complete)) : await remembered(key, refreshAfter, load, complete)
+      } catch (error) {
+        // A list GitHub won't give now is still worth showing as it was.
+        const before = error instanceof V1Problem && error.code !== 'INVALID_EXTENSION_SOURCE' ? await store.get(key) : undefined
+        if (before) return before.value as ExtensionReleaseSummary[]
+        throw error
+      }
     },
     browseOfficial,
     browseCommunity,
@@ -315,7 +400,7 @@ export function createGitHubExtensions({ serverVersion = 'dev', officialReposito
         const same = known && known.version === version ? known : undefined
         if (same && Date.now() < same.time + (refresh ? refreshedFor : summaryRetainedFor)) return same.value
         try {
-          const listedAt = releaseLists.get(repository)?.time ?? 0
+          const listedAt = (await store.get(listKey(repository)))?.time ?? 0
           const wanted = version ?? (await api.newestRelease(repository, undefined, [], refresh && Date.now() >= listedAt + refreshedFor))!
           const signal = AbortSignal.timeout(15000)
           const load = (path: string, limit: number) => contents(repository, 'v' + wanted, path, limit, signal)
@@ -332,38 +417,29 @@ export function createGitHubExtensions({ serverVersion = 'dev', officialReposito
       lastSummary = next.catch(() => undefined)
       return next
     },
-    stage(repository: string, version: string, approvedDigest?: string, readAgain = false) {
-      return bounded(async signal => {
-        // Installing (an approved digest) reads the repository and tag again: a repository recreated under the same
-        // name, or a moved tag, must not install from what a preview cached. So does the update check.
-        const fresh = readAgain || approvedDigest !== undefined
-        const source = await repo(repository, signal, fresh)
-        const tag = 'v' + version
-        const commit = await cached(tagCommits, repository + '@' + tag, refreshAfter, async () => {
-          const ref = z.object({ ref: z.literal('refs/tags/' + tag), object: gitObject }).safeParse(
-            await get('/repos/' + repository + '/git/ref/tags/' + tag, 16 * 1024, signal))
-          if (!ref.success) throw invalidSource()
-          let object = ref.data.object
-          for (let depth = 0; object.type === 'tag' && depth < 4; depth++) {
-            const target = z.object({ object: gitObject }).safeParse(await get('/repos/' + repository + '/git/tags/' + object.sha, 16 * 1024, signal))
-            if (!target.success) throw invalidSource()
-            object = target.data.object
-          }
-          if (object.type !== 'commit') throw invalidSource()
-          return object.sha
-        }, fresh)
-        const load = (path: string, limit: number) => contents(repository, commit, path, limit, signal)
-        const manifest = await load(manifestPath, manifestMaxBytes)
-        if (approvedDigest && sha256(manifest) !== approvedDigest) throw new V1Problem(409, 'EXTENSION_RELEASE_CHANGED', 'Conflict')
-        // A catalog pins the commit and manifest digest of the version it checked (HAK-401). A tag moved since, or a
-        // manifest rewritten, no longer matches: say so, and let the caller refuse it.
-        const listed = (await browseOfficial()).items.find(item => item.repository === repository)
-          ?? (await browseCommunity()).items.find(item => item.repository === repository)
-        const pinned = listed?.version === version ? listed : undefined
-        const pin = pinned ? (pinned.commit === commit && pinned.manifestDigest === sha256(manifest) ? 'match' as const : 'mismatch' as const) : null
-        try { return { ...await withDrawnIcon(await validateExtensionRelease(manifest, repository, version, load, serverVersion)), source, commit, pin } }
-        catch (error) { throw releaseProblem(error) }
-      })
+    /**
+     * A checked release. A preview uses what was read before. Installing (an approved digest) and the update check
+     * (`readAgain`) read the repository, tag and files from GitHub: a repository recreated under the same name, or a
+     * moved tag, must not install from what a preview kept.
+     */
+    async stage(repository: string, version: string, approvedDigest?: string, readAgain = false) {
+      const tag = 'v' + version
+      const { source, commit, release } = readAgain || approvedDigest !== undefined ? await bounded(async signal => {
+        const source = await readNow(repositoryKey(repository), readRepository(repository), signal)
+        const commit = await readNow(tagKey(repository, tag), readTagCommit(repository, tag), signal)
+        return { source, commit, release: await readRelease(repository, version, commit, signal, approvedDigest) }
+      }) : await (async () => {
+        const source = await remembered(repositoryKey(repository), repositoryRetainedFor, readRepository(repository))
+        const commit = await remembered(tagKey(repository, tag), refreshAfter, readTagCommit(repository, tag))
+        return { source, commit, release: await knownRelease(repository, version, commit) }
+      })()
+      // A catalog pins the commit and manifest digest of the version it checked (HAK-401). A tag moved since, or a
+      // manifest rewritten, no longer matches: say so, and let the caller refuse it.
+      const listed = (await browseOfficial()).items.find(item => item.repository === repository)
+        ?? (await browseCommunity()).items.find(item => item.repository === repository)
+      const pinned = listed?.version === version ? listed : undefined
+      const pin = pinned ? (pinned.commit === commit && pinned.manifestDigest === release.manifestDigest ? 'match' as const : 'mismatch' as const) : null
+      return { ...release, source, commit, pin }
     },
   }
   return api

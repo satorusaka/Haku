@@ -17,6 +17,7 @@ import {
 } from "./data"
 import { ExtensionIcon } from "./extension-icon"
 import { UpdateNowButton } from "./lifecycle"
+import { UpdateAllButton } from "./update-all"
 import { VersionsBetween } from "./release-notes"
 import { LastCheckSkeleton, UpdateBlocksSkeleton } from "@/features/skeletons/extensions"
 
@@ -111,18 +112,20 @@ export function UpdatesPage({ query }: { query: ReturnType<typeof useInstalledEx
   const [notice, setNotice] = useState("")
   const installed = query.data ?? []
   const available = installed.filter(item => item.update.candidate)
+  const updatable = available.filter(item => item.update.candidate!.waiting !== "releaseRemoved")
   const changes = installed.filter(item => recent(item.update)).sort((a, b) => Date.parse(b.update.lastEvent!.at) - Date.parse(a.update.lastEvent!.at))
   const skipped = installed.flatMap(item => item.update.skipped.map(version => ({ item, version })))
   const failed = check.data?.length ?? 0
   const limited = installed.some(item => item.update.problem === "GITHUB_RATE_LIMITED") && github.data?.configured && !github.data.account
   return <>
     <PageHeader title="Updates" actions={!query.isError && <>
-      {query.isPending ? <LastCheckSkeleton /> : <p role="status" className="self-center text-sm text-haku-secondary">
+      {query.isPending ? <LastCheckSkeleton /> : <p role="status" className={cn("self-center text-sm text-haku-secondary", updatable.length > 1 && "max-sm:w-full")}>
         {check.isPending ? "Checking…" : check.isSuccess && !failed ? "Checked just now" : failed ? `${failed} ${failed === 1 ? "check" : "checks"} didn’t finish` : lastChecked(installed)}
       </p>}
       <Button variant="outline" loading={check.isPending} disabled={!installed.length} onClick={() => check.mutate(installed.map(item => item.id))}>
         <StudioIcon icon={ReloadIcon} />Check now
       </Button>
+      <UpdateAllButton waiting={updatable} onDone={setNotice} />
     </>}>
       {limited && <p className="mt-2 text-sm text-haku-secondary"><Link className="text-foreground underline underline-offset-2" to="/extensions/sources">Connect GitHub</Link> to check on time</p>}
       {notice && <p role="status" className="mt-2 text-sm text-haku-secondary">{notice}</p>}
