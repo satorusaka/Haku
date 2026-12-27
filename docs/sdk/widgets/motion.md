@@ -32,6 +32,7 @@ Tokens on `.hw` are the only source of timing:
 
 * `--hw-ease-out: cubic-bezier(0.23, 1, 0.32, 1)` for anything arriving;
 * `--hw-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)` for things moving on screen;
+* `--hw-ease-state: cubic-bezier(0.4, 0, 0.2, 1)` for a surface that turns on or off;
 * `--hw-dur-quick` (150 ms), `--hw-dur-base` (220 ms), `--hw-dur-move` (280 ms) and `--hw-dur-turn` (420 ms, for a list's page).
 
 Rolling digits, scene glides, page turns, and the timers that clear chart motion once it ends, run in JavaScript, so `motion-tokens.ts` copies `--hw-dur-quick`, `--hw-dur-base`, `--hw-dur-move`, `--hw-dur-reveal`, `--hw-dur-turn`, `--hw-ease-out` and `--hw-ease-in-out`. `test/motion-tokens.test.mjs` fails if a token and its copy drift apart, so change both together.
@@ -54,6 +55,31 @@ Nothing uses ease-in. Only `transform` and `opacity` animate, plus `stroke-dasho
 * A swapping icon sits in one wrapper that stays the same element before, during and after a swap and carries its `data-path` and `data-priority`. Fitting sees one element per icon, and an optional icon hidden to fit stays hidden after a swap.
 * At most **24 elements** animate at once in one tile. Any change past that snaps.
 * `packages/renderer-react/visual/widget-motion.mjs`, run by `dev/widgets/verify.mjs`, checks each level, that the width holds, the direction, settling back to plain content, numbers flipping through quick changes, interrupted icons and text snapping, and the budget, including its release on unmount, and that an icon hidden by fitting stays hidden through a swap.
+
+## Presses (HAK-783)
+
+The host draws every press; a widget declares nothing. A press goes down in 90 ms (`--hw-dur-press`), comes back over the base duration, and never bounces.
+
+| Under the finger | Full | Reduced and Off |
+| --- | --- | --- |
+| A tile that is **one button or switch**: the control is the layout's root, or the only shown child of a root column | The whole tile dips to 97% under a light shade | Shade only |
+| A **loose glyph** (`plain`), such as play or skip | Dips to 92% and dims | Dims |
+| A **shaped button** (round, pill or wide) | Dips to 98% and darkens a little | Darkens |
+| A **list row** that is a switch or a button | Dims | Dims |
+| A tile that is one **slider** | Shade only, as the finger may be starting a drag | Shade only |
+
+Text in a widget, its More drawer and its notices can't be selected, so a drag or a long press is always a gesture.
+
+A plain glyph that takes another's place, as pause does for play, fades in from 90% over 180 ms.
+`packages/renderer-react/visual/widget-press.mjs` checks each of these in a browser.
+
+## On and off (HAK-783)
+
+A tile, chip, switch or segment that lights or goes out changes its surface, rim and glow together over 320 ms (`--hw-dur-state`) with `--hw-ease-state`, which is gentle at both ends. A strong ease-out covers most of the way from dark to pale in its first two frames, which reads as a jump. The ink goes the opposite way, so it turns within 100 ms (`--hw-dur-ink`), 60 ms in, around the moment the surface is mid-tone; slower ink would vanish into it.
+
+* Glyphs follow the ink frame by frame, through `--hw-glyph`. They have no colour transition of their own inside a tile or chip that lights, as it would trail behind.
+* A tile's shadows glide only while each state lists them in the same order: inner edges first, then outer shadows.
+* Reduced motion keeps this change, as nothing moves. Low power makes it instant.
 
 
 ## Page turns (HAK-674)

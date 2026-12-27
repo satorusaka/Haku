@@ -602,7 +602,7 @@ function WidgetBody(props: WidgetProps & { morph?: string }) {
   const canOpen = useRef(false)
   const longPress = useLongPress(() => canOpen.current, () => setDrawerOpen(true), setPressing)
   useFitting(article)
-  // Settled a frame after the tile draws a layout, so glyphs drawn with it don't spring in (AppearContext).
+  // Settled a frame after the tile draws a layout, so glyphs drawn with it don't fade in (AppearContext).
   const settled = useRef(false)
   useEffect(() => {
     settled.current = false
@@ -780,7 +780,7 @@ function WidgetBody(props: WidgetProps & { morph?: string }) {
   {continuous && <span className="hw-capsule-shadow" aria-hidden="true" data-theme={env.theme} data-surface={env.surface ?? 'solid'}
     data-quiet={env.lowPower || env.reducedMotion} style={{'--hw-color':style['--hw-color' as never]} as CSSProperties} />}
   <article ref={attach} className="hw" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={name}
-    data-paint={bare && !art?.image && !art?.scrim ? layout.surface : paint} data-page-background={pageBackground} data-lit={lit} data-tone={attention ? 'attention' : undefined} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
+    data-paint={bare && !art?.image && !art?.scrim ? layout.surface : paint} data-page-background={pageBackground} data-lights={!!layout.lit || undefined} data-lit={lit} data-tone={attention ? 'attention' : undefined} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
     {...longPress}
     data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-faded={faded}
