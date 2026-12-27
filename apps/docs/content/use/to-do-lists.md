@@ -7,14 +7,7 @@ Connect a service in Studio under **Integrations**, then pick its lists on a to-
 
 ## Todoist
 
-1. In Todoist on the web, open **Settings**, **Integrations**, **Developer**, and copy the API token.
-2. In Studio, open **Integrations**, **Add integration**, choose **Connect** beside Todoist, and paste the token.
-
-Each project is a list. **All tasks** joins them, without what is assigned to someone else in a shared project.
-
-- A change in Todoist shows on the display within about 15 seconds.
-- Ticking a repeating task moves it to its next date, as in Todoist. Untick it to move it back.
-- The token can do anything in your Todoist account. Haku encrypts it and sends it only to Todoist.
+Each project is a list, and **All tasks** joins them. [Todoist](integrations/todoist.md) has the steps.
 
 ## Home Assistant
 
