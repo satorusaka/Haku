@@ -22,6 +22,7 @@ Open decisions include the exact gesture negotiation between page swipes and wid
 ## Studio's shell and loading pages
 
 - **One shell.** The top bar and sidebar are one route around every page (`studio-shell.tsx`), so moving between pages never redraws them. A page gives its name to the shell with `PageName`; it doesn't draw a shell of its own.
+- **Collapsed sidebar.** A section with its own pages opens them in a menu beside its icon, on hover, click or the keyboard. Other items show their name as a tooltip.
 - **Motion.** Sidebar sections open and close in 200 ms on `--haku-sidebar-ease`, and the page area changes without a transition. With reduced motion, everything changes at once.
 - **Every page has a skeleton** (`features/skeletons`, named in `pages.ts`). It covers the page's code and its data. The real title, search and buttons show at once, and only data is a placeholder.
 - **Nothing moves.** Placeholders have the rows, columns and lines of what replaces them: use `TextSkeleton` in the text's own size. `visual/loading.visual.ts` fails when something moves more than 1 px.
