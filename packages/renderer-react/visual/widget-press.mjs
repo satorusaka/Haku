@@ -1,5 +1,5 @@
 // HAK-783. Presses in a real browser: what moves and what only shades under a held pointer, on the built-in widgets, at
-// each motion level, and that it all comes back. PRESS_SHOTS=dir saves the held tiles.
+// each motion level, that it all comes back, and that no text can be selected. PRESS_SHOTS=dir saves the held tiles.
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { build } from 'vite'
@@ -49,11 +49,24 @@ try {
     const page = await browser.newPage({ viewport: { width: 760, height: 1100 }, deviceScaleFactor: 2 })
     page.on('pageerror', error => failures.push(String(error)))
     await page.setContent('<!doctype html><html><head></head><body></body></html>')
-    await page.addStyleTag({ content: css + 'body{margin:0;background:#0b0c0e;color:#999}html[data-theme=light] body{background:#e6e6e8}main{padding:24px;display:grid;grid-template-columns:repeat(2,312px);gap:20px}section{display:contents}figure{margin:0}' })
+    await page.addStyleTag({ content: css + 'body{margin:0;background:#0b0c0e;color:#999}html[data-theme=light] body{background:#e6e6e8}main{padding:24px;display:grid;grid-template-columns:repeat(2,312px);gap:20px}section{display:contents}figure{margin:0}figcaption{user-select:none}' })
     await page.addScriptTag({ content: js })
     const board = on => JSON.stringify({ rows: [cases.map(([, key, footprint, change]) => tile(key, footprint, { theme, ...env }, key.endsWith('switch') ? { isOn: on } : change))] })
     await page.evaluate(([json, theme]) => window.mount(json, theme), [board(true), theme])
     await page.waitForTimeout(500)
+    // Widget text can't be selected, by select all or by a drag across a name.
+    const selected = () => page.evaluate(() => { const text = getSelection().toString().trim(); getSelection().removeAllRanges(); return text })
+    const named = await page.locator('figure').nth(2).locator('.hw-text').first().boundingBox()
+    await page.keyboard.press('Control+A')
+    const all = await selected()
+    await page.mouse.move(named.x + 1, named.y + named.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(named.x + named.width, named.y + named.height / 2, { steps: 5 })
+    await page.mouse.move(1, 1)
+    await page.mouse.up()
+    const dragged = await selected()
+    if (all || dragged) failures.push(`${level} ${theme}: text can be selected: ${all || dragged}`)
+    await page.waitForTimeout(250)
     for (const [index, [name, , , , selector, wanted]] of cases.entries()) {
       const at = `${level} ${theme}, ${name}`, control = page.locator('figure').nth(index).locator(selector).first()
       const rest = await read(control), box = await control.boundingBox()

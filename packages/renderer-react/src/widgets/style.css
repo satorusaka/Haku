@@ -19,6 +19,8 @@
 
 .hw, .hw * { box-sizing: border-box; margin: 0; padding: 0; letter-spacing: normal; text-transform: none; }
 .hw [hidden] { display: none; }
+/* Nothing a widget shows can be selected: a drag or a long press on a tile is a gesture. Safari only knows the prefix. */
+.hw, .hw-drawer-layer, .hw-notice { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .hw {
   --u: var(--hw-unit);
   -webkit-font-smoothing: antialiased;
@@ -99,7 +101,7 @@
 .hw-control {
   position: absolute; inset: 0; border: none; background: transparent; color: inherit; font: inherit;
   display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: start;
-  touch-action: none; cursor: pointer; user-select: none; isolation: isolate; -webkit-tap-highlight-color: transparent;
+  touch-action: none; cursor: pointer; isolation: isolate; -webkit-tap-highlight-color: transparent;
 }
 .hw-control:focus-visible { outline: 3px solid currentColor; outline-offset: -4px; border-radius: inherit; }
 .hw-control[aria-disabled="true"] { cursor: default; }
@@ -184,7 +186,7 @@
 .hw .hw-stepper { display:grid; grid-template-columns: minmax(calc(44 * var(--u)),1fr) auto minmax(calc(44 * var(--u)),1fr); align-items:center; gap:4px; width:100%; }
 .hw-stepper button, .hw :where(.hw-column,.hw-row,.hw-grid,.hw-chip) .hw-control {
   position:relative; inset:auto; min-width:calc(44 * var(--u)); min-height:calc(44 * var(--u)); border:none; color:inherit; font:inherit;
-  background:color-mix(in srgb,var(--hw-color) 14%,transparent); border-radius:14px; touch-action:none; user-select:none;
+  background:color-mix(in srgb,var(--hw-color) 14%,transparent); border-radius:14px; touch-action:none;
 }
 .hw-stepper button:focus-visible { outline:2px solid currentColor; outline-offset:-3px; }
 /* A control that can't act on a live tile is dimmed, and a tap says why (Jimmy's option B; the notice is in index.tsx).
@@ -397,7 +399,7 @@
   display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: calc(4 * var(--u));
   min-width: calc(44 * var(--u)); min-height: calc(44 * var(--u)); padding: 0 calc(4 * var(--u)); border: 0; border-radius: 0; background: none;
   color: var(--hw-secondary); font: 400 calc(14 * var(--u))/1.15 var(--hw-font);
-  cursor: pointer; touch-action: manipulation; user-select: none; -webkit-tap-highlight-color: transparent;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
 .hw-segment + .hw-segment:not([data-lit]) { box-shadow: inset 1px 0 var(--hw-segments-hairline); }
 [dir="rtl"] .hw-segment + .hw-segment:not([data-lit]) { box-shadow: inset -1px 0 var(--hw-segments-hairline); }

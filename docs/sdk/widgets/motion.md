@@ -68,6 +68,8 @@ The host draws every press; a widget declares nothing. A press goes down in 90 m
 | A **list row** that is a switch or a button | Dims | Dims |
 | A tile that is one **slider** | Shade only, as the finger may be starting a drag | Shade only |
 
+Text in a widget, its More drawer and its notices can't be selected, so a drag or a long press is always a gesture.
+
 A plain glyph that takes another's place, as pause does for play, fades in from 90% over 180 ms.
 `packages/renderer-react/visual/widget-press.mjs` checks each of these in a browser.
 
