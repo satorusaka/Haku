@@ -238,7 +238,10 @@ function Uses() {
     [bar, , seen] = useBox<HTMLDivElement>('0px')
   const [at, setAt] = useState(0),
     [playing, setPlaying] = useState(!reducedMotion),
-    [ended, setEnded] = useState(false)
+    [ended, setEnded] = useState(false),
+    [drawn, setDrawn] = useState(false)
+  // All four from the start, so a card that comes in from the side already has its widgets.
+  if (near && !drawn) setDrawn(true)
   const last = uses.length - 1,
     card = width < 720 ? Math.min(320, width * 0.78) : Math.min(1080, width * 0.8)
   const go = (i: number) => {
@@ -291,7 +294,7 @@ function Uses() {
         style={{ '--slide': card + 'px' } as never}
       >
         {uses.map((use, i) => (
-          <Use key={use.id} use={use} current={i === at} shown={near && Math.abs(i - at) < 2} onSelect={() => pick(i)} />
+          <Use key={use.id} use={use} current={i === at} shown={drawn} onSelect={() => pick(i)} />
         ))}
       </div>
       <div className="player" ref={bar}>

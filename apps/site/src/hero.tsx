@@ -228,6 +228,23 @@ function MovingBackground({
   )
 }
 
+/** The tab that was tapped lights up at once. The page itself is drawn a moment later, once its slide has started. */
+function PageTabs({ at, go }: { at: number; go: (target: number) => boolean }) {
+  const [picked, setPicked] = useState<number | null>(null)
+  useEffect(() => setPicked(null), [at])
+  return (
+    <Seg
+      label="Pages on the display"
+      value={order[picked ?? at]!}
+      options={pages.map(p => [p.id, p.name])}
+      onChange={id => {
+        const target = order.indexOf(id)
+        if (go(target)) setPicked(target)
+      }}
+    />
+  )
+}
+
 export function Hero({ look, setLook, children }: { look: Look; setLook: (look: Look) => void; children: React.ReactNode }) {
   const [at, setAt] = useState(0)
   const [frame, width, near] = useBox<HTMLDivElement>('0px')
@@ -241,13 +258,14 @@ export function Hero({ look, setLook, children }: { look: Look; setLook: (look: 
   const page = pages[at]!,
     light = useLight(page, look)
   useEffect(() => {
-    document.documentElement.style.setProperty('--light', light[1]!)
-    document.documentElement.style.setProperty('--light2', light[3]!)
+    document.querySelector<HTMLElement>('.full')?.style.setProperty('--light', light[1]!)
   }, [light.join()])
   // One page at a time slides; a tab further along goes there directly.
   const go = (target: number) => {
-    if (Math.abs(target - at) === 1) goTo(target)
-    else if (target >= 0 && target < order.length) setAt(target)
+    if (Math.abs(target - at) === 1) return goTo(target)
+    if (target < 0 || target >= order.length) return false
+    setAt(target)
+    return true
   }
   const keys = (event: React.KeyboardEvent) => {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
@@ -286,12 +304,7 @@ export function Hero({ look, setLook, children }: { look: Look; setLook: (look: 
           >
             <HugeiconsIcon icon={ArrowLeft01Icon} />
           </Button>
-          <Seg
-            label="Pages on the display"
-            value={page.id}
-            options={pages.map(p => [p.id, p.name])}
-            onChange={id => go(order.indexOf(id))}
-          />
+          <PageTabs at={at} go={go} />
           <Button
             variant="ghost"
             size="icon-lg"

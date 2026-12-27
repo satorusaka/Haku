@@ -1,12 +1,8 @@
+/* Not inherited: easing an inherited colour restyles everything below it in every frame. */
 @property --light {
   syntax: '<color>';
-  inherits: true;
+  inherits: false;
   initial-value: #1c7f66;
-}
-@property --light2 {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: #0f3b33;
 }
 :root {
   --canvas: #0b0c0e;
@@ -23,9 +19,6 @@
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --gap: clamp(72px, 9vw, 128px);
   color-scheme: dark;
-  transition:
-    --light 0.9s linear,
-    --light2 0.9s linear;
 }
 *,
 ::before,
@@ -400,6 +393,10 @@ h3 {
   margin: clamp(28px, 3.4vw, 44px) auto auto;
   text-align: start;
 }
+/* The grid clips to a page's edge. Here there is no page around the widgets, so their shadows fall on the card. */
+.use .grid .hd-grid {
+  overflow: visible !important;
+}
 .uses .track {
   gap: clamp(12px, 1.6vw, 22px);
   padding-bottom: 0;
@@ -509,6 +506,7 @@ h3 {
 }
 .full {
   background: radial-gradient(60% 60% at 50% 62%, color-mix(in srgb, var(--light) 17%, transparent), transparent);
+  transition: --light 0.9s linear;
 }
 .full .tabs {
   flex-wrap: wrap;
