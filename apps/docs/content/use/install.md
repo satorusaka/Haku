@@ -12,6 +12,12 @@ Docker with Docker Compose 2.8 or newer, on amd64 or arm64.
 On a server with a public address, such as a VPS, [set up HTTPS](reverse-proxy.md) before you start Haku.
 
 1. Download `compose.yaml` from the [newest release](https://github.com/satorusaka/Haku/releases/latest) into an empty folder.
+
+   ```sh
+   mkdir haku && cd haku
+   curl -fLO https://github.com/satorusaka/Haku/releases/latest/download/compose.yaml
+   ```
+
 2. Start Haku.
 
    ```sh
