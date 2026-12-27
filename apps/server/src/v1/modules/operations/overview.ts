@@ -65,8 +65,8 @@ export function startOverviewSampler(app: FastifyInstance, pool: Pool, observati
       `, [health.displaysTotal, health.displaysOnline, health.integrationsTotal, health.integrationsReady,
         health.resourcesReady, health.resourcesStale, health.resourcesUnavailable])
       await pool.query("DELETE FROM haku_v1.overview_samples WHERE at < statement_timestamp() - interval '30 days'")
-    } catch {
-      if (!closed) app.log.warn('Haku v1 could not record an Overview sample')
+    } catch (error) {
+      if (!closed) app.log.warn({ err: error }, 'Haku v1 could not record an Overview sample')
     }
   }
   // The first sample waits a little, so integrations can connect after a restart.

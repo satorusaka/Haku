@@ -163,7 +163,7 @@ export function registerExtensionRoutes(
   })
   options.updates?.onReady?.(updates)
   if (options.updates?.intervalMs) {
-    const stop = updates.start(options.updates.intervalMs, () => app.log.warn('Haku v1 could not check or apply extension updates'))
+    const stop = updates.start(options.updates.intervalMs, error => app.log.warn({ err: error }, 'Haku v1 could not check or apply extension updates'))
     app.addHook('onClose', stop)
   }
 

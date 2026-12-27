@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
 import { useRef, useState } from "react"
-import { studioApi, type Integration, type IntegrationProvider, type IntegrationRuntime } from "@/api/client"
+import { logsUrl, studioApi, type Integration, type IntegrationProvider, type IntegrationRuntime } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { Switch } from "@/components/ui/switch"
 import { Button } from "@/components/ui/button"
@@ -69,12 +69,15 @@ function RuntimeFacts({ status, enabled }: { status: IntegrationRuntime; enabled
 export function LogSection({ integration }: { integration: Integration }) {
   const status = useRuntime(integration).data
   const [open, setOpen] = useState<boolean>()
-  if (!status?.running) return null
+  if (!status) return null
+  const download = <Button variant="ghost" className="-me-2" render={<a href={logsUrl(integration.id)} download aria-label="Download log" />}>Download</Button>
+  // What it logged before it stopped is still in the download.
+  if (!status.running) return <MainSection title="Log" action={download}>{null}</MainSection>
   const shown = open ?? (integration.status !== "ready" && integration.status !== "connecting")
   const logs = status.logs.slice(-shownLogLines).reverse()
-  return <MainSection title="Log" action={<Button variant="ghost" className="-me-2" aria-expanded={shown} aria-label={shown ? "Hide log" : "Show log"} onClick={() => setOpen(!shown)}>
+  return <MainSection title="Log" action={<div className="flex gap-2">{download}<Button variant="ghost" className="-me-2" aria-expanded={shown} aria-label={shown ? "Hide log" : "Show log"} onClick={() => setOpen(!shown)}>
     {shown ? "Hide" : "Show"}<StudioIcon icon={ArrowDown01Icon} aria-hidden className={shown ? "rotate-180" : undefined} />
-  </Button>}>
+  </Button></div>}>
     {shown && (logs.length ? <ol aria-label="Recent log, newest first" className="mt-3 grid gap-1.5 font-mono text-xs leading-5">
       {logs.map((line, index) => <li key={`${line.at}-${index}`} className="grid grid-cols-[auto_3rem_minmax(0,1fr)] gap-x-3">
         <time dateTime={line.at} className="text-haku-tertiary">{time.format(new Date(line.at))}</time>

@@ -69,6 +69,8 @@ export type RuntimeOptions = {
    * connection test, the gate still checks each raise and then drops it.
    */
   runtimeEvents?: (integrationId: string) => EventSink
+  /** Hears each line of a saved connection's log, which the status page keeps only the last of. */
+  onLog?: (level: string, message: string) => void
   /** Tests only. */
   runtimeTesting?: Pick<Parameters<typeof startRunner>[0], 'resolve' | 'ca' | 'route' | 'limits'> & { refreshMs?: number; pingMs?: number; awayMs?: number; liveQueue?: { messages: number; bytes: number }; relistMs?: number; devicePollMs?: number }
 }
@@ -207,6 +209,7 @@ export async function connectRuntimeModule(
   function log(level: string, message: string) {
     logs.push({ at: new Date().toISOString(), level, message })
     if (logs.length > logLines) logs.shift()
+    options.onLog?.(level, message)
   }
 
   /** Counts reports Haku refused, and logs each reason once: the next refresh would repeat it. */

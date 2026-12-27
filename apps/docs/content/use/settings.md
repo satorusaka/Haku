@@ -14,6 +14,7 @@ Settings go in a file named `.env`, beside `compose.yaml`. All are optional. Eac
 | `HAKU_BIND_ADDRESS` | The address Haku listens on. The default is `127.0.0.1` with `HAKU_ORIGIN` set, and all of the server's addresses without it. |
 | `HAKU_HOST_PORT` | The [port](install.md#change-the-port) Haku listens on. The default is `3000`. |
 | `HAKU_TRUSTED_PROXIES` | Proxies whose forwarded headers Haku believes, as addresses or CIDRs separated by commas. The default is none. |
+| `HAKU_LOG_LEVEL` | How much Haku logs: `error`, `warn`, `info` or `debug`. The default is `info`. `debug` adds every request. |
 | `HAKU_EXTENSION_AUTO_UPDATES` | `off` stops extensions from updating on their own, whatever Studio's update rule says. |
 | `HAKU_EXTENSION_CATALOG` | A public GitHub repository to use as the extension catalog in place of [Haku's own](https://github.com/satorusaka/haku-extension-catalog). `off` turns the catalog off. |
 | `HAKU_GITHUB_CLIENT_ID` | The client ID of your own GitHub OAuth app, with device flow turned on, for **Connect GitHub** in Studio to use in place of Haku's app. Connecting raises GitHub's limit of 60 requests an hour. `off` hides it. |
@@ -34,7 +35,13 @@ On Linux, Docker makes the folder as root, so use `sudo` to copy from it.
 | Docker volume | What is in it |
 | --- | --- |
 | `v1_pg_data` | The database, with your displays, extensions and uploaded images. |
-| `v1_cache` | Photos from connected services, up to 2 GB. Safe to delete. |
+| `v1_cache` | Photos from connected services, up to 2 GB, and 7 days of [logs](#logs), up to 20 MB. Safe to delete. |
+
+## Logs
+
+In Studio, the Owner can choose **Download logs** on **About**, or **Download** beside an integration's log. The file has the last 7 days, without your passwords or keys. It does name your integrations, and may repeat what their services said, so read it before you share it.
+
+On the server, `docker compose logs haku` shows the same lines, and the setup link.
 
 ## Reaching other services
 

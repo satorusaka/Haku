@@ -113,7 +113,9 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   const runtimeModules = installed ? undefined : new Map([['buses', { name: 'buses', code, trustedCertificates: {}, runtime: runtimeDeclarationSchema.parse({
     household: 'precise', settings: [{ key: 'accountKey', secret: true }], refreshSeconds: 15,
   }) }]])
-  const options = { runtimeModules }
+  const logged = []
+  const log = Object.fromEntries(['debug', 'info', 'warn', 'error'].map(level => [level, (fields, message) => logged.push({ level, message, ...fields })]))
+  const options = { runtimeModules, log }
   lifecycle = createIntegrationLifecycle(pool, key, options)
   const repository = 'example-public/buses'
   const setupCode = opaqueToken()
@@ -234,6 +236,9 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   assert.equal(status.failedCalls, 0)
   assert.ok(status.lastRefreshAt)
   assert.deepEqual(status.logs.map(line => [line.level, line.message]), [['info', 'listed 1 stop']])
+  // Haku's own log has them too, with when the connection came up (HAK-757).
+  const about = logged.filter(line => line.integrationId === created.id).map(line => [line.level, line.message, line.module])
+  for (const expected of [['info', 'listed 1 stop'], ['info', 'Integration connected']]) assert.ok(about.some(line => line[0] === expected[0] && line[1] === expected[1] && line[2]), JSON.stringify(about))
   assert.ok(status.usage === null || status.usage.rss > 0)
 
   // The Owner can give a module that asks for a precise location an approximate one; it restarts with it.

@@ -51,7 +51,7 @@ function createTurns(limit: number) {
 export function createPhotoService(pool: Pool, integrations: Photos, options: PhotoOptions, { changed, warn }: {
   /** A display's photos changed. */
   changed: (displayId: string) => void
-  warn: (message: string) => void
+  warn: (message: string, error?: unknown) => void
 }) {
   const cache = createPhotoCache({
     directory: options.directory ?? join(tmpdir(), 'haku-photos'), maximumBytes: options.maximumBytes,
@@ -86,7 +86,7 @@ export function createPhotoService(pool: Pool, integrations: Photos, options: Ph
   function wake() {
     if (closing.signal.aborted) return
     if (running) { again = true; return }
-    running = check().catch(() => { if (!closing.signal.aborted) warn('Haku could not update its photo lists') }).finally(() => {
+    running = check().catch((error: unknown) => { if (!closing.signal.aborted) warn('Haku could not update its photo lists', error) }).finally(() => {
       running = undefined
       if (again) { again = false; wake() }
     })

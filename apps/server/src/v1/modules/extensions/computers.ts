@@ -145,7 +145,7 @@ export function registerExtensionComputers<Described, Switched>(app: FastifyInst
 
   const timer = setInterval(() => {
     for (const [id, { seenAt }] of sessions) {
-      if (Date.now() - seenAt > sessionMs) end(id).catch(() => app.log.warn('Haku v1 could not record the end of a live session'))
+      if (Date.now() - seenAt > sessionMs) end(id).catch((error: unknown) => app.log.warn({ err: error }, 'Haku v1 could not record the end of a live session'))
     }
   }, 5000)
   timer.unref()

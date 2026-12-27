@@ -1,7 +1,8 @@
 import type { V1About, V1AboutReleases } from "@haku/contracts"
-import { ArrowUpRight01Icon, BookOpen01Icon, Bug01Icon, Copy01Icon, GithubIcon, LegalDocument01Icon, SourceCodeIcon, Tick02Icon } from "@hugeicons/core-free-icons"
+import { ArrowUpRight01Icon, BookOpen01Icon, Bug01Icon, Copy01Icon, Download01Icon, GithubIcon, LegalDocument01Icon, SourceCodeIcon, Tick02Icon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 import { useEffect, useState, type ReactNode } from "react"
+import { logsUrl } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { useAuthState } from "@/api/queries"
 import { dotted } from "@/components/haku/dotted"
@@ -65,6 +66,7 @@ export default function About() {
         <ReleaseStatus releases={releases.data} failed={releases.isError} />
         <div className="mt-6 flex flex-wrap gap-2">
           <CopyDetails about={about.data} />
+          {about.data?.server && <Button variant="outline" render={<a href={logsUrl()} download />}><StudioIcon icon={Download01Icon} aria-hidden />Download logs</Button>}
           {releases.data?.status === "available" && releases.data.latest &&
             <Button variant="jade" render={<a href={releases.data.latest.url} {...newTab} />}>See what’s new<StudioIcon icon={ArrowUpRight01Icon} aria-hidden /></Button>}
         </div>

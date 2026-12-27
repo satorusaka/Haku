@@ -26,6 +26,8 @@ import { auditedChange, humanAudit, recordAudit, registerOwnerAudit } from '../o
 import { registerAbout } from '../operations/about.ts'
 import type { ServerBuild } from '../operations/about.ts'
 import type { createReleaseCheck } from '../operations/releases.ts'
+import { registerLogDownload } from '../operations/log-download.ts'
+import type { Logs } from '../../logs.ts'
 import { registerOwnerDiagnostics } from '../operations/diagnostics.ts'
 import { registerOwnerOverview, startOverviewSampler } from '../operations/overview.ts'
 import { registerRuntimeRoutes } from '../runtime/routes.ts'
@@ -86,6 +88,8 @@ export type LocalIdentityOptions = {
   commands?: ReturnType<typeof createRuntimeCommands>
   displayEvents?: DisplayEvents
   extensions?: ExtensionOptions
+  /** What Haku keeps of its log, for the Owner to download. */
+  logs?: Pick<Logs, 'lines'>
   /** The photo cache's folder and size (HAK-543). */
   photos?: PhotoOptions
 }
@@ -108,7 +112,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   const limits = createAuthLimits()
   const changes = createRuntimeChanges()
   const photos = options.integrations && createPhotoService(pool, options.integrations, options.photos ?? {}, {
-    changed: id => changes.emit('display', id), warn: message => app.log.warn(message),
+    changed: id => changes.emit('display', id), warn: (message, error) => app.log.warn(error === undefined ? {} : { err: error }, message),
   })
   const unsubscribe = options.integrations?.subscribe((id, change) => {
     if (change.kind === 'state') photos?.wake()
@@ -423,7 +427,9 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     integrations ? (...args) => integrations.report(...args) : undefined)
   registerOwnerDiagnostics(app, pool, options.serverVersion ?? 'dev', socketCount, options.integrations?.rejectedReports,
     () => options.displayEvents?.rotating ?? 0)
-  registerAbout(app, pool, { version: options.serverVersion ?? 'dev', commit: null, builtAt: null, ...options.serverBuild }, options.releaseCheck)
+  const build = { version: options.serverVersion ?? 'dev', commit: null, builtAt: null, ...options.serverBuild }
+  registerAbout(app, pool, build, options.releaseCheck)
+  registerLogDownload(app, pool, build, options.logs)
   registerOwnerOverview(app, pool, options.integrations?.observations)
   startOverviewSampler(app, pool, options.integrations?.observations, options.overviewSampleMs)
   if (options.integrations) registerIntegrationRoutes(app, pool, cursorKey, options.integrations, changes)
