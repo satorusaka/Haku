@@ -13,7 +13,8 @@
   "scripts": {
     "dev:display": "npm run dev --workspace @haku/display",
     "dev:studio": "npm run dev --workspace @haku/studio-web",
-    "typecheck": "tsc --noEmit && tsc -p packages/sdk/type-tests/sandbox && npm run typecheck --workspace @haku/studio-web",
+    "dev:site": "npm run dev --workspace @haku/site",
+    "typecheck": "tsc --noEmit && tsc -p packages/sdk/type-tests/sandbox && npm run typecheck --workspace @haku/studio-web && npm run typecheck --workspace @haku/site",
     "build": "npm run build --workspaces --if-present",
     "test": "node --test && npm run test --workspace @haku/studio-web",
     "start": "npm run start --workspace @haku/server -- serve-v1",

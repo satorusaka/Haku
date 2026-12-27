@@ -282,6 +282,16 @@ The photos in `packages/browser/src/photos`, which the widget previews in Studio
 - *Cosmos Laundromat* poster by Andy Goralczyk and the Blender Foundation: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - *Under the Wave off Kanagawa* by Katsushika Hokusai, about 1831, as the album cover: public domain, from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Tsunami_by_hokusai_19th_century.jpg).
 
+## Website pictures
+
+`apps/site/public/pics` has the pictures on the Haku website. Its credits name them too.
+
+- The photos of Japan (`japan-*`) are © satorusaka, on the same terms as [Photos of Japan](#photos-of-japan).
+- The paintings (`art-*` and `12-hokusai-great-wave`) are by Johannes Vermeer, Vincent van Gogh, Edgar Degas and Katsushika Hokusai: public domain, from [Wikimedia Commons](https://commons.wikimedia.org).
+- The posters (`film-*`) are for films of the 1920s, from [Wikimedia Commons](https://commons.wikimedia.org), which lists them as public domain.
+
+The product logos in `apps/site/public/logos` are drawn from [Dashboard Icons](#dashboard-icons), on the terms above.
+
 ## Fonts
 
 Studio and Display bundle these fonts from Fontsource, all under the SIL Open Font License 1.1.
