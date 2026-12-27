@@ -1,7 +1,8 @@
 import type { DisplayZoom, GridProfile, Placement } from './display.ts'
 import { displayZooms } from './display.ts'
+import { targetFloor } from './target-fit.ts'
 
-/** Fixed grid spacing for every profile, in CSS px (decided 30 November 2026). */
+/** The grid spacing every stored profile has, in CSS px. A display's Gutters setting changes it as pages draw (`withGutter`). */
 export const gridPaddingCssPx = 12
 export const gridGapCssPx = 8
 /** The cell pitch at 100% zoom: the 800 × 480 reference, (800 − 2 × 12 + 8) / 10. */
@@ -66,10 +67,31 @@ export function gridMetrics(profile: GridProfile) {
   }
 }
 
-/** The pitch the renderer scales type, spacing and touch targets from: the mean of the two steps. */
+/**
+ * The pitch the renderer scales type, spacing and touch targets from: the mean of the two steps. A gutter wider than the
+ * standard one takes its extra off, since it comes out of the tiles: every tile then has at least the room its layout
+ * was checked with at that scale.
+ */
 export function gridPitch(profile: GridProfile) {
   const { stepX, stepY } = gridMetrics(profile)
-  return Math.sqrt(stepX * stepY)
+  return Math.sqrt(stepX * stepY) - Math.max(0, profile.gapCssPx - gridGapCssPx)
+}
+
+/** The Gutters setting's steps, in CSS px (ADR-028). */
+export const gutterSteps = [4, 8, 12, 16, 20, 24] as const
+
+/**
+ * A page's grid with the display's Gutters setting, for drawing only: stored profiles keep the standard spacing. The
+ * cells stay the same number, so no widget moves; the tiles take or give up the room. The page's edge keeps its 4 px
+ * over the gutter. A gutter that would leave a one-cell tile under the touch target draws narrower.
+ */
+export function withGutter(profile: GridProfile, gutter: number): GridProfile {
+  const edge = gridPaddingCssPx - gridGapCssPx
+  // A cell is (length − 2 × (gutter + edge) + gutter) / count − gutter, solved for the gutter at the floor.
+  const widest = (length: number, count: number) => (length - 2 * edge - targetFloor * count) / (count + 1)
+  const most = Math.floor(Math.min(widest(profile.widthCssPx, profile.cols), widest(profile.heightCssPx, profile.rows)))
+  const gapCssPx = Math.min(gutter, Math.max(gridGapCssPx, most))
+  return gapCssPx === profile.gapCssPx ? profile : { ...profile, gapCssPx, paddingCssPx: gapCssPx + edge }
 }
 export function gridRect(profile: GridProfile, placement: Omit<Placement, 'instanceId'>) {
   const { stepX, stepY } = gridMetrics(profile)

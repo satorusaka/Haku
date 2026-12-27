@@ -73,7 +73,7 @@ function EditorLoader({ displayId }: { displayId: string }) {
   // before the display was calibrated.
   if (!display.data || !draft.data || !draft.isFetchedAfterMount || !catalog || !resources.data) {
     return <EditorLoading displayId={displayId} name={display.data?.name} configuration={draft.data?.configuration}
-      appearance={settings.data && editorStyle(settings.data).appearance}
+      appearance={settings.data && editorStyle(settings.data).appearance} gutter={settings.data?.settings.gutter}
       error={error ? <>
         <Alert variant="error">{problemMessage(error)}</Alert>
         <div className="flex flex-wrap gap-2">
@@ -390,7 +390,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
       displayStyle={settings.data ? editorStyle(settings.data) : undefined}
       displaySettings={{
         summary: settings.data ? appearanceSummary(settings.data.settings) : null, open: () => setSettingsOpen(true),
-        background: settings.data?.settings.background,
+        background: settings.data?.settings.background, gutter: settings.data?.settings.gutter,
       }} readOnly={readOnly || publishing} viewConfiguration={publishedView} target={target} header={<>
         <LiveNotificationTray />
         {wide && <StudioPreferences account={session.account} accountSettings onSignOut={session.signOut} />}

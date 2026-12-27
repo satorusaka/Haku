@@ -17361,6 +17361,14 @@
             "maximum": 1.5,
             "multipleOf": 0.25
           },
+          "gutter": {
+            "default": 8,
+            "type": "integer",
+            "minimum": 4,
+            "maximum": 24,
+            "multipleOf": 4,
+            "description": "Space between widgets, in CSS px. Changes live, without publishing."
+          },
           "brightness": {
             "default": 100,
             "type": "integer",
@@ -17462,6 +17470,7 @@
           "rendering",
           "keyColor",
           "cornerScale",
+          "gutter",
           "brightness",
           "nightDimming",
           "background",
@@ -17538,6 +17547,14 @@
                 "minimum": 0.5,
                 "maximum": 1.5,
                 "multipleOf": 0.25
+              },
+              "gutter": {
+                "default": 8,
+                "type": "integer",
+                "minimum": 4,
+                "maximum": 24,
+                "multipleOf": 4,
+                "description": "Space between widgets, in CSS px. Changes live, without publishing."
               },
               "brightness": {
                 "default": 100,
@@ -17679,6 +17696,14 @@
                 "maximum": 1.5,
                 "multipleOf": 0.25
               },
+              "gutter": {
+                "default": 8,
+                "type": "integer",
+                "minimum": 4,
+                "maximum": 24,
+                "multipleOf": 4,
+                "description": "Space between widgets, in CSS px. Changes live, without publishing."
+              },
               "brightness": {
                 "default": 100,
                 "type": "integer",
@@ -17748,6 +17773,7 @@
               "rendering",
               "keyColor",
               "cornerScale",
+              "gutter",
               "brightness",
               "nightDimming",
               "background",
@@ -17970,6 +17996,14 @@
                 "maximum": 1.5,
                 "multipleOf": 0.25
               },
+              "gutter": {
+                "default": 8,
+                "type": "integer",
+                "minimum": 4,
+                "maximum": 24,
+                "multipleOf": 4,
+                "description": "Space between widgets, in CSS px. Changes live, without publishing."
+              },
               "brightness": {
                 "default": 100,
                 "type": "integer",
@@ -18039,6 +18073,7 @@
               "rendering",
               "keyColor",
               "cornerScale",
+              "gutter",
               "brightness",
               "nightDimming",
               "background",

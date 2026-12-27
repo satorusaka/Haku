@@ -4,7 +4,7 @@ import { DisplayBackground, DisplayGrid, DisplaySurface, HakuIcon, WidgetBackgro
 import { complicationPackagesOf, packagesOf, registryOf, undrawnName, widgetResources, type SlotFill } from '@haku/browser/widget-runtime'
 import type { WidgetIntent } from '@haku/renderer-react/widgets'
 import { displayV1 } from '@haku/browser/v1'
-import { pageProfile, type GridProfile, type V1AppearanceSchedule, type V1DisplaySettings } from '@haku/contracts'
+import { pageProfile, withGutter, type GridProfile, type V1AppearanceSchedule, type V1DisplaySettings } from '@haku/contracts'
 import '@haku/renderer-react/style.css'
 import '@haku/renderer-react/widgets.css'
 import { displayStyle, isNight, nextChange, pageBackground, screenBrightness } from './appearance.ts'
@@ -303,21 +303,21 @@ function ReactDisplay({ displayId, onUnpaired }: {
     if (!send) intents.set(instanceId, send = intent => controller.command({ instanceId, inputKey: intent.input, action: intent.action, args: intent.args, ...(intent.entry ? { resourceId: intent.entry } : {}), ...(intent.row ? { row: intent.row } : {}) }))
     return send
   }
-  const profiles = useMemo(() => new Map<string, GridProfile>(), [config, orientation, bounds])
+  const profiles = useMemo(() => new Map<string, GridProfile>(), [config, orientation, bounds, settings.gutter])
   /** What a page is drawn on: its grid at the calibrated size, or for a Full Page or cover the screen as it is (HAK-758). */
   const profileFor = (shown: NonNullable<typeof page>) => {
     let found = profiles.get(shown.id)
     if (!found) {
       const own = pageProfile(config!, shown, orientation) ?? profile!
-      profiles.set(shown.id, found = shown.fullPage ? screenProfile(own, bounds) : own)
+      profiles.set(shown.id, found = shown.fullPage ? screenProfile(own, bounds) : withGutter(own, settings.gutter))
     }
     return found
   }
   // Photos backgrounds and widgets play while they are on screen and the pages rest (HAK-546, HAK-548).
   const photosOnDisplay = useMemo(() => config && screenWidth && screenHeight ? photosShown({
     background: settings.background, pages: config.pages, packages: versions, sources: runtime?.photos, orientation,
-    screen: { width: screenWidth, height: screenHeight }, profileOf: item => pageProfile(config, item, orientation) ?? profile!,
-  }) : undefined, [config, settings.background, versions, runtime?.photos, orientation, screenWidth, screenHeight, profile])
+    screen: { width: screenWidth, height: screenHeight }, profileOf: item => withGutter(pageProfile(config, item, orientation) ?? profile!, settings.gutter),
+  }) : undefined, [config, settings.background, settings.gutter, versions, runtime?.photos, orientation, screenWidth, screenHeight, profile])
   const { photoFor, nextPhotoFor } = useDisplayPhotos({
     displayId, shown: photosOnDisplay, motion: paging.motion,
     look: { pixelRatio: window.devicePixelRatio || 1, lowPower: settings.lowPower, smallImages: lowPower },

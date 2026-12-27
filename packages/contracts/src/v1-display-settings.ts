@@ -32,6 +32,8 @@ export const v1DisplaySettingsSchema = z.preprocess(withoutRetired, z.strictObje
   rendering: z.enum(['fullColor', 'tinted']).default('fullColor'),
   keyColor: hex.default('#54d8f4'),
   cornerScale: z.number().min(0.5).max(1.5).multipleOf(0.25).default(1),
+  /** Space between widgets, in CSS px. Pages draw with it at once; their grids and placements don't change (ADR-028). */
+  gutter: z.int().min(4).max(24).multipleOf(4).default(8),
   brightness: z.int().min(30).max(100).multipleOf(5).default(100),
   nightDimming: z.strictObject({
     enabled: z.boolean().default(false),

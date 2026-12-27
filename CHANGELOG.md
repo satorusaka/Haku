@@ -26,6 +26,7 @@
 - **Discover as a table:** a third view beside rows and grid, with one line for each extension.
 - **Discover:** Install now opens right there, so you can keep browsing. Clicking anywhere beside an extension’s widgets opens its page.
 - **Test an address:** Test now checks that the service itself answers, such as Home Assistant or Immich, and says what is wrong when it doesn’t. Other extensions do this once they are updated.
+- **Gutters:** set the space between widgets in **Display settings**, or on the display, from 4 to 24 px. It shows at once and no widget moves.
 - **Duet clock:** a 4×2 size, with the two dials side by side.
 - **Logs:** download the last 7 days from **About**, or one integration’s from its page. They now say why something failed.
 - **Photos widget:** turn on **Widget label** to show the widget’s label on the photo.

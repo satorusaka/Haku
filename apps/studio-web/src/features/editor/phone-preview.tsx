@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type TouchEvent } from "react"
-import { pageProfile, type GridProfile, type Orientation } from "@haku/contracts"
+import { pageProfile, withGutter, type GridProfile, type Orientation } from "@haku/contracts"
 import { DisplaySurface } from "@haku/renderer-react"
 import { Copy01Icon, InformationCircleIcon } from "@hugeicons/core-free-icons"
 import { copyFieldValue } from "@/components/haku/copy-field"
@@ -12,8 +12,8 @@ import type { EditorPage, Point } from "./model"
 import type { BindableLight } from "./widget-inspector"
 import { fullPageWidgetOf, PageGrid, WidgetPreview, type WidgetCatalog } from "./catalog"
 
-export function PhonePreview({ pages, selectedId, onSelect, orientation, profile, catalog, resources, editorLink }: {
-  pages: EditorPage[]; selectedId?: string; onSelect: (id: string) => void; orientation: Orientation; profile?: GridProfile
+export function PhonePreview({ pages, selectedId, onSelect, orientation, profile, gutter, catalog, resources, editorLink }: {
+  pages: EditorPage[]; selectedId?: string; onSelect: (id: string) => void; orientation: Orientation; profile?: GridProfile; gutter: number
   catalog: WidgetCatalog; resources: readonly BindableLight[]; editorLink?: string
 }) {
   const page = pages.find(item => item.id === selectedId) ?? pages[0]
@@ -59,7 +59,10 @@ export function PhonePreview({ pages, selectedId, onSelect, orientation, profile
           </TabsTab>)}
         </TabsList>
       </div>
-      {pages.map((item, index) => <TabsPanel key={item.id} value={item.id} className="min-w-0 data-ending-style:hidden">
+      {pages.map((item, index) => {
+        const own = pageProfile({ profiles: { [orientation]: profile } }, item, orientation) ?? profile
+        const grid = item.fullPage ? own : withGutter(own, gutter)
+        return <TabsPanel key={item.id} value={item.id} className="min-w-0 data-ending-style:hidden">
         <div className="rounded-xl border border-haku-divider-subtle bg-shell p-2">
           <div className="editor-small-preview touch-pan-y rounded-md" style={{ aspectRatio: `${profile.widthCssPx} / ${profile.heightCssPx}` }}
             onTouchStart={event => {
@@ -69,16 +72,16 @@ export function PhonePreview({ pages, selectedId, onSelect, orientation, profile
             onTouchCancel={() => { start.current = null }}
             onTouchEnd={event => finishSwipe(event, index)}>
             <div style={{ "--editor-width": profile.widthCssPx, "--editor-height": profile.heightCssPx } as CSSProperties}>
-              <DisplaySurface><PageGrid page={item} fullPage={fullPageWidgetOf(item, catalog)} resources={resources} profile={pageProfile({ profiles: { [orientation]: profile } }, item, orientation) ?? profile} layout={item.layouts[orientation]}
+              <DisplaySurface><PageGrid page={item} fullPage={fullPageWidgetOf(item, catalog)} resources={resources} profile={grid} layout={item.layouts[orientation]}
                 renderWidget={(widget, rows, cols) => {
-                  const grid = pageProfile({ profiles: { [orientation]: profile } }, item, orientation) ?? profile
                   const entry = catalog.get(widget.definitionId)
                   return <WidgetPreview widget={widget} entry={entry} rows={rows} cols={cols} resources={resources} profile={grid} />
                 }} /></DisplaySurface>
             </div>
           </div>
         </div>
-      </TabsPanel>)}
+      </TabsPanel>
+      })}
     </Tabs>}
     {page && profile && <p className="text-center text-xs text-haku-secondary">
       {pages.length > 1 ? "Read-only preview · swipe to change pages" : "Read-only preview"}

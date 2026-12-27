@@ -600,6 +600,65 @@ test("built-in Clock, Date and Text publish without resources and follow the dis
   }
 })
 
+test("the Gutters setting spaces a display's widgets at once, without moving any", async ({ page, browser }, info) => {
+  await openOwnerStudio(page)
+  async function send(method: string, path: string, status: number, data?: unknown) {
+    const response = await page.request.fetch(`${origin}/api/v1${path}`, { method, headers, data })
+    expect(response.status(), `${method} ${path}`).toBe(status)
+    return response.json()
+  }
+  const { items: widgets } = await send("GET", "/widgets?limit=100", 200)
+  const { items: spaces } = await send("GET", "/spaces", 200)
+  const { id } = await send("POST", `/spaces/${spaces.find((item: { name: string }) => item.name === "Home").id}/displays`, 201,
+    { name: "Gutter panel", screen: { widthCssPx: 800, heightCssPx: 480 } })
+  const path = `/displays/${id}`
+  const { version, configuration } = await send("GET", path + "/draft", 200) as { version: number; configuration: V1Configuration }
+  const home = configuration.pages[0]!
+  for (const [key, label, col, row, cols, rows] of [
+    ["haku.words", "Clock", 0, 0, 4, 2], ["haku.serif-date", "Today", 4, 0, 2, 2], ["haku.ceramic-clock", "Ceramic", 6, 0, 2, 2], ["haku.sweep-clock", "Sweep", 8, 0, 2, 2],
+    ["haku.text", "Notice", 0, 2, 4, 2], ["haku.this-week", "Week", 4, 2, 4, 2], ["haku.big-date", "Small date", 8, 2, 1, 1], ["haku.stacked", "Small clock", 9, 2, 1, 1],
+    ["haku.day-dial", "Dial", 8, 3, 2, 1], ["haku.year", "Year", 0, 4, 4, 2], ["haku.duet-clock", "Duet", 4, 4, 4, 2], ["haku.stacked", "Stacked", 8, 4, 2, 2],
+  ] as const) {
+    const instanceId = crypto.randomUUID()
+    home.widgets.push({ id: instanceId, definitionId: widgets.find((item: { key: string }) => item.key === key).id, bindings: {},
+      settings: { label, ...(key === "haku.text" ? { title: "Bins tonight", body: "Green bin out by 8 pm." } : {}) } })
+    home.layouts.landscape!.placements.push({ instanceId, col, row, cols, rows })
+  }
+  const saved = await send("PUT", path + "/draft", 200, { expectedVersion: version, configuration })
+  await send("POST", path + "/publications", 201, { expectedVersion: saved.version, expectedRevisionId: null })
+  const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width: 800, height: 480 }, locale: "en-GB" })
+  try {
+    const display = await kiosk.newPage()
+    await addScreen(page, display, id, origin)
+    /** The space around and between two neighbours: from the screen's edge, across, and down. */
+    const spaces = async (from: Page) => {
+      const box = async (name: string) => (await from.getByRole("article", { name, exact: true }).boundingBox())!
+      const [clock, today, notice] = [await box("Clock"), await box("Today"), await box("Notice")]
+      return [clock.x, today.x - clock.x - clock.width, notice.y - clock.y - clock.height].map(Math.round)
+    }
+    await expect.poll(() => spaces(display)).toEqual([12, 8, 8])
+    await capture(display, info, "gutter-8")
+
+    await page.goto(`${origin}/studio/displays/${id}/editor`)
+    await page.getByRole("button", { name: "Display settings", exact: true }).click()
+    const gutters = page.getByRole("combobox", { name: "Gutters" })
+    for (const gutter of [16, 24, 4]) {
+      await gutters.click()
+      await page.getByRole("option", { name: `${gutter} px`, exact: true }).click()
+      await expect.poll(() => spaces(display)).toEqual([gutter + 4, gutter, gutter])
+      await expect(display.getByRole("article")).toHaveCount(12)
+      await capture(display, info, `gutter-${gutter}`)
+      await capture(page, info, `gutter-${gutter}-studio`)
+    }
+    // A live setting: the draft and the published pages keep their grid and placements.
+    const after = await send("GET", path + "/draft", 200) as { version: number; configuration: V1Configuration }
+    expect(after.configuration).toEqual(saved.configuration)
+    expect(after.version).toBe(saved.version)
+  } finally {
+    await kiosk.close()
+  }
+})
+
 test("the display flags a different screen size, returns Home when idle, and says when it was retired", async ({ page, browser }, info) => {
   test.setTimeout(90_000)
   await openOwnerStudio(page)
