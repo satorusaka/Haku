@@ -246,6 +246,10 @@ h3 {
 .stage .screen:active {
   cursor: grabbing;
 }
+/* The page's 12 by 7 grid, so the hero keeps its height until the display is drawn. */
+.stage .screen:not([style*='height']) {
+  aspect-ratio: 1040 / 619;
+}
 .fit {
   position: absolute;
   inset: 0;

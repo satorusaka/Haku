@@ -11,14 +11,15 @@ import {
   FullPage,
   FullPageBackground,
   PageBackground,
+  Scaled,
   Tiles,
   asset,
-  heightFor,
   photoOf,
   reducedMotion,
   reportOf,
   song,
   useBox,
+  useDisplay,
   useReports,
   type Look,
   type PageSpec,
@@ -53,13 +54,6 @@ export const pages: PageSpec[] = [
       { w: 'button', id: 'movie', at: [8, 6, 2, 1], set: { label: 'Movie night', icon: 'movie' } },
       { w: 'button', id: 'night', at: [10, 6, 2, 1], set: { label: 'Good night', icon: 'bedtime' } },
     ],
-    phone: [
-      { w: 'duet-clock', at: [0, 0, 4, 2] },
-      { w: 'lamp', id: 'lamp', at: [0, 2, 2, 3] },
-      { w: 'icon-switch', id: 'coffee', at: [2, 2, 2, 2], set: { label: 'Coffee machine', icon: 'coffee_maker' } },
-      { w: 'button', id: 'movie', at: [2, 4, 2, 1], set: { label: 'Movie night', icon: 'movie' } },
-      { w: 'media', id: 'media', at: [0, 5, 4, 2], report: song(1) },
-    ],
   },
   {
     id: 'lab',
@@ -73,11 +67,6 @@ export const pages: PageSpec[] = [
       { w: '~adguard-home.blocked', at: [4, 3, 4, 4] },
       { w: '~arcane.updates', at: [8, 0, 4, 3] },
       { w: '~beszel.containers', at: [8, 3, 4, 4] },
-    ],
-    phone: [
-      { w: '~beszel.servers', at: [0, 0, 4, 3] },
-      { w: '~kuma.heartbeats', at: [0, 3, 4, 2] },
-      { w: '~synology.storage', at: [0, 5, 4, 2] },
     ],
   },
   {
@@ -95,13 +84,8 @@ export const pages: PageSpec[] = [
       { w: 'fan', id: 'hood', at: [10, 3, 2, 2], set: { label: 'Extractor fan' } },
       { w: 'media', id: 'radio', at: [8, 5, 4, 2], report: song(0) },
     ],
-    phone: [
-      { w: 'up-next', at: [0, 0, 4, 3], days: true },
-      { w: 'shopping', id: 'shop', at: [0, 3, 4, 2] },
-      { w: 'media', id: 'radio', at: [0, 5, 4, 2], report: song(0) },
-    ],
   },
-  { id: 'music', name: 'Music', background: null, full: { w: 'now-playing', report: song(0) }, tiles: [], phone: [] },
+  { id: 'music', name: 'Music', background: null, full: { w: 'now-playing', report: song(0) }, tiles: [] },
 ]
 const order = pages.map(page => page.id)
 const names = [...keyColors.map(({ name, hex }) => ({ name, hex }))]
@@ -248,12 +232,12 @@ function PageTabs({ at, go }: { at: number; go: (target: number) => boolean }) {
 export function Hero({ look, setLook, children }: { look: Look; setLook: (look: Look) => void; children: React.ReactNode }) {
   const [at, setAt] = useState(0)
   const [frame, width, near] = useBox<HTMLDivElement>('0px')
-  const phone = width > 0 && width < 640,
-    cols = phone ? 4 : 12,
+  const cols = 12,
     rows = 7,
-    pad = phone ? 14 : 20
-  const height = width ? heightFor(cols, rows, width, pad) : 0
-  const zoom = phone ? 78 : Math.round(width / 11)
+    pad = 20
+  const display = useDisplay(width, cols, rows, pad),
+    height = display.height * display.scale
+  const zoomAt = (width: number) => Math.round(width / 11)
   const { pager, motion, panes, goTo, settled, handlers } = usePaging({ order, position: at, live: true, reducedMotion, navigate: setAt })
   const page = pages[at]!,
     light = useLight(page, look)
@@ -278,15 +262,24 @@ export function Hero({ look, setLook, children }: { look: Look; setLook: (look: 
       const p = pages[order.indexOf(id)]!
       return (
         <Active.Provider value={current && near}>
-          {p.full ? (
-            <FullPage tile={p.full} id="music.full" look={look} width={width} height={height} zoom={zoom} />
-          ) : (
-            <Tiles page={p} tiles={phone ? p.phone : p.tiles} cols={cols} rows={rows} look={look} width={width} pad={pad} />
-          )}
+          <Scaled {...display}>
+            {p.full ? (
+              <FullPage
+                tile={p.full}
+                id="music.full"
+                look={look}
+                width={display.width}
+                height={display.height}
+                zoom={zoomAt(display.width)}
+              />
+            ) : (
+              <Tiles page={p} tiles={p.tiles} cols={cols} rows={rows} look={look} width={display.width} pad={pad} />
+            )}
+          </Scaled>
         </Active.Provider>
       )
     },
-    [look, width, height, near],
+    [look, display.width, display.scale, near],
   )
   return (
     <header className="hero" id="top">
@@ -320,7 +313,7 @@ export function Hero({ look, setLook, children }: { look: Look; setLook: (look: 
           <div
             className="screen"
             ref={frame}
-            style={{ height: height || 600 }}
+            style={{ height: height || undefined }}
             role="region"
             aria-label={'A working Haku display showing the ' + page.name + ' page'}
           >
@@ -339,7 +332,7 @@ export function Hero({ look, setLook, children }: { look: Look; setLook: (look: 
                       look={look}
                       width={width}
                       height={height}
-                      zoom={zoom}
+                      zoom={zoomAt(width)}
                       current={current}
                       motion={motion}
                       running={near}

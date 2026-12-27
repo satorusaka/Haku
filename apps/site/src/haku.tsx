@@ -110,8 +110,6 @@ export type PageSpec = {
   photo?: Photo
   full?: Omit<Tile, 'at'>
   tiles: Tile[]
-  phone: Tile[]
-  phoneRows?: number
 }
 
 export const photoOf = (name: string, place: string): Photo => ({ src: pic(name), place, takenAt: '2026-04-08T18:20:00', album: 'Japan' })
@@ -559,6 +557,23 @@ export function useBox<T extends HTMLElement>(margin = '200px'): [RefObject<T | 
     }
   }, [])
   return [ref, width, near]
+}
+/**
+ * A phone shows the same landscape display as a desktop, laid out at this width and scaled down as a whole: tiles this
+ * small would otherwise reach the renderer's smallest text sizes and look different.
+ */
+const displayWidth = 1040
+export function useDisplay(width: number, cols: number, rows: number, pad: number) {
+  const laid = width > 0 && width < 640 ? displayWidth : width,
+    scale = laid ? width / laid : 1
+  return { width: laid, height: laid ? heightFor(cols, rows, laid, pad) : 0, scale }
+}
+export function Scaled({ width, height, scale, children }: { width: number; height: number; scale: number; children: ReactNode }) {
+  return (
+    <div className="scaled" style={{ width, height, transform: scale === 1 ? undefined : `scale(${scale})` }}>
+      {children}
+    </div>
+  )
 }
 export function Bezel({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (

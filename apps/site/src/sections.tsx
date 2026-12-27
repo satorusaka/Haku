@@ -20,6 +20,7 @@ import {
   FullPageBackground,
   Live,
   PageBackground,
+  Scaled,
   Tiles,
   defaultLook,
   heightFor,
@@ -28,6 +29,7 @@ import {
   setReport,
   song,
   useBox,
+  useDisplay,
   useReports,
   reportOf,
   type Look,
@@ -599,17 +601,17 @@ function arrange(chosen: typeof services, cols: number, rows: number): Tile[] {
 function Pick() {
   const [chosen, setChosen] = useState(['Home Assistant', 'Immich', 'Plex', 'Beszel'])
   const [ref, width, near] = useBox<HTMLDivElement>()
-  const phone = width > 0 && width < 640,
-    cols = phone ? 4 : 12,
-    rows = phone ? 8 : 6,
-    pad = phone ? 14 : 20
+  const cols = 12,
+    rows = 6,
+    pad = 20,
+    display = useDisplay(width, cols, rows, pad)
   const tiles = arrange(
       services.filter(s => chosen.includes(s.name)),
       cols,
       rows,
     ),
-    height = width ? heightFor(cols, rows, width, pad) : 500
-  const pitch = (width - 2 * pad + 8) / cols,
+    height = width ? display.height * display.scale : undefined
+  const pitch = (display.width - 2 * pad + 8) / cols,
     photo = photoOf('japan-city-sunset', 'Tokyo')
   return (
     <section className="ruled pick" id="pick">
@@ -640,30 +642,32 @@ function Pick() {
               <>
                 <img className="wall" src={photo.src} alt="" />
                 <Active.Provider value={near}>
-                  <Surface>
-                    {tiles.map(tile => {
-                      const [c, r, w, h] = tile.at
-                      return (
-                        <div
-                          key={tile.id}
-                          className="put"
-                          style={{ left: pad + c * pitch, top: pad + r * pitch, width: w * pitch - 8, height: h * pitch - 8 }}
-                        >
-                          <Live
-                            tile={tile}
-                            id={'pick.' + tile.id}
-                            footprint={w + 'x' + h}
-                            look={defaultLook}
-                            width={w * pitch - 8}
-                            height={h * pitch - 8}
-                            pitch={pitch}
-                            photo={album[0]}
-                            backdrop="dark"
-                          />
-                        </div>
-                      )
-                    })}
-                  </Surface>
+                  <Scaled {...display}>
+                    <Surface>
+                      {tiles.map(tile => {
+                        const [c, r, w, h] = tile.at
+                        return (
+                          <div
+                            key={tile.id}
+                            className="put"
+                            style={{ left: pad + c * pitch, top: pad + r * pitch, width: w * pitch - 8, height: h * pitch - 8 }}
+                          >
+                            <Live
+                              tile={tile}
+                              id={'pick.' + tile.id}
+                              footprint={w + 'x' + h}
+                              look={defaultLook}
+                              width={w * pitch - 8}
+                              height={h * pitch - 8}
+                              pitch={pitch}
+                              photo={album[0]}
+                              backdrop="dark"
+                            />
+                          </div>
+                        )
+                      })}
+                    </Surface>
+                  </Scaled>
                 </Active.Provider>
                 {!tiles.length && <p className="none">Choose a service</p>}
               </>
