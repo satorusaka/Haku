@@ -216,7 +216,7 @@ try {
     // curated catalog. 1.0.1 fails its digest check and 2.0.0 needs a newer Haku, for the release error states.
     serverVersion: '0.2.0',
     extensions: {
-      curatedRepository: 'example-public/haku-catalog', githubRead: github.read, githubRaw: githubRawFromContents(github.read),
+      officialRepository: 'example-public/haku-catalog', githubRead: github.read, githubRaw: githubRawFromContents(github.read),
       // "Connect GitHub" (HAK-375) against a fake device flow: the code is approved on the second check.
       githubClientId: 'haku-rehearsal', githubDevice: fakeGitHubDevice(),
     },

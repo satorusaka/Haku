@@ -8,7 +8,7 @@ import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { useMediaQuery } from "@/shell/use-media-query"
-import { contentsLabel, shortDigest, useInstall, type ExtensionPreview } from "./data"
+import { contentsLabel, shortDigest, sourceLabels, useInstall, type ExtensionPreview } from "./data"
 import { CodeNotice, RuntimePermissions } from "./runtime-permissions"
 
 /**
@@ -80,7 +80,7 @@ export function InstallDialog({ preview, open, onOpenChange, onInstalled, finalF
     {notice ? <CodeNotice /> : <>
     <dl className="-mx-4">
       <DetailRow label="Adds" meta={widgets || undefined}>{contentsLabel(preview.widgets.length, Boolean(preview.manifest.runtime))}</DetailRow>
-      <DetailRow label="Source" meta={preview.curated ? "Official" : "Your repository"} mono>{preview.repository}</DetailRow>
+      <DetailRow label="Source" meta={sourceLabels[preview.origin]} mono>{preview.repository}</DetailRow>
       <DetailRow label="Digest" meta="Matches the release manifest" mono>{shortDigest(preview.manifestDigest)}</DetailRow>
       {!runsCode && <DetailRow label="Access" meta="No code runs on the server">Read-only</DetailRow>}
     </dl>

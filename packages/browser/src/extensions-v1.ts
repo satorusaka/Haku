@@ -1,6 +1,6 @@
 import {
   v1ExtensionActivationSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1ExtensionRemovalSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema, v1ExtensionSummarySchema, v1ExtensionUpdateCheckSchema, v1ExtensionUpdateImpactSchema,
-  v1ExtensionUpdateStateSchema, v1ExtensionHouseholdPolicySchema, v1ExtensionDeveloperModeSchema, v1ExtensionTestBuildCheckSchema,
+  v1ExtensionUpdateStateSchema, v1ExtensionHouseholdPolicySchema, v1ExtensionCommunitySchema, v1ExtensionDeveloperModeSchema, v1ExtensionTestBuildCheckSchema,
   v1ExtensionComputerFoundSchema, v1ExtensionComputerListSchema,
   v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1GitHubAccountSchema, v1GitHubDeviceFlowSchema, v1GitHubDeviceStatusSchema,
 } from '@haku/contracts'
@@ -17,6 +17,9 @@ const installedPath = (packageId: string) => base + '/installed/' + encodeURICom
 export const extensionsV1 = {
   /** `refresh` reads the catalog from GitHub again rather than what the server kept. */
   browse: (signal?: AbortSignal, refresh = false) => apiV1(base + '/catalog' + (refresh ? '?refresh=true' : ''), v1ExtensionBrowseSchema, { signal }),
+  /** Turns the community catalog on. Off also hides Discover's offer of it (HAK-763). */
+  setCommunity: (enabled: boolean, signal?: AbortSignal) =>
+    apiV1(base + '/community', v1ExtensionCommunitySchema, { method: 'PUT', body: { enabled }, signal }),
   sources: (signal?: AbortSignal) => apiV1(base + '/sources', v1ExtensionSourceListSchema, { signal }),
   addSource: (url: string, signal?: AbortSignal) =>
     apiV1(base + '/sources', v1ExtensionSourceSchema, { method: 'POST', body: { url }, signal }),

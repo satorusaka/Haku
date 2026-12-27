@@ -1,7 +1,7 @@
 import { RequestError } from "@haku/browser"
 import { extensionsV1 } from "@haku/browser/v1"
 import type {
-  V1ExtensionComputer, V1ExtensionPreview, V1ExtensionRemoval, V1ExtensionUpdateImpact, V1ExtensionReleaseList, V1ExtensionTestBuildCheck, V1ExtensionSummary, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
+  V1ExtensionComputer, V1ExtensionOrigin, V1ExtensionPreview, V1ExtensionRemoval, V1ExtensionUpdateImpact, V1ExtensionReleaseList, V1ExtensionTestBuildCheck, V1ExtensionSummary, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
 } from "@haku/contracts"
 import { skipToken, useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { widgetFootprint, widgetFootprintCovers, widgetFootprintLabel, widgetFootprintSpan, type WidgetManifest } from "@haku/contracts/widgets"
@@ -12,11 +12,15 @@ export type ExtensionRemoval = V1ExtensionRemoval
 export type UpdateImpact = V1ExtensionUpdateImpact
 export type ExtensionSummary = V1ExtensionSummary
 export type CatalogItem = ReturnType<typeof v1ExtensionBrowseSchema.parse>["items"][number]
-export type CuratedStatus = ReturnType<typeof v1ExtensionBrowseSchema.parse>["curatedStatus"]
+export type CatalogStatus = ReturnType<typeof v1ExtensionBrowseSchema.parse>["officialStatus"]
 export type InstalledExtension = ReturnType<typeof v1ExtensionInstalledListSchema.parse>["items"][number]
 export type ExtensionDetail = ReturnType<typeof v1ExtensionDetailSchema.parse>
 export type ExtensionSource = ReturnType<typeof v1ExtensionSourceSchema.parse>
 export type ReleaseSummary = V1ExtensionReleaseList["items"][number]
+
+/** Where an extension comes from, as Studio names it. */
+export const originLabels: Record<V1ExtensionOrigin, string> = { official: "Official", community: "Community", own: "Yours" }
+export const sourceLabels: Record<V1ExtensionOrigin, string> = { official: "Official catalog", community: "Community catalog", own: "Your repository" }
 
 export const extensionKeys = {
   all: ["extensions"] as const,
@@ -107,6 +111,15 @@ export function useRemoveSource() {
   })
 }
 
+/** Turns the community catalog on or off (HAK-763). Off also hides Discover's offer. */
+export function useSetCommunity() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (enabled: boolean) => extensionsV1.setCommunity(enabled),
+    onSuccess: () => client.invalidateQueries({ queryKey: extensionKeys.all }),
+  })
+}
+
 /** The GitHub account the Owner connected for extension reads, if any (HAK-375). */
 export const useGitHubAccount = () => useQuery({ queryKey: extensionKeys.github, queryFn: ({ signal }) => extensionsV1.github(signal) })
 
@@ -158,11 +171,13 @@ export function useRefreshDiscover() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: async (installed: InstalledExtension[]) => {
-      // The catalog first: it says which version of a curated extension to read.
+      // The catalog first: it says which version of a listed extension to read.
       const catalog = await extensionsV1.browse(undefined, true)
       client.setQueryData(extensionKeys.catalog, catalog)
       const own = new Set(installed.map(item => item.repository))
-      await Promise.allSettled(catalog.items.filter(item => !own.has(item.repository)).map(({ repository }) => client.fetchQuery({
+      await Promise.allSettled(catalog.items.filter(item => !own.has(item.repository)
+        // Community releases that were never on screen are still unread.
+        && (item.origin !== "community" || client.getQueryState(extensionKeys.summary(item.repository)))).map(({ repository }) => client.fetchQuery({
         queryKey: extensionKeys.summary(repository), staleTime: 0, retry: retrySummary,
         queryFn: ({ signal }) => summaryAtATime(() => extensionsV1.summary(repository, signal, true)),
       })))
@@ -182,7 +197,7 @@ export const useSummaries = (repositories: string[]) => useQueries({
 
 /**
  * The verified update an installed extension should take, or null when it's current: newer than the active release,
- * compatible, and the catalog's pick for a curated extension. Kept for ten minutes; "Check for updates" refreshes it.
+ * compatible, and the catalog's pick for one from a catalog. Kept for ten minutes; "Check for updates" refreshes it.
  */
 export const useAvailableUpdate = (id: string) => useQuery({
   queryKey: extensionKeys.update(id), retry: false, staleTime: 600_000,

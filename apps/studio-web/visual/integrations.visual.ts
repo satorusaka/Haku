@@ -460,7 +460,7 @@ test("a connection that runs extension code shows its status and recent log (HAK
 
 // An installed extension that runs its code on the server (ADR-041) is listed beside the built-ins.
 const busExtension = {
-  id: "61e0b3a2-5c1d-4f7e-8a90-000000000061", packageKey: "example.bus", repository: "example-public/haku-bus-arrivals", curated: false,
+  id: "61e0b3a2-5c1d-4f7e-8a90-000000000061", packageKey: "example.bus", repository: "example-public/haku-bus-arrivals", origin: "own",
   githubId: "9002", activeVersion: "1.0.1", previousVersion: null, commit: "a".repeat(40), manifestDigest: "9".repeat(64),
   update: { policy: "automatic", override: null, outdated: false, checkedAt: lastGoodAt, problem: null, skipped: [], candidate: null, watchUntil: null, lastEvent: null },
   manifest: {

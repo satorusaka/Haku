@@ -23,7 +23,7 @@ import { pairDisplay } from '../test-support/pairing.mjs'
 const origin = 'https://haku.test'
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
 const sampleRepository = 'example-public/haku-sample-metrics'
-const curatedRepository = 'example-public/haku-catalog'
+const officialRepository = 'example-public/haku-catalog'
 const customRepository = 'example-public/another-repo'
 const widgetRepository = 'example-public/widget-only'
 const moduleRepository = 'example-public/module-only'
@@ -118,7 +118,7 @@ async function githubFixture() {
   // The sample catalog, pinned to the commits and manifest digests these fake releases have (HAK-401).
   const catalog = JSON.parse(await sampleFile('haku-catalog.json'))
   for (const entry of catalog.repositories) Object.assign(entry, pins.get(entry.repository + '@' + entry.version))
-  files.set(curatedRepository + '/haku-catalog.json?ref=HEAD', fromFile(jsonBytes(catalog)))
+  files.set(officialRepository + '/haku-catalog.json?ref=HEAD', fromFile(jsonBytes(catalog)))
 
   return {
     set available(value) { available = value },
@@ -129,7 +129,7 @@ async function githubFixture() {
       reads++
       if (!available || failing.has(path)) throw new HttpReadError('unreachable')
       const [, repo, tail] = /^\/repos\/([^/]+\/[^/]+)(.*)$/.exec(path)
-      const repoIds = { [sampleRepository]: sameNameId, [curatedRepository]: 92, [customRepository]: 93,
+      const repoIds = { [sampleRepository]: sameNameId, [officialRepository]: 92, [customRepository]: 93,
         [widgetRepository]: 94, [moduleRepository]: 95 }
       if (!tail && Object.hasOwn(repoIds, repo)) return { id: repoIds[repo], full_name: repo, private: false, default_branch: 'main' }
       if (tail === '/releases?per_page=30') return listed.get(repo) ?? []
@@ -184,7 +184,7 @@ test('extensions verify GitHub releases and retain published bindings through up
   const github = await githubFixture()
   app = createV1App(() => true, false, {
     pool, origin, cursorKey: key, integrations: lifecycle, setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 },
-    serverVersion: '0.2.0', extensions: { curatedRepository, githubRead: github.read, githubRaw: githubRawFromContents(github.read) },
+    serverVersion: '0.2.0', extensions: { officialRepository, githubRead: github.read, githubRaw: githubRawFromContents(github.read) },
   })
   await lifecycle.start()
   let ownerCookie
@@ -216,7 +216,7 @@ test('extensions verify GitHub releases and retain published bindings through up
 
   await call('GET', catalog, undefined, 403, editor)
   const curated = await body('GET', catalog)
-  assert.equal(curated.curatedStatus, 'ready')
+  assert.equal(curated.officialStatus, 'ready')
   assert.equal(curated.items[0].repository, sampleRepository)
   assert.equal((await preview(sampleRepository)).version, '1.1.0')
   const newer = await preview(sampleRepository, '4.0.0', 422)
@@ -270,7 +270,7 @@ test('extensions verify GitHub releases and retain published bindings through up
   }
 
   const first = await preview(sampleRepository, '1.0.0')
-  assert.equal(first.curated, true)
+  assert.equal(first.origin, 'official')
   await call('POST', installed, approval(first), 403, editor)
   github.sameNameId = 94
   assert.equal((await body('POST', installed, approval(first), 409)).code, 'EXTENSION_SOURCE_CHANGED')
@@ -279,8 +279,8 @@ test('extensions verify GitHub releases and retain published bindings through up
   const packageId = initial.extension.id
   const path = installed + '/' + packageId
   assert.equal(initial.extension.activeVersion, '1.0.0')
-  assert.equal(initial.extension.curated, true)
-  // A curated extension follows the catalog's pin (1.1.0), not the newest compatible release (3.0.0 is listed).
+  assert.equal(initial.extension.origin, 'official')
+  // An official extension follows the catalog's pin (1.1.0), not the newest compatible release (3.0.0 is listed).
   assert.equal((await body('GET', path + '/update')).update.version, '1.1.0')
   await call('GET', path + '/release', undefined, 400)
   const fromOther = await preview(customRepository, '1.0.0')

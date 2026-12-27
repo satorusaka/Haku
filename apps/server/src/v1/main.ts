@@ -6,7 +6,7 @@ import { acquireV1Database, V1DatabaseBusyError, V1StartupError, verifyV1Lock } 
 import { createOpenedAddresses } from './address.ts'
 import type { OpenedAddresses } from './address.ts'
 import { checkV1Schema, checkV1ServingPrivileges, migrateV1Schema, readV1Migrations, v1SchemaIsCurrent } from './schema.ts'
-import { catalogRepository } from './modules/extensions/github.ts'
+import { catalogRepository, communityRepository } from './modules/extensions/github.ts'
 import { gitHubClientId } from './modules/extensions/github-account.ts'
 import { syncBundledExtensions } from './modules/extensions/bundled.ts'
 import { markOutdatedExtensions } from './modules/extensions/outdated.ts'
@@ -202,13 +202,16 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
     integrations.use.events(displayEvents.resources)
     commands = createRuntimeCommands(pool, integrations, error => log.warn({ err: error }, 'A display command worker could not update its state'),
       (displayId, revisionId) => displayEvents?.covers(displayId, revisionId) ?? [])
-    let curatedRepository: string | undefined
-    try { curatedRepository = catalogRepository(env.HAKU_EXTENSION_CATALOG) }
-    catch { throw new V1StartupError('HAKU_EXTENSION_CATALOG must be a public GitHub repository URL, or off.') }
+    const catalogSetting = (name: string, read: (setting?: string) => string | undefined) => {
+      try { return read(env[name]) }
+      catch { throw new V1StartupError(`${name} must be a public GitHub repository URL, or off.`) }
+    }
+    const officialRepository = catalogSetting('HAKU_EXTENSION_CATALOG', catalogRepository)
+    const community = catalogSetting('HAKU_COMMUNITY_CATALOG', communityRepository)
     app = createV1App(() => ready, log, {
       logs,
       pool, origin, openedAddresses, cursorKey: secret, trustedProxies, oidc, integrations, commands, displayEvents, serverVersion, releaseCheck, serverBuild: { commit, builtAt }, extensions: {
-        curatedRepository, githubClientId: gitHubClientId(env.HAKU_GITHUB_CLIENT_ID),
+        officialRepository, communityRepository: community, githubClientId: gitHubClientId(env.HAKU_GITHUB_CLIENT_ID),
         // Checks and notifies regardless; HAKU_EXTENSION_AUTO_UPDATES=off stops Haku applying updates on its own.
         updates: { intervalMs: 60_000, autoApply: env.HAKU_EXTENSION_AUTO_UPDATES?.trim().toLowerCase() !== 'off' },
       },

@@ -1,5 +1,5 @@
 import type { WidgetManifest } from '@haku/contracts/widgets'
-import type { V1ExtensionManifest, V1ExtensionRemoval, V1ExtensionUpdateImpact, V2CapabilityDefinition } from '@haku/contracts'
+import type { V1ExtensionManifest, V1ExtensionOrigin, V1ExtensionRemoval, V1ExtensionUpdateImpact, V2CapabilityDefinition } from '@haku/contracts'
 import { hakuRepository } from '@haku/extension-host/release'
 import type { ExtensionRelease } from './icons.ts'
 import type { Pool, PoolClient } from 'pg'
@@ -20,7 +20,7 @@ import type { AuditActor } from '../operations/audit.ts'
 
 type Source = { id: string; repository: string; githubId: string }
 /** `githubId` is null for an extension that comes with Haku (HAK-521), and for one never installed from GitHub (HAK-600). */
-type Installed = { id: string; packageKey: string; repository: string; githubId: string | null; bundled: boolean; curated: boolean; activeVersion: string | null; previousVersion: string | null }
+type Installed = { id: string; packageKey: string; repository: string; githubId: string | null; bundled: boolean; origin: V1ExtensionOrigin; activeVersion: string | null; previousVersion: string | null }
 type Release = {
   version: string; manifest: V1ExtensionManifest; capabilities: V2CapabilityDefinition[]
   /** Null for a bundled release and for a test build. */
@@ -29,7 +29,7 @@ type Release = {
   testFile: string | null; uploadedAt: Date | null; testComputer: string | null
 }
 type WidgetReference = { definitionId: string; versionId: string }
-const extensionFields = `id, package_key AS "packageKey", repository, github_id AS "githubId", bundled, curated,
+const extensionFields = `id, package_key AS "packageKey", repository, github_id AS "githubId", bundled, origin,
   active_version AS "activeVersion", previous_version AS "previousVersion"`
 const sourceFields = 'id, repository, github_id AS "githubId"'
 const notFound = () => new V1Problem(404, 'NOT_FOUND', 'Not Found')
@@ -77,6 +77,24 @@ export async function removeExtensionSource(db: PoolClient, id: string) {
   if (!(await db.query('DELETE FROM haku_v1.extension_sources WHERE id = $1', [id])).rowCount) throw notFound()
 }
 
+/**
+ * Installed extensions from repositories the Owner no longer lists follow the community catalog once it has them
+ * (HAK-763), so one added by hand before it was listed keeps its widgets and settings. Returns their ids.
+ */
+export async function adoptCommunityExtensions(db: Pool | PoolClient, repositories: string[]) {
+  return (await db.query<{ id: string }>(`
+    UPDATE haku_v1.extensions AS extension SET origin = 'community'
+    WHERE origin = 'own' AND NOT bundled AND github_id IS NOT NULL AND active_version IS NOT NULL AND repository = ANY($1)
+      AND NOT EXISTS (SELECT 1 FROM haku_v1.extension_sources AS source WHERE source.repository = extension.repository)
+    RETURNING id
+  `, [repositories])).rows.map(row => row.id)
+}
+
+export async function communityState(db: Pool | PoolClient) {
+  const { rows: [row] } = await db.query<{ state: 'offered' | 'on' | 'off' }>('SELECT community_extensions AS state FROM haku_v1.household_settings WHERE singleton')
+  return row?.state ?? 'offered'
+}
+
 export async function lockExtensions(db: PoolClient) {
   await db.query('SELECT pg_advisory_xact_lock(68426716::bigint)')
 }
@@ -108,7 +126,7 @@ export async function getExtensionRelease(db: Pool | PoolClient, id: string, ver
 
 export async function listInstalledExtensions(db: Pool) {
   const { rows } = await db.query<Installed & Pick<Release, 'manifest' | 'manifestDigest' | 'commit' | 'testFile' | 'uploadedAt' | 'testComputer'>>(`
-    SELECT extension.id, extension.repository, extension.github_id AS "githubId", extension.bundled, extension.curated, extension.package_key AS "packageKey",
+    SELECT extension.id, extension.repository, extension.github_id AS "githubId", extension.bundled, extension.origin, extension.package_key AS "packageKey",
       extension.active_version AS "activeVersion", extension.previous_version AS "previousVersion", release.manifest,
       release.manifest_digest AS "manifestDigest", release.commit_sha AS commit, release.test_file AS "testFile", release.uploaded_at AS "uploadedAt",
       release.test_computer AS "testComputer"
@@ -391,10 +409,10 @@ async function requireInstallRoom(db: PoolClient) {
 }
 
 /** Ties an extension known only from test builds to the GitHub repository it is now installed from. */
-async function claimExtension(db: PoolClient, id: string, source: Pick<Source, 'repository' | 'githubId'>, curated: boolean) {
+async function claimExtension(db: PoolClient, id: string, source: Pick<Source, 'repository' | 'githubId'>, origin: V1ExtensionOrigin) {
   return (await db.query<Installed>(`
-    UPDATE haku_v1.extensions SET repository = $2, github_id = $3, curated = $4 WHERE id = $1 RETURNING ${extensionFields}
-  `, [id, source.repository, source.githubId, curated])).rows[0]!
+    UPDATE haku_v1.extensions SET repository = $2, github_id = $3, origin = $4 WHERE id = $1 RETURNING ${extensionFields}
+  `, [id, source.repository, source.githubId, origin])).rows[0]!
 }
 
 /**
@@ -412,7 +430,7 @@ export async function installTestBuild(db: PoolClient, staged: ExtensionRelease,
     existing.repository = repository
   }
   const extension = existing ?? (await db.query<Installed>(`
-    INSERT INTO haku_v1.extensions (package_key, repository, curated) VALUES ($1, $2, false) RETURNING ${extensionFields}
+    INSERT INTO haku_v1.extensions (package_key, repository, origin) VALUES ($1, $2, 'own') RETURNING ${extensionFields}
   `, [key, repository])).rows[0]!
   await lockExtensionWidgets(db, extension.id)
   const version = buildVersion(staged)
@@ -425,7 +443,7 @@ export async function installTestBuild(db: PoolClient, staged: ExtensionRelease,
   return activateRelease(db, extension, version, previous, { holdDisplays: false, approved: true })
 }
 
-export async function installExtension(db: PoolClient, staged: StagedExtension, sourceId?: string) {
+export async function installExtension(db: PoolClient, staged: StagedExtension, origin: V1ExtensionOrigin, sourceId?: string) {
   await lockExtensions(db)
   if (sourceId) {
     const sources = await listExtensionSources(db)
@@ -442,9 +460,9 @@ export async function installExtension(db: PoolClient, staged: StagedExtension, 
     throw conflict('EXTENSION_SOURCE_CONFLICT')
   }
   await requireInstallRoom(db)
-  const extension = (unclaimed ? await claimExtension(db, existing.id, staged.source, !sourceId) : existing) ?? (await db.query<Installed>(`
-    INSERT INTO haku_v1.extensions (package_key, repository, github_id, curated) VALUES ($1, $2, $3, $4) RETURNING ${extensionFields}
-  `, [key, staged.source.repository, staged.source.githubId, !sourceId])).rows[0]
+  const extension = (unclaimed ? await claimExtension(db, existing.id, staged.source, origin) : existing) ?? (await db.query<Installed>(`
+    INSERT INTO haku_v1.extensions (package_key, repository, github_id, origin) VALUES ($1, $2, $3, $4) RETURNING ${extensionFields}
+  `, [key, staged.source.repository, staged.source.githubId, origin])).rows[0]
   await lockExtensionWidgets(db, extension.id)
   await knownOrStageRelease(db, extension, staged)
   const version = staged.manifest.version
@@ -453,12 +471,12 @@ export async function installExtension(db: PoolClient, staged: StagedExtension, 
 
 /**
  * `expectedVersion` is the stored one, which tells a test build from a published version of the same number.
- * `curated` says whether the catalog has an extension that is only now tied to its GitHub repository (HAK-600).
+ * `origin` says where an extension comes from that is only now tied to its GitHub repository (HAK-600).
  * `approved` when the Owner allowed this release's permissions; an automatic update has only what they approved before.
  * `allowRemoval` when the Owner saw which widgets it removes; without it, a display that can't take the release refuses it.
  */
 export async function updateExtension(
-  db: PoolClient, id: string, expectedVersion: string, staged: StagedExtension, { approved = false, curated = false, allowRemoval = false } = {},
+  db: PoolClient, id: string, expectedVersion: string, staged: StagedExtension, { approved = false, origin = 'own', allowRemoval = false }: { approved?: boolean; origin?: V1ExtensionOrigin; allowRemoval?: boolean } = {},
 ) {
   await lockExtensions(db)
   let extension = await getInstalledExtension(db, id)
@@ -466,7 +484,7 @@ export async function updateExtension(
   if (extension.githubId !== null && extension.githubId !== staged.source.githubId || extension.repository !== staged.source.repository || extension.packageKey !== staged.manifest.id) {
     throw conflict('EXTENSION_SOURCE_CONFLICT')
   }
-  if (extension.githubId === null) extension = await claimExtension(db, id, staged.source, curated)
+  if (extension.githubId === null) extension = await claimExtension(db, id, staged.source, origin)
   await lockExtensionWidgets(db, id)
   await knownOrStageRelease(db, extension, staged)
   const next = staged.manifest.version
@@ -542,7 +560,7 @@ export async function activateBundledRelease(db: PoolClient, release: ExtensionR
   const { rows: [existing] } = await db.query<Installed>(`SELECT ${extensionFields} FROM haku_v1.extensions WHERE package_key = $1`, [key])
   if (existing?.activeVersion === version) return
   const extension = existing ?? (await db.query<Installed>(`
-    INSERT INTO haku_v1.extensions (package_key, repository, curated, bundled) VALUES ($1, $2, true, true) RETURNING ${extensionFields}
+    INSERT INTO haku_v1.extensions (package_key, repository, origin, bundled) VALUES ($1, $2, 'official', true) RETURNING ${extensionFields}
   `, [key, hakuRepository])).rows[0]!
   await lockExtensionWidgets(db, extension.id)
   if (!await getExtensionRelease(db, extension.id, version)) await stageRelease(db, extension.id, version, staged, null, { bundled: true })
