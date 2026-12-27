@@ -1,4 +1,4 @@
-import { Delete02Icon, GithubIcon, PuzzleIcon, ReloadIcon } from "@hugeicons/core-free-icons"
+import { Delete02Icon, GithubIcon, PuzzleIcon, ReloadIcon, UserGroupIcon } from "@hugeicons/core-free-icons"
 import type { ReactNode } from "react"
 import { Link } from "react-router"
 import { problemMessage } from "@/api/errors"
@@ -11,7 +11,8 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import mark from "@/shell/haku-mark.svg"
 import { extensionPath, useRemoveSource, type CatalogItem, type InstalledExtension, type useCatalog, type useSources } from "./data"
-import { useEntries } from "./discover"
+import { CommunitySwitch, WhenSeen } from "./community"
+import { useEntries, type Entry } from "./discover"
 import { ExtensionIcon } from "./extension-icon"
 import { GitHubAccount } from "./github-account"
 import { Developer } from "./test-build"
@@ -25,7 +26,7 @@ const catalogStates = {
 }
 const none: CatalogItem[] = []
 
-/** Extensions › Sources (HAK-594): the official catalog and the Owner's repositories, each with its extensions on a line below. */
+/** Extensions › Sources (HAK-594): the official and community catalogs and the Owner's repositories, each with its extensions on a line below. */
 export function Sources({ catalog, query, installed, addButton }: {
   catalog: ReturnType<typeof useCatalog>
   query: ReturnType<typeof useSources>
@@ -34,8 +35,9 @@ export function Sources({ catalog, query, installed, addButton }: {
 }) {
   const remove = useRemoveSource()
   const entries = useEntries(catalog.data?.items ?? none, installed)
-  const status = catalog.data?.curatedStatus
-  const row = (repository: string) => entries.find(item => item.repository === repository) ?? { repository, title: repository, version: null }
+  const status = catalog.data?.officialStatus
+  const community = catalog.data?.community
+  const row = (repository: string) => entries.find(item => item.repository === repository) ?? { repository, origin: "own", title: repository, version: null }
   return <>
     <PageHeader title="Sources" />
     {query.isPending ? <SourceBlocksSkeleton />
@@ -43,9 +45,16 @@ export function Sources({ catalog, query, installed, addButton }: {
         action={<Button variant="outline" onClick={() => void query.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} /></div>
       : <div className="border-t border-haku-divider-subtle pb-10">
         {status && status !== "unconfigured" && <Source icon={<img src={mark} alt="" className="size-7" />} title="Official catalog" detail="Made by Haku" aside={catalogStates[status]}>
-          {entries.filter(item => item.curated).map(item => <SourceRow key={item.repository} entry={item} />)}
+          {entries.filter(item => item.origin === "official").map(item => <SourceRow key={item.repository} entry={item} />)}
         </Source>}
-        <Source icon={<StudioIcon icon={GithubIcon} size={22} />} title="Your repositories" detail="Not checked by Haku" aside={addButton()}>
+        {community && community.status !== "unconfigured" && <Source icon={<StudioIcon icon={UserGroupIcon} size={22} />} title="Community catalog" detail="Made by other people, checked automatically"
+          empty={community.enabled ? undefined : "Off"} aside={<>
+            {community.status && community.status !== "ready" && catalogStates[community.status]}
+            <CommunitySwitch enabled={community.enabled} />
+          </>}>
+          {community.enabled ? catalog.data!.items.flatMap(({ repository, origin }) => origin === "community" ? <SourceRow key={repository} entry={row(repository)} /> : []) : []}
+        </Source>}
+        <Source empty="No repositories added" icon={<StudioIcon icon={GithubIcon} size={22} />} title="Your repositories" detail="Not checked by Haku" aside={addButton()}>
           {query.data.map(({ id, repository }) => <SourceRow key={id} entry={row(repository)}>
             <Button variant="ghost" size="icon" className="-me-2" aria-label={`Remove ${repository}`} loading={remove.isPending && remove.variables === id}
               onClick={() => remove.mutate(id)}><StudioIcon icon={Delete02Icon} /></Button>
@@ -58,7 +67,7 @@ export function Sources({ catalog, query, installed, addButton }: {
   </>
 }
 
-function Source({ icon, title, detail, aside, children }: { icon: ReactNode; title: string; detail: string; aside: ReactNode; children: ReactNode[] }) {
+function Source({ icon, title, detail, aside, empty = "No extensions", children }: { empty?: string; icon: ReactNode; title: string; detail: string; aside: ReactNode; children: ReactNode[] }) {
   return <>
     <section aria-label={title}>
       <header className={cn("flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-haku-divider-subtle bg-haku-raised py-5", inset)}>
@@ -67,15 +76,16 @@ function Source({ icon, title, detail, aside, children }: { icon: ReactNode; tit
         {aside}
       </header>
       {children.length > 0 ? <ul className={cn("pt-1 pb-2", inset)}>{children}</ul>
-        : <p className={cn("py-5 text-sm text-haku-secondary", inset)}>{title === "Your repositories" ? "No repositories added" : "No extensions"}</p>}
+        : <p className={cn("py-5 text-sm text-haku-secondary", inset)}>{empty}</p>}
     </section>
     <DottedGap />
   </>
 }
 
-function SourceRow({ entry, children }: { entry: Pick<ReturnType<typeof useEntries>[number], "repository" | "title" | "version" | "manifest" | "installed" | "problem">; children?: ReactNode }) {
+function SourceRow({ entry, children }: { entry: Entry; children?: ReactNode }) {
   const { repository, title, version, manifest, installed, problem } = entry
   return <li className="group/source relative ps-15">
+    {entry.read && <WhenSeen onSeen={() => entry.read!(repository)} />}
     <span aria-hidden className="absolute top-0 left-[21.5px] h-full w-px bg-haku-divider group-last/source:h-8" />
     <span className="absolute top-4 left-1.5 rounded-lg bg-background ring-4 ring-background"><ExtensionIcon size={32} manifest={manifest ?? { repository, version: "" }} /></span>
     <div className="flex min-h-16 items-center gap-3 border-b border-haku-divider-subtle py-2.5 group-last/source:border-b-0">

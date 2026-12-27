@@ -1,5 +1,5 @@
 import { extensionDigestSchema, extensionLabelSchema, extensionRepositorySchema, extensionVersionSchema } from '@haku/contracts'
-import type { V1RuntimeWidening } from '@haku/contracts'
+import type { V1ExtensionOrigin, V1RuntimeWidening } from '@haku/contracts'
 import type { FastifyInstance } from 'fastify'
 import type { Pool, PoolClient } from 'pg'
 import { z } from 'zod'
@@ -18,7 +18,7 @@ import { withDrawnIcon } from './icons.ts'
 import type { ExtensionRelease } from './icons.ts'
 import type { GitHubRawReader, GitHubReader, StagedExtension } from './github.ts'
 import {
-  addExtensionSource, authorVersion, extensionImpact, extensionRemoval, getInstalledExtension, getExtensionRelease, installExtension, installTestBuild,
+  addExtensionSource, adoptCommunityExtensions, communityState, authorVersion, extensionImpact, extensionRemoval, getInstalledExtension, getExtensionRelease, installExtension, installTestBuild,
   listExtensionSources, listInstalledExtensions, presentExtension, presentStoredRelease, removeExtension, removeExtensionSource,
   rollbackExtension, runsTestBuild, storedExtensionIcon, updateExtension, updateLosses,
 } from './store.ts'
@@ -60,6 +60,7 @@ const policy = z.enum(['automatic', 'notify'])
 const householdPolicyRequest = z.strictObject({ policy })
 const extensionPolicyRequest = z.strictObject({ policy: policy.nullable() })
 const developerModeRequest = z.strictObject({ enabled: z.boolean() })
+const communityRequest = z.strictObject({ enabled: z.boolean() })
 const testBuildQuery = z.strictObject({
   file: extensionLabelSchema, manifestDigest: extensionDigestSchema, allowRuntime: z.literal('true').optional(),
 })
@@ -68,7 +69,7 @@ const skipParams = z.strictObject({ packageId: id, version: extensionVersionSche
 export type ExtensionOptions = {
   /** This server's version, which an extension's `haku` line is compared with (HAK-604). */
   serverVersion?: string
-  curatedRepository?: string; githubRead?: GitHubReader; githubRaw?: GitHubRawReader
+  officialRepository?: string; communityRepository?: string; githubRead?: GitHubReader; githubRaw?: GitHubRawReader
   /** The client id of the GitHub OAuth app Studio's "Connect GitHub" signs in with (HAK-375); without one it's off. */
   githubClientId?: string
   githubDevice?: GitHubDeviceTransport
@@ -83,10 +84,10 @@ export type ExtensionOptions = {
 const presentWidgets = (widgets: StagedExtension['widgets']) =>
   widgets.map(widget => ({ key: widget.key, title: widget.title, release: widget.release, package: widget }))
 
-function presentRelease(staged: StagedExtension, curated: boolean, codeNoticeSeen: boolean, widening: V1RuntimeWidening[]) {
+function presentRelease(staged: StagedExtension, origin: V1ExtensionOrigin, codeNoticeSeen: boolean, widening: V1RuntimeWidening[]) {
   const { manifest, manifestDigest, commit, source, widgets, capabilities } = staged
   return {
-    manifest, manifestDigest, commit, version: manifest.version, githubId: source.githubId, repository: source.repository, curated,
+    manifest, manifestDigest, commit, version: manifest.version, githubId: source.githubId, repository: source.repository, origin,
     codeNoticeSeen, runtimeWidening: widening, capabilities,
     widgets: presentWidgets(widgets),
   }
@@ -99,21 +100,21 @@ export function registerExtensionRoutes(
   const account = createGitHubAccount(pool, primaryKey, options.githubClientId, options.githubDevice)
   account.register(app, base + '/github')
   const github = createGitHubExtensions({
-    serverVersion: options.serverVersion, curatedRepository: options.curatedRepository, read: options.githubRead, raw: options.githubRaw,
+    serverVersion: options.serverVersion, officialRepository: options.officialRepository, communityRepository: options.communityRepository, read: options.githubRead, raw: options.githubRaw,
     token: account.token, tokenRejected: account.tokenRejected,
   })
   const conflict = () => new V1Problem(409, 'EXTENSION_SOURCE_CHANGED', 'Conflict')
-  /** The release no longer matches what the curated catalog reviewed (HAK-401). */
+  /** The release no longer matches what its catalog checked (HAK-401). */
   const pinMismatch = () => new V1Problem(409, 'EXTENSION_PIN_MISMATCH', 'Conflict')
 
   async function sourceFor(repository: string) {
     const custom = (await listExtensionSources(pool)).find(source => source.repository === repository)
-    if (custom) return { ...custom, curated: false as const }
-    const catalog = await github.browse()
-    if (catalog.curatedStatus === 'unavailable') throw new V1Problem(503, 'EXTENSION_CATALOG_UNAVAILABLE', 'Service Unavailable')
-    const entry = catalog.items.find(item => item.repository === repository)
-    if (!entry) throw new V1Problem(404, 'EXTENSION_SOURCE_NOT_REGISTERED', 'Not Found')
-    return { ...entry, curated: true as const }
+    if (custom) return { ...custom, origin: 'own' as const }
+    const official = await github.listed(repository, 'official')
+    if (official) return { ...official, origin: 'official' as const }
+    const community = await communityState(pool) === 'on' ? await github.listed(repository, 'community') : undefined
+    if (community) return { ...community, origin: 'community' as const }
+    throw new V1Problem(404, 'EXTENSION_SOURCE_NOT_REGISTERED', 'Not Found')
   }
 
   /**
@@ -187,20 +188,49 @@ export function registerExtensionRoutes(
   app.delete(base + '/sources/:sourceId', async (request, reply) => {
     const owner = await requireOwner(pool, request)
     const { sourceId } = validate(sourceParams, request.params)
-    await auditedChange(pool, humanAudit(owner, request.id), 'extension.source.remove', [sourceId], db => removeExtensionSource(db, sourceId))
+    const community = await communityState(pool) === 'on' ? (await github.browseCommunity()).items : []
+    await auditedChange(pool, humanAudit(owner, request.id), 'extension.source.remove', [sourceId], async db => {
+      await removeExtensionSource(db, sourceId)
+      await adoptCommunityExtensions(db, community.map(item => item.repository))
+    })
     return reply.code(204).send()
   })
 
   app.get(base + '/catalog', async request => {
     await requireOwner(pool, request)
     const { refresh } = validate(browseQuery, request.query)
-    const [catalog, sources] = await Promise.all([github.browse(refresh), listExtensionSources(pool)])
+    const state = await communityState(pool)
+    const [official, community, sources] = await Promise.all([
+      github.browseOfficial(refresh), state === 'off' ? undefined : github.browseCommunity(refresh), listExtensionSources(pool),
+    ])
+    const enabled = state === 'on'
+    // A repository in several lists is the Owner's first, then the official catalog's.
+    const seen = new Set(sources.map(source => source.repository))
+    const listed = (entries: typeof official.items, origin: V1ExtensionOrigin) => entries
+      .filter(({ repository }) => !seen.has(repository) && seen.add(repository))
+      .map(({ repository, title, version, author = null, description = null }) => ({ repository, origin, title, version, author, description }))
     return {
-      curatedStatus: catalog.curatedStatus,
-      items: [...catalog.items.filter(item => !sources.some(source => source.repository === item.repository))
-          .map(({ repository, title, version }) => ({ repository, title, version, curated: true })),
-        ...sources.map(source => ({ repository: source.repository, curated: false, title: source.repository, version: null }))],
+      officialStatus: official.status,
+      community: {
+        enabled, offered: state === 'offered' && community!.items.length > 0,
+        status: enabled || !options.communityRepository ? community?.status ?? 'unconfigured' : null,
+      },
+      items: [...listed(official.items, 'official'), ...listed(enabled ? community!.items : [], 'community'),
+        ...sources.map(({ repository }) => ({ repository, origin: 'own', title: repository, version: null, author: null, description: null }))],
     }
+  })
+
+  /** Turns the community catalog on, or off, which also hides Discover's offer. Installed extensions stay as they are. */
+  app.put(base + '/community', { bodyLimit: 1024 }, async request => {
+    const owner = await requireOwner(pool, request)
+    const { enabled } = validate(communityRequest, request.body)
+    const community = enabled ? (await github.browseCommunity()).items : []
+    await auditedChange(pool, humanAudit(owner, request.id), 'extension.community', [], async db => {
+      await db.query('UPDATE haku_v1.household_settings SET community_extensions = $1 WHERE singleton', [enabled ? 'on' : 'off'])
+      await adoptCommunityExtensions(db, community.map(item => item.repository))
+      noticeStudio(db, { topic: 'extensions', ids: [], audience: 'owner' })
+    })
+    return { enabled }
   })
 
   app.get(base + '/catalog/release', async request => {
@@ -208,18 +238,18 @@ export function registerExtensionRoutes(
     const { repository, version } = validate(releaseQuery, request.query)
     const source = await sourceFor(repository)
     // newestRelease throws rather than answer null when it isn't given a current version.
-    const resolvedVersion = version ?? (source.curated ? source.version : (await github.newestRelease(repository))!)
+    const resolvedVersion = version ?? (source.origin !== 'own' ? source.version : (await github.newestRelease(repository))!)
     const staged = await github.stage(repository, resolvedVersion)
-    if (!source.curated && source.githubId !== staged.source.githubId) throw conflict()
+    if (source.origin === 'own' && source.githubId !== staged.source.githubId) throw conflict()
     if (staged.pin === 'mismatch') throw pinMismatch()
-    return presentRelease(staged, source.curated, await codeNoticeSeen(), await wideningFor(staged))
+    return presentRelease(staged, source.origin, await codeNoticeSeen(), await wideningFor(staged))
   })
 
   app.get(base + '/catalog/summary', async request => {
     await requireOwner(pool, request)
     const { repository, refresh } = validate(summaryQuery, request.query)
     const source = await sourceFor(repository)
-    const { manifest, widgets, capabilities } = await github.summary(repository, source.curated ? source.version : undefined, refresh)
+    const { manifest, widgets, capabilities } = await github.summary(repository, source.origin === 'own' ? undefined : source.version, refresh)
     return { repository, version: manifest.version, manifest, widgets: presentWidgets(widgets), capabilities }
   })
 
@@ -322,10 +352,10 @@ export function registerExtensionRoutes(
     const source = await sourceFor(input.repository)
     const staged = await github.stage(input.repository, input.version, input.manifestDigest)
     verifyApproval(staged, input, await wideningFor(staged))
-    if (!source.curated && source.githubId !== staged.source.githubId) throw conflict()
+    if (source.origin === 'own' && source.githubId !== staged.source.githubId) throw conflict()
     const result = await inV1Transaction(pool, async db => {
       await recordCodeNotice(db, staged)
-      const installed = await installExtension(db, staged, source.curated ? undefined : source.id)
+      const installed = await installExtension(db, staged, source.origin, source.origin === 'own' ? source.id : undefined)
       await updates.afterOwnerChange(db, installed.extension.id, staged.manifest.version)
       await recordAudit(db, humanAudit(owner, request.id), 'extension.install', [installed.extension.id])
       return installed
@@ -355,18 +385,19 @@ export function registerExtensionRoutes(
     return { extension: presentExtension(extension, release), release: release && presentStoredRelease(release), rollback: rollback ? presentStoredRelease(rollback) : null }
   })
 
-  /** Whether the catalog has it: as recorded, or looked up for one that isn't tied to GitHub yet (HAK-600). */
-  async function isCurated(extension: Awaited<ReturnType<typeof getInstalledExtension>>) {
-    if (extension.githubId !== null) return extension.curated
-    return (await github.browse()).items.some(item => item.repository === extension.repository)
-      && !(await listExtensionSources(pool)).some(source => source.repository === extension.repository)
+  /** Where it comes from: as recorded, or looked up for one that isn't tied to GitHub yet (HAK-600). */
+  async function originOf({ githubId, origin, repository }: Awaited<ReturnType<typeof getInstalledExtension>>): Promise<V1ExtensionOrigin> {
+    if (githubId !== null || (await listExtensionSources(pool)).some(source => source.repository === repository)) return origin
+    const has = ({ items }: Awaited<ReturnType<typeof github.browseOfficial>>) => items.some(item => item.repository === repository)
+    if (has(await github.browseOfficial())) return 'official'
+    return await communityState(pool) === 'on' && has(await github.browseCommunity()) ? 'community' : 'own'
   }
 
   async function presentInstalled(extension: Awaited<ReturnType<typeof getInstalledExtension>>, version: string) {
     const staged = await github.stage(extension.repository, version)
     if (extension.githubId !== null && staged.source.githubId !== extension.githubId || staged.manifest.id !== extension.packageKey) throw conflict()
     if (staged.pin === 'mismatch') throw pinMismatch()
-    return presentRelease(staged, await isCurated(extension), await codeNoticeSeen(), await wideningFor(staged, extension))
+    return presentRelease(staged, await originOf(extension), await codeNoticeSeen(), await wideningFor(staged, extension))
   }
 
   app.get(base + '/installed/:packageId/update', async request => {
@@ -408,11 +439,11 @@ export function registerExtensionRoutes(
     const active = expectActive(extension, input.expectedVersion)
     const staged = await github.stage(extension.repository, input.version, input.manifestDigest)
     verifyApproval(staged, input, await wideningFor(staged, extension))
-    const curated = await isCurated(extension)
+    const origin = await originOf(extension)
     return switched(await auditedChange(pool, humanAudit(owner, request.id), 'extension.update', [packageId],
       async db => {
         await recordCodeNotice(db, staged)
-        const updated = await updateExtension(db, packageId, active, staged, { approved: true, curated, allowRemoval: input.allowRemoval })
+        const updated = await updateExtension(db, packageId, active, staged, { approved: true, origin, allowRemoval: input.allowRemoval })
         await updates.afterOwnerChange(db, packageId, staged.manifest.version)
         noticeStudio(db, { topic: 'notifications', ids: [], audience: 'owner' })
         return updated

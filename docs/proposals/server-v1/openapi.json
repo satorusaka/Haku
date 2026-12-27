@@ -5660,7 +5660,7 @@
     "/api/v1/extensions/catalog": {
       "get": {
         "operationId": "browseExtensionCatalog",
-        "summary": "Browse curated and Owner-added extension sources",
+        "summary": "Browse the official, community and Owner-added extension sources",
         "tags": [
           "Extensions"
         ],
@@ -5714,7 +5714,8 @@
           "503": {
             "$ref": "#/components/responses/Problem503"
           }
-        }
+        },
+        "description": "Community extensions are listed only while the community catalog is on. A repository in several lists is the Owner's first, then the official catalog's."
       }
     },
     "/api/v1/extensions/catalog/release": {
@@ -5804,7 +5805,7 @@
           }
         ],
         "x-authorization": "Owner",
-        "description": "The curated version, or a custom repository's newest compatible stable release, kept for an hour. It carries no commit or digest, so nothing can be installed from it.",
+        "description": "The version a catalog lists, or an Owner-added repository's newest compatible stable release, kept for an hour. It carries no commit or digest, so nothing can be installed from it.",
         "parameters": [
           {
             "name": "repository",
@@ -5881,7 +5882,7 @@
           }
         ],
         "x-authorization": "Owner",
-        "description": "Lists up to ten tagged GitHub releases of a curated, added or installed repository, newest first, skipping drafts. Compatibility reads only each release's manifest; previewing or installing a release still runs every check. A release GitHub did not answer for is `unknown`. Lists are cached for five minutes and each release's compatibility for a day.",
+        "description": "Lists up to ten tagged GitHub releases of a listed, added or installed repository, newest first, skipping drafts. Compatibility reads only each release's manifest; previewing or installing a release still runs every check. A release GitHub did not answer for is `unknown`. Lists are cached for five minutes and each release's compatibility for a day.",
         "parameters": [
           {
             "name": "repository",
@@ -6544,7 +6545,7 @@
           }
         ],
         "x-authorization": "Owner",
-        "description": "A curated extension follows the catalog's pinned version and stays on its release once it leaves the catalog. Another follows its newest compatible release, stable unless the active release is a prerelease. Only a newer version is offered; `update` is null when the extension is current.",
+        "description": "An extension from a catalog follows that catalog's pinned version and stays on its release once it leaves the catalog. Another follows its newest compatible release, stable unless the active release is a prerelease. Only a newer version is offered; `update` is null when the extension is current.",
         "parameters": [
           {
             "name": "packageId",
@@ -11562,6 +11563,71 @@
         }
       }
     },
+    "/api/v1/extensions/community": {
+      "put": {
+        "operationId": "setCommunityExtensions",
+        "summary": "Turn the community catalog on or off",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "description": "Turning it off leaves installed community extensions working and updating. It also hides the offer in Discover.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionCommunity"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtensionCommunity"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/extensions/developer-mode": {
       "get": {
         "operationId": "getExtensionDeveloperMode",
@@ -12570,7 +12636,7 @@
           }
         ],
         "x-authorization": "Owner",
-        "description": "Runs the daily check for one extension and answers with what it found. A release whose tag moved, or that left the curated catalog's pin, waits as `releaseChanged`; one deleted after Haku found it waits as `releaseRemoved`.",
+        "description": "Runs the daily check for one extension and answers with what it found. A release whose tag moved, or that left its catalog's pin, waits as `releaseChanged`; one deleted after Haku found it waits as `releaseRemoved`.",
         "parameters": [
           {
             "name": "packageId",
@@ -16245,7 +16311,7 @@
       "ExtensionCatalog": {
         "type": "object",
         "properties": {
-          "curatedStatus": {
+          "officialStatus": {
             "type": "string",
             "enum": [
               "unconfigured",
@@ -16254,13 +16320,53 @@
               "unavailable"
             ]
           },
+          "community": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "offered": {
+                "type": "boolean",
+                "description": "Off, not hidden yet, and with something in it: Studio offers to turn it on."
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "unconfigured",
+                      "ready",
+                      "stale",
+                      "unavailable"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Null while the community catalog is off."
+              }
+            },
+            "required": [
+              "enabled",
+              "offered",
+              "status"
+            ],
+            "additionalProperties": false
+          },
           "items": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
-                "curated": {
-                  "type": "boolean"
+                "origin": {
+                  "type": "string",
+                  "enum": [
+                    "official",
+                    "community",
+                    "own"
+                  ]
                 },
                 "repository": {
                   "type": "string",
@@ -16283,22 +16389,63 @@
                       "type": "null"
                     }
                   ]
+                },
+                "author": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "What the community catalog says."
+                },
+                "description": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 160
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "What the community catalog says."
                 }
               },
               "required": [
-                "curated",
+                "origin",
                 "repository",
                 "title",
-                "version"
+                "version",
+                "author",
+                "description"
               ],
               "additionalProperties": false
             },
-            "maxItems": 132
+            "maxItems": 632
           }
         },
         "required": [
-          "curatedStatus",
+          "officialStatus",
+          "community",
           "items"
+        ],
+        "additionalProperties": false
+      },
+      "ExtensionCommunity": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
         ],
         "additionalProperties": false
       },
@@ -16512,8 +16659,13 @@
             "maxLength": 140,
             "pattern": "^[a-z0-9](?:[a-z0-9-]{0,38})/[a-z0-9][a-z0-9_.-]{0,99}$"
           },
-          "curated": {
-            "type": "boolean"
+          "origin": {
+            "type": "string",
+            "enum": [
+              "official",
+              "community",
+              "own"
+            ]
           },
           "manifest": {
             "$ref": "#/components/schemas/ExtensionManifest"
@@ -16555,7 +16707,7 @@
           "commit",
           "githubId",
           "repository",
-          "curated",
+          "origin",
           "manifest",
           "widgets"
         ],
@@ -16651,8 +16803,13 @@
             ],
             "description": "Null until the extension of a test build is installed from GitHub."
           },
-          "curated": {
-            "type": "boolean"
+          "origin": {
+            "type": "string",
+            "enum": [
+              "official",
+              "community",
+              "own"
+            ]
           },
           "activeVersion": {
             "anyOf": [
@@ -16725,7 +16882,7 @@
           "packageKey",
           "repository",
           "githubId",
-          "curated",
+          "origin",
           "activeVersion",
           "previousVersion",
           "testBuild"
@@ -16800,8 +16957,13 @@
                   ],
                   "description": "Null until the extension of a test build is installed from GitHub."
                 },
-                "curated": {
-                  "type": "boolean"
+                "origin": {
+                  "type": "string",
+                  "enum": [
+                    "official",
+                    "community",
+                    "own"
+                  ]
                 },
                 "activeVersion": {
                   "anyOf": [
@@ -16896,7 +17058,7 @@
                 "packageKey",
                 "repository",
                 "githubId",
-                "curated",
+                "origin",
                 "activeVersion",
                 "previousVersion",
                 "manifest",

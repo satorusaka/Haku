@@ -95,6 +95,6 @@ export function RuntimePermissions({ manifest }: { manifest: Manifest }) {
 export function CodeNotice() {
   return <div className="space-y-3 text-sm text-haku-secondary">
     <p>Some extensions include a small program that runs on this server to fetch data or control devices. Haku runs it in a sandbox. It can reach only the websites and home devices it lists. It never sees the passwords or keys you enter, and it can’t read Haku’s database or files.</p>
-    <p>Before you install an extension, you’ll see what it can reach. Haku makes the official extensions. It doesn’t check repositories you add, so only add ones from people you trust.</p>
+    <p>Before you install an extension, you’ll see what it can reach. Haku makes the official extensions. It only checks community ones automatically. It doesn’t check repositories you add, so only add ones from people you trust.</p>
   </div>
 }

@@ -23,7 +23,7 @@ async function mockSlowStudio(page: Page, { role = "owner", api = 150, code = 80
     if (path === `/spaces/${space.id}/displays`) return list(displays)
     if (path === "/accounts") return list([owner])
     if (path === "/notifications") return ok({ items: [], unreadCount: 0, readThrough: null })
-    if (path === "/extensions/catalog") return ok({ curatedStatus: "ready", items: [] })
+    if (path === "/extensions/catalog") return ok({ officialStatus: "ready", community: { enabled: false, offered: false, status: null }, items: [] })
     if (["/integrations", "/invitations", "/integration-providers", "/extensions/installed", "/extensions/sources"].includes(path)) return list([])
     const display = displays.find(item => path === `/displays/${item.id}`)
     if (display) return ok(display)

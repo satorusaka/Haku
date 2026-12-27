@@ -204,8 +204,8 @@ export function UpdateRule({ extension }: { extension: InstalledExtension }) {
   const setPolicy = useSetExtensionUpdatePolicy(extension.id)
   const check = useCheckForUpdates()
   const labelId = useId()
-  // Catalog extensions follow the household's rule; ones from the Owner's own repositories notify (HAK-514).
-  const fallback = extension.curated ? household.data : "notify"
+  // Official extensions follow the household's rule; community ones and the Owner's own notify (HAK-514, HAK-763).
+  const fallback = extension.origin === "official" ? household.data : "notify"
   const last = recent(update)
   const items: { value: UpdatePolicy | "household"; label: string }[] = [
     { value: "household", label: fallback ? `Default (${policyLabels[fallback]})` : "Default" },

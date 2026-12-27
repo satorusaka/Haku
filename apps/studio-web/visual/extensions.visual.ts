@@ -26,14 +26,14 @@ const manifest = (version: string) => ({
   },
 })
 const preview = (version: string, extra: Record<string, unknown> = {}) => ({
-  ...pin, version, repository, curated: true, manifest: manifest(version), codeNoticeSeen: true,
+  ...pin, version, repository, origin: "official", manifest: manifest(version), codeNoticeSeen: true,
   widgets: [{ key: widget.key, title: widget.title, release: version, package: { ...widget, release: version, ...extra } }],
 })
 // Update state (HAK-399): 1.1.0 found under "Notify me", so it waits for the Owner.
 const updateState = (extra: Record<string, unknown> = {}) => ({ policy: "notify", override: null, outdated: false, checkedAt: date, problem: null, skipped: [],
   candidate: { version: "1.1.0", seenAt: date, waiting: null, appliesAfter: null }, watchUntil: null, lastEvent: null, ...extra })
 const installed = {
-  id: uuid("61"), packageKey: "example.temperature", repository, curated: true, githubId: pin.githubId,
+  id: uuid("61"), packageKey: "example.temperature", repository, origin: "official", githubId: pin.githubId,
   activeVersion: "1.0.0", previousVersion: null, testBuild: null, manifest: manifest("1.0.0"), commit: pin.commit, manifestDigest: pin.manifestDigest,
   update: updateState(),
 }
@@ -57,13 +57,13 @@ const busManifest = (version: string) => ({
   },
 })
 const busPreview = (version: string, codeNoticeSeen: boolean) => ({
-  ...pin, version, repository: busRepository, curated: false, manifest: busManifest(version), codeNoticeSeen,
+  ...pin, version, repository: busRepository, origin: "own", manifest: busManifest(version), codeNoticeSeen,
   widgets: [{ key: "example.bus.arrivals", title: "Bus arrivals", release: version, package: { ...widget, key: "example.bus.arrivals", title: "Bus arrivals", release: version } }],
 })
 
 // The bus extension installed at 1.0.0, offered 1.1.0; widening is what 1.1.0 adds (HAK-213).
 const busInstalled = {
-  id: uuid("62"), packageKey: "example.bus", repository: busRepository, curated: false, githubId: pin.githubId,
+  id: uuid("62"), packageKey: "example.bus", repository: busRepository, origin: "own", githubId: pin.githubId,
   activeVersion: "1.0.0", previousVersion: null, testBuild: null, manifest: busManifest("1.0.0"), commit: pin.commit, manifestDigest: pin.manifestDigest,
   update: updateState({ candidate: { version: "1.1.0", seenAt: date, waiting: "permissions", appliesAfter: null } }),
 }
@@ -74,7 +74,7 @@ type Widening = { kind: string; text: string }[]
 type TestBuilds = { enabled: boolean; check?: object; refused?: { code: string; issues?: object[] }; replacedBy?: object; published?: string; computers?: Computer[]; code?: string }
 type Computer = { id: string; name: string; live: boolean; waiting: object | null; [key: string]: unknown }
 
-async function mockExtensions(page: Page, { installed: isInstalled = false, curatedStatus = "ready", codeNoticeSeen = false,
+async function mockExtensions(page: Page, { installed: isInstalled = false, officialStatus = "ready", codeNoticeSeen = false,
   busWidening = undefined as Widening | undefined, extensions = undefined as unknown[] | undefined, householdPolicy = "notify",
   notifications = [] as unknown[], rcFrom = {}, testBuilds = undefined as TestBuilds | undefined,
   losses = [] as { id: string; name: string; widgets: string[]; photos: boolean }[], tooLarge = [] as string[],
@@ -87,9 +87,9 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
     if (path === "/auth/state") return route.fulfill({ json: { bootstrapRequired: false, setupOpen: false, encrypted: true, oidcAvailable: true, account: owner } })
     if (path === "/spaces") return route.fulfill({ json: list([{ id: uuid("11"), name: "Home", archived: false, isDefault: true }]) })
     if (path === `/spaces/${uuid("11")}/displays`) return route.fulfill({ json: list([display]) })
-    if (path === "/extensions/catalog") return route.fulfill({ json: { curatedStatus, items: [
-      { repository, curated: true, title: "Sample temperature readout", version: "1.0.0" },
-      { repository: "kai-lab/haku-extras", curated: false, title: "kai-lab/haku-extras", version: null },
+    if (path === "/extensions/catalog") return route.fulfill({ json: { officialStatus, community: { enabled: false, offered: false, status: null }, items: [
+      { repository, origin: "official", title: "Sample temperature readout", version: "1.0.0", author: null, description: null },
+      { repository: "kai-lab/haku-extras", origin: "own", title: "kai-lab/haku-extras", version: null, author: null, description: null },
     ] } })
     if (path === "/extensions/catalog/summary") {
       // The Owner's repository has a bus extension; the catalog's is the temperature readout.
@@ -201,7 +201,7 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
     }
     if (path === `/extensions/installed/${installed.id}/removal`) return route.fulfill({ json: removal })
     if (path === "/widgets") return route.fulfill({ json: list(isInstalled ? [{ id: uuid("81"), key: widget.key, title: widget.title,
-      activeVersionId: uuid("82"), retired: false, extension: { id: uuid("83"), title: "Sample temperature readout", version: "1.0.0" } }] : []) })
+      activeVersionId: uuid("82"), retired: false, extension: { id: uuid("83"), title: "Sample temperature readout", version: "1.0.0", author: null, description: null } }] : []) })
     if (path === `/widgets/${uuid("81")}/versions/${uuid("82")}`) {
       return route.fulfill({ json: { id: uuid("82"), definitionId: uuid("81"), digest: "e".repeat(64), package: widget, createdAt: date } })
     }
@@ -230,7 +230,7 @@ async function capture(page: Page, info: TestInfo, name: string) {
 test.use({ locale: "en-GB", timezoneId: "Asia/Singapore" })
 
 test("Browse lists official extensions and your own and keeps the saved catalog when GitHub is unreachable", async ({ page }, info) => {
-  await mockExtensions(page, { curatedStatus: "stale" })
+  await mockExtensions(page, { officialStatus: "stale" })
   await page.goto("extensions")
   await expect(page.getByText("Showing the saved catalog")).toBeVisible()
   const cards = page.getByRole("list", { name: "Extensions" })
@@ -250,6 +250,96 @@ test("Browse lists official extensions and your own and keeps the saved catalog 
   await expect(cards.getByRole("heading", { level: 2 })).toHaveText(["Bus arrivals"])
   await page.getByRole("searchbox", { name: "Search extensions" }).fill("nothing like this")
   await expect(page.getByRole("heading", { name: "No extensions match" })).toBeVisible()
+})
+
+test("Discover offers community extensions, and shows them once they're on (HAK-763)", async ({ page }, info) => {
+  await mockExtensions(page)
+  let state: "offered" | "on" | "off" = "offered"
+  const community = "mira-dev/haku-tides", far = Array.from({ length: 12 }, (_, index) => `mira-dev/haku-more-${index}`)
+  const sent: unknown[] = [], read: string[] = []
+  await page.route("**/api/v1/extensions/community", route => {
+    const { enabled } = route.request().postDataJSON() as { enabled: boolean }
+    sent.push(enabled)
+    state = enabled ? "on" : "off"
+    return route.fulfill({ json: { enabled } })
+  })
+  await page.route("**/api/v1/extensions/catalog", route => route.fulfill({ json: { officialStatus: "ready",
+    community: { enabled: state === "on", offered: state === "offered", status: state === "on" ? "ready" : null }, items: [
+      { repository, origin: "official", title: "Sample temperature readout", version: "1.0.0", author: null, description: null },
+      ...state === "on" ? [community, ...far].map((item, index) => ({ repository: item, origin: "community", title: index ? `More ${index}` : "Tides", version: "1.1.0", author: "Mira", description: "High and low water near you." })) : [],
+    ] } }))
+  await page.route("**/api/v1/extensions/catalog/summary?**", route => {
+    const of = new URL(route.request().url()).searchParams.get("repository")!
+    if (of.startsWith("mira-dev/")) read.push(of)
+    return route.fallback()
+  })
+  await page.goto("extensions")
+  const offer = page.getByRole("region", { name: "Community extensions" }), cards = page.getByRole("list", { name: "Extensions" })
+  await expect(offer).toBeVisible()
+  await expect(page.getByRole("radio", { name: "Community" })).toHaveCount(0)
+  await capture(page, info, "HAK-763-offer")
+  // Nothing is turned on before the Owner read what Haku checks.
+  await offer.getByRole("button", { name: "Turn on" }).click()
+  const dialog = page.getByRole("dialog", { name: "Turn on community extensions?" })
+  await expect(dialog).toContainText("doesn’t test it")
+  await capture(page, info, "HAK-763-turn-on")
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  expect(sent).toEqual([])
+  await offer.getByRole("button", { name: "Turn on" }).click()
+  await dialog.getByRole("button", { name: "Turn on" }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(offer).toHaveCount(0)
+  await page.getByRole("radio", { name: "Community" }).click()
+  await expect(cards.getByRole("heading", { level: 2 })).toHaveCount(13)
+  await expect(cards.getByText("By Mira").first()).toBeVisible()
+  // Only what comes near the screen is read.
+  await expect.poll(() => read).toContain(community)
+  expect(read).not.toContain(far.at(-1))
+  await cards.getByRole("listitem").last().scrollIntoViewIfNeeded()
+  await expect.poll(() => read).toContain(far.at(-1))
+  // Sources turns it off at once, and asks again before it's on.
+  await page.goto("extensions/sources")
+  const toggle = page.getByRole("switch", { name: "Community catalog" })
+  await expect(toggle).toBeChecked()
+  await capture(page, info, "HAK-763-sources")
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await toggle.click()
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(toggle).not.toBeChecked()
+  expect(sent).toEqual([true, false])
+  await page.goto("extensions")
+  await expect(cards).toBeVisible()
+  await expect(offer).toHaveCount(0)
+})
+
+test("Hide takes the community offer away (HAK-763)", async ({ page }) => {
+  await mockExtensions(page)
+  let offered = true
+  await page.route("**/api/v1/extensions/community", route => { offered = false; return route.fulfill({ json: { enabled: false } }) })
+  await page.route("**/api/v1/extensions/catalog", route => route.fulfill({ json: { officialStatus: "ready", community: { enabled: false, offered, status: null },
+    items: [{ repository, origin: "official", title: "Sample temperature readout", version: "1.0.0", author: null, description: null }] } }))
+  await page.goto("extensions")
+  const offer = page.getByRole("region", { name: "Community extensions" })
+  await offer.getByRole("button", { name: "Hide" }).click()
+  await expect(offer).toHaveCount(0)
+})
+
+test("Discover's table has a line for each extension, and installs from it (HAK-768)", async ({ page }, info) => {
+  await mockExtensions(page)
+  await page.goto("extensions")
+  await page.getByRole("radio", { name: "Table" }).click()
+  const table = page.getByRole("table", { name: "Extensions" })
+  await expect(table.getByRole("row")).toHaveCount(3)
+  await capture(page, info, "HAK-768-discover-table")
+  await page.reload()
+  await expect(table.getByRole("button", { name: "Install Bus arrivals" })).toBeVisible()
+  await table.getByRole("button", { name: "Install Bus arrivals" }).click()
+  await expect(page.getByRole("dialog")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await table.getByRole("link", { name: "Sample temperature readout" }).click()
+  await expect(page).toHaveURL(new RegExp(`/extensions/${repository}$`))
 })
 
 test("Refresh in Discover reads the catalog, then the releases that aren't installed (HAK-601)", async ({ page }, info) => {
@@ -280,9 +370,9 @@ test("an added repository comes first in Discover until it's installed (HAK-657)
     state = "added"
     return route.fulfill({ status: 201, json: { id: uuid("72"), repository: busRepository, githubId: "9002" } })
   })
-  await page.route("**/api/v1/extensions/catalog", route => route.fulfill({ json: { curatedStatus: "ready", items: [
-    { repository, curated: true, title: "Sample temperature readout", version: "1.0.0" },
-    ...state === "before" ? [] : [{ repository: busRepository, curated: false, title: busRepository, version: null }],
+  await page.route("**/api/v1/extensions/catalog", route => route.fulfill({ json: { officialStatus: "ready", community: { enabled: false, offered: false, status: null }, items: [
+    { repository, origin: "official", title: "Sample temperature readout", version: "1.0.0", author: null, description: null },
+    ...state === "before" ? [] : [{ repository: busRepository, origin: "own", title: busRepository, version: null, author: null, description: null }],
   ] } }))
   await page.route("**/api/v1/extensions/installed", route => state === "installed" ? route.fulfill({ json: { items: [busInstalled], nextCursor: null } }) : route.fallback())
   await page.goto("extensions")
@@ -628,10 +718,10 @@ test("Installed shows the update rule and what each extension's updates are doin
   const extensions = [
     { ...installed, update: updateState({ ...automatic, candidate: { version: "1.1.0", seenAt: date, waiting: null, appliesAfter: hours(24) } }) },
     { ...busInstalled, update: updateState({ ...automatic, candidate: null }) },
-    { ...installed, id: uuid("63"), packageKey: "example.calendar", repository: "example-public/haku-calendar", curated: false,
+    { ...installed, id: uuid("63"), packageKey: "example.calendar", repository: "example-public/haku-calendar", origin: "own",
       manifest: { ...manifest("2.4.1"), title: "School calendar" }, activeVersion: "2.4.1",
       update: updateState({ ...automatic, candidate: { version: "3.0.0", seenAt: date, waiting: "major", appliesAfter: null } }) },
-    { ...installed, id: uuid("64"), packageKey: "example.energy", repository: "example-public/haku-energy", curated: false,
+    { ...installed, id: uuid("64"), packageKey: "example.energy", repository: "example-public/haku-energy", origin: "own",
       manifest: { ...manifest("1.3.0"), title: "Solar and battery" }, activeVersion: "1.3.0", previousVersion: "1.3.1",
       update: updateState({ ...automatic, candidate: null, skipped: ["1.3.1"],
         lastEvent: { kind: "rolledBack", from: "1.3.1", to: "1.3.0", at: new Date(Date.now() - 3 * 3_600_000).toISOString() } }) },

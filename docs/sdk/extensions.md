@@ -12,7 +12,24 @@ Explain how to connect the service under a `## Set it up` heading in the README:
 
 GitHub resolves the tag to a commit before Haku reads artifacts. The preview includes the repository's numeric GitHub ID, pinned commit, exact manifest digest and the verified package contents. Confirm the repository and those identifiers on install or update. A repository rename or different numeric ID must be reviewed separately. Haku checks artifact digests as integrity evidence for the selected source. Add only repositories you trust. [GitHub Git references](https://docs.github.com/en/rest/git/refs#get-a-reference) · [GitHub repository contents](https://docs.github.com/en/rest/repos/contents#get-repository-content)
 
-Haku reads its own [catalog](https://github.com/satorusaka/haku-extension-catalog) unless `HAKU_EXTENSION_CATALOG` names another public GitHub repository, or is `off`. It reads `haku-catalog.json` from the repository's default branch and caches discovery results. The catalog lists recommended public repositories and versions, and pins each recommended version to the commit its tag pointed at and its manifest's SHA-256 (`commit`, `manifestDigest`). Haku refuses a curated release that no longer matches its pin (`EXTENSION_PIN_MISMATCH`, 409), so a moved tag or rewritten manifest waits until the catalog reviews it again; the catalog repository's `scripts/pin.mjs` fills the pins in. Owners can add sources through the API with or without a curated catalog. A custom repository can publish a GitHub release to make its latest version discoverable. Owners can also inspect a specific tagged version.
+Haku reads its own official [catalog](https://github.com/satorusaka/haku-extension-catalog) unless `HAKU_EXTENSION_CATALOG` names another public GitHub repository, or is `off`. It reads `haku-catalog.json` from the repository's default branch and caches discovery results. It lists recommended public repositories and versions, and pins each recommended version to the commit its tag pointed at and its manifest's SHA-256 (`commit`, `manifestDigest`). Haku refuses a release from a catalog that no longer matches its pin (`EXTENSION_PIN_MISMATCH`, 409), so a moved tag or rewritten manifest waits until the catalog reviews it again; the catalog repository's `scripts/pin.mjs` fills the pins in. Owners can add sources through the API with or without a catalog. An added repository can publish a GitHub release to make its latest version discoverable. Owners can also inspect a specific tagged version.
+
+### The community catalog
+
+The community catalog lists extensions other people make and support (HAK-763). It's off until the Owner turns it on in Discover or Sources. `HAKU_COMMUNITY_CATALOG` names the public GitHub repository, or is `off`. Haku reads `haku-community.json` from its default branch:
+
+```json
+{ "formatVersion": 1, "extensions": [{
+  "repository": "kai-lab/haku-buses", "title": "Bus arrivals", "author": "Kai", "description": "When the next bus comes.",
+  "version": "1.2.0", "commit": "<40 hex>", "manifestDigest": "<64 hex>"
+}] }
+```
+
+- Every entry has a pin, checked like the official catalog's. Fields Haku doesn't know are ignored. The file holds up to 500 extensions and 512 KB, and a description up to 160 characters.
+- Discover draws an entry from this file, and reads its release only once it's on screen.
+- A repository in several places counts as the Owner's own first, then official, then community. An installed extension joins the community catalog once the Owner no longer lists its repository and the catalog does.
+- Community extensions default to **Notify me** for updates, whatever the household's rule.
+- Turning the catalog off hides what isn't installed. Installed extensions keep working and keep following their pins.
 
 Haku reads file contents (the catalog, manifests and release files) from `raw.githubusercontent.com` and uses GitHub's API only for a repository's id, its release list and a tag's commit, each cached. Without an account GitHub allows 60 API calls an hour for the whole network; when they run out, Studio says when to try again. The Owner can connect a GitHub account under Extensions › Sources. It uses Haku's GitHub OAuth app unless `HAKU_GITHUB_CLIENT_ID` names another one with device flow enabled, or is `off`. Its token, sealed with the server's key, goes only with API calls, and Haku drops it if GitHub refuses it.
 
@@ -95,13 +112,14 @@ Use the same-origin authenticated API. The OpenAPI document specifies request an
 
 | Method and path under `/api/v1/extensions` | Purpose |
 | --- | --- |
-| `GET /catalog` | Browse curated and custom repositories with the curated availability status. |
+| `GET /catalog` | Browse the official and community catalogs and the Owner's repositories, with each catalog's status. |
+| `PUT /community` | Turn the community catalog on or off. Off also hides Discover's offer. |
 | `GET /sources`, `POST /sources`, `DELETE /sources/{sourceId}` | List sources, add a verified public GitHub URL, or remove it from discovery. |
 | `GET /catalog/release` | Inspect a repository's recommended, newest compatible, or explicitly versioned release. |
 | `GET /catalog/summary` | Read what a repository's recommended or newest compatible release holds, for browsing. Kept for an hour. It has no commit or digest, so it can't be installed from. |
 | `GET /installed`, `GET /installed/{packageId}` | Read the local installation and retained rollback metadata. |
 | `POST /installed` | Install using the preview's repository, version, GitHub ID, commit and manifest digest. |
-| `GET /installed/{packageId}/update` | Find and verify the update an installed extension should take, or `null` when it's current. A curated extension follows the catalog's pinned version and stays put once it leaves the catalog. Another follows its newest compatible release, stable unless the active one is a prerelease. Only a newer version is offered. |
+| `GET /installed/{packageId}/update` | Find and verify the update an installed extension should take, or `null` when it's current. An extension from a catalog follows that catalog's pinned version and stays put once it leaves it. Another follows its newest compatible release, stable unless the active one is a prerelease. Only a newer version is offered. |
 | `GET /update-policy`, `PUT /update-policy` | Read or set the household rule for updates: `automatic` (the default) or `notify`. |
 | `PUT /installed/{packageId}/update-policy` | Set one extension's own rule, or `null` to follow the household's. |
 | `POST /installed/{packageId}/check` | Look for an update now, as the daily check does, and answer with the extension's update state. |
@@ -160,14 +178,14 @@ A report Haku refuses is logged with its reason, such as `Report refused: exampl
 
 ## Automatic updates
 
-Haku checks each installed extension for updates once a day, about a day apart for each, and once soon after it starts. The update it looks for is the same one `GET /installed/{packageId}/update` offers. `GET /installed` returns each extension's `update` state: the rule in effect, when it last checked, the update it found and whether it waits, skipped versions, and the last automatic change. The rule in effect is the extension's own, else, for an extension from the curated catalog, the household's; an extension from one of the Owner's own repositories defaults to **Notify me** (HAK-514, decided 22 December 2026). [Plan: Linear doc 13](https://linear.app/haku-displays/document/13-automatic-extension-updates-direction-8386cb148162)
+Haku checks each installed extension for updates once a day, about a day apart for each, and once soon after it starts. The update it looks for is the same one `GET /installed/{packageId}/update` offers. `GET /installed` returns each extension's `update` state: the rule in effect, when it last checked, the update it found and whether it waits, skipped versions, and the last automatic change. The rule in effect is the extension's own, else, for an extension from the official catalog, the household's; one from the community catalog or the Owner's own repositories defaults to **Notify me** (HAK-514, decided 22 December 2026). [Plan: Linear doc 13](https://linear.app/haku-displays/document/13-automatic-extension-updates-direction-8386cb148162)
 
 Under **Update automatically**, an update applies on its own only when all of these hold:
 
 - It's a patch release: the same major and minor version (for a `0.x` version, a new third number). Feature releases wait for now (HAK-514).
 - It asks for nothing new: no runtime permission widening (see [extension code](runtime-modules.md)).
 - It doesn't add a required setting, or remove or retype one.
-- Its tag still points at the commit, and its manifest has the digest, that Haku saw when it found the update; for a curated extension, they also match the catalog's pin.
+- Its tag still points at the commit, and its manifest has the digest, that Haku saw when it found the update; for an extension from a catalog, they also match its pin.
 - Haku found it at least 24 hours ago, and it isn't a skipped version.
 
 It applies between 3 and 5 AM in the household's time zone (the server's when none is set), one extension at a time; a server that was off then waits for the next night. An update that misses any rule waits for the Owner with a reason (`major`, `minor` for a feature release, `permissions`, `settings`, `releaseChanged`, `releaseRemoved` for a release deleted after Haku found it, or `refused` when activation itself failed), and Studio's notifications say why. Under **Notify me**, every update waits.

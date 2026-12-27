@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { RequestError } from "@haku/browser"
-import { compareVersions, type V1ExtensionManifest } from "@haku/contracts"
+import { compareVersions, type V1ExtensionManifest, type V1ExtensionOrigin } from "@haku/contracts"
 import type { WidgetManifest, WidgetRegistry } from "@haku/contracts/widgets"
 import { registryOf } from "@haku/browser/widget-runtime"
 import {
@@ -26,6 +26,7 @@ import { LabelBadge, StatusBadge } from "@/shell/status-badge"
 import {
   contentsLabel, extensionPath, listedExtensionTitle, releaseWidgets, shortDigest, useExtensionDetail, useExtensionImpact, useInstalledExtensions, useInstalledWidgets,
   useLiveComputer, useReleasePreview, useReleases, type ExtensionPreview, type InstalledExtension, type ReleaseSummary,
+  sourceLabels,
 } from "./data"
 import { AccessList } from "./access-list"
 import { WaitingBuildAlert } from "./computers"
@@ -44,7 +45,7 @@ import { DescriptionSkeleton, ReleaseSkeleton, StripSkeleton, VersionLinesSkelet
 type ReleaseView = {
   title: string
   version: string
-  curated: boolean
+  origin: V1ExtensionOrigin
   digest: string
   /** A test build has none. */
   commit: string | null
@@ -61,7 +62,7 @@ type ReleaseView = {
 function fromPreview(preview: ExtensionPreview): ReleaseView {
   const { widgets, older } = releaseWidgets(preview.widgets.map(widget => widget.package))
   return {
-    title: preview.manifest.title, version: preview.version, curated: preview.curated, digest: preview.manifestDigest,
+    title: preview.manifest.title, version: preview.version, origin: preview.origin, digest: preview.manifestDigest,
     commit: preview.commit, widgets, older,
     widgetCount: preview.widgets.length,
     manifest: preview.manifest,
@@ -96,7 +97,7 @@ export default function ExtensionDetail() {
   const releases = useReleases(repository)
 
   const installedView: ReleaseView | undefined = installed && detail.data ? {
-    title: installed.manifest.title, version: installed.activeVersion, curated: installed.curated, digest: detail.data.release.manifestDigest,
+    title: installed.manifest.title, version: installed.activeVersion, origin: installed.origin, digest: detail.data.release.manifestDigest,
     commit: detail.data.release.commit, widgets: installedWidgets, older: [],
     widgetCount: installed.manifest.widgets.length,
     manifest: installed.manifest,
@@ -160,6 +161,7 @@ export default function ExtensionDetail() {
                 className="mt-1 inline-flex items-center gap-1 text-xs text-haku-secondary hover:text-foreground">
                 {owner.toLowerCase()}<StudioIcon icon={ArrowUpRightIcon} aria-hidden className="size-3.5" />
               </a>
+              {view?.origin === "community" && <span className="ms-3 inline-block align-middle"><LabelBadge>Community</LabelBadge></span>}
             </div>
           </div>
           {!view && loading && <DescriptionSkeleton />}
@@ -289,7 +291,8 @@ function Overview({ view, repository, releases, installed, rollback, onReleases,
           {view.older.length > 0 && <Fact label="Not shown">{view.older.join(", ")} (older format)</Fact>}
           {testBuild?.computer ? <><Fact label="From">{testBuild.computer}</Fact><Fact label="Last build">{uploadedAt(testBuild.uploadedAt)}</Fact></>
             : testBuild ? <><Fact label="File">{testBuild.file}</Fact><Fact label="Uploaded">{uploadedAt(testBuild.uploadedAt)}</Fact></>
-            : <Fact label="Source">{view.curated ? "Official catalog" : "Your repository"}</Fact>}
+            : <Fact label="Source">{sourceLabels[view.origin]}</Fact>}
+          {view.origin === "community" && !testBuild && <Fact label="Help"><a href={`https://github.com/${repository}/issues`} target="_blank" rel="noreferrer" className="underline underline-offset-2">Ask the author</a></Fact>}
           <Fact label="Repository">{repository}</Fact>
           {!testBuild && rollback && <Fact label="Rollback">{rollback} kept</Fact>}
           <Fact label="Digest" mono>{shortDigest(view.digest)}</Fact>

@@ -1,9 +1,10 @@
 import { RequestError } from "@haku/browser"
 import { referenceProfile, type V1ExtensionManifest } from "@haku/contracts"
+import type { V1ExtensionOrigin } from "@haku/contracts"
 import type { WidgetManifest, WidgetRegistry } from "@haku/contracts/widgets"
 import { registryOf } from "@haku/browser/widget-runtime"
 import { Add01Icon, AlertCircleIcon, PuzzleIcon, ReloadIcon, Search01Icon } from "@hugeicons/core-free-icons"
-import { useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react"
 import { Link } from "react-router"
 import { problemMessage } from "@/api/errors"
 import { dotted, DottedGap } from "@/components/haku/dotted"
@@ -18,11 +19,15 @@ import { WidgetRegistryContext } from "@/features/editor/registry"
 import { WidgetThumbnail } from "@/features/editor/widget-picker"
 import { cn } from "@/lib/utils"
 import {
-  extensionPath, releaseWidgets, useInstalledWidgets, useJustAdded, useRefreshDiscover, useReleasePreview, useSummaries, type CatalogItem, type CuratedStatus, type InstalledExtension, type useCatalog,
+  contentsLabel, extensionPath, originLabels, releaseWidgets, useInstalledWidgets, useJustAdded, useRefreshDiscover, useReleasePreview, useSummaries, type CatalogItem, type CatalogStatus, type InstalledExtension, type useCatalog,
 } from "./data"
+import { CommunityOffer, WhenSeen } from "./community"
 import { ExtensionIcon } from "./extension-icon"
 import { InstallDialog, releaseProblem as installProblem } from "./install-dialog"
 import { DiscoverToolbar, savedView, saveView, type Origin, type View } from "./discover-toolbar"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { columnLabel, tableBodyClasses, tableClasses, tableHeadClasses } from "@/features/integrations/integration-state"
+import { LabelBadge } from "@/shell/status-badge"
 import { DiscoverListSkeleton } from "@/features/skeletons/extensions"
 import { inset, Status } from "./updates"
 import { WidgetStrip } from "./widget-strip"
@@ -32,7 +37,10 @@ import { WidgetStrip } from "./widget-strip"
 /** An extension as Discover shows it: from this server once installed, else from its release on GitHub. */
 export type Entry = {
   repository: string
-  curated: boolean
+  origin: V1ExtensionOrigin
+  /** Who makes it and what it does, as the community catalog says. */
+  author?: string | null
+  description?: string | null
   title: string
   version: string | null
   installed?: InstalledExtension
@@ -41,11 +49,14 @@ export type Entry = {
   registry?: WidgetRegistry
   /** Why its release can't be shown. */
   problem?: string
+  /** Reads its release, for one that waits until it's on screen. */
+  read?: (repository: string) => void
 }
 
-function curatedNotice(status: CuratedStatus) {
-  if (status === "stale") return { title: "Showing the saved catalog", detail: "Haku couldn’t reach the catalog just now. Installed extensions keep working, and Haku tries again on its own." }
-  if (status === "unavailable") return { title: "The official catalog is unreachable", detail: "Official extensions will appear when GitHub answers. Installed extensions keep working, and repositories you added are still listed." }
+function catalogNotice(official: CatalogStatus, community: CatalogStatus | null) {
+  if (official === "stale" || (community === "stale" && official !== "unavailable")) return { title: "Showing the saved catalog", detail: "Haku couldn’t reach the catalog just now. Installed extensions keep working, and Haku tries again on its own." }
+  if (official === "unavailable") return { title: "The official catalog is unreachable", detail: "Official extensions will appear when GitHub answers. Installed extensions keep working, and repositories you added are still listed." }
+  if (community === "unavailable") return { title: "The community catalog is unreachable", detail: "Community extensions will appear when GitHub answers. Installed ones keep working." }
   return null
 }
 
@@ -53,18 +64,25 @@ function curatedNotice(status: CuratedStatus) {
 const releaseProblem = (error: unknown) => error instanceof RequestError && error.problem?.code === "INVALID_EXTENSION_SOURCE"
   ? "No Haku release found" : problemMessage(error)
 
-/** Catalog items with what's known of each release, whether or not it's installed. */
+/**
+ * Catalog items with what's known of each release, whether or not it's installed. The community catalog can be long and
+ * says what each extension is, so those releases are read only once they come on screen.
+ */
 export function useEntries(items: CatalogItem[], installed: InstalledExtension[] | undefined): Entry[] {
   // Until the installed list is here, nothing is read from GitHub: an installed extension needs none of it.
-  const summaries = useSummaries(installed ? items.map(item => item.repository).filter(repository => !installed.some(item => item.repository === repository)) : [])
+  const [seen, setSeen] = useState<string[]>([])
+  const read = useCallback((repository: string) => setSeen(before => before.includes(repository) ? before : [...before, repository]), [])
+  const summaries = useSummaries(installed ? items.filter(({ repository, origin }) => !installed.some(item => item.repository === repository)
+    && (origin !== "community" || seen.includes(repository))).map(item => item.repository) : [])
   return useMemo(() => items.map(item => {
     const own = installed?.find(entry => entry.repository === item.repository)
-    if (own) return { ...item, title: own.manifest.title, version: own.activeVersion, installed: own, manifest: own.manifest }
+    if (own) return { ...item, origin: own.testBuild ? item.origin : own.origin, title: own.manifest.title, version: own.activeVersion, installed: own, manifest: own.manifest }
     const summary = summaries.get(item.repository)
-    if (!summary?.data) return { ...item, problem: summary?.error ? releaseProblem(summary.error) : undefined }
+    if (!summary) return { ...item, read }
+    if (!summary.data) return { ...item, problem: summary.error ? releaseProblem(summary.error) : undefined }
     const { manifest, version, widgets, capabilities } = summary.data
     return { ...item, title: manifest.title, version, manifest, widgets: releaseWidgets(widgets.map(widget => widget.package)).widgets, registry: registryOf({ capabilities }) }
-  }), [items, installed, summaries])
+  }), [items, installed, summaries, read])
 }
 
 const none: CatalogItem[] = []
@@ -104,8 +122,10 @@ export function Discover({ catalog, installed, addButton }: {
   addButton: (variant?: "outline" | "jade") => ReactNode
 }) {
   const [search, setSearch] = useState("")
-  const [origin, setOrigin] = useState<Origin>("all")
+  const [chosen, setOrigin] = useState<Origin>("all")
   const [view, setView] = useState(savedView)
+  const community = catalog.data?.community
+  const origin = chosen === "community" && !community?.enabled ? "all" : chosen
   const entries = useEntries(catalog.data?.items ?? none, installed)
   const refresh = useRefreshDiscover()
   const install = useInstallHere(installed)
@@ -121,14 +141,14 @@ export function Discover({ catalog, installed, addButton }: {
     setView(next)
     saveView(next)
   }
-  const notice = catalog.data && curatedNotice(catalog.data.curatedStatus)
+  const notice = catalog.data && catalogNotice(catalog.data.officialStatus, catalog.data.community.status)
   const term = search.trim().toLowerCase()
-  const visible = entries.filter(item => (origin === "all" || item.curated === (origin === "official"))
-    && (!term || `${item.title} ${item.repository} ${item.manifest?.description ?? ""}`.toLowerCase().includes(term)))
+  const visible = entries.filter(item => (origin === "all" || item.origin === origin)
+    && (!term || `${item.title} ${item.repository} ${item.author ?? ""} ${item.manifest?.description ?? item.description ?? ""}`.toLowerCase().includes(term)))
   // One that's installed from here stays where it is until Discover is left.
   const added = justAdded.flatMap(repository => visible.find(item => item.repository === repository && (!item.installed || install.asked.includes(repository))) ?? [])
   const rest = visible.filter(item => !added.includes(item))
-  const list = view === "grid" ? <Grid entries={rest} /> : <Rows entries={rest} install={install} />
+  const list = view === "grid" ? <Grid entries={rest} /> : view === "table" ? <ExtensionTable entries={rest} install={install} /> : <Rows entries={rest} install={install} />
   const empty = catalog.isError ? <EmptyState icon={<StudioIcon icon={PuzzleIcon} />} title="Couldn’t load extensions" description={problemMessage(catalog.error)}
     action={<Button variant="outline" onClick={() => void catalog.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
     : catalog.data && !entries.length ? <EmptyState icon={<StudioIcon icon={PuzzleIcon} />} title="No extensions to browse"
@@ -137,11 +157,12 @@ export function Discover({ catalog, installed, addButton }: {
       description="Check the spelling, or add the repository that publishes it." action={addButton()} /> : null
   return <div className="flex min-h-full flex-col">
     <PageHeader title="Discover">
-      {(entries.length > 0 || catalog.isPending) && <DiscoverToolbar search={search} onSearch={setSearch} origin={origin} onOrigin={setOrigin} view={view} onView={show}
+      {(entries.length > 0 || catalog.isPending) && <DiscoverToolbar search={search} onSearch={setSearch} origin={origin} onOrigin={setOrigin} community={community?.enabled ?? false} view={view} onView={show}
         refreshing={refresh.isPending} refreshDisabled={!installed} onRefresh={() => installed && refresh.mutate(installed)} addButton={addButton()} />}
       {refresh.isError && <Alert variant="error" className="mt-4"><StudioIcon icon={AlertCircleIcon} aria-hidden />
         <AlertTitle>Couldn’t refresh extensions</AlertTitle><AlertDescription>{problemMessage(refresh.error)}</AlertDescription>
       </Alert>}
+      {community?.offered && <CommunityOffer />}
       {notice && <Alert variant="warning" className="mt-4"><StudioIcon icon={AlertCircleIcon} aria-hidden />
         <AlertTitle>{notice.title}</AlertTitle><AlertDescription>{notice.detail}</AlertDescription>
       </Alert>}
@@ -161,8 +182,10 @@ export function Discover({ catalog, installed, addButton }: {
   </div>
 }
 
-const facts = ({ curated, manifest, version }: Entry) => [curated ? "Official" : "Yours",
+const facts = ({ origin, author, manifest, version }: Entry) => [origin === "community" && author ? `By ${author}` : originLabels[origin],
   manifest && (manifest.widgets.length ? `${manifest.widgets.length} ${manifest.widgets.length === 1 ? "widget" : "widgets"}` : "No widgets"), version].filter(Boolean).join(" · ")
+
+const describe = (entry: Entry) => entry.manifest?.description ?? entry.description
 
 const iconOf = (entry: Entry) => entry.manifest ?? { repository: entry.repository, version: "" }
 
@@ -188,33 +211,80 @@ function Rows({ entries, install, label = "Extensions", added }: { entries: Entr
   return <ul aria-label={label} className="border-t border-haku-divider-subtle">{entries.map(entry => <Row key={entry.repository} entry={entry} install={install} added={added} />)}</ul>
 }
 
+/** Install, or after installing from here, the next step. */
+function EntryAction({ entry: { installed, manifest, repository, title }, install, added }: { entry: Entry; install: InstallHere; added?: boolean }) {
+  if (installed) return installed.manifest.runtime && install.asked.includes(repository)
+    ? <Button variant="outline" render={<Link to={`/integrations/new?extension=${installed.id}`} />}><StudioIcon icon={Add01Icon} />Set up connection</Button> : null
+  return manifest ? <Button variant={added ? "jade" : "outline"} aria-label={`Install ${title}`} loading={install.checking === repository}
+    onClick={event => install.ask(repository, event.currentTarget)}>Install</Button> : null
+}
+
 /** The text column opens the extension's page. An extension that was just added gets the primary Install button. */
 function Row({ entry, install, added }: { entry: Entry; install: InstallHere; added?: boolean }) {
   const widgets = useEntryWidgets(entry)
   const { repository, installed } = entry
   const problem = !installed && install.problem?.repository === repository && install.problem.line
-  return <li className="grid border-b border-haku-divider-subtle md:grid-cols-[20rem_minmax(0,1fr)]">
+  return <li className="relative grid border-b border-haku-divider-subtle md:grid-cols-[20rem_minmax(0,1fr)]">
     <div className="relative isolate flex min-w-0 flex-col border-haku-divider-subtle px-4 py-6 transition-colors hover:bg-haku-raised sm:px-6 md:border-e lg:ps-10">
-      <ExtensionIcon size={56} manifest={iconOf(entry)} />
+      <div className="flex items-start justify-between gap-3"><ExtensionIcon size={56} manifest={iconOf(entry)} />{entry.origin === "community" && <LabelBadge>Community</LabelBadge>}</div>
       <h2 className="mt-4 text-lg leading-6 font-medium wrap-anywhere"><Link id={titleId(repository)} to={extensionPath(repository)}
         className="outline-none after:absolute after:inset-0 after:z-10 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">{entry.title}</Link></h2>
-      {entry.manifest?.description && <p className="mt-1 line-clamp-3 text-sm leading-5 text-haku-secondary">{entry.manifest.description}</p>}
+      {describe(entry) && <p className="mt-1 line-clamp-3 text-sm leading-5 text-haku-secondary">{describe(entry)}</p>}
       <p className="mt-3 text-xs text-haku-tertiary">{facts(entry)}</p>
       {problem && <p role="alert" className="mt-3 text-xs leading-4 text-destructive-foreground">{problem}</p>}
       <div className="mt-5 flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2 md:mt-auto md:pt-5 sm:min-h-8">
         {installed && <Status tone="positive">Installed</Status>}
         {/* Above the link, and still there while the button is busy, so a second click doesn't open the page. */}
-        {installed ? installed.manifest.runtime && install.asked.includes(repository) && <div className="relative z-20">
-          <Button variant="outline" render={<Link to={`/integrations/new?extension=${installed.id}`} />}><StudioIcon icon={Add01Icon} />Set up connection</Button>
-        </div> : entry.manifest && <div className="relative z-20">
-          <Button variant={added ? "jade" : "outline"} aria-label={`Install ${entry.title}`} loading={install.checking === repository} onClick={event => install.ask(repository, event.currentTarget)}>Install</Button>
-        </div>}
+        <div className="relative z-20 empty:hidden"><EntryAction entry={entry} install={install} added={added} /></div>
       </div>
     </div>
+    {entry.read && <WhenSeen onSeen={() => entry.read!(repository)} />}
     <div className={cn("grid h-56 md:h-72", dotted)}>
       <Previews entry={entry} widgets={widgets}><WidgetStrip widgets={widgets ?? []} registry={entry.registry} className="h-full py-6 md:py-9" /></Previews>
     </div>
   </li>
+}
+
+/** One line each, like the Installed list (HAK-768). */
+function ExtensionTable({ entries, install }: { entries: Entry[]; install: InstallHere }) {
+  return <Table aria-label="Extensions" className={cn(tableClasses, "table-fixed")}>
+    <TableHeader className={tableHeadClasses}>
+      <TableRow>
+        <TableHead scope="col" className={`ps-4 sm:ps-6 lg:ps-10 ${columnLabel}`}>Name</TableHead>
+        <TableHead scope="col" className={`hidden w-36 sm:table-cell ${columnLabel}`}>Source</TableHead>
+        <TableHead scope="col" className={`hidden w-52 lg:table-cell ${columnLabel}`}>Contents</TableHead>
+        <TableHead scope="col" className={`hidden w-24 md:table-cell ${columnLabel}`}>Version</TableHead>
+        <TableHead scope="col" className="w-28 pe-4 sm:w-52 sm:pe-6 lg:pe-10"><span className="sr-only">Actions</span></TableHead>
+      </TableRow>
+    </TableHeader>
+    <TableBody className={`${tableBodyClasses} [&_td]:h-[4.5rem]!`}>{entries.map(entry => {
+      const { repository, installed, manifest } = entry
+      const problem = entry.problem ?? (!installed && install.problem?.repository === repository ? install.problem.line : undefined)
+      return <TableRow key={repository} className="hover:bg-haku-raised">
+        <TableCell className="relative whitespace-normal ps-4 sm:ps-6 lg:ps-10">
+          {entry.read && <WhenSeen onSeen={() => entry.read!(repository)} />}
+          <div className="flex items-center gap-3">
+            <ExtensionIcon size={40} manifest={iconOf(entry)} />
+            <div className="min-w-0">
+              <Link id={titleId(repository)} className="block wrap-anywhere hover:underline" to={extensionPath(repository)}>{entry.title}</Link>
+              {problem ? <p role="alert" className="text-xs leading-4 text-destructive-foreground">{problem}</p>
+                : describe(entry) && <p className="truncate text-xs leading-4 text-haku-secondary">
+                  {/* Phones have no Source column. */}
+                  {entry.origin === "community" && <span className="sm:hidden">Community · </span>}{describe(entry)}
+                </p>}
+            </div>
+          </div>
+        </TableCell>
+        <TableCell className="hidden text-haku-secondary sm:table-cell">{originLabels[entry.origin]}{entry.author && <span className="block truncate text-xs leading-4">{entry.author}</span>}</TableCell>
+        <TableCell className="hidden truncate text-haku-secondary lg:table-cell">{manifest ? contentsLabel(manifest.widgets.length, Boolean(manifest.runtime)) : "—"}</TableCell>
+        <TableCell className="hidden font-mono text-xs tabular-nums md:table-cell">{entry.version ?? "—"}</TableCell>
+        <TableCell className="pe-4 sm:pe-6 lg:pe-10"><div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
+          {installed && !(manifest?.runtime && install.asked.includes(repository)) && <Status tone="positive">Installed</Status>}
+          <EntryAction entry={entry} install={install} />
+        </div></TableCell>
+      </TableRow>
+    })}</TableBody>
+  </Table>
 }
 
 const columns = "grid sm:grid-cols-2 xl:grid-cols-3", ruled = "border-e border-haku-divider-subtle"
@@ -234,19 +304,20 @@ function Grid({ entries }: { entries: Entry[] }) {
 function Cell({ entry }: { entry: Entry }) {
   const widgets = useEntryWidgets(entry)
   return <li className={cn("relative isolate flex min-w-0 flex-col border-b transition-colors hover:bg-haku-raised", ruled)}>
+    {entry.read && <WhenSeen onSeen={() => entry.read!(entry.repository)} />}
     <div className="flex items-center gap-3 px-4 pt-4 sm:ps-6">
       <ExtensionIcon size={40} manifest={iconOf(entry)} />
       <div className="min-w-0 flex-1">
         <h2 className="text-sm leading-5"><Link to={extensionPath(entry.repository)} className="block truncate outline-none after:absolute after:inset-0 after:z-10 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">{entry.title}</Link></h2>
-        {entry.installed ? <Status tone="positive">Installed</Status> : <span className="block truncate text-xs leading-4 text-haku-secondary">{entry.repository.split("/")[0]}</span>}
+        {entry.installed ? <Status tone="positive">Installed</Status> : <span className="block truncate text-xs leading-4 text-haku-secondary">{entry.author ?? entry.repository.split("/")[0]}</span>}
       </div>
     </div>
     <div className="grid h-60 place-items-center overflow-hidden px-4">
       <Previews entry={entry} widgets={widgets}><WidgetRegistryContext.Provider value={entry.registry}><Thumbnail widgets={widgets ?? []} /></WidgetRegistryContext.Provider></Previews>
     </div>
-    <p className="line-clamp-2 min-h-10 px-4 text-sm leading-5 text-haku-secondary sm:px-6">{entry.manifest?.description}</p>
+    <p className="line-clamp-2 min-h-10 px-4 text-sm leading-5 text-haku-secondary sm:px-6">{describe(entry)}</p>
     <dl className="mt-4 grid grid-cols-3 divide-x divide-haku-divider-subtle border-t border-haku-divider-subtle">
-      {[["Source", entry.curated ? "Official" : "Yours"], ["Widgets", entry.manifest?.widgets.length ?? "—"], ["Version", entry.version ?? "—"]].map(([label, value], index) =>
+      {[["Source", originLabels[entry.origin]], ["Widgets", entry.manifest?.widgets.length ?? "—"], ["Version", entry.version ?? "—"]].map(([label, value], index) =>
         <div key={label} className={cn("min-w-0 px-4 py-3", !index && "sm:ps-6")}>
           <dt className="font-mono text-[11px] leading-4 tracking-[0.1em] text-haku-tertiary uppercase">{label}</dt><dd className="truncate text-xs leading-5 tabular-nums">{value}</dd>
         </div>)}

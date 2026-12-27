@@ -15,8 +15,9 @@ Settings go in a file named `.env`, beside `compose.yaml`. All are optional. Eac
 | `HAKU_HOST_PORT` | The [port](install.md#change-the-port) Haku listens on. The default is `3000`. |
 | `HAKU_TRUSTED_PROXIES` | Proxies whose forwarded headers Haku believes, as addresses or CIDRs separated by commas. The default is none. |
 | `HAKU_LOG_LEVEL` | How much Haku logs: `error`, `warn`, `info` or `debug`. The default is `info`. `debug` adds every request. |
+| `HAKU_COMMUNITY_CATALOG` | A public GitHub repository to use as the [community catalog](extensions.md#community-extensions) in place of [Haku's own](https://github.com/satorusaka/haku-community-catalog). `off` removes it from Studio. |
 | `HAKU_EXTENSION_AUTO_UPDATES` | `off` stops extensions from updating on their own, whatever Studio's update rule says. |
-| `HAKU_EXTENSION_CATALOG` | A public GitHub repository to use as the extension catalog in place of [Haku's own](https://github.com/satorusaka/haku-extension-catalog). `off` turns the catalog off. |
+| `HAKU_EXTENSION_CATALOG` | A public GitHub repository to use as the official extension catalog in place of [Haku's own](https://github.com/satorusaka/haku-extension-catalog). `off` turns the catalog off. |
 | `HAKU_GITHUB_CLIENT_ID` | The client ID of your own GitHub OAuth app, with device flow turned on, for **Connect GitHub** in Studio to use in place of Haku's app. Connecting raises GitHub's limit of 60 requests an hour. `off` hides it. |
 
 ## Secrets

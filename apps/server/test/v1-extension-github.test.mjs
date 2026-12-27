@@ -49,11 +49,11 @@ test('rate-limited answers say when to try again', () => {
   assert.equal(rateLimitRetryAt(404, { 'retry-after': '30' }, now), undefined)
 })
 
-test('the curated catalog and release manifests come from raw files, not the API', async () => {
+test('the official catalog and release manifests come from raw files, not the API', async () => {
   const github = await fakeGitHub()
-  const extensions = createGitHubExtensions({ curatedRepository: catalogRepository, read: github.read, raw: github.raw })
-  const catalog = await extensions.browse()
-  assert.equal(catalog.curatedStatus, 'ready')
+  const extensions = createGitHubExtensions({ officialRepository: catalogRepository, read: github.read, raw: github.raw })
+  const catalog = await extensions.browseOfficial()
+  assert.equal(catalog.status, 'ready')
   assert.equal(catalog.items[0].repository, repository)
   assert.deepEqual(github.state.api, [], 'Browsing the catalog makes no API call.')
 
@@ -92,11 +92,11 @@ test('a rate limit is its own problem, stops further API calls and keeps showing
 test('a rate-limited raw file is a rate limit too', async () => {
   const github = await fakeGitHub()
   github.state.rawLimitedUntil = Date.now() + 60_000
-  const extensions = createGitHubExtensions({ curatedRepository: catalogRepository, read: github.read, raw: github.raw })
+  const extensions = createGitHubExtensions({ officialRepository: catalogRepository, read: github.read, raw: github.raw })
   // A manifest GitHub won't serve yet doesn't become an "unknown" release: the list waits for the limit.
   await assert.rejects(extensions.releases(repository), { status: 429, code: 'GITHUB_RATE_LIMITED' })
   // Browsing never fails outright: with nothing cached the catalog is unavailable rather than an error.
-  assert.equal((await extensions.browse()).curatedStatus, 'unavailable')
+  assert.equal((await extensions.browseOfficial()).status, 'unavailable')
 })
 
 test('a repository’s summary is read once an hour, from raw files apart from its release list (HAK-594)', async t => {
@@ -114,7 +114,7 @@ test('a repository’s summary is read once an hour, from raw files apart from i
   assert.equal(second, first)
   assert.deepEqual(github.state.api, ['/repos/' + repository + '/releases?per_page=30'])
 
-  // A curated version is given, so reading it makes no API call.
+  // A pinned version is given, so reading it makes no API call.
   assert.equal((await extensions.summary(repository, '1.1.0')).manifest.version, '1.1.0')
   assert.equal(github.state.api.length, 1)
   await assert.rejects(extensions.summary(repository, '9.9.9'), { status: 422 })
@@ -142,7 +142,7 @@ test('refreshing a summary reads the release list again, at most once a minute (
   assert.equal(github.state.api.length, 2)
   await extensions.summary(repository, undefined, true)
   assert.equal(github.state.api.length, 2)
-  // A curated version is given, so refreshing it makes no API call.
+  // A pinned version is given, so refreshing it makes no API call.
   await extensions.summary(repository, '1.1.0', true)
   assert.equal(github.state.api.length, 2)
 })
@@ -182,14 +182,14 @@ test('the release offered is the newest compatible one, newer than the active re
   assert.equal(await extensions.newestRelease(repository, '2.5.0'), null, 'A newer active release is never offered a downgrade.')
 })
 
-test('a curated release must match the commit and manifest digest the catalog pinned (HAK-401)', async () => {
+test('a release must match the commit and manifest digest the catalog pinned (HAK-401)', async () => {
   const release = new URL('releases/1.1.0/', sample)
   const files = Object.fromEntries(await Promise.all(['haku-extension.json', 'storage.widget.json', 'runtime.js']
     .map(async name => [name, await readFile(new URL(name, release))])))
   const pinned = JSON.parse(await readFile(new URL('haku-catalog.json', sample)))
   let commit = pinned.repositories[0].commit
   const github = (catalog) => createGitHubExtensions({
-    curatedRepository: catalogRepository,
+    officialRepository: catalogRepository,
     async read(path) {
       if (path === '/repos/' + repository) return { id: 7, full_name: repository, private: false, default_branch: 'main' }
       if (path === '/repos/' + repository + '/git/ref/tags/v1.1.0') return { ref: 'refs/tags/v1.1.0', object: { type: 'commit', sha: commit } }
@@ -208,6 +208,20 @@ test('a curated release must match the commit and manifest digest the catalog pi
   assert.equal((await github(repinned).stage(repository, '1.1.0')).pin, 'mismatch', 'The manifest isn\'t the one reviewed.')
   const elsewhere = { ...pinned, repositories: [{ ...pinned.repositories[0], version: '1.0.0' }] }
   assert.equal((await github(elsewhere).stage(repository, '1.1.0')).pin, null, 'Only the version the catalog recommends is pinned.')
+})
+
+test('the community catalog may gain fields, and is refused whole when an entry is wrong or listed twice (HAK-763)', async () => {
+  const entry = { repository, title: 'Buses', author: 'Kai', description: 'Bus times.', version: '1.1.0', commit: 'a'.repeat(40), manifestDigest: 'b'.repeat(64) }
+  const read = async extensions => createGitHubExtensions({
+    communityRepository: 'example-public/community',
+    raw: async (_repository, _ref, path) => {
+      assert.equal(path, 'haku-community.json')
+      return Buffer.from(JSON.stringify({ formatVersion: 1, addedLater: true, extensions }))
+    },
+  }).browseCommunity()
+  assert.deepEqual(await read([{ ...entry, addedAt: '2026-12-27' }]), { status: 'ready', items: [entry] })
+  assert.equal((await read([entry, entry])).status, 'unavailable')
+  assert.equal((await read([{ ...entry, commit: 'main' }])).status, 'unavailable')
 })
 
 test('release notes become plain headings, paragraphs and items (HAK-591)', () => {

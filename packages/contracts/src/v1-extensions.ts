@@ -10,7 +10,10 @@ export const extensionVersionSchema = z.string().max(64)
 export const hakuVersionSchema = z.string().max(32).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/, 'Name a Haku release, such as 0.2.0.')
 export const extensionDigestSchema = z.string().regex(/^[a-f0-9]{64}$/)
 export const extensionIdSchema = z.string().max(80).regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/)
-export const extensionLabelSchema = z.string().min(1).max(120).refine(text => !/[\p{Cc}\p{Cs}]/u.test(text))
+const line = (max: number) => z.string().min(1).max(max).refine(text => !/[\p{Cc}\p{Cs}]/u.test(text))
+export const extensionLabelSchema = line(120)
+/** What an extension does, in a line of the community catalog. */
+export const extensionSummarySchema = line(160)
 /** What a setting holds, and so how Studio asks for it and the server checks it (HAK-233). */
 export const v1ExtensionConnectionSettingTypes = ['text', 'choice', 'number', 'toggle', 'address', 'choices', 'location', 'addresses'] as const
 export type V1ExtensionConnectionSettingType = typeof v1ExtensionConnectionSettingTypes[number]
@@ -336,7 +339,7 @@ export const v1ExtensionManifestSchema = z.strictObject({
   id: extensionIdSchema,
   title: extensionLabelSchema,
   /** One line on what the extension brings, for its Add integration card, such as "Next buses at the stops you choose." */
-  description: extensionLabelSchema.max(160).optional(),
+  description: extensionSummarySchema.optional(),
   /** The card's icon: a Material Symbols Rounded name, such as `directions_bus`. */
   icon: iconNameSchema.optional(),
   /** The extension's own icon, a square PNG (HAK-592). Studio shows it in place of `icon`, from a copy the server draws. */
@@ -433,6 +436,24 @@ export const v1ExtensionCatalogSchema = z.strictObject({
     commit: z.string().regex(/^[a-f0-9]{40}$/),
     manifestDigest: extensionDigestSchema,
   })).max(100),
+})
+
+/**
+ * The community catalog's index (HAK-763): extensions other people make and support, checked automatically. Unlike the
+ * official catalog's, it may gain fields without breaking servers already out: unknown ones are ignored.
+ */
+export const v1CommunityCatalogSchema = z.object({
+  formatVersion: z.literal(1),
+  extensions: z.array(z.object({
+    repository: extensionRepositorySchema,
+    title: extensionLabelSchema,
+    /** Who makes it, as shown in Studio. */
+    author: extensionLabelSchema,
+    description: extensionSummarySchema,
+    version: extensionVersionSchema,
+    commit: z.string().regex(/^[a-f0-9]{40}$/),
+    manifestDigest: extensionDigestSchema,
+  })).max(500),
 })
 
 export type V1ExtensionManifest = z.infer<typeof v1ExtensionManifestSchema>
