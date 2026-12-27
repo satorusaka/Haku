@@ -2,9 +2,9 @@
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import type { WidgetManifest, WidgetRegistry } from '@haku/contracts/widgets'
-import { assetSource } from '@haku/browser/widget-lab'
+import { assetSource } from '@haku/browser/sample-pictures'
 import { registerIcons, type IconData } from '@haku/renderer-react'
-import { WidgetPreview, samplePhoto } from '@haku/renderer-react/widgets'
+import { WidgetPreview } from '@haku/renderer-react/widgets'
 import '@haku/renderer-react/widgets.css'
 
 type Tile = { manifest: WidgetManifest; size: string; settings?: Record<string, unknown>; col: number; row: number; cols: number; rows: number }
@@ -13,8 +13,7 @@ let root: Root | undefined
 
 Object.assign(window, {
   registerIcons: (icons: Record<string, IconData>) => registerIcons(icons),
-  drawBoard({ tiles, registry, theme, picture }: { tiles: Tile[]; registry: WidgetRegistry; theme: 'dark' | 'light'; picture: string }) {
-    samplePhoto.src = picture
+  drawBoard({ tiles, registry, theme }: { tiles: Tile[]; registry: WidgetRegistry; theme: 'dark' | 'light' }) {
     root ??= createRoot(document.getElementById('app')!)
     const span = (cells: number) => cells * pitch - gap
     const draw = ({ manifest, size, settings }: Tile, width: number, height: number) => <WidgetPreview key={`${manifest.key}${theme}`} manifest={manifest} footprint={size} registry={registry}

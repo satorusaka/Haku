@@ -1,1 +1,1 @@
-{ "title": "Integrations", "pages": ["index", "---Built in---", "home-assistant", "weather", "calendar", "immich", "feeds", "todoist", "---Official extensions---", "adguard-home", "anilist", "arcane", "beszel", "emby", "jellyfin", "music-assistant", "plex", "qui", "seerr", "synology", "uptime-kuma", "---From its own repository---", "singapore"] }
+{ "title": "Integrations", "pages": ["index", "built-in", "official", "singapore"] }

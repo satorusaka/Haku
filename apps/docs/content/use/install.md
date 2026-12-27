@@ -12,6 +12,12 @@ Docker with Docker Compose 2.8 or newer, on amd64 or arm64.
 On a server with a public address, such as a VPS, [set up HTTPS](reverse-proxy.md) before you start Haku.
 
 1. Download `compose.yaml` from the [newest release](https://github.com/satorusaka/Haku/releases/latest) into an empty folder.
+
+   ```sh
+   mkdir haku && cd haku
+   curl -fLO https://github.com/satorusaka/Haku/releases/latest/download/compose.yaml
+   ```
+
 2. Start Haku.
 
    ```sh
@@ -27,6 +33,8 @@ On a server with a public address, such as a VPS, [set up HTTPS](reverse-proxy.m
    On another device, put the server's address in place of `localhost`, such as `192.168.1.20`.
 
 The link works once, for ten minutes. If it has expired, choose **Print a new code** on the setup page and look in the logs again.
+
+Next, [set up Haku](first-setup.md) and [add your screens](add-a-display.md).
 
 ## Set up HTTPS
 
@@ -53,12 +61,6 @@ Keep a copy of `secrets/encryption/key` away from this server. Without it, a bac
 ```sh
 sudo cp secrets/encryption/key /path/to/a/safe/place
 ```
-
-## Set up a screen
-
-Open Haku's address with `/display` after it in the screen's browser, such as `http://192.168.1.20:3000/display`, and set that as its home page.
-
-The screen shows a code. In Studio, choose **Displays › Add display** and enter it.
 
 ## If Haku doesn't start
 

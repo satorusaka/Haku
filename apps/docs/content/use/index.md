@@ -9,12 +9,17 @@ Haku is a self-hosted smart display for your home. It runs in Docker, and shows 
 - **A display** is a screen you paired with Haku. It keeps showing its pages when the server is away.
 - **Integrations** bring in your data, such as Home Assistant, weather and calendars.
 
+![A display with widgets](pictures/display-widgets-dark.webp)
+
 ## Start here
 
 1. [Install Haku](install.md) with Docker.
-2. Open the setup link, and make your account and first page.
-3. Give it an [HTTPS address](reverse-proxy.md).
-4. [Back it up](back-up.md), with its encryption key.
+2. [Go through setup](first-setup.md), which ends with a page on your first screen.
+3. [Make more pages](pages.md) and [add widgets](widgets.md).
+4. [Set up your other screens](add-a-display.md).
+5. [Connect more services](add-an-integration.md).
+
+Before you rely on it, give Haku an [HTTPS address](reverse-proxy.md) and [back it up](back-up.md), with its encryption key.
 
 ## Get help
 

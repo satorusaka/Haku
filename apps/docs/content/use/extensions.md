@@ -5,6 +5,8 @@ description: Add widgets and services to Haku, and choose whose extensions you s
 
 Extensions add widgets and connect services. Find them in Studio under **Extensions**, **Discover**, as rows, a grid or a table.
 
+![Discover](pictures/ext-discover-dark.webp)
+
 ## Where they come from
 
 | Source | Who makes them | What Haku checks |
@@ -16,12 +18,25 @@ Extensions add widgets and connect services. Find them in Studio under **Extensi
 
 Every extension runs in a sandbox. It reaches only the addresses and devices it lists, and you see that list before you install it.
 
+## Install one
+
+1. In **Discover**, choose **Install**. Choose the name instead to read about it first.
+2. Check what it can reach, and choose **Install and allow**.
+
+   ![What an extension can reach](pictures/ext-install-dark.webp)
+
+3. If it connects to a service, choose **Set up connection** and [fill in what it asks for](add-an-integration.md#connect-one).
+
+Its widgets are then in **Add widget** in the [editor](pages.md).
+
 ## Community extensions
 
 They are off until you turn them on.
 
 1. Open **Discover** and choose **Turn on** under **Community extensions**. If you hid that card, use the switch beside **Community catalog** in **Sources**.
 2. Read what Haku does and doesn't check, and choose **Turn on**.
+
+![The community catalog in Discover](pictures/ext-community-dark.webp)
 
 Community extensions then show in Discover with a **Community** label. Choose **Community** beside the search to see only those.
 
@@ -48,4 +63,25 @@ Choose **Update all** to install them together. It skips an update that asks for
 
 ## Your own repositories
 
-Choose **Add repository** and paste the address of a public GitHub repository. Only add ones from people you trust.
+Add an extension that is in no catalog, such as your own. Only add ones from people you trust.
+
+![Adding a repository](pictures/ext-add-repository-dark.webp)
+
+1. In **Discover**, choose **Add repository**.
+2. Paste the address of a public GitHub repository, and choose **Add repository**.
+3. It shows under **Just added**. Choose **Install**.
+
+Haku tells you about its updates and doesn't install them by itself. To take the repository away, use **Sources**. An extension you installed from it stays.
+
+## Sources
+
+**Sources** lists where your extensions come from.
+
+![Sources](pictures/ext-sources-dark.webp)
+
+- **GitHub account:** GitHub allows 60 checks an hour without one. Connect one if Studio says that the limit is reached.
+- **Developer mode:** install an extension from a file, or try one while you write it. [Make an extension](../extend/make-an-extension.md) explains how.
+
+## Remove one
+
+Open **Installed**, and choose **Remove** in the **…** menu. This also removes its widgets from your displays, and its connections.
