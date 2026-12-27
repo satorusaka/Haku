@@ -50,8 +50,6 @@ body { margin: 0; background: #0b0c0e; }
 .react-display .react-display-status-action:focus-visible { outline: none; }
 .react-display-status:has(> .react-display-status-action:focus-visible) { outline: 2px solid var(--hd-led); outline-offset: 3px; }
 @supports not (backdrop-filter: blur(1px)) { .react-display-status { background: var(--hd-chassis); } }
-/* Screen size mismatch (R18): outline the calibrated area. */
-.react-display-viewport[data-mismatch] { outline: 1px dashed var(--hd-edge); outline-offset: 0; }
 
 /* Device settings (R13): a glass sheet that drops from the top edge. */
 .react-display-settings { box-sizing: border-box; width: min(380px, calc(100vw - 32px)); max-height: calc(100dvh - 24px); margin: 12px auto auto; overflow: auto;

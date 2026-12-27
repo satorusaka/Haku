@@ -408,7 +408,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
     const solid = !own && shown.background?.type === 'solid' ? shown.background : null
     return <>
       {solid && <DisplayBackground background={solid} screenCssPx={bounds} />}
-      <Viewport profile={profile!} bounds={bounds} mismatch={mismatch}>
+      <Viewport profile={profile!} bounds={bounds}>
         <DisplayGrid page={shown} layout={shownLayout} profile={profileFor(shown)} background={null} backdrop={pageBackground(settings, shown)}
           widgetBackground={own} transparent imageUrl={displayV1.imageUrl} photo={pagePhoto(shown)} renderWidget={(widget, rows, cols) => {
           const live = frames.get(widget.id)
@@ -499,13 +499,13 @@ function HeldWidgetBackground({ motion, paused, background }: ComponentProps<typ
   return <WidgetBackgroundLayer background={background} paused={paused || moving} />
 }
 
-function Viewport({ profile, bounds, mismatch, children }: {
-  profile: GridProfile; bounds: { width: number; height: number }; mismatch: boolean; children: React.ReactNode
+function Viewport({ profile, bounds, children }: {
+  profile: GridProfile; bounds: { width: number; height: number }; children: React.ReactNode
 }) {
   // The grid never grows past its profile; calibrating fits the profile to the screen (ADR-028).
   const fit = Math.min(bounds.width / profile.widthCssPx, bounds.height / profile.heightCssPx)
   const scale = Math.min(1, fit)
-  return <div className="react-display-viewport" data-mismatch={mismatch || undefined}
+  return <div className="react-display-viewport"
     style={{ width: profile.widthCssPx * scale, height: profile.heightCssPx * scale }}>
     <div style={{ transformOrigin: 'top left', transform: `scale(${scale})` }}>{children}</div>
   </div>
