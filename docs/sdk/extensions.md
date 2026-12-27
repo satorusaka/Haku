@@ -16,7 +16,7 @@ Haku reads its own official [catalog](https://github.com/satorusaka/haku-extensi
 
 ### The community catalog
 
-The community catalog lists extensions other people make and support (HAK-763). It's off until the Owner turns it on in Discover or Sources. `HAKU_COMMUNITY_CATALOG` names the public GitHub repository, or is `off`. Haku reads `haku-community.json` from its default branch:
+The community catalog lists extensions other people make and support (HAK-763). It's off until the Owner turns it on in Discover or Sources. `HAKU_COMMUNITY_CATALOG` names the public GitHub repository, or is `off`. Authors [submit an extension](../../apps/docs/content/extend/community-catalog.md) with a form, and the [repository](https://github.com/satorusaka/haku-community-catalog) checks it and writes the file. Haku reads `haku-community.json` from its default branch:
 
 ```json
 { "formatVersion": 1, "extensions": [{

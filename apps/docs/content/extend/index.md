@@ -27,7 +27,7 @@ These pages also come with the package, in `node_modules/haku-sdk/docs`. `init` 
 | Read a service | [Modules](modules/index.md), then [Requests](modules/requests.md) |
 | Ask for an API key or a sign-in | [Sign-in](modules/sign-in.md) |
 | Test it | [Test your module](modules/testing.md) |
-| Publish it | [Publish and update](releases.md) |
+| Publish it | [Publish and update](releases.md), then [list it in the community catalog](community-catalog.md) |
 | Look something up | [Widget reference](reference/widgets.md), [Module API](reference/modules.md), [Capabilities](reference/capabilities.md), [Commands](reference/commands.md) |
 
 ## Extensions to learn from

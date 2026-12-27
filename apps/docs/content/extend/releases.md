@@ -44,7 +44,7 @@ By default Haku installs a patch release, such as 1.2.0 to 1.2.1, on its own: at
 - a new minor or major version
 - a permission it didn't have, such as a new host
 - a new required setting, or one removed or of another type
-- an extension from outside the catalog, unless the Owner turns automatic updates on for it
+- an extension from outside the official catalog, unless the Owner turns automatic updates on for it
 
 When a Haku update leaves an extension with widgets it can't draw, Haku installs a patch release that works right away, without waiting for the night. The rest of the list above still waits.
 
@@ -66,6 +66,6 @@ An older Haku won't install the release, and offers an earlier one that works. `
 
 When a service asks to be credited, add `credit: { label: 'Open-Meteo', url: 'https://open-meteo.com' }`.
 
-## The catalog
+## Show it to everyone
 
-Extensions in the [catalog](https://github.com/satorusaka/haku-extension-catalog) show under **Discover**. To add yours, open a pull request there with an entry in `haku-catalog.json`.
+[List it in the community catalog](community-catalog.md), and it shows under **Discover**.

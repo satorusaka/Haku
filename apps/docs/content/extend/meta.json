@@ -2,7 +2,7 @@
   "title": "Build extensions",
   "root": true,
   "pages": [
-    "index", "make-an-extension", "releases",
+    "index", "make-an-extension", "releases", "community-catalog",
     "---Widgets---",
     "widgets/index", "widgets/layout", "widgets/text-and-icons", "widgets/lists", "widgets/controls", "widgets/charts", "widgets/drawing", "widgets/time-and-weather", "widgets/settings", "widgets/full-page", "widgets/preview-data",
     "---Modules---",
