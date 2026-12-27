@@ -9,6 +9,7 @@ export const knownCapabilities: Readonly<Record<string, readonly string[]>> = {
     'control.power.v1', 'control.level.v1', 'control.number.v1', 'control.mode.v1', 'control.press.v1', 'sensor.number.v1', 'sensor.state.v1',
     'calendar.events.v1', 'calendar.range.v1', 'weather.forecast.v1', 'tasks.list.v1',
   ],
+  'haku.calendar-links': ['calendar.events.v1', 'calendar.range.v1', 'tasks.list.v1'],
   'haku.open-meteo': ['weather.forecast.v1'],
 }
 /** What stands in for a credential on a connection that runs extension code, whose secrets are settings. */

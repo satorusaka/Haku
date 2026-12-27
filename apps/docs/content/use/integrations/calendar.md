@@ -1,6 +1,6 @@
 ---
 title: Calendar
-description: Show calendars from Google, Apple, Outlook or your own server.
+description: Show calendars from Google, Apple, Outlook or your own server, and its to-do lists.
 ---
 
 ![Up Next, Month and Week](pictures/calendar-dark.webp)
@@ -13,7 +13,7 @@ Calendar comes with Haku.
 
 In Studio, open **Integrations**, **Add integration**, and choose **Connect** beside Calendar. Pick your service and follow its steps. To add more calendars later, open Calendar in Integrations, then **Settings**.
 
-Haku only reads calendars. It checks for changes about every 15 minutes, but some services update their links more slowly.
+Haku never changes your calendars. It checks for changes about every 15 minutes, but some services update their links more slowly.
 
 | Calendar | What to use |
 | --- | --- |
@@ -24,6 +24,8 @@ Haku only reads calendars. It checks for changes about every 15 minutes, but som
 | Anything else | An iCal link. `webcal://` links work too. |
 
 Studio shows the steps for each one. You can add up to 20 calendars.
+
+A CalDAV server such as Nextcloud can also have [to-do lists](../to-do-lists.md#nextcloud-and-other-caldav-servers). They count towards the 20, and displays can tick their tasks off.
 
 ## Widgets
 
@@ -37,6 +39,8 @@ Studio shows the steps for each one. You can add up to 20 calendars.
 Each one shows the calendars you pick. To choose once for the whole home, set the default calendars in Studio under **Settings**, **Defaults**. Public holidays are there too.
 
 Calendars from [Home Assistant](home-assistant.md) work in the same widgets.
+
+To-do lists show in To-do, Shopping, and the To-do list full page.
 
 ## Links and passwords
 
@@ -52,7 +56,7 @@ Calendars from [Home Assistant](home-assistant.md) work in the same widgets.
 ## Limits
 
 - A calendar server must support Basic sign-in, and can't have a self-signed certificate.
-- Outlook, Nextcloud and Fastmail haven't been tried yet.
+- Outlook and Fastmail haven't been tried yet.
 
 ## Network access
 

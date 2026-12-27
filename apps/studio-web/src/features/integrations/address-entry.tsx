@@ -17,7 +17,7 @@ import { Spinner } from "@/components/ui/spinner"
 import type { ConnectionSetting, SavedAddressAccount } from "./connection-settings"
 
 /** A link as Studio sends it: a new one has its `url`, a saved one its `id`. */
-export type AddressEdit = { id?: string; label?: string; url?: string; account?: string; color?: string }
+export type AddressEdit = { id?: string; label?: string; url?: string; account?: string; color?: string; tasks?: true }
 /** A sign-in as Studio sends it: a saved one needs only its `id`, with a `password` to replace the old one. */
 export type AccountEdit = { kind: "account"; id: string; label?: string; url?: string; username?: string; password?: string }
 export type AddressItem = AddressEdit | AccountEdit
@@ -28,6 +28,19 @@ type Guide = NonNullable<V1ExtensionConnectionSetting["addresses"]>["guides"][nu
 export const itemOf = (setting: ConnectionSetting) => setting.addresses?.item ?? "link"
 /** "calendar", "2 calendars". */
 export const counted = (setting: ConnectionSetting, count: number) => count === 1 ? itemOf(setting) : `${count || ""} ${itemOf(setting)}s`.trim()
+
+type Listed = { tasks?: true }
+/** "2 calendars and 1 list", for what an account has. */
+export function tally(setting: ConnectionSetting, items: readonly Listed[]) {
+  const lists = items.filter(({ tasks }) => tasks).length, rest = items.length - lists
+  return [rest || !lists ? `${rest} ${itemOf(setting)}${rest === 1 ? "" : "s"}` : "", lists ? `${lists} ${lists === 1 ? "list" : "lists"}` : ""].filter(Boolean).join(" and ")
+}
+/** "calendars", or "calendars and lists" for an account with task lists too. */
+export const kindsOf = (setting: ConnectionSetting, items: readonly Listed[] = []) => `${itemOf(setting)}s${items.some(({ tasks }) => tasks) ? " and lists" : ""}`
+/** What Haku does with what an account has. */
+export const usesNote = (items: readonly Listed[] = []) => items.some(({ tasks }) => tasks) ? "Haku only reads calendars, and ticks off tasks in lists." : "Haku only reads them."
+/** Tells a calendar from the task list a server keeps at the same address. */
+export const choiceKey = ({ url, tasks }: { url: string; tasks?: true }) => tasks ? `tasks ${url}` : url
 
 /** How long after the last keystroke a link is checked. */
 const settleMs = 400
@@ -94,7 +107,7 @@ export function useAddressEntry({ setting, extensionId, replacing = false, accou
   const signIn = useMutation({
     gcTime: 0,
     mutationFn: () => studioApi.checkAddressAccount({ extensionId, key: setting.key, url: server ?? typed.trim(), username: username.trim(), password }),
-    onSuccess: answer => { if (answer.result === "found") setPicked(new Set(answer.calendars.length === 1 ? [answer.calendars[0]!.url] : [])) },
+    onSuccess: answer => { if (answer.result === "found") setPicked(new Set(answer.calendars.length === 1 ? [choiceKey(answer.calendars[0]!)] : [])) },
   })
   const { reset } = signIn
   const account = signIn.data?.result === "found" ? signIn.data : undefined
@@ -104,9 +117,9 @@ export function useAddressEntry({ setting, extensionId, replacing = false, accou
   if (account) {
     const host = URL.parse(account.url)?.host
     const id = accounts.find(saved => saved.host === host && saved.username === username.trim())?.id ?? accountId
-    const chosen = account.calendars.filter(({ url }) => picked.has(url))
+    const chosen = account.calendars.filter(item => picked.has(choiceKey(item)))
     if (chosen.length) items = [{ kind: "account", id, label: from, url: account.url, username: username.trim(), password },
-      ...chosen.map(({ label, url, color }) => ({ label, url, ...color ? { color } : {}, account: id }))]
+      ...chosen.map(({ label, url, color, tasks }) => ({ label, url, ...color ? { color } : {}, account: id, ...tasks ? { tasks } : {} }))]
   } else if (!signingIn && check.found) {
     const label = check.found.label ?? (name.trim() || undefined)
     items = [{ ...label ? { label } : {}, url: typed.trim() }]
@@ -203,23 +216,33 @@ export function CalendarChoices({ setting, calendars, picked, onChange, room, di
   room: number
   disabled?: boolean
 }) {
-  const list = useRef<HTMLUListElement>(null)
+  const list = useRef<HTMLDivElement>(null)
   // The button that led here is gone or disabled now, so the first choice takes focus.
   useEffect(() => list.current?.querySelector<HTMLElement>("[role=checkbox]")?.focus(), [])
   if (!calendars.length) return <p className="text-sm text-haku-secondary">This account has no {itemOf(setting)}s.</p>
   const full = picked.size >= room
-  return <div className="grid gap-2">
-    <ul ref={list} aria-label={setting.label} className="overflow-hidden rounded-xl border border-haku-divider-subtle [&>li+li]:border-t [&>li+li]:border-haku-divider-subtle">
-      {calendars.map(({ label, url, color }) => <li key={url}>
+  const lists = calendars.filter(({ tasks }) => tasks), rest = calendars.filter(({ tasks }) => !tasks)
+  const choices = (label: string, items: typeof calendars) => <ul aria-label={label} className="overflow-hidden rounded-xl border border-haku-divider-subtle [&>li+li]:border-t [&>li+li]:border-haku-divider-subtle">
+    {items.map(item => {
+      const key = choiceKey(item)
+      return <li key={key}>
         <label className="flex min-h-12 items-center gap-3 px-3.5 has-data-disabled:opacity-64">
-          <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-haku-divider" style={color ? { background: color } : undefined} />
-          <span className="min-w-0 flex-1 truncate">{label}</span>
-          <Checkbox aria-label={label} checked={picked.has(url)} disabled={disabled || (full && !picked.has(url))}
-            onCheckedChange={on => onChange(new Set(on ? [...picked, url] : [...picked].filter(other => other !== url)))} />
+          <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-haku-divider" style={item.color ? { background: item.color } : undefined} />
+          <span className="min-w-0 flex-1 truncate">{item.label}</span>
+          <Checkbox aria-label={item.label} checked={picked.has(key)} disabled={disabled || (full && !picked.has(key))}
+            onCheckedChange={on => onChange(new Set(on ? [...picked, key] : [...picked].filter(other => other !== key)))} />
         </label>
-      </li>)}
-    </ul>
-    {full && picked.size < calendars.length && <p className="text-sm text-haku-secondary">Haku holds up to {setting.maxItems ?? 20} {itemOf(setting)}s.</p>}
+      </li>
+    })}
+  </ul>
+  return <div ref={list} className="grid gap-2">
+    {lists.length ? <div className="grid gap-4">
+      {[[setting.label, rest] as const, ["To-do lists", lists] as const].map(([title, items]) => items.length > 0 && <div key={title} className="grid gap-2">
+        <h3 className="text-sm font-medium">{title}</h3>
+        {choices(title, items)}
+      </div>)}
+    </div> : choices(setting.label, rest)}
+    {full && picked.size < calendars.length && <p className="text-sm text-haku-secondary">Haku holds up to {setting.maxItems ?? 20} {kindsOf(setting, lists)}.</p>}
   </div>
 }
 
@@ -236,11 +259,11 @@ export function AddressEntry({ setting, extensionId, onChange, problem, disabled
   const report = useRef(onChange)
   useEffect(() => { report.current = onChange })
   useEffect(() => { report.current(JSON.parse(items) as AddressItem[]) }, [items])
-  if (entry.account) return <div role="group" aria-label={`Choose ${itemOf(setting)}s`} className="grid gap-3">
+  if (entry.account) return <div role="group" aria-label={`Choose ${kindsOf(setting, entry.account.calendars)}`} className="grid gap-3">
     <div className="flex items-center justify-between gap-3 text-sm"><Found>{`Signed in to ${entry.from}`}</Found>
       <Button variant="ghost" size="sm" disabled={disabled} onClick={entry.back}>Change</Button></div>
     <CalendarChoices setting={setting} calendars={entry.account.calendars} picked={entry.picked} onChange={entry.setPicked} room={setting.maxItems ?? 20} disabled={disabled} />
-    {problem && <p role="alert" className="text-sm text-destructive-foreground">Choose at least one {itemOf(setting)}.</p>}
+    {problem && <p role="alert" className="text-sm text-destructive-foreground">Choose at least one {itemOf(setting)}{entry.account.calendars.some(({ tasks }) => tasks) ? " or list" : ""}.</p>}
   </div>
   // Enter signs in here: the form around this one can't be sent until calendars are chosen.
   return <div className="grid gap-4" onKeyDown={event => {

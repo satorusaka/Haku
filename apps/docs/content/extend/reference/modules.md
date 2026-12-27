@@ -147,6 +147,22 @@ ctx.readCalendar(url: string | URL, options): Promise<RuntimeCalendar>
 
 Reads a calendar file (iCalendar, `.ics`) of up to 10 MiB, under the same rules as `fetch`, and returns its events between `start` and `end`, earliest first. Repeating events come as one event per date. Throws when the answer isn't a calendar; any other answer than success has `ok: false` and no events. Haku keeps the file for two minutes, so asking for other dates costs no second download.
 
+### ctx.readTasks
+
+```ts
+ctx.readTasks(url: string): Promise<RuntimeTaskList>
+```
+
+Reads a task list on a CalDAV server the Owner signed in to: a saved address with `tasks`. `items` and `open` are a `tasks.list.v1` report as they are. Any other answer than success has `ok: false` and no tasks. Asking often is fine: Haku fetches the list only when the server says it changed.
+
+### ctx.setTaskDone
+
+```ts
+ctx.setTaskDone(url: string, id: string, done: boolean): Promise<{ status: number; ok: boolean }>
+```
+
+Marks a task of such a list done or not done, by the `id` it was read with. A repeating task goes on to its next date, and for a day `done: false` brings the one that was ticked back. `ok` is false when the server refuses, such as for a list the Owner may only read, or when the task is gone. Needs `runtime.actions`.
+
 ### ctx.secret
 
 ```ts
@@ -398,6 +414,36 @@ type RuntimeCalendar = {
 }
 ```
 
+### RuntimeTask
+
+One task of a list on a server the Owner signed in to, in the shape of `tasks.list.v1`.
+
+```ts
+type RuntimeTask = {
+  /** The same each time the list is read. Each date of a repeating task has its own. */
+  id: string
+  title: string
+  done: boolean
+  /** A date, or a time with the household's offset when `timed` is true. */
+  due: string | null
+  timed: boolean
+  doneAt?: string
+}
+```
+
+### RuntimeTaskList
+
+```ts
+type RuntimeTaskList = {
+  status: number
+  ok: boolean
+  /** Up to 80, in the list's own order: those due first, and up to 20 finished in the last week. */
+  items: RuntimeTask[]
+  /** Every unfinished task, also those that didn't fit. */
+  open: number
+}
+```
+
 ### RuntimeCalendarDates
 
 What `calendar` is asked for: one resource and civil dates in `zone`, the end exclusive, at most 160 days.
@@ -451,6 +497,8 @@ type RuntimeSettingAddress = {
   id: string; label: string; host: string
   /** For a calendar on a server the Owner signed in to: its account, and its own colour. Read it with `ctx.readCalendar`. */
   account?: string; color?: string
+  /** It is a task list on that server, not a calendar. Read it with `ctx.readTasks`. */
+  tasks?: true
 }
 ```
 

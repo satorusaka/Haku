@@ -29,7 +29,7 @@ export function CalendarRow({ provider, connection, phone }: { provider: Integra
   const connect = useMutation({
     mutationFn: async (first: AddressItem[]) => {
       await studioApi.createIntegration({
-        kind: provider.kind, extensionId: provider.extensionId, endpoint: provider.endpoint!, allowDeviceControl: false, settings: { [setting!.key]: JSON.stringify(first) },
+        kind: provider.kind, extensionId: provider.extensionId, endpoint: provider.endpoint!, allowDeviceControl: provider.controls, settings: { [setting!.key]: JSON.stringify(first) },
       })
       await refreshIntegrations(client)
     },

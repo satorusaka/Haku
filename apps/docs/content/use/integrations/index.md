@@ -16,7 +16,7 @@ These come with Haku. Connect them in Studio under **Integrations**, **Add integ
 | [Feeds](feeds.md) | Headlines from RSS and Atom |
 | [Todoist](todoist.md) | Your projects as to-do lists |
 
-[To-do lists](../to-do-lists.md) come from Todoist and Home Assistant.
+[To-do lists](../to-do-lists.md) come from Todoist and Home Assistant, and from CalDAV servers through Calendar.
 
 ## Official extensions
 

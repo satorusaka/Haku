@@ -12,15 +12,20 @@ type XmlParser = {
 }
 const { SaxesParser } = createRequire(import.meta.url)('saxes') as { SaxesParser: new (options: { xmlns: true }) => XmlParser }
 
-const dav = 'DAV:', caldav = 'urn:ietf:params:xml:ns:caldav', apple = 'http://apple.com/ns/ical/'
+const dav = 'DAV:', caldav = 'urn:ietf:params:xml:ns:caldav', apple = 'http://apple.com/ns/ical/', server = 'http://calendarserver.org/ns/'
 export type DavItem = {
   href: string
   name: string | null
   color: string | null
-  /** A calendar that holds events, rather than a folder, an inbox or a list of tasks. */
+  /** Whether it is a calendar that holds events, rather than a folder or an inbox, and whether it is one that holds tasks. */
   calendar: boolean
+  tasks: boolean
   principal: string | null
   home: string | null
+  /** What changes whenever something in the calendar does, where the server has it. */
+  changed: string | null
+  /** The version of the file, for a report. */
+  etag: string | null
   /** The iCalendar text, for a report. */
   data: string | null
 }
@@ -40,7 +45,7 @@ export function readMultistatus(source: string): DavItem[] | null {
     path.push(`${tag.uri} ${tag.local}`)
     text = ''
     if (tag.uri === dav && tag.local === 'multistatus' && path.length === 1) multistatus = true
-    else if (tag.uri === dav && tag.local === 'response') item = { href: '', name: null, color: null, calendar: false, principal: null, home: null, data: null, components: [] }
+    else if (tag.uri === dav && tag.local === 'response') item = { href: '', name: null, color: null, calendar: false, tasks: false, principal: null, home: null, changed: null, etag: null, data: null, components: [] }
     else if (item && tag.uri === caldav && tag.local === 'calendar' && within(dav, 'resourcetype')) item.calendar = true
     else if (item && tag.uri === caldav && tag.local === 'comp') item.components.push(String(tag.attributes.name?.value ?? '').toUpperCase())
   })
@@ -54,10 +59,12 @@ export function readMultistatus(source: string): DavItem[] | null {
       else if (within(caldav, 'calendar-home-set')) item.home ??= value
     } else if (item && tag.uri === dav && tag.local === 'displayname') item.name = value.replace(/[\p{Cc}\p{Cs}\s]+/gu, ' ').slice(0, 120).trim() || null
     else if (item && tag.uri === apple && tag.local === 'calendar-color') item.color = /^#[0-9a-f]{6}/i.exec(value)?.[0] ?? null
+    else if (item && tag.uri === server && tag.local === 'getctag') item.changed = value || null
+    else if (item && tag.uri === dav && tag.local === 'getetag') item.etag = value || null
     else if (item && tag.uri === caldav && tag.local === 'calendar-data') item.data = text
     else if (item && tag.uri === dav && tag.local === 'response') {
       const { components, ...rest } = item
-      items.push({ ...rest, calendar: rest.calendar && (!components.length || components.includes('VEVENT')) })
+      items.push({ ...rest, calendar: rest.calendar && (!components.length || components.includes('VEVENT')), tasks: rest.calendar && components.includes('VTODO') })
       item = undefined
     }
     path.pop()

@@ -41,9 +41,10 @@ function mergeAddresses(setting: V1ExtensionConnectionSetting, value: string, st
     if (!url) return `${edit.label ?? 'What you pasted'} isn’t a web address.`
     const on = edit.account ?? known?.account
     const color = edit.color ?? known?.color
+    const tasks = edit.tasks ?? known?.tasks
     const item: V1SavedAddress = {
       id: edit.id ?? randomBytes(6).toString('hex'), label: edit.label ?? known?.label ?? url.host.slice(0, 120), url: url.href,
-      ...on ? { account: on } : {}, ...color ? { color } : {},
+      ...on ? { account: on } : {}, ...color ? { color } : {}, ...on && tasks ? { tasks } : {},
     }
     if (on) {
       const account = accounts.get(on)
@@ -51,7 +52,7 @@ function mergeAddresses(setting: V1ExtensionConnectionSetting, value: string, st
       // The account's password goes to this address, so it must be the server the Owner signed in to.
       if (URL.parse(account.url)?.origin !== url.origin) return `${item.label} isn’t on ${account.label}.`
     }
-    const same = out.find(other => other.url === item.url || other.id === item.id)
+    const same = out.find(other => (other.url === item.url && other.tasks === item.tasks) || other.id === item.id)
     if (same) return `${same.label} is already in ${setting.label}.`
     out.push(item)
   }

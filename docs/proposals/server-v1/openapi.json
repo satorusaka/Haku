@@ -19466,6 +19466,10 @@
                     "color": {
                       "type": "string"
                     },
+                    "tasks": {
+                      "const": true,
+                      "description": "The task list at this URL, rather than its calendar."
+                    },
                     "id": {
                       "type": "string",
                       "description": "The saved calendar this is, for a saved account."

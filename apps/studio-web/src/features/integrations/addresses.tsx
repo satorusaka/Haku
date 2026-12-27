@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input"
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
-import { AddressFields, CalendarChoices, counted, GuideSteps, itemOf, PasswordField, signInProblem, useAddressEntry, type AddressItem } from "./address-entry"
+import { AddressFields, CalendarChoices, choiceKey, counted, GuideSteps, itemOf, kindsOf, PasswordField, signInProblem, tally, useAddressEntry, usesNote, type AddressItem } from "./address-entry"
 import { CalendarSwatch } from "./calendar-color"
 import type { ConnectionSetting, SavedAddressAccount, SavedConnectionSettings } from "./connection-settings"
 import { useSaveIntegrationSettings } from "./data"
@@ -66,17 +66,21 @@ export function AddressDialog({ setting, extensionId, replacing, accounts, room 
   const dialog = { phone, open, onOpenChange, finalFocus, formId, error: saving.error, onClosed: () => { reset(); onClosed?.() } }
   // One dialog throughout, so going from signing in to choosing doesn't close and open it.
   return <SavingDialog {...dialog} initialFocus={input}
-    title={entry.account ? `Choose ${itemOf(setting)}s` : replacing ? `Replace the link for ${replacing}` : addAddressTitle(setting)}
-    description={entry.account ? `From ${entry.from}. Haku only reads them.` : setting.help ?? ""}
+    title={entry.account ? `Choose ${kindsOf(setting, entry.account.calendars)}` : replacing ? `Replace the link for ${replacing}` : addAddressTitle(setting)}
+    description={entry.account ? `From ${entry.from}. ${usesNote(entry.account.calendars)}` : setting.help ?? ""}
     back={entry.account && entry.back}
     ready={entry.signingIn && !entry.account ? entry.canSignIn : entry.items.length > 0} saving={saving.isPending || entry.signsIn}
     onSubmit={() => entry.signingIn && !entry.account ? entry.signIn() : saving.mutate(entry.items)}
-    action={entry.account ? `Add ${entry.picked.size ? counted(setting, entry.picked.size) : `${itemOf(setting)}s`}` : entry.signingIn ? "Sign in" : replacing ? "Replace link" : `Add ${itemOf(setting)}`}>
+    action={entry.account ? addLabel(setting, entry.account.calendars.filter(item => entry.picked.has(choiceKey(item)))) : entry.signingIn ? "Sign in" : replacing ? "Replace link" : `Add ${itemOf(setting)}`}>
     {entry.account
       ? <CalendarChoices setting={setting} calendars={entry.account.calendars} picked={entry.picked} onChange={entry.setPicked} room={room} disabled={saving.isPending} />
       : <AddressFields entry={entry} disabled={saving.isPending} inputRef={input} />}
   </SavingDialog>
 }
+
+/** "Add calendar", "Add 2 calendars", or "Add 1 calendar and 2 lists". */
+const addLabel = (setting: ConnectionSetting, chosen: readonly { tasks?: true }[]) =>
+  `Add ${!chosen.length ? `${itemOf(setting)}s` : chosen.some(({ tasks }) => tasks) ? tally(setting, chosen) : counted(setting, chosen.length)}`
 
 /** The setting's guides for a link alone, to replace a saved link with another. */
 function linksOnly(setting: ConnectionSetting): ConnectionSetting {
@@ -143,8 +147,9 @@ export function AddressListCard({ integration, setting, provider, stored, widget
       {items.length > 0 && <ul aria-label={setting.label} className={list}>
         {items.map(item => {
           const shown = color(item.id)
-          return <Row key={item.id} label={item.label} lead={shown && <CalendarSwatch color={shown} className="size-2.5" />}
-            note={[accounts.find(({ id }) => id === item.account)?.label ?? item.host, widgets(item.id)].filter(Boolean).join(" · ")}
+          return <Row key={item.id} label={item.label} lead={shown ? <CalendarSwatch color={shown} className="size-2.5" />
+            : item.tasks && <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-haku-divider" style={item.color ? { background: item.color } : undefined} />}
+            note={[item.tasks && "To-do list", accounts.find(({ id }) => id === item.account)?.label ?? item.host, widgets(item.id)].filter(Boolean).join(" · ")}
             actions={[["Rename…", "rename"], ...item.account ? [] : [["Replace link…", "replace"] as const], ...!setting.required || items.length > 1 ? [["Remove…", "remove"] as const] : []]}
             onChoose={(kind, from) => start({ kind, item }, from)} />
         })}
@@ -155,7 +160,7 @@ export function AddressListCard({ integration, setting, provider, stored, widget
     {accounts.length > 0 && <RuledSection title="Accounts">
       <ul aria-label="Accounts" className={list}>
         {accounts.map(account => <Row key={account.id} label={account.label} bad={account.refused}
-          note={account.refused ? "Password no longer works" : `${account.username} · ${on(account).length} ${itemOf(setting)}${on(account).length === 1 ? "" : "s"}`}
+          note={account.refused ? "Password no longer works" : `${account.username} · ${tally(setting, on(account))}`}
           button={account.refused ? ["Replace password", "password"] : undefined}
           actions={[["Choose calendars…", "choose"], ["Replace password…", "password"], ...!setting.required || on(account).length < items.length ? [["Remove…", "leave"] as const] : []]}
           onChoose={(kind, from) => start({ kind, account }, from)} />)}
@@ -173,7 +178,7 @@ export function AddressListCard({ integration, setting, provider, stored, widget
       others={items.length > on(change.account).length} save={(keep, added) => commit(items.filter(item => item.account !== change.account.id || keep.has(item.id)), added)} />}
     {change?.kind === "password" && <PasswordDialog {...dialog} integration={integration} setting={setting} account={change.account}
       save={password => commit(items, [{ kind: "account", id: change.account.id, password }])} />}
-    {change?.kind === "leave" && <RemoveDialog {...dialog} label={change.account.label} note={on(change.account).length === 1 ? `Its ${itemOf(setting)} goes too.` : `Its ${on(change.account).length} ${itemOf(setting)}s go too.`}
+    {change?.kind === "leave" && <RemoveDialog {...dialog} label={change.account.label} note={on(change.account).length === 1 ? `Its ${on(change.account)[0]!.tasks ? "list" : itemOf(setting)} goes too.` : `Its ${tally(setting, on(change.account))} go too.`}
       save={() => commit(items.filter(({ account }) => account !== change.account.id))} />}
   </>
 }
@@ -218,14 +223,14 @@ function ChooseDialog({ integration, setting, account, room, others, save, ...di
   })
   const calendars = read.data?.result === "found" ? read.data.calendars : undefined
   const [changed, setPicked] = useState<ReadonlySet<string>>()
-  const picked = changed ?? new Set(calendars?.filter(({ id }) => id).map(({ url }) => url))
-  const chosen = calendars?.filter(({ url }) => picked.has(url)) ?? []
+  const picked = changed ?? new Set(calendars?.filter(({ id }) => id).map(choiceKey))
+  const chosen = calendars?.filter(item => picked.has(choiceKey(item))) ?? []
   const saving = useMutation({
     gcTime: 0, onSuccess: () => dialog.onOpenChange(false),
-    mutationFn: () => save(new Set(chosen.flatMap(({ id }) => id ?? [])), chosen.filter(({ id }) => !id).map(({ label, url, color }) => ({ label, url, ...color ? { color } : {}, account: account.id }))),
+    mutationFn: () => save(new Set(chosen.flatMap(({ id }) => id ?? [])), chosen.filter(({ id }) => !id).map(({ label, url, color, tasks }) => ({ label, url, ...color ? { color } : {}, account: account.id, ...tasks ? { tasks } : {} }))),
   })
   const problem = signInProblem(read.data, read.error, guideOf(setting, account)?.account)
-  return <SavingDialog {...dialog} title={`Choose ${itemOf(setting)}s`} description={`From ${account.label}. Haku only reads them.`} action={`Save ${itemOf(setting)}s`} formId={formId}
+  return <SavingDialog {...dialog} title={`Choose ${kindsOf(setting, calendars)}`} description={calendars && `From ${account.label}. ${usesNote(calendars)}`} action={`Save ${kindsOf(setting, calendars)}`} formId={formId}
     ready={Boolean(changed) && (others || chosen.length > 0)} saving={saving.isPending} error={saving.error} onSubmit={() => saving.mutate()}>
     {calendars ? <CalendarChoices setting={setting} calendars={calendars} picked={picked} onChange={next => { setPicked(next); saving.reset() }} room={room} disabled={saving.isPending} />
       : problem ? <p role="alert" className="text-sm text-destructive-foreground">{problem}</p>

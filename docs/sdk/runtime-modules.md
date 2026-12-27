@@ -156,6 +156,7 @@ Haku saves changes within about a quarter of a second, keeps the newest for each
 
 - `ctx.fetch(url, { method, headers, body })` returns `{ status, ok, headers, text(), json() }`. Redirects come back as responses; Haku follows them only for a [private link](#private-links). Cookies are kept per origin inside Haku. Haku sends up to 4 requests at once, and the rest wait for their turn, so `Promise.all` over a long list is fine as long as it ends within the call's 15 s. Up to 600 a minute with bursts of 300, 2 MiB and 10 s each.
 - `ctx.readCalendar(url, { start, end, zone, maxItems, headers })` reads a calendar file. See [Calendar files](#calendar-files).
+- `ctx.readTasks(url)` and `ctx.setTaskDone(url, id, done)` read a task list on a calendar server and tick its tasks. See [Calendar servers](#calendar-servers).
 - `ctx.secret(key)` returns a handle. Put it anywhere in a request, and Haku substitutes the value only for that setting's `sendTo` destinations. The value is encoded for where it goes: percent-encoded in a URL or an `application/x-www-form-urlencoded` body, escaped in a JSON body (by its `content-type`), and as typed anywhere else. `ctx.hasSecret(key)` says whether the Owner filled it in, for one they may leave out.
 - `ctx.address(key, id)` stands for a private link the Owner saved. See [Private links](#private-links).
 - `ctx.keyRejected(reason)` is an error to throw when the service refuses the Owner's API key. See [Signing in with an API key](#signing-in-with-an-api-key).
@@ -235,6 +236,12 @@ A guide with an `account` lets the Owner sign in to a CalDAV server, such as iCl
 `note` is a line under the password, and `refused` is what to say when the server doesn't take it. With a `server`, the guide asks for the sign-in at once, and `link` is the way around it. Without one, the box takes a link or a server's address, and Studio asks for the sign-in only when Haku finds a calendar server there.
 
 Haku signs in, finds the calendars and reads them itself. Each chosen calendar joins `ctx.settings.calendars` with an `account`, and its own `color` when it has one. Read it with `ctx.readCalendar`, like a link; `ctx.fetch` is refused. A module never sees the account or its password, which goes only to the server the Owner signed in to. When the server stops taking it, `readCalendar` answers with status 401, Studio offers Replace password, and Haku waits 15 minutes before it tries the old one again.
+
+With `"tasks": true` in the `account`, the Owner can also choose task lists (HAK-779). Each joins the setting with `tasks: true`, apart from a calendar at the same address.
+
+- `ctx.readTasks(address)` returns `{ status, ok, items, open }`. `items` and `open` are a `tasks.list.v1` report as they are. Haku first asks whether the list changed, and fetches it only then.
+- `ctx.setTaskDone(address, id, done)` returns `{ status, ok }` and needs `runtime.actions`. It changes only what marks the task done, keeps everything else in the file, and never overwrites someone else's change. A repeating task moves to its next date, and `done: false` within a day brings the ticked one back.
+- Calendars on the server stay read-only.
 
 #### Checking a link
 

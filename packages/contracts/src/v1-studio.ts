@@ -267,6 +267,8 @@ export type V1IntegrationAddressCheck = z.infer<typeof v1IntegrationAddressCheck
 export const v1IntegrationAddressAccountSchema = z.discriminatedUnion('result', [
   z.object({ result: z.literal('found'), url: z.string().max(2000), calendars: z.array(z.object({
     label: z.string().max(120), url: z.string().max(2000), color: z.string().optional(),
+    /** Its task list, rather than its events (HAK-779). */
+    tasks: z.literal(true).optional(),
     /** The saved calendar's id, when the Owner already added it. */
     id: z.string().optional(),
   })).max(200) }),

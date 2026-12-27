@@ -72,6 +72,7 @@ Export only the ones you need. Most need a line in `runtime` too.
 | `ctx.resources` | [Changes to the list](live.md#changing-the-list) between calls of `catalog` |
 | `ctx.events` | [Events](live.md#events) displays can react to |
 | `ctx.readCalendar` | Events from an [iCalendar file](history-and-calendars.md#calendar-files) |
+| `ctx.readTasks` | A [task list](history-and-calendars.md#task-lists) on a calendar server |
 | `ctx.time` | `date(at)` and `midnight(date)` in the household's time zone |
 | `ctx.log` | A line in the log on the connection's page |
 

@@ -126,6 +126,38 @@ it("asks for a sign-in when the address is a calendar server", async () => {
   await waitFor(() => expect(saved(update)).toMatchObject([bins, { kind: "account", label: "cloud.example.com" }, { label: "Home" }]))
 })
 
+it("adds an account’s to-do lists next to its calendars", async () => {
+  const home = "https://cloud.example.com/dav/"
+  vi.spyOn(studioApi, "checkIntegrationAddress").mockResolvedValue({ result: "signIn" })
+  // Nextcloud keeps a calendar and a task list at one address.
+  signsIn({ ...found, url: home, calendars: [{ label: "Personal", url: `${home}personal/` }, { label: "Personal", url: `${home}personal/`, tasks: true }, { label: "Groceries", url: `${home}groceries/`, tasks: true }] })
+  const update = saves()
+  showList()
+  await press("Add a calendar")
+  fireEvent.click(await screen.findByRole("radio", { name: "Other" }))
+  await type("Calendar link or server address", "cloud.example.com")
+  await act(() => vi.advanceTimersByTimeAsync(500))
+  await type("Username", "alex")
+  await type("Password", "secret")
+  await press("Sign in")
+  const dialog = await screen.findByRole("dialog", { name: "Choose calendars and lists" })
+  expect(within(dialog).getByText("From cloud.example.com. Haku only reads calendars, and ticks off tasks in lists.")).toBeTruthy()
+  const lists = within(within(dialog).getByRole("list", { name: "To-do lists" }))
+  fireEvent.click(lists.getByRole("checkbox", { name: "Personal" }))
+  expect(within(within(dialog).getByRole("list", { name: "Calendars" })).getByRole("checkbox", { name: "Personal" }).getAttribute("aria-checked")).toBe("false")
+  await press("Add 1 list")
+  await waitFor(() => expect(update).toHaveBeenCalledOnce())
+  expect(saved(update)).toEqual([bins, expect.objectContaining({ kind: "account" }), { label: "Personal", url: `${home}personal/`, account: expect.any(String), tasks: true }])
+})
+
+it("tells an account’s to-do lists from its calendars", async () => {
+  showList([bins, family, { ...family, id: "l1", label: "Chores", tasks: true }], [icloud])
+  expect(screen.getByText("alex@example.com · 1 calendar and 1 list")).toBeTruthy()
+  expect(screen.getByText("To-do list · iCloud")).toBeTruthy()
+  await choose("iCloud", "Remove…")
+  expect(await screen.findByText("Its 1 calendar and 1 list go too.")).toBeTruthy()
+})
+
 it("signs in again to an account it has instead of adding it twice", async () => {
   signsIn(found)
   const update = saves()

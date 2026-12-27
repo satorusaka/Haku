@@ -1,6 +1,6 @@
 ---
 title: History and calendars
-description: A sensor's past for charts, and events for any date.
+description: A sensor's past for charts, events for any date, and task lists.
 ---
 
 ## History
@@ -85,3 +85,29 @@ export const { catalog, refresh, calendar } = defineRuntimeModule<{ calendars: R
 - An answer other than success has `ok: false` and no events. Something that isn't a calendar throws.
 - An all-day event also has `startDate` and `endDate`.
 - Haku keeps the file for two minutes, so asking for other dates costs no second download.
+
+### Task lists
+
+A calendar server can hold task lists too. With `tasks: true` in a guide's `account`, the Owner can pick them, and each comes with `tasks: true` in the setting. Report it as `tasks.list.v1`:
+
+```ts
+import { defineRuntimeModule } from 'haku-sdk/runtime'
+import type { RuntimeSettingAddress } from 'haku-sdk/runtime'
+
+export const { catalog, refresh, invoke } = defineRuntimeModule<{ calendars: RuntimeSettingAddress[] }>({
+  catalog: ctx => ctx.settings.calendars.filter(({ tasks }) => tasks).map(({ id, label }) => ({ key: id, label, capabilities: ['tasks.list.v1'] })),
+  refresh: (ctx, keys) => Promise.all(keys.map(async key => {
+    const { ok, items, open } = await ctx.readTasks(ctx.address('calendars', key))
+    return { key, capability: 'tasks.list.v1', value: ok ? { items, open } : null }
+  })),
+  async invoke(ctx, { key, args }) {
+    const { ok } = await ctx.setTaskDone(ctx.address('calendars', key), String(args.item), args.done === true)
+    await ctx.resources.reload()
+    return ok ? 'accepted' : 'declined'
+  },
+})
+```
+
+- `ctx.setTaskDone` needs `actions: true` under `runtime`.
+- A repeating task moves to its next date when it is done.
+- Haku fetches a list again only when the server says it changed, so a short `refreshSeconds` is fine.
