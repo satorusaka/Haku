@@ -91,18 +91,21 @@ test('community extensions stay out until turned on, notify by default, and take
   const source = await body('POST', '/extensions/sources', { url: 'https://github.com/' + temperature }, 201)
   const { extension } = await install(temperature)
   assert.equal(extension.origin, 'own')
+  assert.equal((await browse()).items[1].listedIn, null)
   assert.equal(extension.activeVersion, '1.0.1')
 
   // On: the Owner's entry still wins until they remove it. The extension itself stays, with its id and version.
   await call('PUT', '/extensions/community', { enabled: true })
   assert.deepEqual((await browse()).community, { enabled: true, offered: false, status: 'ready' })
   assert.deepEqual(await listed(), [[metrics, 'official'], [temperature, 'own']])
+  // Discover still shows it under Community.
+  assert.deepEqual((await browse()).items.map(item => item.listedIn), ['official', 'community'])
   await updates.check(extension.id)
   assert.equal((await installed())[0].origin, 'own')
   await call('DELETE', '/extensions/sources/' + source.id, undefined, 204)
   const [moved] = await installed()
   assert.deepEqual([moved.id, moved.activeVersion, moved.origin, moved.update.policy], [extension.id, '1.0.1', 'community', 'notify'])
-  assert.deepEqual((await browse()).items[1], { repository: temperature, origin: 'community', title: 'Temperature', version: '1.0.0', ...about })
+  assert.deepEqual((await browse()).items[1], { repository: temperature, origin: 'community', listedIn: 'community', title: 'Temperature', version: '1.0.0', ...about })
 
   // It now follows the catalog's pin: the older 1.0.0 is no update.
   assert.equal((await body('GET', `/extensions/installed/${extension.id}/update`)).update, null)
