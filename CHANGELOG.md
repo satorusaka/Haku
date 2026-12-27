@@ -55,6 +55,9 @@
 - **Editor:** Size, Zoom and Layouts are no longer cut off in the side panel of a display with two layouts.
 - **Editor:** always opens with the latest draft, such as the new size after you calibrate the display.
 - **Editor:** opens with the whole Home page in view, instead of the first page at 100%.
+- **Editor:** Escape no longer clears the resource of a widget.
+- **Editor:** the sizes of a widget no longer run into each other in the side panel, and a Full Page lists its complications in order.
+- **Activity:** a screen that asks to be added, a calibrated screen and a changed calendar colour have a readable name.
 - **Editor:** a widget with nothing to choose from yet links to the page that sets up its integration.
 - **Integrations:** on the Settings tab, a section with one setting no longer leaves an empty strip under it, and an empty list no longer has a stray line.
 - **Now playing:** the artwork takes at most half the width beside the song’s name, so a squarer screen no longer breaks the name into pieces.
