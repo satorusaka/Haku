@@ -35,7 +35,7 @@ An older tablet can be slow. Turn on **Low power** in [Display settings](display
 
 ![Checking the edges of the screen](pictures/display-calibrate-dark.webp)
 
-Haku measures the screen when you pair it. If that changes later, for example because you hid the browser's bars, the display says **Screen size changed**.
+Haku measures the screen when you pair it. Calibrate when the size changes later, such as when you change to a different screen or hide the browser's bars. The display then says **Screen size changed**.
 
 1. Tap that notice, or open the display's settings and choose **Calibrate…**.
 2. If you can see all four corners, choose **Use this screen**.

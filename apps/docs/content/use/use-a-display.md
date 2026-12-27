@@ -40,7 +40,7 @@ You can change the same things here as in [Studio](display-settings.md), and a f
 
 | Setting | What it does |
 | --- | --- |
-| Calibrate… | [Measures the screen again](add-a-display.md#calibrate-it) |
+| Calibrate… | [Fits your pages to a different screen size](add-a-display.md#calibrate-it), for when you change the screen |
 | Connection status | Shows on the page whether this screen is connected |
 | Reload | Restarts Haku on this screen |
 | Unpair… | Shows a pairing code again |
