@@ -5731,7 +5731,7 @@
           }
         ],
         "x-authorization": "Owner",
-        "description": "Returns the verified repository ID, pinned commit and manifest digest required by activation. Custom repositories without an explicit version use the newest compatible stable release.",
+        "description": "Returns the verified repository ID, pinned commit and manifest digest required by activation. Custom repositories without an explicit version use the newest compatible stable release. A community release that is blocked answers 409 EXTENSION_BLOCKED with the reason.",
         "parameters": [
           {
             "name": "repository",
@@ -6128,7 +6128,8 @@
           "503": {
             "$ref": "#/components/responses/Problem503"
           }
-        }
+        },
+        "description": "A community release that is blocked answers 409 EXTENSION_BLOCKED with the reason."
       }
     },
     "/api/v1/extensions/installed/{packageId}": {
@@ -6529,7 +6530,8 @@
           "503": {
             "$ref": "#/components/responses/Problem503"
           }
-        }
+        },
+        "description": "A community release that is blocked answers 409 EXTENSION_BLOCKED with the reason."
       }
     },
     "/api/v1/extensions/installed/{packageId}/update": {
@@ -6677,7 +6679,7 @@
             "$ref": "#/components/responses/Problem503"
           }
         },
-        "description": "From a test build, returns to the published version it replaced, with the data and permissions its connections had before."
+        "description": "From a test build, returns to the published version it replaced, with the data and permissions its connections had before. A community release that is blocked answers 409 EXTENSION_BLOCKED with the reason."
       }
     },
     "/api/v1/extensions/installed/{packageId}/impact": {
@@ -12960,6 +12962,11 @@
             "type": "string",
             "maxLength": 32
           },
+          "reason": {
+            "description": "With EXTENSION_BLOCKED: why the community catalog blocked the release (HAK-764).",
+            "type": "string",
+            "maxLength": 200
+          },
           "artifact": {
             "description": "With EXTENSION_ARTIFACT_MISMATCH: the release file whose bytes did not match its manifest digest.",
             "type": "object",
@@ -14648,6 +14655,19 @@
             "type": "string",
             "maxLength": 500,
             "description": "Only with invalidCredentials: the extension's reason its API key was refused, such as a missing permission (HAK-540)."
+          },
+          "blocked": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the community catalog blocked the connection's extension, which then doesn't run (HAK-764)."
           }
         },
         "required": [
@@ -20984,6 +21004,65 @@
                     },
                     "kind": {
                       "type": "string",
+                      "const": "extensionBlocked"
+                    },
+                    "extension": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "repository": {
+                          "type": "string",
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label",
+                        "repository"
+                      ]
+                    },
+                    "reason": {
+                      "type": "string",
+                      "maxLength": 200,
+                      "description": "Why the community catalog blocked it (HAK-764)."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "at",
+                    "unread",
+                    "kind",
+                    "extension",
+                    "reason"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "unread": {
+                      "type": "boolean"
+                    },
+                    "kind": {
+                      "type": "string",
                       "const": "extensionBuildWaiting"
                     },
                     "extension": {
@@ -21304,6 +21383,19 @@
               }
             ]
           },
+          "blocked": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the community catalog blocked the installed release: Haku doesn't run its code (HAK-764)."
+          },
           "checkedAt": {
             "anyOf": [
               {
@@ -21456,7 +21548,8 @@
           "skipped",
           "candidate",
           "watchUntil",
-          "lastEvent"
+          "lastEvent",
+          "blocked"
         ],
         "additionalProperties": false
       },

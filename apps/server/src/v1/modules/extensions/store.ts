@@ -408,7 +408,7 @@ async function requireInstallRoom(db: PoolClient) {
   if (count >= 32) throw conflict('EXTENSION_INSTALL_LIMIT')
 }
 
-/** Ties an extension known only from test builds to the GitHub repository it is now installed from. */
+/** Ties an extension known from before, or only from test builds, to where it is installed from now. */
 async function claimExtension(db: PoolClient, id: string, source: Pick<Source, 'repository' | 'githubId'>, origin: V1ExtensionOrigin) {
   return (await db.query<Installed>(`
     UPDATE haku_v1.extensions SET repository = $2, github_id = $3, origin = $4 WHERE id = $1 RETURNING ${extensionFields}
@@ -460,7 +460,7 @@ export async function installExtension(db: PoolClient, staged: StagedExtension, 
     throw conflict('EXTENSION_SOURCE_CONFLICT')
   }
   await requireInstallRoom(db)
-  const extension = (unclaimed ? await claimExtension(db, existing.id, staged.source, origin) : existing) ?? (await db.query<Installed>(`
+  const extension = (existing && await claimExtension(db, existing.id, staged.source, origin)) ?? (await db.query<Installed>(`
     INSERT INTO haku_v1.extensions (package_key, repository, github_id, origin) VALUES ($1, $2, $3, $4) RETURNING ${extensionFields}
   `, [key, staged.source.repository, staged.source.githubId, origin])).rows[0]
   await lockExtensionWidgets(db, extension.id)

@@ -26,6 +26,8 @@ export const v1HttpProblemSchema = z.object({
   githubConnected: z.boolean().optional(),
   /** With INCOMPATIBLE_EXTENSION: the oldest Haku the release works on, when it says (HAK-604). */
   needsHaku: z.string().max(32).optional(),
+  /** With EXTENSION_BLOCKED: why the community catalog blocked the release (HAK-764). */
+  reason: z.string().max(200).optional(),
   /** With EXTENSION_ARTIFACT_MISMATCH: the release file that failed and its digests (K10). Older servers omit it. */
   artifact: z.object({
     path: z.string().min(1).max(256),

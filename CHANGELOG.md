@@ -22,7 +22,7 @@
 - **Screen size changed:** tap this notice on a display to calibrate it, after the settings PIN if you have one.
 - **Work board:** widgets without a place on a page no longer block publishing. They stay beside the pages in the editor, and the display doesn’t show them. A second layout now starts from the first one instead of empty.
 - **New screen size:** calibrating a display refits its pages and shows them at once, without publishing. Pages rearrange to keep as many widgets as they can, and the Overview says when some need a place.
-- **Community extensions:** turn them on in **Discover** to browse extensions other people make and support. They are off until you do.
+- **Community extensions:** turn them on in **Discover** to browse extensions other people make and support. They are off until you do. If one turns out to be harmful, Haku stops it and tells you why.
 - **Discover as a table:** a third view beside rows and grid, with one line for each extension.
 - **Discover:** Install now opens right there, so you can keep browsing. Clicking anywhere beside an extension’s widgets opens its page.
 - **Test an address:** Test now checks that the service itself answers, such as Home Assistant or Immich, and says what is wrong when it doesn’t. Other extensions do this once they are updated.

@@ -13,6 +13,7 @@ import type { AuditActor } from '../operations/audit.ts'
 import { connectionCapabilities } from '../extensions/capabilities.ts'
 import { getExtension, getExtensionRelease, lockExtensions } from '../extensions/store.ts'
 import { readGrant, recordGrant } from '../extensions/grants.ts'
+import { readBlock } from '../extensions/blocked.ts'
 import { addressSettings, connectionContext, readActiveManifest, readConnectionDeclaration, readHouseholdLocation, readHouseholdTimeZone, readRuntimeModule, readSettingsDeclaration, resolveConnectionSettings } from './connection-context.ts'
 import type { ConnectionContext } from './connection-context.ts'
 import { ProviderProtocolError } from './provider-ingress.ts'
@@ -294,8 +295,14 @@ export function createIntegrationLifecycle(
     if (!stored || signal.aborted) return null
     const { generation, providerInstanceId } = stored
     changed(id)
-    if (!providerInstanceId || (stored.kind === hakuProvider && !socketOptions?.hakuStatus)) {
+    const blocked = stored.extensionId ? await readBlock(pool, stored.extensionId) : undefined
+    if (blocked || !providerInstanceId || (stored.kind === hakuProvider && !socketOptions?.hakuStatus)) {
       await recordIntegrationStatus(pool, id, generation, 'incompatible')
+      if (blocked) {
+        problems.delete(id)
+        logState(id, undefined, 'incompatible', `Blocked: ${blocked}`)
+        changed(id)
+      }
       return { status: 'incompatible', reachedBaseline: false } as const
     }
     const provider = providerOf(stored.kind)
@@ -537,6 +544,8 @@ export function createIntegrationLifecycle(
   async function probeCandidate(input: ExternalEnrollment, stored?: Record<string, string>, signIn?: OAuthState) {
     if (closing.signal.aborted) throw new V1Problem(503, 'UNAVAILABLE', 'Service Unavailable')
     if (probes.size >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
+    const reason = input.extensionId ? await readBlock(pool, input.extensionId) : undefined
+    if (reason) throw new V1Problem(409, 'EXTENSION_BLOCKED', 'Conflict', undefined, { reason })
     const capabilities = await enrollmentCapabilities(input)
     const { declaration, settings } = await enrollmentSettings(input, stored)
     const context = await connectionContext(pool, declaration, settings)

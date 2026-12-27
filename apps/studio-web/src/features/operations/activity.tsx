@@ -96,6 +96,8 @@ export const actionLabels: Record<string, string> = {
   "extension.remove": "Extension removed",
   "extension.update-policy": "Extension update rule changed",
   "extension.skip": "Extension update skipped or allowed again",
+  "extension.block": "Extension blocked",
+  "extension.unblock": "Extension no longer blocked",
   "extension.community": "Community catalog turned on or off",
   "extension.developer-mode": "Developer mode turned on or off",
   "extension.test-build": "Extension test build installed",

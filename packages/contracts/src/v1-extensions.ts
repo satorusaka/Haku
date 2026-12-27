@@ -12,7 +12,7 @@ export const extensionDigestSchema = z.string().regex(/^[a-f0-9]{64}$/)
 export const extensionIdSchema = z.string().max(80).regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/)
 const line = (max: number) => z.string().min(1).max(max).refine(text => !/[\p{Cc}\p{Cs}]/u.test(text))
 export const extensionLabelSchema = line(120)
-/** What an extension does, in a line of the community catalog. */
+/** What an extension does, in a line of the community catalog, or why it was blocked. */
 export const extensionSummarySchema = line(160)
 /** What a setting holds, and so how Studio asks for it and the server checks it (HAK-233). */
 export const v1ExtensionConnectionSettingTypes = ['text', 'choice', 'number', 'toggle', 'address', 'choices', 'location', 'addresses'] as const
@@ -454,6 +454,12 @@ export const v1CommunityCatalogSchema = z.object({
     commit: z.string().regex(/^[a-f0-9]{40}$/),
     manifestDigest: extensionDigestSchema,
   })).max(500),
+  /** Releases found harmful (HAK-764): servers stop them where they are installed. Without `versions`, every one. */
+  blocked: z.array(z.object({
+    repository: extensionRepositorySchema,
+    versions: z.array(extensionVersionSchema).min(1).max(100).optional(),
+    reason: extensionSummarySchema,
+  })).max(500).default([]),
 })
 
 export type V1ExtensionManifest = z.infer<typeof v1ExtensionManifestSchema>

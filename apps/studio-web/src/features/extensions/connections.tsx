@@ -29,14 +29,14 @@ export function ExtensionConnections({ extensionId }: { extensionId: string }) {
       <Button variant="ghost" className="-me-2" render={<Link to={`/integrations/new?extension=${extensionId}`} />}><StudioIcon icon={Add01Icon} aria-hidden />Add</Button>
     </div>
     {connections.length ? <ul className="mt-1 divide-y divide-haku-divider-subtle">
-      {connections.map(({ id, name, status }, index) => {
+      {connections.map(({ id, name, status, blocked }, index) => {
         const runtime = statuses[index]
         const usage = runtime?.data?.running ? runtime.data.usage : null
         return <li key={id} className="flex min-h-13 flex-wrap items-center gap-x-4 gap-y-1 py-2">
           <Link className="min-w-0 flex-1 basis-40 truncate text-sm font-medium hover:underline" to={`/integrations/${id}`}>{name}</Link>
           <span className="text-xs text-haku-secondary tabular-nums">{usage ? summary(usage)
             : runtime?.isPending ? "Loading…" : runtime?.data && !runtime.data.running ? "Not running" : "Usage unavailable"}</span>
-          <ConnectionStatus status={status} />
+          <ConnectionStatus status={status} blocked={blocked} />
         </li>
       })}
       {running.length > 1 && <li className="flex min-h-11 items-center justify-between gap-4 text-xs text-haku-secondary tabular-nums">Total <span>

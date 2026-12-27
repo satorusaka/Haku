@@ -11,7 +11,7 @@ import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
  * A release may be re-tagged under another `version` to stage failures: `tamper` serves its first widget with bytes
  * that no longer match the manifest digest, and `haku` names the oldest Haku it works on.
  * `catalog` publishes a haku-catalog.json listing the given repositories, pinned to their fake releases, and
- * `community` publishes a haku-community.json the same way.
+ * `community` publishes a haku-community.json the same way, with what `state.blocked` holds.
  */
 export async function fakeGitHubExtensions(releases, { catalog, community } = {}) {
   const files = new Map()
@@ -48,12 +48,12 @@ export async function fakeGitHubExtensions(releases, { catalog, community } = {}
     if (isLatest) latest.set(manifest.repository, manifest.version)
   }
   // `state.catalogVersions` ({ repository: version }) moves an entry's pin, as a catalog maintainer would.
-  const state = { available: true, catalogVersions: {} }
+  const state = { available: true, catalogVersions: {}, blocked: undefined }
   const catalogFile = ({ entries }, list) => file(Buffer.from(JSON.stringify({ formatVersion: 1, [list]: entries.map(entry => {
     const version = state.catalogVersions[entry.repository] ?? entry.version
     // Entries are pinned to the fake releases' commits and manifest digests unless they give their own (HAK-401).
     return { ...pins.get(entry.repository + '@' + version), ...entry, version }
-  }) })))
+  }), ...list === 'extensions' && state.blocked && { blocked: state.blocked } })))
   if (catalog) register(catalog.repository)
   if (community) register(community.repository)
   return {

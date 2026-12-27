@@ -160,6 +160,8 @@ export const v1ExtensionUpdateStateSchema = z.object({
   override: v1ExtensionUpdatePolicySchema.nullable(),
   /** This Haku can't draw some of the installed release's widgets (HAK-713). */
   outdated: z.boolean(),
+  /** Why the community catalog blocked the installed release: its code doesn't run (HAK-764). */
+  blocked: extensionSummarySchema.nullable(),
   checkedAt: z.iso.datetime().nullable(),
   problem: z.string().max(64).nullable(),
   skipped: z.array(version).max(20),
