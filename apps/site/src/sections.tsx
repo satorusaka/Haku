@@ -3,10 +3,10 @@ import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import {
   ArrowLeft01Icon,
   ArrowRight01Icon,
+  ArrowRight02Icon,
   Copy01Icon,
   Github01Icon,
   Home03Icon,
-  ReplayIcon,
   KitchenUtensilsIcon,
   ServerStack01Icon,
   Tick02Icon,
@@ -114,18 +114,31 @@ const T = (w: string, col: number, row: number, cols: number, rows: number, rest
   at: [col, row, cols, rows],
   ...rest,
 })
-const uses: { id: string; icon: IconSvgElement; title: string; with: string[]; tiles: Tile[]; phone: Tile[]; key: string }[] = [
+type Service = string | [name: string, logo: string]
+const uses: {
+  id: string
+  icon: IconSvgElement
+  title: string
+  text: string
+  with: Service[]
+  href: string
+  tiles: Tile[]
+  phone: Tile[]
+  key: string
+}[] = [
   {
     id: 'control',
     icon: Home03Icon,
     title: 'Control the house',
-    with: ['Home Assistant'],
-    key: '#4cd2ab',
+    text: 'Lights, climate, blinds and the garage door.',
+    with: [['Home Assistant', 'home-assistant']],
+    href: '/widgets#controls',
+    key: '#2fc79c',
     tiles: [
-      T('climate', 0, 0, 4, 4),
+      T('climate', 0, 0, 4, 2),
       T('lamp', 4, 0, 2, 4, { id: 'l' }),
-      T('blind', 6, 0, 2, 2, { id: 'b' }),
-      T('garage', 6, 2, 2, 2, { id: 'g' }),
+      T('blind', 0, 2, 2, 2, { id: 'b' }),
+      T('garage', 2, 2, 2, 2, { id: 'g' }),
     ],
     phone: [T('climate', 0, 0, 4, 2), T('lamp', 0, 2, 2, 2, { id: 'l' }), T('blind', 2, 2, 2, 2, { id: 'b' })],
   },
@@ -133,13 +146,21 @@ const uses: { id: string; icon: IconSvgElement; title: string; with: string[]; t
     id: 'watch',
     icon: ServerStack01Icon,
     title: 'Watch the home lab',
-    with: ['Beszel', 'Uptime Kuma', 'Arcane', 'Synology', 'AdGuard Home'],
-    key: '#54d8f4',
+    text: 'Servers, uptime, storage and blocked ads.',
+    with: [
+      ['Beszel', 'beszel'],
+      ['Uptime Kuma', 'uptime-kuma'],
+      ['Arcane', 'arcane'],
+      ['Synology', 'synology'],
+      ['AdGuard Home', 'adguard-home'],
+    ],
+    href: '/extensions#servers-and-network',
+    key: '#4d82ff',
     tiles: [
-      T('~kuma.heartbeats', 0, 0, 4, 4),
-      T('~synology.nas', 4, 0, 4, 2),
-      T('~kuma.service', 4, 2, 2, 2),
-      T('~adguard-home.protection', 6, 2, 2, 2),
+      T('~kuma.heartbeats', 0, 0, 4, 2),
+      T('~adguard-home.protection', 4, 0, 2, 2),
+      T('~kuma.service', 0, 2, 2, 2),
+      T('~synology.nas', 2, 2, 4, 2),
     ],
     phone: [T('~synology.nas', 0, 0, 4, 2), T('~kuma.service', 0, 2, 2, 2), T('~adguard-home.protection', 2, 2, 2, 2)],
   },
@@ -147,40 +168,56 @@ const uses: { id: string; icon: IconSvgElement; title: string; with: string[]; t
     id: 'cook',
     icon: KitchenUtensilsIcon,
     title: 'Run the kitchen',
-    with: ['iCloud', 'Nextcloud', 'Weather'],
-    key: '#ffb330',
-    tiles: [T('three-days', 0, 0, 5, 4, { days: true }), T('shopping', 5, 0, 3, 2, { id: 's' }), T('daily', 5, 2, 3, 2)],
+    text: 'The family calendar, the shopping list and the weather.',
+    with: ['iCloud', 'Nextcloud', ['Todoist', 'todoist'], 'Open-Meteo'],
+    href: '/widgets#calendar',
+    key: '#f0912d',
+    tiles: [T('up-next', 0, 0, 3, 4, { days: true }), T('shopping', 3, 0, 3, 2, { id: 's' }), T('daily', 3, 2, 3, 2)],
     phone: [T('shopping', 0, 0, 4, 2, { id: 's' }), T('daily', 0, 2, 4, 2)],
   },
   {
     id: 'film',
     icon: Tv01Icon,
     title: 'Pick a film',
-    with: ['Plex', 'Jellyfin', 'Emby', 'Seerr'],
-    key: '#ffb330',
-    tiles: [T('~plex.recent', 0, 0, 4, 4), T('~plex.continue', 4, 0, 4, 2), T('~seerr.pending', 4, 2, 4, 2)],
+    text: 'What’s new, how much there is, and requests to approve.',
+    with: [
+      ['Plex', 'plex'],
+      ['Jellyfin', 'jellyfin'],
+      ['Emby', 'emby'],
+      ['Seerr', 'seerr'],
+    ],
+    href: '/extensions#media-and-photos',
+    key: '#a45cf5',
+    tiles: [
+      T('~plex.recent', 0, 0, 4, 2),
+      T('~seerr.stats', 4, 0, 2, 2),
+      T('~jellyfin.library', 0, 2, 2, 2),
+      T('~seerr.pending', 2, 2, 4, 2),
+    ],
     phone: [T('~plex.recent', 0, 0, 4, 2), T('~seerr.pending', 0, 2, 4, 2)],
   },
 ]
-function Use({ use, current, shown, onSelect }: { use: (typeof uses)[number]; current: boolean; shown: boolean; onSelect: () => void }) {
+function Use({ use, live, shown }: { use: (typeof uses)[number]; live: boolean; shown: boolean }) {
   const [ref, width] = useBox<HTMLDivElement>()
-  const phone = width > 0 && width < 520,
-    cols = phone ? 4 : 8,
+  const phone = width > 0 && width < 400,
+    cols = phone ? 4 : 6,
     tiles = phone ? use.phone : use.tiles,
     rows = Math.max(...tiles.map(({ at }) => at[1] + at[3]))
   return (
-    <article
-      className="use"
-      aria-label={use.title}
-      data-current={current || undefined}
-      style={{ '--key': use.key } as never}
-      onClick={current ? undefined : onSelect}
-    >
-      <h2>{use.title}</h2>
-      <p>{use.with.join(', ')}</p>
-      <div className="grid" ref={ref} inert={!current} style={{ minHeight: width ? heightFor(cols, rows, width, 0) : 260 }}>
+    <article className="use" style={{ '--key': use.key } as never}>
+      <header>
+        <span className="use-icon">
+          <Icon icon={use.icon} size={24} />
+        </span>
+        <h2>{use.title}</h2>
+        <a className="use-go" href={use.href} aria-label={use.title + ': see the ' + (use.href.startsWith('/widgets') ? 'widgets' : 'extensions')}>
+          <Icon icon={ArrowRight01Icon} size={18} />
+        </a>
+      </header>
+      <p>{use.text}</p>
+      <div className="grid" ref={ref} style={{ minHeight: width ? heightFor(cols, rows, width, 0) : 260 }}>
         {shown && width > 0 && (
-          <Active.Provider value={current}>
+          <Active.Provider value={live}>
             <Tiles
               page={{ id: use.id, name: use.title, background: null }}
               tiles={tiles}
@@ -192,101 +229,65 @@ function Use({ use, current, shown, onSelect }: { use: (typeof uses)[number]; cu
           </Active.Provider>
         )}
       </div>
+      <ul aria-label="Works with">
+        {use.with.map(service => {
+          const [name, logo] = typeof service === 'string' ? [service] : service
+          return (
+            <li key={name}>
+              {logo && <img src={`/logos/${logo}.png`} width={18} height={18} alt="" />}
+              {name}
+            </li>
+          )
+        })}
+      </ul>
     </article>
   )
 }
-/** The uses as a row of cards. It plays through once while it is in view, and stops as soon as someone takes over. */
+/** The uses as a row of cards, as wide as the page: two side by side, or one and the edge of the next on a phone. */
 function Uses() {
   const [ref, width, near] = useBox<HTMLDivElement>('300px'),
-    [bar, , seen] = useBox<HTMLDivElement>('0px')
-  const [at, setAt] = useState(0),
-    [playing, setPlaying] = useState(!reducedMotion),
-    [ended, setEnded] = useState(false),
+    [[first, last], setSeen] = useState([0, 1]),
+    [ends, setEnds] = useState([true, false]),
     [drawn, setDrawn] = useState(false)
   // All four from the start, so a card that comes in from the side already has its widgets.
   if (near && !drawn) setDrawn(true)
-  const last = uses.length - 1,
-    card = width < 720 ? Math.min(320, width * 0.78) : Math.min(1080, width * 0.8)
-  const go = (i: number) => {
-    const track = ref.current!,
-      to = track.children[i] as HTMLElement
-    setAt(i)
-    track.scrollTo({ left: to.offsetLeft - (width - to.offsetWidth) / 2, behavior: reducedMotion ? 'instant' : 'smooth' })
-  }
-  const settle = useRef(0)
+  const page = Math.min(1160, width - (width > 720 ? 48 : 32)),
+    card = width < 720 ? Math.min(340, page * 0.92) : width < 1000 ? page * 0.72 : (page - 24) / 2
   const scrolled = () => {
-    clearTimeout(settle.current)
-    settle.current = window.setTimeout(() => {
-      const track = ref.current
-      if (!track) return
-      const mid = track.scrollLeft + track.clientWidth / 2,
-        gaps = [...track.children].map(c => Math.abs((c as HTMLElement).offsetLeft + (c as HTMLElement).offsetWidth / 2 - mid))
-      setAt(gaps.indexOf(Math.min(...gaps)))
-    }, 90)
+    const track = ref.current!,
+      left = track.scrollLeft,
+      seen = [...track.children].flatMap((c, i) => {
+        const { offsetLeft, offsetWidth } = c as HTMLElement
+        return offsetLeft + offsetWidth > left + 40 && offsetLeft < left + track.clientWidth - 40 ? [i] : []
+      })
+    setSeen(old => (old[0] === seen[0] && old[1] === seen.at(-1) ? old : [seen[0]!, seen.at(-1)!]))
+    const next = [left < 2, left > track.scrollWidth - track.clientWidth - 2]
+    setEnds(old => (old[0] === next[0] && old[1] === next[1] ? old : next))
   }
-  const stop = () => setPlaying(false),
-    pick = (i: number) => {
-      stop()
-      setEnded(false)
-      go(i)
-    }
-  const filled = () => {
-    if (at < last) go(at + 1)
-    else {
-      stop()
-      setEnded(true)
-    }
-  }
-  const toggle = () => {
-    if (playing) return stop()
-    if (at === last) go(0)
-    setEnded(false)
-    setPlaying(true)
+  useEffect(() => {
+    if (width) scrolled()
+  }, [width])
+  const move = (by: number) => {
+    const [one, two] = ref.current!.children as unknown as HTMLElement[]
+    ref.current!.scrollBy({ left: by * (two!.offsetLeft - one!.offsetLeft), behavior: reducedMotion ? 'instant' : 'smooth' })
   }
   return (
-    <section className="uses" aria-label="What Haku can show" aria-roledescription="carousel">
-      <div
-        className="track"
-        ref={ref}
-        onScroll={scrolled}
-        onPointerDown={stop}
-        onWheel={event => {
-          if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) stop()
-        }}
-        onFocus={stop}
-        style={{ '--slide': card + 'px' } as never}
-      >
+    <section className="uses" aria-label="What Haku can show">
+      <div className="track" ref={ref} onScroll={scrolled} style={{ '--slide': card + 'px' } as never}>
         {uses.map((use, i) => (
-          <Use key={use.id} use={use} current={i === at} shown={drawn} onSelect={() => pick(i)} />
+          <Use key={use.id} use={use} live={near && i >= first! && i <= last!} shown={drawn} />
         ))}
       </div>
-      <div className="player" ref={bar}>
-        <div className="dots" role="group" aria-label="Choose a card">
-          {uses.map((use, i) => (
-            <button key={use.id} type="button" aria-label={use.title} aria-current={i === at || undefined} onClick={() => pick(i)}>
-              <span>
-                {i === at &&
-                  (playing ? (
-                    <i key={at} className="fill" style={{ animationPlayState: seen ? 'running' : 'paused' }} onAnimationEnd={filled} />
-                  ) : (
-                    <i />
-                  ))}
-              </span>
-            </button>
-          ))}
-        </div>
-        <button type="button" className="play" aria-label={playing ? 'Pause' : ended ? 'Play again' : 'Play'} onClick={toggle}>
-          {ended && !playing ? (
-            <Icon icon={ReplayIcon} size={20} />
-          ) : (
-            <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
-              {playing ? (
-                <path d="M4 3h3.4v12H4zM10.6 3H14v12h-3.4z" />
-              ) : (
-                <path d="M5 3.2v11.6a.8.8 0 0 0 1.2.7l9.3-5.8a.8.8 0 0 0 0-1.4L6.2 2.5a.8.8 0 0 0-1.2.7z" />
-              )}
-            </svg>
-          )}
+      <div className="w uses-foot">
+        <a href="/widgets">
+          Browse all widgets
+          <Icon icon={ArrowRight02Icon} size={18} />
+        </a>
+        <button type="button" aria-label="Previous" disabled={ends[0]} onClick={() => move(-1)}>
+          <Icon icon={ArrowLeft01Icon} size={20} />
+        </button>
+        <button type="button" aria-label="Next" disabled={ends[1]} onClick={() => move(1)}>
+          <Icon icon={ArrowRight01Icon} size={20} />
         </button>
       </div>
     </section>
@@ -314,6 +315,7 @@ function Slide({
   shown,
   scale,
   current,
+  onSelect,
   size: [FW, FH, zoom],
 }: {
   size: readonly [number, number, number]
@@ -321,6 +323,7 @@ function Slide({
   shown: boolean
   scale: number
   current: boolean
+  onSelect: () => void
 }) {
   const [step, setStep] = useState(0),
     photo = step ? album[(step + 1) % album.length] : item.photo
@@ -328,7 +331,7 @@ function Slide({
     look: Look = { ...defaultLook, keyColor: item.key ?? '#4cd2ab' },
     id = 'full.' + item.w
   return (
-    <figure className="slide" aria-label={item.name}>
+    <figure className="slide" aria-label={item.name} data-current={current || undefined} onClick={current ? undefined : onSelect}>
       <Bezel>
         <div style={{ height: FH * scale }}>
           {shown && (
@@ -426,7 +429,15 @@ function FullPages() {
         style={{ '--slide': slide + 'px' } as never}
       >
         {fulls.map((f, i) => (
-          <Slide key={f.name} item={f} current={near && i === at} shown={near && Math.abs(i - at) < 3} scale={scale} size={size} />
+          <Slide
+            key={f.name}
+            item={f}
+            current={near && i === at}
+            onSelect={() => go(i)}
+            shown={near && Math.abs(i - at) < 3}
+            scale={scale}
+            size={size}
+          />
         ))}
       </div>
     </section>

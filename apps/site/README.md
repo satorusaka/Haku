@@ -60,7 +60,7 @@ Add the version and its day to [releases.json](src/releases.json). Until then, t
 
 ## Host it
 
-[wrangler.jsonc](wrangler.jsonc) sets the site up on Cloudflare Workers, like the [documentation site](../docs/README.md#host-it): static files, and the Worker for the addresses of extensions. In Cloudflare, import this repository as a Worker named `haku`, with these build settings:
+[wrangler.jsonc](wrangler.jsonc) sets the site up on Cloudflare Workers, like the [documentation site](../docs/README.md#host-it): static files, and the Worker for the addresses of extensions. In Cloudflare, import this repository as a Worker named `haku-site`, with these build settings:
 
 | Setting | Value |
 | --- | --- |

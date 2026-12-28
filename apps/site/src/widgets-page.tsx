@@ -64,7 +64,7 @@ export function WidgetsPage() {
         <div className="kinds">
           <Choices label="Kind" value={kind} options={[['all', 'All'], ...kinds.map(([id, name]): [string, string] => [id, name]), ['full', 'Full Pages']]} onChange={id => { setKind(id); toFirst(finder.current) }} />
         </div>
-        {groups.map(g => <section className="group" key={g.id}><h2>{g.name} <span>{g.items.length}</span></h2><Wall items={g.items} look={look} id="g" /></section>)}
+        {groups.map(g => <section className="group" key={g.id} id={g.id}><h2>{g.name} <span>{g.items.length}</span></h2><Wall items={g.items} look={look} id="g" /></section>)}
         {pages.length > 0 && <section className="group"><h2>Full Pages <span>{pages.length}</span></h2><div className="screens">{pages.map(w => <PageCard key={w} w={w} look={look} />)}</div></section>}
         {!groups.length && !pages.length && <p className="nothing">No widgets match “{find}”.</p>}
       </main>

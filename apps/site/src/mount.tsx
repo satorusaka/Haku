@@ -10,7 +10,7 @@ export function mount(page: ReactNode) {
   if (app.firstElementChild) hydrateRoot(app, page)
   else createRoot(app).render(page)
 }
-/** A browser puts a page back where it was before its widgets give it its length, so the page does it once they have. */
+/** A browser puts a page back where it was before its widgets give it its length, so the page does it once they have. The same goes for a link to a part of it. */
 function Placed({ children }: { children: ReactNode }) {
   useEffect(() => {
     history.scrollRestoration = 'manual'
@@ -18,6 +18,9 @@ function Placed({ children }: { children: ReactNode }) {
       [visit] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
     if (visit && visit.type !== 'navigate')
       requestAnimationFrame(() => scrollTo({ top: Number(sessionStorage.getItem(key)), behavior: 'instant' }))
+    // The widgets take their sizes in the first frame.
+    else if (location.hash)
+      requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' })))
     const keep = () => sessionStorage.setItem(key, String(scrollY))
     addEventListener('pagehide', keep)
     return () => removeEventListener('pagehide', keep)

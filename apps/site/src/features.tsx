@@ -170,6 +170,7 @@ function StudioDemo({ width }: { width: number }) {
           {next && (
             <span
               className="drop"
+              data-under={drag!.kind === 'move' || undefined}
               data-invalid={!free(drag!.key, next) || undefined}
               style={{ left: GAP + next[0] * P, top: GAP + next[1] * P, width: next[2] * P - GAP, height: next[3] * P - GAP }}
             />
@@ -218,7 +219,8 @@ function Piece({
       tabIndex={0}
       data-held={held || undefined ? true : undefined}
       aria-label={`${name}, ${w} by ${h}. Arrow keys move it.`}
-      style={{ left: GAP + c * P, top: GAP + r * P, width, height, transform: held ? `translate(${held.x}px, ${held.y}px)` : undefined }}
+      // The offset is part of the place, not a transform, so a widget that is let go glides from where it was dropped.
+      style={{ left: GAP + c * P + (held?.x ?? 0), top: GAP + r * P + (held?.y ?? 0), width, height }}
       {...move}
     >
       <WidgetResize footprint={w + 'x' + h} follow={frame}>

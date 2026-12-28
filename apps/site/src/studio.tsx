@@ -248,6 +248,7 @@ export function Studio() {
       <div className="w head">
         <div>
           <h2>Arrange it in Studio</h2>
+          <p>Add, move and resize widgets in your browser, then publish.</p>
         </div>
         <Button variant="outline" onClick={() => setPlaying(p => !p)}>
           <I icon={playing ? PauseIcon : PlayIcon} />
