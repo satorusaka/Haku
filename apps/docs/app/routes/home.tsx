@@ -75,7 +75,7 @@ function SearchField() {
   const { setOpenSearch, hotKey } = useSearchContext()
   return (
     <button type="button" onClick={() => setOpenSearch(true)}
-      className="mt-8 flex h-13 w-full max-w-xl cursor-pointer items-center gap-3 rounded-2xl border border-fd-foreground/15 bg-fd-background/75 px-4 text-start text-base text-fd-muted-foreground backdrop-blur-xl transition-colors hover:border-fd-foreground/30">
+      className="mt-8 flex h-13 w-full max-w-xl cursor-pointer items-center gap-3 squircle-[1rem] border border-fd-foreground/15 bg-fd-background/75 px-4 text-start text-base text-fd-muted-foreground transition-colors hover:border-fd-foreground/30">
       <Search className="size-5" />
       <span className="flex-1">Search the docs</span>
       <span className="flex gap-1 max-sm:hidden">
@@ -109,7 +109,7 @@ function Install() {
 
 function Guide({ name, text, href, links, children }: { name: string; text: string; href: string; links: [string, string][]; children: ReactNode }) {
   return (
-    <article className="flex min-w-0 flex-col overflow-hidden rounded-[1.75rem] border bg-fd-muted/60 dark:bg-[#101114]">
+    <article className="flex min-w-0 flex-col overflow-hidden squircle-[1.75rem] border bg-fd-muted/60 dark:bg-[#101114]">
       <div className="h-80 overflow-hidden border-b sm:h-88">{children}</div>
       <div className="flex flex-1 flex-col p-6 md:p-7">
         <h2 className="text-xl font-medium tracking-[-0.02em]"><Link href={href} className="hover:underline hover:underline-offset-4">{name}</Link></h2>
@@ -169,7 +169,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
           <ul className="mt-7 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
             {integrations.map(([name, page, Picture]) => (
               <li key={page}>
-                <Link href={`/docs/use/integrations/${page}`} className="flex h-14 items-center gap-2.5 rounded-2xl border px-3 sm:gap-3 sm:px-3.5 text-sm font-medium transition-colors hover:bg-fd-accent">
+                <Link href={`/docs/use/integrations/${page}`} className="flex h-14 items-center gap-2.5 squircle-[1rem] border px-3 sm:gap-3 sm:px-3.5 text-sm font-medium transition-colors hover:bg-fd-accent">
                   {Picture ? <Picture className="size-6 shrink-0" /> : <img src={`/home/logos/${page}.webp`} alt="" width={24} height={24} loading="lazy" className={`shrink-0 ${page === 'qui' ? 'rounded-md bg-[#18191c] p-0.5' : ''}`} />}
                   <span className="truncate">{name}</span>
                 </Link>

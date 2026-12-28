@@ -69,6 +69,18 @@
   @apply font-mono text-xs font-normal tracking-[0.08em] uppercase text-tertiary;
 }
 
+/* The smooth corners of Haku's widgets and the website's cards, such as squircle-[1rem]. Where the browser draws them, the
+   radius grows as in the renderer (squircleCornerBoost), so corners look as soft as round ones. */
+@utility squircle-* {
+  --corner: --value([length]);
+  border-radius: var(--corner);
+
+  @supports (corner-shape: squircle) {
+    border-radius: calc(var(--corner) * 1.75);
+    corner-shape: squircle;
+  }
+}
+
 html {
   scrollbar-gutter: stable;
   background: var(--color-fd-background);
