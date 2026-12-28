@@ -269,6 +269,8 @@ type WidgetNode = Node<{
   parked?: boolean; ghost?: boolean; dragging?: boolean
   /** Fills its page: clipped to the screen's rounded corners, not a tile's. */
   fullPage?: boolean
+  /** Its empty places show Add, on the page being worked on. */
+  places?: boolean
   /** Not ready to publish: an input still needs a resource. */
   attention?: boolean
   resize?: { size: Footprint; options: Footprint[]; stepX: number; stepY: number; preview: (size?: Footprint, commit?: boolean) => void
@@ -394,7 +396,7 @@ function ResizeHandle({ resize, offset, corner, width, height }: { resize: Resiz
     }}><ResizeArc zoom={zoom} offset={offset} corner={at.corner} /></button>
 }
 
-type TileProps = { style?: DisplayStyle; widget: DraftWidget; entry?: CatalogEntry; rows: number; cols: number; resources: readonly BindableLight[]; profile: GridProfile }
+type TileProps = { style?: DisplayStyle; widget: DraftWidget; entry?: CatalogEntry; rows: number; cols: number; resources: readonly BindableLight[]; profile: GridProfile; places?: boolean }
 
 function sameFields<T extends object>(a: T | undefined, b: T | undefined) {
   if (a === b) return true
@@ -405,7 +407,7 @@ function sameFields<T extends object>(a: T | undefined, b: T | undefined) {
 
 /** Whether a tile would draw the same: edits that copy the whole draft leave an unchanged widget equal, if not the same object. */
 function sameTile(a: TileProps, b: TileProps) {
-  return a.entry === b.entry && a.rows === b.rows && a.cols === b.cols && a.resources === b.resources
+  return a.entry === b.entry && a.places === b.places && a.rows === b.rows && a.cols === b.cols && a.resources === b.resources
     && sameFields(a.style, b.style) && sameFields(a.profile, b.profile)
     && (a.widget === b.widget || JSON.stringify(a.widget) === JSON.stringify(b.widget))
 }
@@ -432,7 +434,7 @@ function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<Widget
   return <NodeMenu label={`Actions for ${widgetName(data.widget, data.entry)}`} entries={data.ghost ? undefined : data.menu} onOpen={data.openMenu}
     trigger={<div className="editor-widget" data-full-page={data.fullPage || undefined} data-selected={showSelection} data-ghost={data.ghost} data-bare={bare || undefined} data-attention={data.attention && !data.ghost || undefined}
       style={{ "--editor-ring-offset": `${data.ringOffset ?? 4}px`, "--editor-widget-radius": `${corner.radius}px`, "--editor-corner-shape": corner.shape, "--editor-glide": glide } as CSSProperties} />}>
-    <PagePhotoContext.Provider value={photo}><StillWidgets still={data.still}><WidgetResize footprint={`${data.cols}x${data.rows}`} follow={frame}><WidgetTile style={style} widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols} resources={own} profile={data.profile} /></WidgetResize></StillWidgets></PagePhotoContext.Provider>
+    <PagePhotoContext.Provider value={photo}><StillWidgets still={data.still}><WidgetResize footprint={`${data.cols}x${data.rows}`} follow={frame}><WidgetTile style={style} widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols} resources={own} profile={data.profile} places={data.places} /></WidgetResize></StillWidgets></PagePhotoContext.Provider>
     <div ref={frame} className="editor-frame">
       <WidgetRings />
       {data.parked && !data.ghost && <div aria-hidden className="editor-parked-outline" style={{ borderRadius: corner.radius + 13, cornerShape: corner.shape } as CSSProperties} />}
@@ -454,7 +456,7 @@ function DropFrame({ data }: NodeProps<DropNode>) {
 const nodeTypes = { page: PageFrame, widget: WidgetFrame, drop: DropFrame }
 
 export function EditorCanvas({ configuration, orientation, selected, focusPage, focusWidget, onSelect, onAddWidget, actions, pageMenu, widgetMenu, canvasMenu = [], toolbar,
-  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, catalog, readOnly = false, chrome = 0, displayStyle, displayBackground = null, gutter, onRenamePage, editName }: {
+  selectedWidgets, onSelectWidgets, onPickPlace, onMoveWidgets, parking, resources, catalog, readOnly = false, chrome = 0, displayStyle, displayBackground = null, gutter, onRenamePage, editName }: {
   /** Renames a page from the name field above it; absent when read-only. */
   onRenamePage?: (id: string, name: string) => void
   /** A page whose name field should take focus; `token` changes for each request. */
@@ -484,6 +486,8 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
   toolbar: ReactNode
   selectedWidgets: string[]
   onSelectWidgets: (ids: string[]) => void
+  /** Picks a complication for a place on a Full Page. */
+  onPickPlace?: (pageId: string, widgetId: string, slot: string) => void
   onMoveWidgets: (moves: WidgetMove[]) => void
   parking: ParkedPosition[]
   resources: readonly BindableLight[]
@@ -628,7 +632,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
           zIndex: 2, selected: !readOnly && selectedWidgets.includes(widget.id), draggable: !readOnly && !fullPage, selectable: !readOnly,
           data: { widget, rows: size.rows, cols: size.cols, profile: grid,
             entry, resources, parked: !placement, fullPage, dragging: Boolean(transient[widget.id]), attention: !readOnly && needsSetup(widget, entry, resources, presentedInput(page, widget, entry)),
-            menu: readOnly || !widgetMenu ? undefined : () => widgetMenu(widget.id), still: page.id !== selected, ringOffset: grid.gapCssPx / 2, style: styleFor(page),
+            menu: readOnly || !widgetMenu ? undefined : () => widgetMenu(widget.id), still: page.id !== selected, places: fullPage && !page.cover && !!onPickPlace && page.id === selected, ringOffset: grid.gapCssPx / 2, style: styleFor(page),
             backdrop: placement || fullPage ? page.background ?? displayBackground : null,
             openMenu: () => { if (!selectedWidgets.includes(widget.id)) onSelectWidgets([widget.id]) } },
         }
@@ -803,7 +807,12 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
         const surface = (event.currentTarget as HTMLElement).closest<HTMLElement>("[data-editor-canvas]")
         surface?.focus({ preventScroll: true })
         if (event.shiftKey) onSelectWidgets(selectedWidgets.includes(node.id) ? selectedWidgets.filter(id => id !== node.id) : [...selectedWidgets, node.id])
-        else onSelectWidgets([node.id])
+        else {
+          const slot = (event.target as Element).closest<HTMLElement>(".hw-slot")?.dataset.slot
+          const page = slot && pages.find(item => item.fullPage?.instanceId === node.id)
+          if (page && onPickPlace) onPickPlace(page.id, node.id, slot)
+          else onSelectWidgets([node.id])
+        }
       }}
       onSelectionEnd={() => {
         const ids = flow.getNodes().filter(node => node.type === "widget" && node.selected).map(node => node.id)

@@ -1,4 +1,3 @@
-import { newId } from "@haku/browser"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { RadioGroup, RadioPrimitive } from "@/components/ui/radio-group"
@@ -16,14 +15,11 @@ import { WidgetPhotos } from "@/features/backgrounds/photo-options"
 import { builtInIcons, fieldDeclaration, fieldValue, placedSettings, settingDefaults, settingInput, settingValue } from "./settings/widget-setting"
 import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
-import { ComplicationCatalogContext, controlInputs, defaultFootprint, footprintsFor, presentedInput, presetEntry, sizeChoicesFor, type CatalogEntry, type SizeChoice, type WidgetCatalog } from "./catalog"
-import { slotsOf } from "./full-page/slots"
+import { controlInputs, defaultFootprint, footprintsFor, presentedInput, presetEntry, sizeChoicesFor, type CatalogEntry, type SizeChoice, type WidgetCatalog } from "./catalog"
+import { ComplicationPlaces, type OpenPlace } from "./full-page/complication-places"
 import { NoResources } from "./no-resources"
 import { presetSuggests } from "./preset-suggestion"
-import { startingResource } from "./starting-resources"
 import { NumberField, NumberFieldDecrement, NumberFieldGroup, NumberFieldIncrement, NumberFieldInput } from "@/components/ui/number-field"
-import { useContext } from "react"
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { CalendarColor } from "@haku/contracts/widgets"
 import { choiceSizeNote } from "./choice-size-note"
 import { coverSuggestion } from "./cover-suggestion"
@@ -74,7 +70,9 @@ export function fullPageWidgetHasFields(entry?: CatalogEntry) {
     || Object.entries(settings ?? {}).some(([key, declaration]) => key !== "label" && declaration.kind !== "background")
 }
 
-export function WidgetInspector({ widget, page, placement, parked, parkedAt, profile, resources, entry, selectedCount, onEdit, onMove, headless = false }: {
+export function WidgetInspector({ widget, page, placement, parked, parkedAt, profile, resources, entry, selectedCount, onEdit, onMove, headless = false, place, onPlace }: {
+  /** The place on a Full Page whose complication is being picked, and how to pick for another. */
+  place?: OpenPlace; onPlace?: (place?: OpenPlace) => void
   /** Leaves out the heading, for the Full Page inspector that heads the page and widget together. */
   headless?: boolean
   widget: DraftWidget
@@ -148,7 +146,7 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
       <p className="mt-1 wrap-anywhere font-mono text-xs text-haku-secondary">{page.name} · {fullPage ? `${kind} · ${page.cover ? "Cover" : "Full Page"}` : placement ? `${kind} ${width}×${height} · col ${placement.col + 1}, row ${placement.row + 1}` : "Unplaced"}</p>
       {selectedCount > 1 && <p className="mt-1 text-xs text-haku-secondary">{selectedCount} widgets selected. Edits here apply to this one.</p>}
     </div>}
-    {fullPage && entry?.manifest.slots && <SlotsSection widget={widget} slots={slotsOf(entry.manifest)} resources={resources} onEdit={onEdit} />}
+    {fullPage && entry?.manifest.slots && <ComplicationPlaces widget={widget} manifest={entry.manifest} resources={resources} onEdit={onEdit} open={place} onOpen={onPlace} />}
     {!fullPage && (placement || parkedAt) && <div className="grid gap-1.5">
       <div className="flex items-baseline justify-between">
         <span id="editor-footprint-label" className={fieldLabel}>Size</span>
@@ -290,67 +288,6 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
   </InspectorSections>
 }
 
-/** A slot's label: its key in words, such as "Top" or "Bottom left". */
-const slotLabel = (key: string) => key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[-_]/g, " ").replace(/^./, first => first.toUpperCase())
-
-/**
- * The complication in each of a Full Page widget's slots (doc 29): any installed complication whose shape the slot
- * accepts, or none, and a resource for each input the chosen one has. A required slot has no None.
- */
-function SlotsSection({ widget, slots, resources, onEdit }: {
-  widget: DraftWidget; slots: ReturnType<typeof slotsOf>; resources: readonly BindableLight[]; onEdit: (widget: DraftWidget) => void
-}) {
-  const complications = useContext(ComplicationCatalogContext)
-  const chosen = widget.complications ?? {}
-  const choose = (slot: string, definitionId: string) => {
-    const { [slot]: _previous, ...rest } = chosen
-    // Its inputs start as a new widget's do (HAK-665).
-    const bindings = Object.fromEntries(Object.entries(complications.get(definitionId)?.manifest.inputs ?? {}).flatMap(([key, input]) => {
-      const found = startingResource(input, resources)
-      return found ? [[key, found.id]] : []
-    }))
-    const next = definitionId === "none" ? rest : { ...rest, [slot]: { id: newId(), definitionId, settings: {}, bindings } }
-    const { complications: _all, ...base } = widget
-    onEdit(Object.keys(next).length ? { ...base, complications: next } : base)
-  }
-  const bind = (slot: string, key: string, id: string | null) => {
-    const item = chosen[slot]
-    if (item) onEdit({ ...widget, complications: { ...chosen, [slot]: { ...item, bindings: { ...item.bindings, [key]: id } } } })
-  }
-  return <section aria-labelledby="editor-slots-label" className="grid grid-cols-1 gap-3 wrap-anywhere">
-    <h3 id="editor-slots-label" className={fieldLabel}>Complications</h3>
-    {slots.map(([slot, declared]) => {
-      const fits = [...complications.values()].filter(item => (declared.accepts as readonly string[]).includes(item.manifest.shape))
-        .sort((a, b) => a.title.localeCompare(b.title))
-      const current = chosen[slot]
-      const entry = current && complications.get(current.definitionId)
-      const choices = [...(declared.required ? [] : [{ value: "none", label: "None" }]), ...fits.map(item => ({ value: item.id, label: item.title }))]
-      return <div key={slot} className="grid gap-2">
-        {/* A dropdown row like Background: the list grows with every installed complication that fits. */}
-        {choices.length ? <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-3">
-          <span id={`editor-slot-${slot}`} className="text-sm text-haku-secondary">{slotLabel(slot)}</span>
-          <Select items={choices} value={current?.definitionId ?? "none"} onValueChange={next => { if (next && next !== (current?.definitionId ?? "none")) choose(slot, next) }}>
-            <SelectTrigger aria-labelledby={`editor-slot-${slot}`} size="sm"><SelectValue /></SelectTrigger>
-            <SelectPopup alignItemWithTrigger={false}>{choices.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup>
-          </Select>
-        </div>
-          : <p className="text-xs text-haku-secondary" role="note">{slotLabel(slot)}: no installed complication fits this slot.</p>}
-        {entry && Object.entries(entry.manifest.inputs).map(([key, input]) => {
-          const labelId = `editor-slot-${slot}-${key}`
-          const items = resources.filter(item => item.capabilities.includes(input.capability) && item.availability !== "retired")
-          const bound = current.bindings[key]
-          return <Field key={key} className="items-stretch gap-1">
-            <FieldLabel id={labelId} className={fieldLabel}>{`${slotLabel(slot)} · ${key}`}</FieldLabel>
-            <ResourcePicker labelId={labelId} items={items} bound={typeof bound === "string" ? bound : null}
-              placeholder={input.optional ? "None" : `Choose a ${capabilityLabel(input.capability) ?? "resource"}`} onChange={id => bind(slot, key, id)} />
-            {!items.length && <NoResources capability={input.capability} />}
-          </Field>
-        })}
-      </div>
-    })}
-  </section>
-}
-
 /** How many of a choice's options this size shows, and whether its segments clear the touch target (HAK-366). */
 function ChoiceSizeNote({ note }: { note: ReturnType<typeof choiceSizeNote> }) {
   if (!note) return null
@@ -428,7 +365,7 @@ export function bindResource(widget: DraftWidget, entry: CatalogEntry | undefine
 }
 
 /** The label over an input that takes several resources: "Calendars" for calendars. */
-const resourcesLabel = (capability: string) => capability.startsWith("calendar.") ? "Calendars" : "Resources"
+export const resourcesLabel = (capability: string) => capability.startsWith("calendar.") ? "Calendars" : "Resources"
 
 /** The widget with `entries` as one input's names and colours, dropping empty records. */
 function withEntries(widget: DraftWidget, key: string, entries: EntryOverrides): DraftWidget {
@@ -449,7 +386,7 @@ function mixedUnitsOf(capability: string, ids: readonly string[], resources: rea
 }
 
 /** Every enabled resource with the input's capability, searchable and grouped by integration (ADR-025). */
-function ResourcePicker({ labelId, items, bound, placeholder, suggested, onChange }: {
+export function ResourcePicker({ labelId, items, bound, placeholder, suggested, onChange }: {
   labelId: string
   items: readonly BindableLight[]
   bound: string | null

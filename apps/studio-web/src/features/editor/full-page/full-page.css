@@ -3,3 +3,7 @@
 .studio-full-page .hw-slot { cursor: pointer; border-radius: .3em; }
 .studio-full-page .hw-slot:hover { outline: 2px solid #ffffff4d; outline-offset: 4px; }
 .studio-full-page .hw-slot[data-picking="true"] { outline: 2px solid var(--editor-placement-accent, var(--color-haku-accent, #2fd3b4)); outline-offset: 4px; }
+/* The editor's canvas: a widget takes no taps of its own there, but its places do. */
+.editor-widget[data-full-page] .hw-slot { pointer-events: auto; cursor: pointer; border-radius: .3em; }
+.editor-widget[data-full-page] .hw-slot:hover { outline: 2px solid color-mix(in srgb, currentColor 30%, transparent); outline-offset: 6px; }
+.editor-widget[data-full-page] .hw-slot[data-picking="true"] { outline: 3px solid var(--editor-placement-accent); outline-offset: 6px; opacity: 1; }

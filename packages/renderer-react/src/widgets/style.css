@@ -360,8 +360,8 @@
 .hw-slot { display: inline-flex; min-width: 0; }
 .hw-slot-content { display: inline-flex; align-items: center; gap: .35em; min-width: 0; white-space: nowrap; }
 .hw-slot[data-faded="true"] .hw-slot-content { opacity: 0.45; }
-/* An unfilled slot on Studio's editing canvas (HAK-261): a quiet target the size of one line. */
-.hw-slot[data-empty="true"] { min-width: 6em; min-height: 1.2em; border-radius: .3em; outline: 1px dashed color-mix(in srgb, currentColor 35%, transparent); outline-offset: 2px; }
+/* An empty place on Studio's editing canvas (HAK-794): a quiet Add, which the display never shows. */
+.hw-slot[data-empty="true"] { flex: none; align-items: center; gap: .3em; font-size: calc(15 * var(--hw-unit, 1px)); font-weight: 500; line-height: 1.3; white-space: nowrap; opacity: .6; }
 /* A page fills the display's safe area: no tile rim or rounding, the face owns the whole surface. */
 .hw[data-footprint="page"] { border-radius: 0; }
 /* Host-owned cover nodes (doc 29, HAK-263): a cover places and styles them; the host owns what they do. */

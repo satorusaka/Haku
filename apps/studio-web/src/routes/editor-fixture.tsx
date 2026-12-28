@@ -1,3 +1,6 @@
+import { readingsOf } from "@/features/editor/full-page/readings"
+import { slotsOf } from "@/features/editor/full-page/slots"
+import { builtinComplications, homeDefaults, homeResources } from "@/features/editor/sample-home"
 import type { ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useSearchParams } from "react-router"
@@ -30,6 +33,23 @@ function CachedResources({ initial, children }: { initial: BindableLight[]; chil
 export default function EditorFixture() {
   const [params] = useSearchParams()
   const initial = editorSample()
+  if (params.has("complications")) {
+    // HAK-794: a page of Haku's (`page`, else Stacked clock) with its places filled (`fill`, by reading name), over a home
+    // with devices from two integrations. `many`: 500 more sensors.
+    const face = [...sampleCatalog.values()].find(entry => entry.key === (params.get("page") ?? "haku.stacked"))!
+    const resources = homeResources(params.has("many") ? 500 : 0)
+    const readings = readingsOf(builtinComplications, ["inline", "text"], resources, homeDefaults)
+    const fill = (params.get("fill") ?? "Outside temperature,Next event,Living room").split(",")
+    const complications = Object.fromEntries(slotsOf(face.manifest).flatMap(([slot], index) => {
+      const found = readings.find(item => item.name === fill[index])
+      return found ? [[slot, { id: `00000000-0000-4000-8000-0000000007b${index}`, definitionId: found.definitionId, settings: found.settings, bindings: found.bindings }]] : []
+    }))
+    const configuration = addFullPage(initial.configuration, "clock", "Clock",
+      { id: "00000000-0000-4000-8000-0000000007a0", definitionId: face.id, bindings: {}, settings: {}, complications })
+    return <ComplicationCatalogContext.Provider value={builtinComplications}>
+      <EditorWorkspace name="Kitchen panel" initial={{ ...initial, configuration }} catalog={sampleCatalog} resources={resources} />
+    </ComplicationCatalogContext.Provider>
+  }
   if (params.has("fullpage")) {
     // A Full Page page: the fixture Weather station with Date in its top slot (doc 29).
     // `fullpage=date`: Date page instead, which also comes in tile sizes and has nothing of its own to set on a page.

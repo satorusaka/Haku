@@ -140,6 +140,10 @@ function ImageOrFallback({ src, alt, fallback }: { src: string | undefined; alt:
   </>
 }
 
+/** The mark beside "Add" in an empty place, drawn here because a display never needs it. */
+const AddMark = () => <svg aria-hidden="true" viewBox="0 0 24 24" width="1.2em" height="1.2em" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
+  <circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+
 /** Whether a node only holds places for complications, and rules between them, and none is filled (HAK-694). */
 function emptyPlaces(node: WidgetNode, context: Context): boolean {
   if (node.type === 'slot') return !!context.cover || !context.complications?.[node.slot]
@@ -215,7 +219,8 @@ function render(node: WidgetNode, scope: Scope, context: Context, key: number|st
       if (context.cover) return null
       const resolved = context.complications?.[node.slot]
       if (!resolved) return context.slotTargets
-        ? <span key={key} className="hw-slot" data-slot={node.slot} data-empty="true" role="button" aria-label={'Empty slot ' + node.slot} {...common}/>
+        ? <span key={key} className="hw-slot" data-slot={node.slot} data-empty="true" role="button" aria-label="Add a complication" {...common}>
+          <AddMark/><span aria-hidden="true">Add</span></span>
         : null
       const complication = { shape: resolved.shape, icon: resolved.icon, label: resolved.label,
         text: resolved.unavailable ? resolved.short : resolved.text, unavailable: resolved.unavailable }

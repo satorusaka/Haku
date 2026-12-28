@@ -104,7 +104,7 @@ The reference face that takes complications is the [watch face](../../../example
 
 A row tries its arrangements in turn with `alternatives`: every complication whole, then smaller or without the names, then with the readings cut short. `packages/renderer-react/visual/widget-page-complications.mjs` checks every page with its places filled, at their samples and at their longest, down to 590 × 384.
 
-A row or column that holds only empty slots, and rules between them, is left out with its gaps and padding, so a page without complications keeps its own layout. Studio still draws the empty slots.
+A row or column that holds only empty slots, and rules between them, is left out with its gaps and padding, so a page without complications keeps its own layout. In Studio each empty slot of the selected page shows Add.
 
 ## Page backgrounds
 
