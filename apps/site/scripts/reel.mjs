@@ -145,7 +145,7 @@ const easeInOut = t => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2)
 const easeOut = t => 1 - (1 - t) ** 2.2
 
 async function run(shoot, name) {
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM })
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ['--disable-partial-raster', '--disable-checker-imaging', '--run-all-compositor-stages-before-draw'] })
   const page = await browser.newPage({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 2 })
   page.on('pageerror', error => console.log('page error:', error.message))
   await page.clock.install({ time: Date.parse('2026-12-12T02:09:00Z') })
@@ -208,6 +208,19 @@ async function run(shoot, name) {
       }
     }
   }
+  // On a busy computer Chromium can hand over a frame with a tile's surface still missing. A picture counts once it has come
+  // out the same twice; nothing on the page moves between the two.
+  const shot = async () => {
+    const take = () => page.screenshot({ type: 'jpeg', quality: 95 })
+    let one = await take()
+    for (let tries = 0; tries < 8; tries++) {
+      const two = await take()
+      if (one.equals(two)) return two
+      one = two
+    }
+    console.log(reel, 'never settled')
+    return one
+  }
   const last = Math.max(...shoot)
   const wanted = new Set(shoot)
   let begun = Date.now()
@@ -216,7 +229,7 @@ async function run(shoot, name) {
     if (f) await step(t - Math.round(((f - 1) * 1000) / fps))
     await act(t)
     await page.evaluate(() => window.film(0))
-    if (wanted.has(f)) await page.screenshot({ path: name(f), type: 'jpeg', quality: 95 })
+    if (wanted.has(f)) writeFileSync(name(f), await shot())
     if (f % 120 === 0) console.log(reel, f, ((Date.now() - begun) / 1000).toFixed(0) + ' s')
   }
   await browser.close()
