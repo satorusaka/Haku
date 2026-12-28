@@ -1,16 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
+import { HugeiconsIcon } from '@hugeicons/react'
 import {
   ArrowLeft01Icon,
   ArrowRight01Icon,
   ArrowRight02Icon,
   Copy01Icon,
   Github01Icon,
-  Home03Icon,
-  KitchenUtensilsIcon,
-  ServerStack01Icon,
   Tick02Icon,
-  Tv01Icon,
 } from '@hugeicons/core-free-icons'
 import {
   album,
@@ -117,22 +113,18 @@ const T = (w: string, col: number, row: number, cols: number, rows: number, rest
 type Service = string | [name: string, logo: string]
 const uses: {
   id: string
-  icon: IconSvgElement
   title: string
   text: string
   with: Service[]
-  href: string
   tiles: Tile[]
   phone: Tile[]
   key: string
 }[] = [
   {
     id: 'control',
-    icon: Home03Icon,
     title: 'Control the house',
     text: 'Lights, climate, blinds and the garage door.',
     with: [['Home Assistant', 'home-assistant']],
-    href: '/widgets#controls',
     key: '#2fc79c',
     tiles: [
       T('climate', 0, 0, 4, 2),
@@ -144,7 +136,6 @@ const uses: {
   },
   {
     id: 'watch',
-    icon: ServerStack01Icon,
     title: 'Watch the home lab',
     text: 'Servers, uptime, storage and blocked ads.',
     with: [
@@ -154,7 +145,6 @@ const uses: {
       ['Synology', 'synology'],
       ['AdGuard Home', 'adguard-home'],
     ],
-    href: '/extensions#servers-and-network',
     key: '#4d82ff',
     tiles: [
       T('~kuma.heartbeats', 0, 0, 4, 2),
@@ -166,18 +156,15 @@ const uses: {
   },
   {
     id: 'cook',
-    icon: KitchenUtensilsIcon,
     title: 'Run the kitchen',
     text: 'The family calendar, the shopping list and the weather.',
     with: ['iCloud', 'Nextcloud', ['Todoist', 'todoist'], 'Open-Meteo'],
-    href: '/widgets#calendar',
     key: '#f0912d',
     tiles: [T('up-next', 0, 0, 3, 4, { days: true }), T('shopping', 3, 0, 3, 2, { id: 's' }), T('daily', 3, 2, 3, 2)],
     phone: [T('shopping', 0, 0, 4, 2, { id: 's' }), T('daily', 0, 2, 4, 2)],
   },
   {
     id: 'film',
-    icon: Tv01Icon,
     title: 'Pick a film',
     text: 'What’s new, how much there is, and requests to approve.',
     with: [
@@ -186,7 +173,6 @@ const uses: {
       ['Emby', 'emby'],
       ['Seerr', 'seerr'],
     ],
-    href: '/extensions#media-and-photos',
     key: '#a45cf5',
     tiles: [
       T('~plex.recent', 0, 0, 4, 2),
@@ -205,15 +191,7 @@ function Use({ use, live, shown }: { use: (typeof uses)[number]; live: boolean; 
     rows = Math.max(...tiles.map(({ at }) => at[1] + at[3]))
   return (
     <article className="use" style={{ '--key': use.key } as never}>
-      <header>
-        <span className="use-icon">
-          <Icon icon={use.icon} size={24} />
-        </span>
-        <h2>{use.title}</h2>
-        <a className="use-go" href={use.href} aria-label={use.title + ': see the ' + (use.href.startsWith('/widgets') ? 'widgets' : 'extensions')}>
-          <Icon icon={ArrowRight01Icon} size={18} />
-        </a>
-      </header>
+      <h2>{use.title}</h2>
       <p>{use.text}</p>
       <div className="grid" ref={ref} style={{ minHeight: width ? heightFor(cols, rows, width, 0) : 260 }}>
         {shown && width > 0 && (

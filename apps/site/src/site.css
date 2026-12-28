@@ -447,7 +447,6 @@ h3 {
 /* A card is made like a widget's tile (materials.css in the renderer): a satin face, a rim lit from the top left, the same
    corners. Its key colour tints all of it. */
 .use {
-  --deep: color-mix(in oklab, var(--key) 30%, #101114);
   position: relative;
   isolation: isolate;
   flex: none;
@@ -455,14 +454,11 @@ h3 {
   scroll-snap-align: start;
   display: flex;
   flex-direction: column;
-  padding: 28px;
+  text-align: center;
+  padding: 40px 28px 28px;
   border-radius: 28px;
-  background:
-    radial-gradient(70% 55% at 50% 42%, color-mix(in oklab, var(--key) 34%, transparent), transparent),
-    linear-gradient(var(--deep), color-mix(in oklab, var(--key) 13%, #0d0e11));
-  box-shadow:
-    inset 0 1px #ffffff1f,
-    0 0 70px -10px color-mix(in srgb, var(--key) 26%, transparent);
+  background: linear-gradient(color-mix(in oklab, var(--key) 20%, #131417), color-mix(in oklab, var(--key) 11%, #101114));
+  box-shadow: inset 0 1px #ffffff1f;
 }
 .use::before {
   content: '';
@@ -485,54 +481,18 @@ h3 {
     border-radius: 49px;
   }
 }
-.use header {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
 .use h2 {
-  flex: 1;
-  font-size: 24px;
-  letter-spacing: -0.024em;
-}
-.use-icon {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 13px;
-  background: linear-gradient(#26272b, #141518);
-  color: color-mix(in oklab, var(--key) 65%, white);
-  box-shadow:
-    inset 0 0 0 1.5px color-mix(in oklab, var(--key) 60%, transparent),
-    0 0 0 4px #0003,
-    0 3px 8px #0006;
-}
-.use-go {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 11px;
-  background: #ffffff14;
-  box-shadow: inset 0 0 0 1px #ffffff1f;
-  transition: background 0.15s;
-}
-.use-go:hover {
-  background: #ffffff29;
+  font-size: clamp(26px, 2.4vw, 32px);
 }
 .use > p {
-  margin-top: 18px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid #ffffff1a;
-  color: #ffffffd9;
-  font-size: 16px;
+  margin-top: 10px;
+  color: #ffffffb8;
+  text-wrap: balance;
 }
 .use .grid {
   width: 100%;
-  margin: 24px 0;
+  margin: 32px 0 28px;
+  text-align: start;
 }
 /* The grid clips to a page's edge. Here there is no page around the widgets, so their shadows fall on the card. */
 .use .grid .hd-grid {
@@ -541,6 +501,7 @@ h3 {
 .use ul {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 8px 16px;
   margin: auto 0 0;
   padding: 0;
@@ -554,11 +515,11 @@ h3 {
   align-items: center;
   gap: 6px;
 }
-/* A scroller cuts at its edge: the room above and below is for the cards' glow. */
+/* A scroller cuts at whole pixels, and a card's height rarely is one: the room above and below keeps its corners whole. */
 .uses .track {
   gap: 24px;
-  padding: 72px var(--edge);
-  margin-block: -72px;
+  padding: 8px var(--edge);
+  margin-block: -8px;
   scroll-padding-inline: var(--edge);
 }
 .uses-foot {
@@ -2305,27 +2266,18 @@ footer p {
     padding-block: 40px;
   }
   .use {
-    padding: 18px 16px;
-  }
-  .use header {
-    gap: 12px;
+    padding: 24px 16px 20px;
   }
   .use h2 {
-    font-size: 19px;
-  }
-  .use-icon {
-    width: 40px;
-    height: 40px;
-    border-radius: 11px;
+    font-size: 21px;
   }
   .use > p {
-    margin-top: 14px;
-    padding-bottom: 14px;
+    margin-top: 6px;
     font-size: 15px;
     line-height: 1.4;
   }
   .use .grid {
-    margin-block: 16px;
+    margin-block: 20px;
   }
   .uses {
     --edge: 16px;
