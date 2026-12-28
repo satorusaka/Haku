@@ -1,5 +1,7 @@
 // Live widgets outside a display: a wall of them packed on Haku's grid, single ones as thumbnails.
 import { Component, memo, useMemo, type ReactNode } from 'react'
+import { keyRamp } from '@haku/renderer-react'
+import { mix } from './colors'
 import { Active, FullPage, FullPageBackground, Live, Scaled, keyOf, manifests, photoOf, sizesOf, song, useBox, type Look, type Tile } from './haku'
 
 export const manifest = (w: string) => manifests[keyOf(w)]
@@ -47,6 +49,16 @@ export const Thumb = memo(function Thumb({
     </div>
   )
 })
+/**
+ * Behind Full Pages that bring no background: Haku's shader in the look's key colour, light or dark with the look and
+ * calm enough to read small text on. The order of its colours differs, so neighbours don't look the same.
+ */
+function backdropOf(w: string, look: Look) {
+  const [base, second, bright, last] = keyRamp(look.keyColor, look.theme) as [string, string, string, string]
+  const colors = [base, mix(base, second, 0.8), mix(base, bright, look.theme === 'dark' ? 0.42 : 0.6), last],
+    turn = Object.keys(manifests).indexOf(keyOf(w)) % colors.length
+  return { type: 'shader', preset: 'meshGradient', colors: [...colors.slice(turn), ...colors.slice(0, turn)], speed: 0 }
+}
 export const Screen = memo(function Screen({ w, id, look, width, live = false, tall = false }: { w: string; id: string; look: Look; width: number; live?: boolean; tall?: boolean }) {
   const W = tall ? 650 : 1040, H = tall ? 1040 : 650, tile = { w, ...sample[w] } as Omit<Tile, 'at'>, zoom = 100
   const scale = width / W
@@ -54,7 +66,7 @@ export const Screen = memo(function Screen({ w, id, look, width, live = false, t
     <div style={{ width, height: H * scale }}>
       <Scaled width={W} height={H} scale={scale}>
         <div style={{ position: 'absolute', inset: 0 }}>
-          <FullPageBackground tile={tile} id={id} look={look} width={W} height={H} zoom={zoom} photo={portrait} paused />
+          <FullPageBackground tile={tile} id={id} look={look} width={W} height={H} zoom={zoom} photo={portrait} paused page={backdropOf(w, look)} />
         </div>
         <FullPage tile={tile} id={id} look={look} width={W} height={H} zoom={zoom} photo={portrait} inert={!live} />
       </Scaled>

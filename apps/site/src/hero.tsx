@@ -23,6 +23,7 @@ import {
   type Look,
   type PageSpec,
 } from './haku'
+import { mix, rgb } from './colors'
 import { Choices, LookBar } from './choices'
 import { Button } from './ui'
 
@@ -89,22 +90,6 @@ export const pages: PageSpec[] = [
 ]
 const order = pages.map(page => page.id)
 const icons: Record<string, IconSvgElement> = { home: Home01Icon, lab: ServerStack01Icon, kitchen: ChefHatIcon, music: MusicNote03Icon }
-
-const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
-const mix = (a: string, b: string, t: number) => {
-  const x = rgb(a),
-    y = rgb(b)
-  return (
-    '#' +
-    x
-      .map((v, i) =>
-        Math.round(v + (y[i]! - v) * t)
-          .toString(16)
-          .padStart(2, '0'),
-      )
-      .join('')
-  )
-}
 
 /** The colours the site takes from the page on the display: its background, its photo, its cover, and a lamp that is on. */
 function useLight(page: PageSpec, look: Look) {
