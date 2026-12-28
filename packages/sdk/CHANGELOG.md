@@ -12,6 +12,7 @@ Widgets that use these need Haku 0.3.0.
 - **Due by a day:** a condition with `days` holds for what is over or due in the next few days, such as `{ field: item.due, days: 1 }` for by today. `clock.today` tells what is overdue.
 - **Lists to tick off:** a row of a `fitList` with a `key` can hold a `toggle`, whose `args` read the row. `linger` keeps a ticked row for a few seconds, so a wrong tap can be taken back.
 - **Rows that move:** when a row of a `fitList` with a `key` comes or goes, the others close up around it.
+- **Longer choices:** `choiceSetting` takes up to 64 options, up from 12.
 - **Rows that wrap:** `flow: 'wrap'` sets rows one after the other, such as chips.
 - **Strokes that draw themselves:** `trim` draws part of a line, an arc or a path, and `pen` draws it at the pace of a pen when that part changes.
 - **Drawing over things:** `over` draws a scene over a whole node, or over each line of its text, such as a line through the words.

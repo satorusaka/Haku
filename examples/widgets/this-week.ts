@@ -3,7 +3,7 @@ import {
   padding, paint, stack, text, value, when, widget,
 } from 'haku-sdk/widgets'
 import { pageNumeral, pageCaption, pageInset, pageLayouts, palette } from './clock-date.ts'
-import { complicationLines, places } from './complication-line.ts'
+import { complicationColumn, places } from './complication-line.ts'
 
 // This week (HAK-273): today inside its week. A strip of seven days in the household's week order, today in a key-colour
 // capsule, the weekend quieter. It moves to the next week when the week starts. `big` scales the strip (a number on pages).
@@ -59,13 +59,13 @@ export default widget('haku.this-week', '1.0.0', 'This week', [], {
       stack({ axis: 'vertical', gap: 2 },
         stack({ axis: 'horizontal', gap: 14 }, name(clock.weekdayLong, 56), name(clock.day, 56)),
         paint(name(clock.monthLong, 56), 'accentSecondary')),
-      stack({ axis: 'vertical', align: 'end', gap: 10 }, weekLine, ...complicationLines(3, 17))),
+      stack({ axis: 'vertical', align: 'end', gap: 10 }, weekLine, complicationColumn(3, 17, 'end', 10))),
     strip(2.8)) },
   { padding: pageInset(56, 36), root: stack(fill,
     stack({ axis: 'vertical', align: 'stretch', gap: 12 }, weekLine,
       stack({ axis: 'vertical', gap: 2 }, name(clock.weekdayLong, 64), paint(name(clock.monthLong, 64), 'accentSecondary')),
       // In a row of its own: a framed scene in a column centres across it.
       stack({ axis: 'horizontal', justify: 'start' }, pageNumeral(clock.dayPadded, 200, { weight: 430 }, 'start')),
-      modify(stack({ axis: 'vertical', align: 'start', gap: 10 }, ...complicationLines(3, 17)), padding({ horizontal: 0, vertical: 10 }))),
+      modify(complicationColumn(3, 17, 'start', 10), padding({ horizontal: 0, vertical: 10 }))),
     strip(1.9)) }),
 }, { label: textSetting('Name', 'This week'), background: backgroundSetting() }, palette, undefined, places(3))

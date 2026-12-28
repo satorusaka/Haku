@@ -47,6 +47,6 @@ export function dayColumns(events: WidgetRef, days: 3 | 7, options: { item?: (it
 /** This week in columns, from the household's first weekday. */
 export const weekColumns = (events: WidgetRef, options: Parameters<typeof dayColumns>[2]) => dayColumns(events, 7, options)
 
-/** One of a few options, all text or all numbers. */
+/** One of 2 to 64 options, all text or all numbers. */
 export const choiceSetting = <const T extends string | number>(label: string, initial: T, options: readonly { value: T; label: string }[]) =>
   record({ kind: 'choice' as const, label, default: initial as string | number, options: options.map(option => ({ ...option })) })

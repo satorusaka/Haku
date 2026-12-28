@@ -216,7 +216,7 @@ const setting = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('background'), label: title, default: z.boolean() }),
   z.strictObject({ kind: z.literal('number'), label: title, default: z.number(), ...range }),
   z.strictObject({ kind: z.literal('choice'), label: title, default: z.union([z.string().max(64), z.number()]),
-    options: z.array(z.strictObject({ value: z.union([z.string().max(64), z.number()]), label: title })).min(2).max(12) })
+    options: z.array(z.strictObject({ value: z.union([z.string().max(64), z.number()]), label: title })).min(2).max(64) })
     .refine(s => new Set(s.options.map(o => typeof o.value)).size === 1 && new Set(s.options.map(o => o.value)).size === s.options.length,
       'Use distinct option values of one type.'),
   z.strictObject({ kind: z.literal('icon'), label: title, default: iconNameSchema }),

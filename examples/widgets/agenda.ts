@@ -4,7 +4,7 @@ import {
 } from 'haku-sdk/widgets'
 import { keep } from './calendar-chip.ts'
 import { pageInset, sizedPageLayouts, pageNumeral, palette } from './clock-date.ts'
-import { complicationLines, places } from './complication-line.ts'
+import { complicationRow, places } from './complication-line.ts'
 import { moreLine } from './more-line.ts'
 import { calendarRange, fullDay, moment } from './samples.ts'
 import { column, row } from './weather-pages.ts'
@@ -42,7 +42,7 @@ const date: WidgetNode = row({ gap: 8, align: 'center', justify: 'start' }, page
     row({ gap: 8 }, paint(name('Week', 28), 'accentSecondary'), paint(name(clock.weekNumber, 28), 'accentSecondary'))))
 const month = (align: 'start' | 'end', vertical: 'start' | 'end') =>
   modify(modify(minical(calendar.events), frame({ width: 200, height: 150 })), scaleToFill({ min: 0.5, max: 3, align, vertical }))
-const lines = row({ gap: 22, justify: 'start' }, ...complicationLines(2, 15))
+const lines = complicationRow(2, 15)
 
 const landscape = (roomy: boolean) => {
   return { padding: pageInset(28, 36), root: row({ align: 'stretch', fill: true, gap: 40 },

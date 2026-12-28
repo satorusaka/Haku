@@ -3,7 +3,7 @@ import {
   modify, padding, scaleToFill, select, stack, text, widget,
 } from 'haku-sdk/widgets'
 import { FIGURE_BOX, FIGURE_DROP, frameScene, pageCaption, pageInset, pageLayouts, palette, pin } from './clock-date.ts'
-import { complicationLines, places } from './complication-line.ts'
+import { complicationColumn, complicationRow, places } from './complication-line.ts'
 
 // Year (HAK-273): the year in ISO weeks. 2x2 is a grid of rounded squares, 4x2 an uptime-style row of bars. Weeks gone
 // are a faded key colour, this week the full key colour, weeks to come faint. A 52-week year leaves the last cell out.
@@ -74,7 +74,7 @@ const wideHead = () => stack({ axis: 'horizontal', justify: 'between', align: 's
 
 /** The page's bars, with the complications in a line over them. */
 const barsUnder = stack({ axis: 'vertical', align: 'stretch', justify: 'end', gap: 10, fill: true },
-  modify(stack({ axis: 'horizontal', justify: 'between', gap: 16 }, ...complicationLines(3, 16)), padding({ horizontal: 0, vertical: 8 })),
+  modify(complicationRow(3, 16, { justify: 'between', gap: 16 }), padding({ horizontal: 0, vertical: 8 }), frame({ width: 'fill' })),
   bars(280, 68, true))
 
 export default widget('haku.year', '1.0.0', 'Year', [], {
@@ -92,5 +92,5 @@ export default widget('haku.year', '1.0.0', 'Year', [], {
     barsUnder) },
   { padding: pageInset(48, 40), root: stack({ axis: 'vertical', align: 'stretch', gap: 4, fill: true },
     stack({ axis: 'vertical', align: 'stretch', gap: 10 }, stack({ axis: 'horizontal' }, shrinks(heading(clock.weekdayLong, clock.monthLong, 52))),
-      stack({ axis: 'vertical', align: 'start', gap: 4 }, ...complicationLines(3, 16))), portraitYear()) }),
+      complicationColumn(3, 16, 'start', 4)), portraitYear()) }),
 }, { label: textSetting('Name', 'Year'), background: backgroundSetting() }, palette, undefined, places(3))

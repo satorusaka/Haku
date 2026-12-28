@@ -19,6 +19,7 @@
 ### What’s new
 
 - **To-do lists:** three new widgets show your Home Assistant lists and tick them off: a day’s tasks crossed out by hand, a shopping list, and a Full Page. Apple Reminders can come in through the Home Assistant app. Lists on Nextcloud and other CalDAV servers come in through Calendar, and to tick them on a Calendar you connected before, turn on **Allow from displays** in its settings.
+- **More complications:** 24 more small readings for Full Pages, such as the next event, to-dos left, the chance of rain, the time in another city, a sensor, how many lights are on and what is playing. Pages now make room for long ones.
 - **Install without HTTPS:** download one file, start Haku, and open the setup link. Haku then answers only on your home network, and Studio says what waits for HTTPS. You can add an HTTPS address at any time and keep your pages.
 - **Screen size changed:** tap this notice on a display to calibrate it, after the settings PIN if you have one.
 - **Work board:** widgets without a place on a page no longer block publishing. They stay beside the pages in the editor, and the display doesn’t show them. A second layout now starts from the first one instead of empty.
@@ -44,6 +45,7 @@
 - **Extensions:** a busy server no longer cuts an extension’s work short, which could blank a long to-do list.
 - **Extension updates:** the Updates page and its release notes open right away instead of waiting for GitHub.
 - **Reduced motion:** gauges, rings and other drawings fade to their new value instead of jumping.
+- **Day dial:** AM and PM are no longer cut short beside the time.
 - **Widget names:** the tails of letters such as g and p are no longer cut off.
 - **Numbers:** a changing number no longer sits a little too high until it settles, such as on clocks and large readings.
 - **Integrations:** when a service can’t be reached, its page now says why, such as a service that gets too many requests.

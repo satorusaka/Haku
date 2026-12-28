@@ -14,7 +14,7 @@
 .hw .hw-grid { display: grid; min-width: 0; min-height: 0; position: relative; flex: 1; }
 .hw .hw-cell { display: flex; min-width: 0; min-height: 0; position: relative; align-items: center; }
 .hw .hw-cell > :is(.hw-column,.hw-row) { width: 100%; }
-.hw .hw-choice { display: flex; flex-direction: column; justify-content: center; min-width: 0; min-height: 0; }
+.hw .hw-choice { display: flex; flex-direction: column; justify-content: center; min-width: 0; min-height: 0; max-width: 100%; }
 .hw .hw-choice[hidden], .hw [data-fit-removed] { display:none !important; }
 /* A bled child reaches the tile edge on its sides and spans the cross axis; the tile clips it to its shape. */
 .hw .hw-modifier[data-op="bleed"] { display: flex; align-self: stretch; align-items: stretch; }
