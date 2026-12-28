@@ -2,7 +2,7 @@
 // turning pages and how they slide, arrows below the rows or in a header, and rows that are ticked off, close up and wrap (HAK-735). LIST_SHOTS=dir saves the boards; without it only the checks run.
 import { chromium } from 'playwright'
 import { build } from 'vite'
-import { background, button, fitList, frame, icon, input, level, line, modify, over, padding, pager, paint, pen, scene, sceneSize, select, stack, text, toggle, value, widget } from '../../sdk/src/widgets/index.ts'
+import { background, button, fitList, frame, icon, input, level, line, modify, over, padding, pager, paint, pen, rect, scene, sceneSize, select, stack, text, toggle, value, widget } from '../../sdk/src/widgets/index.ts'
 import { iconCatalog } from '../../../apps/studio-web/icon-catalog.plugin.ts'
 import { standardRegistry, validateManifest } from '../../contracts/src/widgets/index.ts'
 
@@ -47,6 +47,9 @@ const tick = item => stack({ axis: 'vertical', align: 'stretch' }, toggle(item.d
 const makeTasks = (footprint, root) => { const manifest = widget('visual.tasks', '1.0.0', 'Tasks', [tasks], { [footprint]: root }), issues = validateManifest(manifest, registry); if (issues.length) throw new Error(JSON.stringify(issues)); return [manifest, footprint] }
 const todo = makeTasks('4x4', fitList(tasks.field('items'), { limit: 40, key: item => item.id, filter: item => [{ field: item.done, equals: false }], linger: 2, empty: text('All done', 'label'), row: tick }))
 const chips = makeTasks('4x2', fitList(tasks.field('items'), { limit: 40, key: item => item.id, flow: 'wrap', gap: 8, row: item => modify(text(item.title, 'name', { size: 14, lines: 1 }), padding({ horizontal: 14, vertical: 8 }), background('accentWash')) }))
+// A row that is a padded column, with a bar across it.
+const bars = make('4x4', fitList(updates.field('items'), { limit: 40, row: item => modify(stack({ axis: 'vertical', align: 'stretch', gap: 6 }, between(text(item.name, 'body', { size: 13, lines: 1 }), mono(item.to)),
+  modify(scene('fill', [rect(0, 0, sceneSize.width, 8, 'accent', 4)], { equivalent: 'Bar' }), frame({ width: 'fill', height: 8 }))), padding({ horizontal: 0, vertical: 7 })) }))
 const jobs = ['Water the plants', 'Return the library books and pay what is still owed on them', 'Ring Mei', 'Buy stamps'].map((title, i) => ({ id: 'abcd'[i], title, done: false }))
 const shopping = ['Oat milk', 'Eggs', 'Spring onions', 'Rice', 'Dish soap', 'Coffee beans', 'Tomatoes', 'Yoghurt', 'Bread', 'Olive oil', 'Lemons', 'Butter'].map((title, i) => ({ id: String(i), title, done: false }))
 const taskTile = (made, items, env) => { const drawn = tile(made, '', [], env), policies = { setDone: [{ send: 'release', feedback: 'optimistic' }] }
@@ -299,6 +302,16 @@ try {
     check((await spots()).join() !== first.join(), 'wider chips move')
     await page.evaluate(json => window.draw(json, 'dark'), JSON.stringify([[taskTile(chips, few.map((item, index) => ({ ...item, done: index === 1 })), { theme: 'dark' })]]))
     same(await page.locator('.hw-entry').evaluateAll(rows => rows.flatMap(row => row.getAnimations().flatMap(animation => animation.effect.getKeyframes().flatMap(frame => frame.transform ?? [])))), [], 'a redraw after that starts from where the chips are')
+    await page.close()
+  }
+  {
+    // HAK-806: such a row is as wide as the list at every zoom, and its bar reaches both ends.
+    const { page, draw } = await open()
+    for (const zoom of [1, 1.85]) {
+      await draw([[tile(bars, '', items, { width: 312 * zoom, height: 312 * zoom, zoom: 100 * zoom, pitch: 80 * zoom })]])
+      const short = await page.locator('.hw-entry:not([hidden])').evaluateAll(rows => rows.map(row => Math.round(row.getBoundingClientRect().width - row.querySelector('.hw-scene').getBoundingClientRect().width)))
+      check(short.length > 0 && short.every(gap => gap === 0), `bars reach across their rows at ${zoom * 100}%: short by ${short}`)
+    }
     await page.close()
   }
 } finally { await browser.close() }
