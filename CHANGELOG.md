@@ -23,10 +23,10 @@
 - **More complications:** 24 more small readings for Full Pages, such as the next event, to-dos left, the chance of rain, the time in another city, a sensor, how many lights are on and what is playing. Immich adds your photos and free storage. Pages now make room for long ones.
 - **Complication picker:** tap a place on a Full Page to fill it. Pick from everything your home can show, with its value now, by search or by integration. Previews of a display’s pages show complications too.
 - **Install without HTTPS:** download one file, start Haku, and open the setup link. Haku then answers only on your home network, and Studio says what waits for HTTPS. You can add an HTTPS address at any time and keep your pages.
+- **Community extensions:** turn them on in **Discover** to browse extensions other people make and support. They are off until you do. If one turns out to be harmful, Haku stops it and tells you why.
+- **New screen size:** calibrating a display refits its pages and shows them at once, without publishing. Pages rearrange to keep as many widgets as they can, and the Overview says when some need a place.
 - **Screen size changed:** tap this notice on a display to calibrate it, after the settings PIN if you have one.
 - **Work board:** widgets without a place on a page no longer block publishing. They stay beside the pages in the editor, and the display doesn’t show them. A second layout now starts from the first one instead of empty.
-- **New screen size:** calibrating a display refits its pages and shows them at once, without publishing. Pages rearrange to keep as many widgets as they can, and the Overview says when some need a place.
-- **Community extensions:** turn them on in **Discover** to browse extensions other people make and support. They are off until you do. If one turns out to be harmful, Haku stops it and tells you why.
 - **Discover as a table:** a third view beside rows and grid, with one line for each extension.
 - **Discover:** Install now opens right there in every view, so you can keep browsing. Clicking anywhere beside an extension’s widgets opens its page.
 - **Test an address:** Test now checks that the service itself answers, such as Home Assistant or Immich, and says what is wrong when it doesn’t. Other extensions do this once they are updated.
@@ -35,6 +35,7 @@
 - **Button and switch presses:** calmer. The whole tile dips slightly under your finger, and nothing shrinks inside it or bounces back. Turning something on or off fades smoothly instead of jumping.
 - **More drawer:** its switches and segments now follow your finger when you drag them on a touchscreen.
 - **Extension updates:** **Update all** updates every extension at once. Updates that ask for more access or change a display are left for you.
+- **Collapsed sidebar:** Integrations and Extensions open a menu of their pages.
 - **Logs:** download the last 7 days from **About**, or one integration’s from its page. They now say why something failed.
 - **Widget previews:** photos of Japan stand in for your pictures when you browse widgets that show some, such as Photos and news.
 - **Photos widget:** turn on **Widget label** to show the widget’s label on the photo.
@@ -48,6 +49,7 @@
 - **Extension updates:** the Updates page and its release notes open right away instead of waiting for GitHub.
 - **Reduced motion:** gauges, rings and other drawings fade to their new value instead of jumping.
 - **Day dial:** AM and PM are no longer cut short beside the time.
+- **Stacked clock and Year:** the tops of round digits such as 0 and 8 are no longer cut off.
 - **Widget names:** the tails of letters such as g and p are no longer cut off.
 - **Numbers:** a changing number no longer sits a little too high until it settles, such as on clocks and large readings.
 - **Integrations:** when a service can’t be reached, its page now says why, such as a service that gets too many requests.
