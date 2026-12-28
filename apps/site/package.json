@@ -5,6 +5,7 @@
   "scripts": {
     "data": "node scripts/data.ts && node scripts/changelog.ts",
     "save-catalog": "node scripts/save-catalog.ts",
+    "share": "node scripts/share.ts",
     "dev": "npm run data && vite --host 127.0.0.1 --port 5178 --strictPort",
     "build": "npm run typecheck && vite build && vite build --ssr src/prerender.tsx --outDir dist-prerender && node scripts/prerender.ts",
     "preview": "vite preview --host 127.0.0.1 --port 4178 --strictPort",
@@ -27,6 +28,7 @@
     "tailwind-merge": "3.7.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "@tailwindcss/vite": "4.3.5",
     "@types/node": "22.20.1",
     "@types/react": "19.3.0",

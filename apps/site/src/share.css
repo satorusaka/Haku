@@ -1,0 +1,73 @@
+/* The covers of share-main.tsx, drawn at the 1200 by 630 that chats and social media ask for. */
+.share {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: 1200px;
+  height: 630px;
+}
+.share > :first-child {
+  z-index: -1;
+  opacity: 0.7;
+}
+.share-text {
+  position: absolute;
+  inset: 0 auto 0 72px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 30px;
+  width: 420px;
+}
+.share-brand {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 40px;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+.share h1 {
+  font-size: 76px;
+  text-wrap: wrap;
+}
+.share-art {
+  position: absolute;
+  top: 50%;
+  left: 540px;
+  translate: 0 -50%;
+}
+.share-wall {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.share-wall > div {
+  display: grid;
+  gap: 16px;
+}
+.share-logos {
+  display: grid;
+  grid-template-columns: repeat(5, 128px);
+  gap: 20px;
+}
+.share-logos > div {
+  display: grid;
+  place-items: center;
+  height: 128px;
+  border-radius: 32px;
+  corner-shape: squircle;
+  background: #ffffff14;
+}
+.share-logos img {
+  width: 68px;
+  height: 68px;
+}
+/* Rows that run past the edges: there are more than fit. */
+.share-extensions .share-logos > div:nth-child(10n + 6),
+.share-extensions .share-logos > div:nth-child(10n + 7),
+.share-extensions .share-logos > div:nth-child(10n + 8),
+.share-extensions .share-logos > div:nth-child(10n + 9),
+.share-extensions .share-logos > div:nth-child(10n + 10) {
+  translate: 74px 0;
+}
