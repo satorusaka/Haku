@@ -20,6 +20,10 @@
 .hw [data-op="tone"] [data-accent="true"] { color:var(--hw-tone); }
 .hw-entry > :is(.hw-modifier,.hw-row),
 .hw-entry .hw-modifier:not([data-op="frame"]) > :is(.hw-modifier,.hw-row) { width:100%; min-width:0; }
+/* A row that is a padded column takes the list's width as well. At its content's width, a bar that fills the row stopped
+   at a drawing's own 300px on a zoomed display. */
+.hw-entry > .hw-modifier:not([data-op="frame"]) > .hw-column,
+.hw-entry > .hw-modifier:not([data-op="frame"]) > .hw-modifier:not([data-op="frame"]) > .hw-column { width:100%; min-width:0; }
 .hw-entry .hw-modifier > .hw-row > .hw-column:last-child:not([data-fill]) { flex:0 0 auto; }
 .hw-entry [data-arranged] > .hw-value[data-sized="true"]:not([data-leading]) { line-height:inherit; }
 .hw-entry .hw-strip { margin-block:calc(1 * var(--u)); }
