@@ -1,21 +1,24 @@
-// What Haku does, as eleven tiles. The five large ones can be used; everything on them is the real renderer on sample data.
-import { useEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+// What Haku does, as twelve tiles. The six large ones can be used; everything on them is the real renderer on sample data.
+import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
-import { Calendar03Icon, CloudIcon, RssIcon, ServerStack01Icon, Tick02Icon, Upload03Icon } from '@hugeicons/core-free-icons'
+import { Calendar03Icon, CloudIcon, Home01Icon, Image01Icon, RssIcon, ServerStack01Icon, Sofa01Icon, Tick02Icon, Upload03Icon } from '@hugeicons/core-free-icons'
 import { StyledSurface, defaultDisplayStyle } from '@haku/renderer-react'
 import {
   Active,
   FullPage,
   FullPageBackground,
   Live,
+  PageBackground,
   Tiles,
   defaultLook,
   heightFor,
   photoOf,
+  reducedMotion,
   sizesOf,
   song,
   useBox,
   type Look,
+  type PageSpec,
   type Tile,
 } from './haku'
 import { GAP, One, solid } from './one'
@@ -463,6 +466,134 @@ function RefitDemo() {
   )
 }
 
+const strip: (PageSpec & { icon: IconSvgElement })[] = [
+  {
+    id: 'strip.room',
+    name: 'Living room',
+    icon: Sofa01Icon,
+    background: { type: 'shader', preset: 'meshGradient', colors: ['#1d1633', '#5b3a7a', '#b0627f', '#2a2150'], speed: 0 },
+    tiles: [
+      { w: 'climate', at: [0, 0, 4, 3] },
+      { w: 'lamp', at: [4, 0, 2, 3] },
+      { w: 'blind', at: [6, 0, 2, 3], set: { label: 'Blinds' } },
+      { w: 'media', at: [0, 3, 4, 2], report: song(3) },
+      { w: 'fan', at: [4, 3, 2, 2] },
+      { w: 'icon-switch', at: [6, 3, 2, 2], set: { label: 'TV', icon: 'tv' } },
+    ],
+  },
+  {
+    id: 'strip.home',
+    name: 'Home',
+    icon: Home01Icon,
+    background: { type: 'shader', preset: 'meshGradient', colors: ['#0d2b45', '#2f7f9e', '#f0b48a', '#17405f'], speed: 0 },
+    tiles: [
+      { w: 'drift-clock', at: [0, 0, 4, 3] },
+      { w: 'up-next', at: [4, 0, 4, 3], days: true },
+      { w: 'daily', at: [0, 3, 4, 2] },
+      { w: 'shopping', at: [4, 3, 4, 2] },
+    ],
+  },
+  {
+    id: 'strip.photos',
+    name: 'Photos',
+    icon: Image01Icon,
+    background: null,
+    photo: photoOf('japan-fuji-pagoda', 'Fujiyoshida'),
+    full: { w: 'photos' },
+    tiles: [],
+  },
+]
+const homeAt = strip.findIndex(page => page.name === 'Home'),
+  between = 28
+/** A display's pages side by side. They slide through its frame, and it goes back to Home when it is left alone. */
+function Pages() {
+  const [box, width, near] = useBox<HTMLDivElement>('400px'),
+    row = useRef<HTMLDivElement>(null)
+  const [seen, setSeen] = useState(false),
+    [at, setAt] = useState(homeAt),
+    [touched, setTouched] = useState(0)
+  if (near && !seen) setSeen(true)
+  // The page is laid out at one width and scaled as a whole, so it looks the same on a phone.
+  const wide = Math.round(width < 700 ? width * 0.74 : Math.min(620, width * 0.56)),
+    laid = width < 700 ? 600 : 760,
+    scale = wide / laid,
+    height = heightFor(8, 5, laid, 14),
+    tall = Math.round(height * scale),
+    step = wide + between
+  const go = (index: number, behavior: ScrollBehavior = reducedMotion ? 'instant' : 'smooth') =>
+    row.current?.scrollTo({ left: index * step, behavior })
+  // The same page stays in the frame when the window changes.
+  useLayoutEffect(() => {
+    if (seen && width > 0) go(at, 'instant')
+  }, [seen, step])
+  useEffect(() => {
+    if (at === homeAt || !near) return
+    const back = setTimeout(() => go(homeAt), 8000)
+    return () => clearTimeout(back)
+  }, [at, near, touched, step])
+  return (
+    <article className="feature f-pages" data-wide>
+      <div className="say">
+        <div>
+          <h3>Pages</h3>
+          <p>Give each display as many as you like, and swipe between them.</p>
+        </div>
+        <Choices
+          label="Page"
+          value={strip[at]!.id}
+          options={strip.map(({ id, name, icon }) => [id, name, icon])}
+          onChange={id => go(strip.findIndex(page => page.id === id))}
+        />
+      </div>
+      <div className="through" ref={box} style={width > 0 ? { height: tall + 48 } : undefined}>
+        {seen && width > 0 && (
+          <Active.Provider value={near}>
+            <div
+              className="passing"
+              ref={row}
+              role="region"
+              aria-label="A display’s pages"
+              tabIndex={0}
+              style={{ gap: between, paddingInline: (width - wide) / 2 }}
+              onPointerDown={() => setTouched(n => n + 1)}
+              onScroll={event => {
+                const now = Math.max(0, Math.min(strip.length - 1, Math.round(event.currentTarget.scrollLeft / step)))
+                if (now !== at) setAt(now)
+              }}
+            >
+              {strip.map((page, index) => (
+                <div
+                  key={page.id}
+                  className="sheet"
+                  data-current={index === at || undefined}
+                  style={{ width: wide, height: tall }}
+                  onClick={() => go(index)}
+                >
+                  <div className="scaled" inert style={{ width: laid, height, transform: `scale(${scale})` }}>
+                    <div className="under">
+                      {page.full ? (
+                        <FullPageBackground tile={page.full} id={page.id} look={solid} width={laid} height={height} zoom={80} photo={page.photo} paused />
+                      ) : (
+                        <PageBackground page={page} look={solid} width={laid} height={height} paused />
+                      )}
+                    </div>
+                    {page.full ? (
+                      <FullPage tile={page.full} id={page.id} look={solid} width={laid} height={height} zoom={80} photo={page.photo} inert />
+                    ) : (
+                      <Tiles page={page} tiles={page.tiles} cols={8} rows={5} look={solid} width={laid} pad={14} inert />
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="around" aria-hidden style={{ width: wide, height: tall }} />
+          </Active.Provider>
+        )}
+      </div>
+    </article>
+  )
+}
+
 type Reaction = 'cover' | 'rotate' | 'off'
 const rest: Tile[] = [
   { w: 'duet-clock', at: [0, 0, 4, 2] },
@@ -596,6 +727,7 @@ export function Features() {
         <h2>Features</h2>
       </div>
       <div className="w features">
+        <Pages />
         <Feature large id="f-studio" title="Studio" href="#studio" text="Drag widgets into place, and publish when the page is ready.">
           {width => <StudioDemo width={width} />}
         </Feature>
