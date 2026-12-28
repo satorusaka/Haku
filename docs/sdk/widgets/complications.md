@@ -36,31 +36,65 @@ The references are [Sunset](../../../examples/widgets/sunset.ts) (`inline`) and 
 | `text` | Short text and an optional label. No icon. | 16 characters |
 | `value` | Bars and rings. Reserved: validation refuses it until a later milestone. | |
 
-The label is at most 16 characters, `short` at most 10 and `spoken` at most 120.
+The label is at most 24 characters, `short` at most 10 and `spoken` at most 120.
 
 ### Text
 
 Each text form is a list of parts joined in order. Build it with `concat(...)`, or pass one part.
 
 * A literal string.
-* A binding: a string or whole-number field of the complication's own inputs, a setting, a `$clock` field (`shortTime`, `weekday`, `day`, `monthShort`, `hour`) or a `$sun` field.
-* A formatted binding: `fmt.time()`, `fmt.weekday()`, `fmt.day()` and `fmt.month()` format an instant (an RFC 3339 string or `$sun`), and `fmt.number(value, digits)` formats a number with 0 to 2 decimals. The host uses the household's locale and 12- or 24-hour choice.
+* A binding: a string or whole-number field of the complication's own inputs, a setting, a `$clock` field (`shortTime`, `hour`, `weekday`, `weekdayLong`, `day`, `monthShort`, `monthLong`, `year`, `weekNumber`, `dayOfYear`), or a [pick](#items-found-in-a-list).
+* A formatted binding: `fmt.time()`, `fmt.weekday()`, `fmt.day()` and `fmt.month()` format an instant (an RFC 3339 string, `$sun` or `clock.now`), in the time zone `zone` names when it does. `fmt.number(value, digits)` formats a number with 0 to 2 decimals, or as many as a field says, such as `sensor.field('digits')`. `fmt.until(value, { style, zero })` is the time left, such as "1 hr 5 mins", or "1 hr" with `style: 'largest'`; `zero` replaces the last minute. `fmt.option(ref)` names the option a choice setting has. The host uses the household's locale and 12- or 24-hour choice.
+* Words that depend on data: `fmt.when(conditions, then, otherwise)`, with the [conditions](index.md) of a widget.
 
-Every complication needs a plain `spoken` form for screen readers and a `short` form. The host shows `short` when the slot is too small, and with the [doc 27](https://linear.app/haku-displays/document/27-tile-states-widgets-own-content-host-fades-a8c014657684) fade when a binding has no value, so a slot is never blank. Because `short` shows exactly when data is missing, it may only use literals and `$clock`.
+Every complication needs a plain `spoken` form for screen readers and a `short` form. The host shows `short` when the slot is too small, and with the [doc 27](https://linear.app/haku-displays/document/27-tile-states-widgets-own-content-host-fades-a8c014657684) fade when a binding has no value, so a slot is never blank. A complication is also unavailable while an input it needs has no report. Because `short` shows exactly when data is missing, it may only use literals, settings and `$clock`. A `short` that comes out empty, such as a name the Owner cleared, falls back to the title.
+
+### Icon
+
+`icon` is a Material Symbols name, an icon setting or a report's icon name, `weatherCondition(ref)` for the glyph of a forecast's condition, or `iconWhen(conditions, then, otherwise)`. One that names no icon draws none.
+
+### Name and icon of a resource
+
+Give the complication a text setting `label` and, for an icon, a setting `icon`. Studio fills them from the resource the Owner binds, as for a widget, and the Owner can change them.
+
+### Items found in a list
+
+`pick(name, list, where)` finds the first item that meets every condition, such as the next event. List it in `picks`, then read `item.<field>` and `count`, how many items meet them:
+
+```ts
+const calendar = input('calendar', 'calendar.events.v1', { multiple: { combine: { events: { by: ['start'] } } } })
+const next = pick('next', calendar.all('events'), item => [{ field: item.start, after: clock.now }])
+
+export default defineComplication({
+  key: 'demo.next-event', release: '1.0.0', title: 'Next event', shape: 'inline', inputs: [calendar], picks: [next],
+  content: {
+    icon: 'event',
+    text: fmt.when([{ field: next.count, above: 0 }], concat(next.item.title, ' ', fmt.until(next.item.start, { style: 'largest' })), 'No events'),
+    spoken: concat('Next event: ', fmt.when([{ field: next.count, above: 0 }], next.item.title, 'none')),
+    short: 'Events',
+  },
+})
+```
+
+A digit reads one place of a list, such as `forecast.daily.0.high`. An input may take several resources (`multiple`), as a widget's.
+
+### Sample data
+
+`preview: { at, zone, reports, settings }` is what Studio draws it with before a resource is chosen. Without it Haku makes up data for its inputs. `previewComplication()` in `@haku/contracts/widgets` resolves it.
 
 ### Limits are checked at worst case
 
-Validation measures each text form with the widest value every part can take: a time is 8 characters ("12:58 pm"), a weekday 3, a day 2, a month 4 ("Sept"), a string field its longest enum value or its `maxLength`, and a number the width of its bounds (6 characters when unbounded) plus its decimals. An unbounded string, such as a sensor's unit, can't be proved to fit and fails. The host still clips at run time as a last guard.
+Validation measures each text form with the widest value every part can take: a time is 8 characters ("12:58 pm"), a weekday 3, a day 2, a month 4 ("Sept"), a string field its longest enum value, a wait 14 (8 with `largest`), and a number the width of its bounds (6 characters when unbounded) plus its decimals. Of `fmt.when` the wider side counts. A text of any length, such as an event's title or a sensor's unit, doesn't count: at run time the host cuts the longest one to the room the rest leaves, so "Quarterly plannin… 2 hrs" keeps its time.
 
 `worstCaseComplication()` in `@haku/contracts/widgets` returns that worst case as text. Faces measure their slots with it in step 2, and the lab Studio shows it under each complication.
 
 ### Tap
 
-`tap: { action: input.action('name'), args }` runs one of the complication's own declared commands, with literal arguments, the same contract as a widget button.
+`tap: { action: input.action('name'), args }` runs one of the complication's own declared commands, with literal arguments, the same contract as a widget button. Displays don't run it yet.
 
 ## The `$sun` scope
 
-`$sun.nextRising` and `$sun.nextSetting` are the next sunrise and sunset after now, from the household location, calculated with the same solar code as Automatic appearance (`nextSun()` in `apps/server/src/v1/modules/displays/solar.ts`). They need no grant. Each is absent on a day the sun doesn't rise or set. Widgets can read `$sun` too, with more fields: see [Sun fields](graphics.md#sun-fields).
+`$sun.nextRising` and `$sun.nextSetting` are the next sunrise and sunset after now, and `$sun.rising` and `$sun.setting` today's, from the household location, calculated with the same solar code as Automatic appearance (`nextSun()` in `apps/server/src/v1/modules/displays/solar.ts`). They need no grant. Each is absent on a day the sun doesn't rise or set. Widgets can read `$sun` too, with more fields: see [Sun fields](graphics.md#sun-fields).
 
 ## What a face receives
 
@@ -109,9 +143,10 @@ The lab measures each layout a page shows at the smallest shapes of its class, 4
 | `COMPLICATION_ICON` | An `inline` complication has no icon, or a `text` one has an icon. |
 | `COMPLICATION_TEXT_REQUIRED` | `spoken` or `short` is missing. |
 | `COMPLICATION_TEXT_LENGTH` | A text form can exceed its limit at worst case. |
-| `COMPLICATION_SHORT_SCOPE` | `short` reads an input, a setting or `$sun`. |
+| `COMPLICATION_SHORT_SCOPE` | `short` reads an input, a pick or `$sun`, or has conditions. |
 | `COMPLICATION_INPUT` | An input asks for history or a calendar range. |
 | `SCOPE_INVALID`, `FIELD_MISSING`, `FIELD_TYPE` | A binding reads another scope, a missing field, or a field of the wrong type. |
+| `TIME_ZONE` | `zone` is no IANA time zone. |
 | `ACTION_ARGUMENT` | `tap` names an undeclared command or wrong arguments. |
 | `PAGE_COMPACT_REQUIRED` | An orientation has no compact page layout and none without a size. |
 | `SIZE_PAGE_ONLY` | A tile layout names a size class. |

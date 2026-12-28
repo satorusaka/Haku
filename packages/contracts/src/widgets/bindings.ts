@@ -51,14 +51,17 @@ function withinDays(time: unknown, days: unknown, now: unknown, zone = 'UTC'): b
 const wholeDay = /^\d{4}-\d{2}-\d{2}$/
 
 /** The time zone a field's whole days are in: its report's own, such as a calendar's, or else the household's. */
-function zoneOf(field: WidgetRef, scope: Record<string, unknown>): string | undefined {
+export function zoneOf(field: WidgetRef, scope: Record<string, unknown>): string | undefined {
   const alias = field.ref.split('.')[0]!
-  if (alias.startsWith('$') && alias !== '$item') return
+  if (alias.startsWith('$') && alias !== '$item' && alias !== '$pick') return
   const zoneIn = (value: unknown) => {
     const zone = (value as { timeZone?: unknown } | null | undefined)?.timeZone
     return typeof zone === 'string' ? zone : undefined
   }
-  return (alias === '$item' ? zoneIn({ timeZone: scope.$zone }) : zoneIn(scope[alias])) ?? zoneIn(scope.$env)
+  // A complication's pick carries the zone of the report it comes from (HAK-792).
+  const own = alias === '$item' ? zoneIn({ timeZone: scope.$zone })
+    : alias === '$pick' ? zoneIn(readBinding({ ref: field.ref.split('.').slice(0, 2).join('.') }, scope)) : zoneIn(scope[alias])
+  return own ?? zoneIn(scope.$env)
 }
 
 /** Below 0 when `a` is earlier than `b`, above 0 when later, undefined when either is no time. A whole day is its midnight in `timeZone`. */

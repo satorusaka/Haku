@@ -5,7 +5,7 @@ import type { V1Configuration, V1RuntimeInputState, V1RuntimeSnapshot, V1Runtime
 import {
   calendarRequestRange, civilDateOf, emptyCalendarRange, historyCapabilityKind, historyRequestFor, isListInput, isWidget, listAvailability, listReport, reportSettingsFor, resolveComplication, standardRegistry, validateManifest,
 } from '@haku/contracts/widgets'
-import type { CalendarRangeReport, CivilRange, HistoryReport, ResolvedComplication, ComplicationManifest, WidgetManifest, WidgetPolicy, WidgetRegistry } from '@haku/contracts/widgets'
+import type { CalendarRangeReport, CivilRange, HistoryReport, ResolvedComplication, ComplicationManifest, WidgetHostSun, WidgetManifest, WidgetPolicy, WidgetRegistry } from '@haku/contracts/widgets'
 import { api, apiV1, declareWidgetFormat, RequestError } from './index.ts'
 
 export type Handshake = { widgetFormat: number; registryDigest: string; serverVersion: string }
@@ -335,17 +335,9 @@ export type SlotFill = { manifest: ComplicationManifest; settings: Record<string
  * Doc 29: each filled slot resolved to the text the face shows, from the complication's own resources and settings,
  * the host's `$sun` and the clock. The face never sees the complication's inputs.
  */
-export function slotTexts(slots: Record<string, SlotFill>, env: { now: number; locale: string; timeZone: string; hourCycle: 'h12' | 'h23';
-  sun?: { nextRising: string | null; nextSetting: string | null } }): Record<string, ResolvedComplication> {
-  return Object.fromEntries(Object.entries(slots).map(([slot, item]) => {
-    const settings = { ...Object.fromEntries(Object.entries(item.manifest.settings).map(([key, s]) => [key, s.default])), ...item.settings }
-    const read = (ref: string) => {
-      const [alias = '', ...path] = ref.split('.')
-      let value: unknown = alias === '$sun' ? env.sun ?? undefined : alias === '$settings' ? settings
-        : item.resources[alias]?.availability === 'unavailable' ? undefined : item.resources[alias]?.report ?? undefined
-      for (const key of path) value = value && typeof value === 'object' ? (value as Record<string, unknown>)[key] ?? undefined : undefined
-      return value
-    }
-    return [slot, resolveComplication(item.manifest, read, new Date(env.now), env)]
-  }))
+export function slotTexts(slots: Record<string, SlotFill>, env: { now: number; locale: string; timeZone: string; hourCycle: 'h12' | 'h23'; sun?: WidgetHostSun }): Record<string, ResolvedComplication> {
+  return Object.fromEntries(Object.entries(slots).map(([slot, { manifest, settings, resources }]) => [slot, resolveComplication(manifest, {
+    reports: Object.fromEntries(Object.entries(resources).map(([alias, resource]) => [alias, resource.availability === 'unavailable' ? null : resource.report])),
+    settings, sun: env.sun,
+  }, new Date(env.now), env)]))
 }

@@ -49,9 +49,11 @@ export { canonicalJson } from './wire.ts'
 export { validateSettings, validateListFields } from './semantics.ts'
 export { checkPreview, checkPreviewSample, checkSampleReport, generatedReport, previewData, previewDefaults, previewHints, previewInstant, type WidgetPreviewData } from './preview.ts'
 export {
-  complicationClockFields, complicationLimits, resolveComplication, sunFields, worstCaseComplication,
-  type ComplicationFormat, type ResolvedComplication,
-} from './complication.ts'
+  previewComplication, resolveComplication, worstCaseComplication,
+  type ComplicationFormat, type ComplicationSource, type ResolvedComplication,
+} from './complication-content.ts'
+export { complicationClockFields, complicationLimits, sunFields } from './complication.ts'
+export { formatDuration } from './duration.ts'
 
 /** True for a widget package; complications have no layouts and can't be placed on a page by themselves. */
 export const isWidget = (manifest: WidgetPackage): manifest is WidgetManifest => manifest.kind === 'widget'

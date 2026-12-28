@@ -60,9 +60,12 @@ export const v1HouseholdDefaultsDocumentSchema = v1HouseholdDefaultsSchema.exten
 })
 export type V1HouseholdDefaultsDocument = z.infer<typeof v1HouseholdDefaultsDocumentSchema>
 
+/** Every calendar reports its coming events beside its days, and a widget or complication reads either. */
+const isCalendar = (capability: string) => capability === householdDefaultCapabilities.calendars || capability === 'calendar.events.v1'
+
 /** Whether an input of this capability can follow the household (P-HAK-17). */
 export function v1HouseholdFollows(capability: string) {
-  return capability === householdDefaultCapabilities.calendars || capability === householdDefaultCapabilities.weather
+  return isCalendar(capability) || capability === householdDefaultCapabilities.weather
     || capability === householdDefaultCapabilities.mediaPlayer
 }
 
@@ -71,7 +74,7 @@ export function v1HouseholdFollows(capability: string) {
  * input that takes one resource gets the first. Null when the household has none.
  */
 export function v1HouseholdBindingFor(capability: string, multiple: boolean, resolved: V1ResolvedHouseholdDefaults): string | string[] | null {
-  const ids = capability === householdDefaultCapabilities.calendars
+  const ids = isCalendar(capability)
     ? [...new Set([...resolved.calendars, ...(resolved.holidayCalendar ? [resolved.holidayCalendar] : [])])]
     : capability === householdDefaultCapabilities.weather ? (resolved.weather ? [resolved.weather] : [])
     : capability === householdDefaultCapabilities.mediaPlayer ? (resolved.mediaPlayer ? [resolved.mediaPlayer] : [])

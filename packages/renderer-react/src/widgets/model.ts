@@ -1,4 +1,4 @@
-import { addDays, clockField, conditionMatches, pinRank, sunField, widgetDefaultPage, widgetLayoutFor, widgetPageSize, historyCapabilityKind, historyTime, sceneSystemPaints, type ResolvedComplication, type WidgetExpr, type WidgetManifest, type WidgetNode, type WidgetPolicy, type WidgetRegistry } from '@haku/contracts/widgets'
+import { addDays, clockField, conditionMatches, formatDuration, pinRank, sunField, widgetDefaultPage, widgetLayoutFor, widgetPageSize, historyCapabilityKind, historyTime, sceneSystemPaints, type ResolvedComplication, type WidgetExpr, type WidgetManifest, type WidgetNode, type WidgetPolicy, type WidgetRegistry } from '@haku/contracts/widgets'
 import type { WidgetPhoto, WidgetPhotoDetails } from './photo.ts'
 
 export interface WidgetEnvironment {
@@ -354,14 +354,7 @@ export function formatValue(node: Extract<WidgetNode,{ type:'value' }>, scope: S
   if (value == null) return fallback
   if (typeof value==='boolean') return (value ? node.words?.on : node.words?.off) ?? String(value)
   if (value===0 && node.words?.zero!==undefined) return node.words.zero
-  if (node.format === 'duration' && node.style !== 'minutes') {
-    const part = (amount: number, unit: 'day' | 'hour' | 'minute') =>
-      new Intl.NumberFormat(env.locale, { style: 'unit', unit, unitDisplay: unit === 'day' ? 'long' : 'short' }).format(amount)
-    const minutes = Number(value), hours = Math.floor(minutes / 60)
-    if (minutes >= 1440) return part(Math.floor(minutes / 1440), 'day')
-    if (node.style === 'largest') return hours ? part(hours, 'hour') : part(minutes, 'minute')
-    return [...(hours ? [part(hours, 'hour')] : []), ...(minutes % 60 || !hours ? [part(minutes % 60, 'minute')] : [])].join(' ')
-  }
+  if (node.format === 'duration' && node.style !== 'minutes') return formatDuration(Number(value), env.locale, node.style)
   if (node.format === 'hour' || node.format === 'hourOfDay' || node.format === 'weekday') {
     // v2's forecast formats (HAK-313): the bare hour (08), the hour on the household's clock (08:00 or 8 AM), the short day.
     const instant = Date.parse(String(value))

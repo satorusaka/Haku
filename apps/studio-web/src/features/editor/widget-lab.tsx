@@ -157,16 +157,10 @@ function ComplicationPreview({ manifest, digest, lab }: { manifest: Complication
   const [bindings, setBindings] = useState<Record<string, string>>({})
   const hours = new URLSearchParams(location.search).get("hours") === "12" ? "h12" as const : "h23" as const
   const format = { locale: "en-GB", timeZone: session.hello.zone, hourCycle: hours }
-  const read = (ref: string) => {
-    const [alias = "", ...path] = ref.split(".")
-    let value: unknown = alias === "$sun" ? session.hello.sun ?? undefined
-      : alias === "$settings" ? Object.fromEntries(Object.entries(manifest.settings).map(([key, s]) => [key, s.default]))
-      : lab.resources.find(r => r.id === bindings[alias] && r.availability !== "unavailable")?.report ?? undefined
-    for (const key of path) value = value && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined
-    return value
-  }
+  const reports = Object.fromEntries(Object.keys(manifest.inputs).map(alias =>
+    [alias, lab.resources.find(r => r.id === bindings[alias] && r.availability !== "unavailable")?.report]))
   const ready = Object.entries(manifest.inputs).every(([key, input]) => input.optional || bindings[key])
-  const now = resolveComplication(manifest, read, new Date(session.hello.clock), format)
+  const now = resolveComplication(manifest, { reports, sun: session.hello.sun }, new Date(session.hello.clock), format)
   const worst = worstCaseComplication(manifest, session.registry)
   const rows: [string, string | undefined][] = [["Text", now.text], ["Label", now.label], ["Short", now.short], ["Spoken", now.spoken]]
   return <section className="grid gap-6 p-6 lg:grid-cols-[1fr_20rem]" aria-label="Complication preview">
@@ -180,7 +174,7 @@ function ComplicationPreview({ manifest, digest, lab }: { manifest: Complication
         {rows.filter(([, value]) => value !== undefined).map(([name, value]) => <div key={name} className="contents">
           <dt className="text-muted-foreground">{name}</dt><dd className="font-mono">{value}</dd></div>)}
         <dt className="text-muted-foreground">State</dt><dd>{now.unavailable ? "Unavailable, the face shows the short form, faded" : "Available"}</dd>
-        {manifest.content.icon && <><dt className="text-muted-foreground">Icon</dt><dd className="font-mono">{manifest.content.icon}</dd></>}
+        {now.icon && <><dt className="text-muted-foreground">Icon</dt><dd className="font-mono">{now.icon}</dd></>}
         {manifest.tap && <><dt className="text-muted-foreground">Tap</dt><dd className="font-mono">{manifest.tap.action.input}.{manifest.tap.action.name}</dd></>}
       </dl> : <p className="text-muted-foreground">Choose a resource for each input.</p>}
       <div className="space-y-2">
