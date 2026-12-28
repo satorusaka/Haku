@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { v2CapabilityRegistry } from '@haku/contracts'
 import type { V1ExtensionManifest, V2CapabilityDefinition } from '@haku/contracts'
 import { canonicalJson, guidelineHints, isWidget, previewHints, standardRegistry, validateManifest } from '@haku/contracts/widgets'
-import type { WidgetManifest, WidgetRegistry } from '@haku/contracts/widgets'
+import type { ComplicationManifest, WidgetManifest, WidgetPackage, WidgetRegistry } from '@haku/contracts/widgets'
 import { hakuVersionProblems, oldestHaku } from '@haku/extension-host/haku-version'
 import { ExtensionReleaseError, manifestPath, validateExtensionRelease } from '@haku/extension-host/release'
 import type { ExtensionConfig } from './extension.ts'
@@ -31,6 +31,7 @@ export class ExtensionProblem extends Error {
 export type Release = {
   manifest: V1ExtensionManifest
   widgets: WidgetManifest[]
+  complications: ComplicationManifest[]
   capabilities: V2CapabilityDefinition[]
   /** The bundled runtime module, when the extension has one. */
   module?: string
@@ -82,7 +83,7 @@ function sourceAt(pointers: Record<string, string>, path: string) {
 }
 
 /** Widget problems with the line of the author's source they come from. */
-function widgetProblems(widget: WidgetManifest, registry: WidgetRegistry) {
+function widgetProblems(widget: WidgetPackage, registry: WidgetRegistry) {
   const errors = validateManifest(widget, registry).filter(({ severity }) => severity === 'error')
   if (!errors.length) return []
   const pointers = sourceMap(widget)
@@ -94,24 +95,30 @@ function widgetProblems(widget: WidgetManifest, registry: WidgetRegistry) {
 
 /** Builds and checks a release. Throws `ExtensionProblem` with everything Haku would refuse. */
 export async function buildRelease(root: string, given?: ExtensionConfig): Promise<Release> {
-  const { widgets = [], capabilities = [], settings, apiKey, runtime, iconFile, haku, ...about } = given ?? await loadConfig(root)
-  const notWidgets = widgets.filter(widget => !widget || typeof widget !== 'object' || !isWidget(widget))
-  if (notWidgets.length) throw new ExtensionProblem(['widgets: list widgets made with haku-sdk/widgets. A complication or anything else can’t ship in an extension.'])
+  const { widgets = [], complications = [], capabilities = [], settings, apiKey, runtime, iconFile, haku, ...about } = given ?? await loadConfig(root)
+  const isPackage = (item: unknown): item is WidgetPackage => !!item && typeof item === 'object'
+  const misplaced = [
+    ...(widgets.every(item => isPackage(item) && isWidget(item)) ? [] : ['widgets: list only widgets made with haku-sdk/widgets. Complications go in complications.']),
+    ...(complications.every(item => isPackage(item) && item.kind === 'complication') ? [] : ['complications: list only complications made with defineComplication. Widgets go in widgets.']),
+  ]
+  if (misplaced.length) throw new ExtensionProblem(misplaced)
+  const packages: WidgetPackage[] = [...widgets, ...complications]
   if (!haku) throw new ExtensionProblem([`haku: name the oldest Haku the extension works on, such as haku: '${oldestHaku}'.`])
   const registry: WidgetRegistry = { ...v2CapabilityRegistry(capabilities), ...standardRegistry }
-  const problems = widgets.flatMap(widget => widgetProblems(widget, registry))
+  const problems = packages.flatMap(widget => widgetProblems(widget, registry))
   if (problems.length) throw new ExtensionProblem(problems)
 
   const files = new Map<string, Buffer>()
   const add = (name: string, bytes: Buffer) => {
     const path = `${releaseFolder}/${name}`
-    if (files.has(path)) throw new ExtensionProblem([`Two files would be ${path}: give each widget and capability its own name.`])
+    if (files.has(path)) throw new ExtensionProblem([`Two files would be ${path}: give each widget, complication and capability its own name.`])
     files.set(path, bytes)
     return { path, sha256: digest(bytes) }
   }
   const byName = <T>(items: T[], name: (item: T) => string) => [...items].sort((a, b) => name(a) < name(b) ? -1 : 1)
   const listed = {
     widgets: byName(widgets, widget => widget.key).map(widget => add(`${widget.key}.widget.json`, Buffer.from(canonicalJson(widget)))),
+    complications: byName(complications, item => item.key).map(item => add(`${item.key}.complication.json`, Buffer.from(canonicalJson(item)))),
     capabilities: byName(capabilities, capability => capability.name).map(capability => add(`${capability.name}.capability.json`, json(capability))),
   }
   if (iconFile && !existsSync(resolve(root, iconFile))) throw new ExtensionProblem([`iconFile: there is no ${iconFile}.`])
@@ -119,7 +126,7 @@ export async function buildRelease(root: string, given?: ExtensionConfig): Promi
   const manifestBytes = json({
     formatVersion: 1, ...about, compatibility: { serverMajor: 1, haku }, sdk: sdkVersion,
     ...(iconFile ? { iconFile: add('icon.png', readFileSync(resolve(root, iconFile))) } : {}),
-    widgets: listed.widgets, ...(capabilities.length ? { capabilities: listed.capabilities } : {}),
+    widgets: listed.widgets, ...(complications.length ? { complications: listed.complications } : {}), ...(capabilities.length ? { capabilities: listed.capabilities } : {}),
     ...(settings?.length || apiKey || runtime?.location
       ? { connection: { ...(runtime?.location ? { household: true } : {}), ...(settings?.length ? { settings } : {}), ...(apiKey ? { apiKey } : {}) } } : {}),
     ...(runtime ? { runtime: { ...runtime, module: add('runtime.js', module!) } } : {}),
@@ -130,7 +137,7 @@ export async function buildRelease(root: string, given?: ExtensionConfig): Promi
   // The checked widgets are read back from their files, so the lines come from the author's own objects.
   const pointers = new Map<string, Record<string, string>>()
   const sourceOf = (key: string, path: string) => {
-    const widget = widgets.find(item => item.key === key)
+    const widget = packages.find(item => item.key === key)
     if (widget && !pointers.has(key)) pointers.set(key, sourceMap(widget))
     return sourceAt(pointers.get(key) ?? {}, path)
   }
@@ -158,7 +165,7 @@ export async function readRelease(root: string): Promise<Release> {
 export const openRelease = (root: string) => configPath(root) ? buildRelease(root) : readRelease(root)
 
 const refusals: Record<string, string> = {
-  INVALID_EXTENSION_MANIFEST: `${manifestPath} is not valid: an extension needs at least one widget, capability or module, and an id that doesn’t start with haku.`,
+  INVALID_EXTENSION_MANIFEST: `${manifestPath} is not valid: an extension needs at least one widget, complication, capability or module, and an id that doesn’t start with haku.`,
   INCOMPATIBLE_EXTENSION: `${manifestPath} is for another Haku server version.`,
   EXTENSION_SOURCE_MISMATCH: `${manifestPath} needs a repository and a version.`,
 }
@@ -166,10 +173,10 @@ const refusals: Record<string, string> = {
 /** The server's own release check, with its reasons as lines. */
 async function checkRelease(bytes: Buffer, read: (path: string) => Promise<Buffer>, repository: string, version: string) {
   try {
-    const { manifest, widgets, capabilities, runtimeModule } = await validateExtensionRelease(bytes, repository, version, read)
+    const { manifest, widgets, complications, capabilities, runtimeModule } = await validateExtensionRelease(bytes, repository, version, read)
     const problems = hakuVersionProblems({ manifest, widgets, capabilities })
     if (problems.length) throw new ExtensionProblem(problems)
-    return { manifest, widgets, capabilities, module: runtimeModule }
+    return { manifest, widgets, complications, capabilities, module: runtimeModule }
   } catch (error) {
     if (!(error instanceof ExtensionReleaseError)) throw error
     if (error.artifact) throw new ExtensionProblem([`${error.artifact.path} doesn’t match its sha256 in ${manifestPath}. Haku would refuse this release: build it again.`])

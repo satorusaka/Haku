@@ -74,6 +74,19 @@ export default defineComplication({
 })
 ```
 
+List it in `haku.config.ts`, beside the widgets. An extension with complications needs `haku: '0.3.0'`:
+
+```ts
+export default defineExtension({
+  // …
+  haku: '0.3.0',
+  widgets: [board],
+  complications: [sunset],
+})
+```
+
+The Owner finds it in the picker under the integration it reads, once for each of its resources, with its value now.
+
 `short` shows in small slots, and while there is no value. Fixed words, numbers and times must fit at their widest. A text of any length, such as a title, is cut to the room that is left.
 
 `fmt` also writes the time left, a time elsewhere, and words that depend on [conditions](index.md#references). The icon can follow data too:

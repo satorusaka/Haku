@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { extensionIconMaxBytes, extensionIconPixels, fieldIssues, hakuVersionSchema, v1ExtensionManifestSchema, v2CapabilityDefinitionSchema, v2CapabilityRegistry, v2StandardCapabilities } from '@haku/contracts'
 import type { FieldIssue, V1ExtensionManifest, V2CapabilityDefinition } from '@haku/contracts'
 import { developmentEnvelope, isWidget, parseManifest, standardRegistry } from '@haku/contracts/widgets'
-import type { WidgetDiagnostic, WidgetManifest } from '@haku/contracts/widgets'
+import type { ComplicationManifest, WidgetDiagnostic, WidgetManifest, WidgetPackage } from '@haku/contracts/widgets'
 import type { z } from 'zod'
 import { hakuIsAtLeast } from './haku-version.ts'
 
@@ -138,7 +138,7 @@ export function readManifest(bytes: Uint8Array, repository: string, version: str
   if (manifest.repository !== repository || manifest.version !== version) throw new ExtensionReleaseError('EXTENSION_SOURCE_MISMATCH')
   // An icon alone is not an extension, so it doesn't count here. Its .png can't share a path with the others.
   const paths = [
-    ...manifest.widgets.map(widget => widget.path), ...(manifest.capabilities ?? []).map(capability => capability.path),
+    ...manifest.widgets.map(widget => widget.path), ...(manifest.complications ?? []).map(complication => complication.path), ...(manifest.capabilities ?? []).map(capability => capability.path),
     ...(manifest.runtime ? [manifest.runtime.module.path] : []),
   ]
   if (!paths.length || new Set(paths).size !== paths.length || paths.includes(manifestPath)
@@ -192,8 +192,8 @@ export async function validateExtensionRelease(
   // Widgets get the shared parser over the standard capabilities and this release's own, so a widget may read only
   // those (ADR-042). Its fit is checked when its author builds it (SDK CLI), never here.
   const registry = { ...v2CapabilityRegistry(capabilities), ...standardRegistry }
-  const widgets: WidgetManifest[] = []
-  for (const ref of manifest.widgets) {
+  const keys = new Set<string>()
+  async function readPackage(ref: V1ExtensionManifest['widgets'][number]): Promise<WidgetPackage> {
     const data = await verified(ref, developmentEnvelope.bytes)
     if ((json(data) as { formatVersion?: unknown } | undefined)?.formatVersion !== 1) {
       throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssue(ref.path, 'Haku runs widget format 1. Build the widget with the current haku-sdk.'))
@@ -201,12 +201,24 @@ export async function validateExtensionRelease(
     const parsed = parseManifest(new TextDecoder().decode(data), registry)
     const errors = parsed.diagnostics.filter(diagnostic => diagnostic.severity === 'error')
     if (errors.length || !parsed.manifest) throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssues(ref.path, errors.map(diagnosticIssue)))
-    if (!isWidget(parsed.manifest)) throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssue(ref.path, 'An extension ships widgets, not complications.'))
-    const widget: WidgetManifest = parsed.manifest
-    if (!widget.key.startsWith(manifest.id + '.') || widgets.some(item => item.key === widget.key)) {
-      throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssue(ref.path, `Give each widget a distinct key that starts with ${manifest.id}.`))
+    const { key } = parsed.manifest
+    if (!key.startsWith(manifest.id + '.') || keys.has(key)) {
+      throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssue(ref.path, `Give each widget and complication a distinct key that starts with ${manifest.id}.`))
     }
+    keys.add(key)
+    return parsed.manifest
+  }
+  const widgets: WidgetManifest[] = []
+  for (const ref of manifest.widgets) {
+    const widget = await readPackage(ref)
+    if (!isWidget(widget)) throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssue(ref.path, 'This is a complication. List it under complications.'))
     widgets.push(widget)
+  }
+  const complications: ComplicationManifest[] = []
+  for (const ref of manifest.complications ?? []) {
+    const complication = await readPackage(ref)
+    if (isWidget(complication)) throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssue(ref.path, 'This is a widget. List it under widgets.'))
+    complications.push(complication)
   }
   let runtimeModule: string | undefined
   if (manifest.runtime) {
@@ -220,5 +232,5 @@ export async function validateExtensionRelease(
     catch { throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssue(ref.path, 'The module is not UTF-8 text.')) }
   }
   const iconFile = manifest.iconFile && await readIconFile(manifest.iconFile, read)
-  return { manifest, widgets, capabilities, runtimeModule, iconFile, manifestDigest: sha256(bytes) }
+  return { manifest, widgets, complications, capabilities, runtimeModule, iconFile, manifestDigest: sha256(bytes) }
 }

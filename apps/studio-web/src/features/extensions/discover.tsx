@@ -281,7 +281,7 @@ function ExtensionTable({ entries, install }: { entries: Entry[]; install: Insta
           </div>
         </TableCell>
         <TableCell className="hidden text-haku-secondary sm:table-cell">{originLabels[entry.origin]}{entry.author && <span className="block truncate text-xs leading-4">{entry.author}</span>}</TableCell>
-        <TableCell className="hidden truncate text-haku-secondary lg:table-cell">{manifest ? contentsLabel(manifest.widgets.length, Boolean(manifest.runtime)) : "—"}</TableCell>
+        <TableCell className="hidden truncate text-haku-secondary lg:table-cell">{manifest ? contentsLabel(manifest) : "—"}</TableCell>
         <TableCell className="hidden font-mono text-xs tabular-nums md:table-cell">{entry.version ?? "—"}</TableCell>
         <TableCell className="pe-4 sm:pe-6 lg:pe-10"><div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
           {installed && !(manifest?.runtime && install.asked.includes(repository)) && <Status tone="positive">Installed</Status>}

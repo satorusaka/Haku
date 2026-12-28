@@ -13,7 +13,7 @@ type Definition = {
 }
 const columns = 'id, definition_id AS "definitionId", digest, artifact AS "package", created_at AS "createdAt"'
 
-export function widgetPackageDigest(manifest: WidgetManifest) {
+export function widgetPackageDigest(manifest: object) {
   const canonical = JSON.stringify(manifest, (_key, value: unknown) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return value
     const fields = value as Record<string, unknown>

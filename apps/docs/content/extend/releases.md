@@ -37,7 +37,7 @@ jobs:
 
 ## Versions
 
-Raise `version` for each release, and also the version of each widget you changed.
+Raise `version` for each release, and also the version of each widget and complication you changed.
 
 By default Haku installs a patch release, such as 1.2.0 to 1.2.1, on its own: at night, a day or more after it finds it. These wait for the Owner:
 
@@ -50,7 +50,7 @@ When a Haku update leaves an extension with widgets it can't draw, Haku installs
 
 If an automatic update breaks the connections, Haku goes back to the version before. What the module stored goes back too, unless both releases have the same `storageVersion` in `runtime`. Raise that number when older code can't read what you store.
 
-Keep the sizes and inputs people may have placed. Without them, a display stays on the old version, or Studio asks before the update removes those widgets.
+Keep the sizes and inputs people may have placed. Without them, a display stays on the old version, or Studio asks before the update removes those widgets. A complication that goes leaves its place on the page empty.
 
 ## The oldest Haku
 

@@ -45,6 +45,28 @@ test('build writes the release, and removes only what an earlier build left', as
   assert.equal(await readFile(join(root, 'haku-extension.json'), 'utf8'), first)
 })
 
+test('build and preview take complications, and say when one is in the wrong list or needs a newer Haku', async t => {
+  const { root, haku, edit } = await sample(t)
+  await writeFile(join(root, 'src/dust.ts'), `import { concat, defineComplication, fmt, input } from 'haku-sdk/widgets'
+const air = input('air', 'sensor.number.v1')
+export default defineComplication({ key: 'demo.air-quality.dust', release: '1.0.0', title: 'Dust', shape: 'inline', inputs: [air],
+  content: { icon: 'air', text: concat('Dust ', fmt.number(air.field('value'), 1)), spoken: 'Dust outside', short: 'Dust' } })
+`)
+  await edit('haku.config.ts', "import widget from './src/widget.ts'", "import widget from './src/widget.ts'\nimport dust from './src/dust.ts'")
+  await edit('haku.config.ts', 'widgets: [widget],', 'widgets: [widget, dust],')
+  assert.match((await haku('build')).stderr, /Complications go in complications/)
+  await edit('haku.config.ts', 'widgets: [widget, dust],', 'widgets: [widget], complications: [widget],')
+  assert.match((await haku('build')).stderr, /Widgets go in widgets/)
+  await edit('haku.config.ts', 'complications: [widget],', 'complications: [dust],')
+  assert.match((await haku('build')).stderr, /A complication needs Haku 0\.3\.0/)
+  await edit('haku.config.ts', "haku: '0.2.0'", "haku: '0.3.0'")
+  assert.deepEqual(await haku('build'), { code: 0, stdout: '✓ Built Air quality 1.0.0 · 1 widget · 1 complication · module 4 KB\n', stderr: '' })
+  assert.ok((await readdir(join(root, 'release'))).includes('demo.air-quality.dust.complication.json'))
+  assert.equal(JSON.parse(await readFile(join(root, 'haku-extension.json'), 'utf8')).complications.length, 1)
+  await edit('src/dust.ts', "air.field('value')", "air.field('nope')")
+  assert.match((await haku('build')).stderr, /demo\.air-quality\.dust .*\n\s+.*src\/dust\.ts:\d+/)
+})
+
 test('build asks for the oldest Haku, and refuses one this haku-sdk no longer builds for', async t => {
   const { root, haku, edit } = await sample(t)
   assert.deepEqual((await haku('build')).code, 0)

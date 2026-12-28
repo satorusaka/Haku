@@ -82,15 +82,17 @@ export type ExtensionOptions = {
   }
 }
 
-const presentWidgets = (widgets: StagedExtension['widgets']) =>
-  widgets.map(widget => ({ key: widget.key, title: widget.title, release: widget.release, package: widget }))
+function presentPackages({ widgets, complications }: Pick<StagedExtension, 'widgets' | 'complications'>) {
+  const present = <P extends { key: string; title: string; release: string }>(item: P) => ({ key: item.key, title: item.title, release: item.release, package: item })
+  return { widgets: widgets.map(present), complications: complications.map(present) }
+}
 
 function presentRelease(staged: StagedExtension, origin: V1ExtensionOrigin, codeNoticeSeen: boolean, widening: V1RuntimeWidening[]) {
-  const { manifest, manifestDigest, commit, source, widgets, capabilities } = staged
+  const { manifest, manifestDigest, commit, source, capabilities } = staged
   return {
     manifest, manifestDigest, commit, version: manifest.version, githubId: source.githubId, repository: source.repository, origin,
     codeNoticeSeen, runtimeWidening: widening, capabilities,
-    widgets: presentWidgets(widgets),
+    ...presentPackages(staged),
   }
 }
 
@@ -255,8 +257,8 @@ export function registerExtensionRoutes(
     await requireOwner(pool, request)
     const { repository, refresh } = validate(summaryQuery, request.query)
     const source = await sourceFor(repository)
-    const { manifest, widgets, capabilities } = await github.summary(repository, source.origin === 'own' ? undefined : source.version, refresh)
-    return { repository, version: manifest.version, manifest, widgets: presentWidgets(widgets), capabilities }
+    const { manifest, capabilities, ...packages } = await github.summary(repository, source.origin === 'own' ? undefined : source.version, refresh)
+    return { repository, version: manifest.version, manifest, ...presentPackages(packages), capabilities }
   })
 
   app.get(base + '/releases', async request => {
@@ -515,12 +517,12 @@ export function registerExtensionRoutes(
 
   /** What the Owner sees before installing a test build. Refuses one that can't be installed. */
   async function describeTestBuild({ staged, installed, widening }: TestBuild) {
-    const { manifest, manifestDigest, widgets, capabilities, icon } = staged
+    const { manifest, manifestDigest, capabilities, icon } = staged
     // Installing it and taking that back finds what would refuse it, such as a display that can't show it.
     const changed = await tryOut(async db => (await installTestBuild(db, staged, 'check')).affectedDisplayIds)
     const using = installed ? (await inV1Transaction(pool, db => extensionImpact(db, installed))).displayIds : []
     return {
-      repository: manifest.repository, version: manifest.version, manifest, manifestDigest, widgets: presentWidgets(widgets), capabilities,
+      repository: manifest.repository, version: manifest.version, manifest, manifestDigest, ...presentPackages(staged), capabilities,
       codeNoticeSeen: await codeNoticeSeen(), runtimeWidening: widening,
       icon: icon ? 'data:image/webp;base64,' + icon.toString('base64') : null,
       replaces: installed ? { id: installed.id, version: authorVersion(installed.activeVersion!), testBuild: runsTestBuild(installed) } : null,

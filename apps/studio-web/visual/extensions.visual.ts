@@ -78,7 +78,7 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, offi
   busWidening = undefined as Widening | undefined, extensions = undefined as unknown[] | undefined, householdPolicy = "notify",
   notifications = [] as unknown[], rcFrom = {}, testBuilds = undefined as TestBuilds | undefined,
   losses = [] as { id: string; name: string; widgets: string[]; photos: boolean }[], tooLarge = [] as string[],
-  removal = { connections: [{ id: integration.id, name: integration.name }], displays: [{ id: display.id, name: display.name, widgetCount: 2, photoBackground: false }] } } = {}) {
+  removal = { connections: [{ id: integration.id, name: integration.name }], displays: [{ id: display.id, name: display.name, widgetCount: 2, complicationCount: 0, photoBackground: false }] } } = {}) {
   const list = (items: unknown[]) => ({ items, nextCursor: null })
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
   await page.route("**/api/v1/**", route => {
@@ -601,7 +601,7 @@ test("Installed shows updates and the update, rollback and removal previews", as
 })
 
 test("An update names what it removes from displays before it runs (HAK-659)", async ({ page }, info) => {
-  const loses = (index: string, name: string, widgets: string[], photos = false) => ({ id: uuid(index), name, widgets, photos })
+  const loses = (index: string, name: string, widgets: string[], photos = false, complications: string[] = []) => ({ id: uuid(index), name, widgets, complications, photos })
   const open = async (losses: ReturnType<typeof loses>[]) => {
     await page.unrouteAll({ behavior: "ignoreErrors" })
     await mockExtensions(page, { installed: true, losses })
@@ -625,6 +625,10 @@ test("An update names what it removes from displays before it runs (HAK-659)", a
   await many.getByRole("alert").scrollIntoViewIfNeeded()
   await capture(page, info, "HAK-659-many")
 
+  const mixed = await open([loses("21", "Kitchen", ["Humidity"], false, ["Fine dust"])])
+  await expect(mixed.getByRole("alert")).toContainText("1 widget and 1 complication will be removed from Kitchen.")
+  await expect(mixed.getByRole("alert").getByRole("listitem")).toHaveText(["Humidity, Fine dust"])
+
   const photos = await open([loses("21", "Kitchen", [], true)])
   await expect(photos.getByRole("alert")).toHaveText("Photos on Kitchen will stop updating.")
 })
@@ -643,7 +647,7 @@ test("An update names a display it would make too big, with a way to its editor 
 })
 
 test("Remove counts widgets over several displays, and says nothing when nothing uses the extension (HAK-643)", async ({ page }, info) => {
-  const panel = (index: string, name: string, widgetCount: number, photoBackground = false) => ({ id: uuid(index), name, widgetCount, photoBackground })
+  const panel = (index: string, name: string, widgetCount: number, photoBackground = false) => ({ id: uuid(index), name, widgetCount, complicationCount: 0, photoBackground })
   const open = async (removal: { connections: { id: string; name: string }[]; displays: ReturnType<typeof panel>[] }) => {
     await page.unrouteAll({ behavior: "ignoreErrors" })
     await mockExtensions(page, { installed: true, removal })
@@ -803,7 +807,7 @@ test("Update all updates what needs nothing decided and leaves the rest (HAK-775
   await mockExtensions(page, { installed: true, extensions })
   const updated: string[] = []
   await page.route("**/api/v1/extensions/installed/*/update-impact?*", route => route.fulfill({ json: {
-    displays: route.request().url().includes(uuid("66")) ? [{ id: display.id, name: display.name, widgets: ["Storage"], photos: false }] : [] } }))
+    displays: route.request().url().includes(uuid("66")) ? [{ id: display.id, name: display.name, widgets: ["Storage"], complications: [], photos: false }] : [] } }))
   await page.route("**/api/v1/extensions/installed/*/release", route => {
     const extension = extensions.find(item => route.request().url().includes(item.id))!
     if (extension.id === uuid("64") && !updated.includes("refused")) {

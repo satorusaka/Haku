@@ -41,7 +41,7 @@ export type ExtensionReleaseSummary = {
   notes: V1ReleaseNote[]
 }
 
-type ExtensionSummary = Pick<Awaited<ReturnType<typeof validateExtensionRelease>>, 'manifest' | 'widgets' | 'capabilities'>
+type ExtensionSummary = Pick<Awaited<ReturnType<typeof validateExtensionRelease>>, 'manifest' | 'widgets' | 'complications' | 'capabilities'>
 
 /**
  * Reads GitHub's REST API, which allows 60 unauthenticated requests an hour for each public IP address, shared by
@@ -404,8 +404,8 @@ export function createGitHubExtensions({ serverVersion = 'dev', officialReposito
           const wanted = version ?? (await api.newestRelease(repository, undefined, [], refresh && Date.now() >= listedAt + refreshedFor))!
           const signal = AbortSignal.timeout(15000)
           const load = (path: string, limit: number) => contents(repository, 'v' + wanted, path, limit, signal)
-          const { manifest, widgets, capabilities } = await validateExtensionRelease(await load(manifestPath, manifestMaxBytes), repository, wanted, load, serverVersion)
-          const value = { manifest, widgets, capabilities }
+          const { manifest, widgets, complications, capabilities } = await validateExtensionRelease(await load(manifestPath, manifestMaxBytes), repository, wanted, load, serverVersion)
+          const value = { manifest, widgets, complications, capabilities }
           summaries.set(repository, { time: Date.now(), version, value })
           return value
         } catch (error) {

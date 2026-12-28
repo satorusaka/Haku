@@ -14,7 +14,7 @@ import { MenuItem } from "@/components/ui/menu"
 import { cn } from "@/lib/utils"
 import { useMediaQuery } from "@/shell/use-media-query"
 import {
-  releaseChanges, releaseWidgets, useExtensionImpact, useExtensionRemoval, useInstalledWidgets, useAvailableUpdate, useRemove, useRollback, useUpdate, useUpdateImpact,
+  counted, releaseChanges, releasePackages, useExtensionImpact, useExtensionRemoval, useInstalledPackages, useAvailableUpdate, useRemove, useRollback, useUpdate, useUpdateImpact,
   type ExtensionRemoval, type InstalledExtension, type UpdateImpact,
 } from "./data"
 import { ExtensionIcon } from "./extension-icon"
@@ -127,7 +127,9 @@ export function AccessRow({ manifest, widened }: { manifest: InstalledExtension[
   </Collapsible>
 }
 
-const widgets = (count: number) => `${count} ${count === 1 ? "widget" : "widgets"}`
+/** "2 widgets and 1 complication", or nothing when there are none. */
+const amount = (widgets: number, complications: number) =>
+  [counted(widgets, "widget"), counted(complications, "complication")].filter(Boolean).join(" and ")
 
 /** What uses an extension that is about to go: each display with how much it loses, and the connections. */
 function RemovalFacts({ removal, failed }: { removal: ExtensionRemoval | undefined; failed: boolean }) {
@@ -135,7 +137,7 @@ function RemovalFacts({ removal, failed }: { removal: ExtensionRemoval | undefin
   return <>
     <Fact label="Used by">{!removal ? unknown : removal.displays.length ? <ul className="grid gap-1">
       {removal.displays.map(display => <li key={display.id}>{display.name} <span className="text-haku-secondary">
-        · {[display.widgetCount && widgets(display.widgetCount), display.photoBackground && "background"].filter(Boolean).join(", ")}</span></li>)}
+        · {[amount(display.widgetCount, display.complicationCount), display.photoBackground && "background"].filter(Boolean).join(", ")}</span></li>)}
     </ul> : "No displays"}</Fact>
     <Fact label="Connections">{!removal ? unknown : removal.connections.map(connection => connection.name).join(", ") || "None"}</Fact>
   </>
@@ -143,10 +145,11 @@ function RemovalFacts({ removal, failed }: { removal: ExtensionRemoval | undefin
 
 /** Says what goes with the extension before the Owner confirms (HAK-643). */
 function RemovalWarning({ removal: { displays, connections } }: { removal: ExtensionRemoval }) {
-  const losing = displays.filter(display => display.widgetCount)
-  const count = losing.reduce((sum, display) => sum + display.widgetCount, 0)
+  const losing = displays.filter(display => display.widgetCount || display.complicationCount)
+  const total = (key: "widgetCount" | "complicationCount") => losing.reduce((sum, display) => sum + display[key], 0)
+  const lost = amount(total("widgetCount"), total("complicationCount"))
   const lines = [
-    count && `${widgets(count)} will be removed from ${losing.length === 1 ? losing[0]!.name : `${losing.length} displays`}.`,
+    lost && `${lost} will be removed from ${losing.length === 1 ? losing[0]!.name : `${losing.length} displays`}.`,
     displays.some(display => display.photoBackground) && "Backgrounds with its photos will be cleared.",
     connections.length && `${connections.length === 1 ? "Its connection" : `Its ${connections.length} connections`} and saved settings will be deleted.`,
   ].filter(line => typeof line === "string")
@@ -159,8 +162,9 @@ function RemovalWarning({ removal: { displays, connections } }: { removal: Exten
 
 /** Says what an update takes off displays before the Owner confirms (HAK-659). */
 function UpdateWarning({ displays, active }: { displays: UpdateImpact["displays"]; active: string }) {
-  const losing = displays.filter(display => display.widgets.length)
-  const count = losing.reduce((sum, display) => sum + display.widgets.length, 0)
+  const losing = displays.map(display => ({ ...display, titles: [...display.widgets, ...display.complications] })).filter(display => display.titles.length)
+  const total = (key: "widgets" | "complications") => losing.reduce((sum, display) => sum + display[key].length, 0)
+  const count = total("widgets") + total("complications")
   const photos = displays.filter(display => display.photos)
   const stopping = photos.length > 0 && `Photos on ${photos.length === 1 ? photos[0]!.name : `${photos.length} displays`} will stop updating.`
   if (!count) return stopping && <Alert variant="warning" className="mt-4">
@@ -168,10 +172,10 @@ function UpdateWarning({ displays, active }: { displays: UpdateImpact["displays"
   </Alert>
   return <Alert variant="warning" className="mt-4">
     <StudioIcon icon={Alert02Icon} aria-hidden />
-    <AlertTitle>{count === 1 ? losing[0]!.widgets[0] : widgets(count)} will be removed from {losing.length === 1 ? losing[0]!.name : `${losing.length} displays`}.</AlertTitle>
+    <AlertTitle>{count === 1 ? losing[0]!.titles[0] : amount(total("widgets"), total("complications"))} will be removed from {losing.length === 1 ? losing[0]!.name : `${losing.length} displays`}.</AlertTitle>
     <AlertDescription>
       {count > 1 && <ul className="grid gap-1">{losing.map(display => <li key={display.id}>
-        {losing.length > 1 && <span className="text-foreground">{display.name}: </span>}{tally(display.widgets)}
+        {losing.length > 1 && <span className="text-foreground">{display.name}: </span>}{tally(display.titles)}
       </li>)}</ul>}
       <p>Rolling back to {active} won’t bring {count === 1 ? "it" : "them"} back.</p>
       {stopping && <p>{stopping}</p>}
@@ -223,7 +227,7 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
   const impact = useExtensionImpact(extension.id)
   const displays = useDisplayNames(impact.data?.displayIds)
   const fleet = useFleet()
-  const current = useInstalledWidgets(extension.packageKey)
+  const current = useInstalledPackages(extension.packageKey)
   const update = useUpdate(extension.id)
   const rollback = useRollback(extension.id)
   const remove = useRemove(extension.id)
@@ -233,7 +237,7 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
   const loses = useUpdateImpact(extension.id, latest.data?.version, action === "update" && open)
   const removes = removal.data && (removal.data.displays.length > 0 || removal.data.connections.length > 0)
   const checked = action === "remove" ? removal.isSuccess : action === "update" ? loses.isSuccess && !loses.isFetching : !impact.isPending
-  const changes = action === "update" && latest.data && current ? releaseChanges(current, releaseWidgets(latest.data.widgets.map(widget => widget.package)).widgets) : []
+  const changes = action === "update" && latest.data && current ? releaseChanges(current, releasePackages(latest.data)) : []
   const affects = displays.length ? displays.join(", ") : impact.isPending ? "Checking…" : "No published displays"
 
   /** Displays that couldn't take the new version keep the old one until they're fixed and published (HAK-463). */

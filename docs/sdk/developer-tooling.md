@@ -9,7 +9,7 @@ See the [widget SDK](widgets/README.md) for how widgets are written.
 | `haku init` | [Starts a new extension](../../apps/docs/content/extend/make-an-extension.md#1-start-the-project) from a small one that works, with your name and repository in it |
 | `haku check` | Builds in memory and runs the server's own release check, with the line of your source each widget problem comes from |
 | `haku build` | Writes `haku-extension.json` and `release/`, digests included |
-| `haku preview` | Draws every widget at every size with Haku's renderer in dark, light and tinted, with every Material Symbols icon, and follows edits |
+| `haku preview` | Draws every widget at every size with Haku's renderer in dark, light and tinted, with every Material Symbols icon, and follows edits. A complication shows its text and other forms |
 | `haku dev` | Runs the module in the sandbox against its real service |
 | `haku dev --server` | Sends each save to [your own Haku](../../apps/docs/content/extend/make-an-extension.md#7-try-it-on-your-own-haku), so your displays follow it |
 | `haku pack` | Writes one `.haku` file to [try on your own Haku](../../apps/docs/content/extend/make-an-extension.md#7-try-it-on-your-own-haku) before publishing |

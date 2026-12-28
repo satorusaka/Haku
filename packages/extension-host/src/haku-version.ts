@@ -38,6 +38,7 @@ const isRef = (value: unknown) => !!value && typeof value === 'object' && 'ref' 
  * older Haku can ignore, such as a cosmetic one. packages/sdk/test/haku-version.test.mjs fails until that is decided.
  */
 export const hakuFeatures: HakuFeature[] = [
+  { since: '0.3.0', name: 'A complication', used: ({ manifest }) => !!manifest.complications?.length },
   { since: '0.3.0', name: 'A widget that passes its settings to the module',
     used: ({ widgets }) => widgets.some(widget => Object.values(widget.inputs).some(input => input.settings)) },
   { since: '0.3.0', name: 'More than 8 widgets or capabilities',

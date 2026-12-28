@@ -316,7 +316,7 @@ export function readLocation(value: string): V1LocationSettingValue | undefined 
 }
 /** The most settings an extension declares. */
 export const connectionSettingsMax = 24
-/** The most widgets, and the most capabilities, in one release. */
+/** The most widgets, the most complications and the most capabilities in one release. */
 export const extensionPartsMax = 24
 const distinctKeys = (settings: { key: string }[]) => new Set(settings.map(setting => setting.key)).size === settings.length
 /** The scheme of an address typed without one: the first of http and https that the module uses there. */
@@ -361,6 +361,8 @@ export const v1ExtensionManifestSchema = z.strictObject({
   /** The haku-sdk version that built the release. For information: Haku doesn't check it. */
   sdk: extensionVersionSchema.optional(),
   widgets: z.array(artifact).max(extensionPartsMax),
+  /** Small readings for the places on Full Pages (doc 39). */
+  complications: z.array(artifact).max(extensionPartsMax).optional(),
   /** Capability definitions (ADR-031) the extension adds; each name starts with the extension id. */
   capabilities: z.array(artifact).max(extensionPartsMax).optional(),
   /**
