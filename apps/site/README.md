@@ -36,7 +36,7 @@ The page shows Haku's version in [sections.tsx](src/sections.tsx). Change it wit
 
 ## Host it
 
-[wrangler.jsonc](wrangler.jsonc) sets the site up as static files on Cloudflare Workers, like the [documentation site](../docs/README.md#host-it). In Cloudflare, import this repository as a Worker named `haku-site`, with these build settings:
+[wrangler.jsonc](wrangler.jsonc) sets the site up as static files on Cloudflare Workers, like the [documentation site](../docs/README.md#host-it). In Cloudflare, import this repository as a Worker named `haku`, with these build settings:
 
 | Setting | Value |
 | --- | --- |
