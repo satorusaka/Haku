@@ -22,3 +22,20 @@ test('serves the licence lists each build writes, readable in a browser', { skip
   }
   assert.match((await app.inject('/studio/about')).headers['content-type'], /text\/html/)
 })
+
+test('checks each page and the service worker for a newer version, and keeps the hashed files', { skip: !built && 'Needs npm run build' }, async t => {
+  const app = Fastify()
+  t.after(() => app.close())
+  await registerStudioAssets(app)
+  await registerDisplayAssets(app, false)
+  for (const url of ['/studio/', '/studio/displays', '/display', '/display/', '/display/shell', '/display/sw.js']) {
+    const response = await app.inject(url)
+    assert.equal(response.statusCode, 200, url)
+    assert.equal(response.headers['cache-control'], 'no-cache', url)
+    assert.ok(response.headers.etag, url)
+  }
+  for (const url of ['/studio/', '/display']) {
+    const script = (await app.inject(url)).body.match(/src="([^"]+\.js)"/)[1]
+    assert.equal((await app.inject(script)).headers['cache-control'], 'public, max-age=31536000, immutable', script)
+  }
+})

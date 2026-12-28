@@ -14,6 +14,7 @@
 - Back up first. This version changes the database, so going back to 0.2 needs the backup.
 - Replace `compose.yaml` with the one from this release. The earlier file stays on 0.2. The new one needs Docker Compose 2.8 or later.
 - After the update, Full Pages look smaller at the same zoom on an iPad or a larger screen. Set the page’s Zoom to 125% on an iPad or 200% on a 1080p screen for about the size they had at 100%.
+- Once, clear the saved files for Haku’s address in each browser you use Studio in. Otherwise it can keep opening the Studio of the earlier version.
 
 ### What’s new
 
@@ -38,6 +39,7 @@
 
 ### Fixes
 
+- **Updates:** browsers open the new Studio and display pages after an update, instead of keeping the earlier ones for up to a year.
 - **Server:** uses less memory for each connected extension, and less CPU while integrations report to your displays.
 - **Extensions:** a busy server no longer cuts an extension’s work short, which could blank a long to-do list.
 - **Extension updates:** the Updates page and its release notes open right away instead of waiting for GitHub.
