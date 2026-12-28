@@ -2511,7 +2511,7 @@ footer p {
 .x-logos { display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .x-logos a { display: inline-flex; align-items: center; gap: 8px; }
 .screens { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 20px; }
-.screen-face { aspect-ratio: 1.6; border-radius: 14px; overflow: hidden; background: #131417; }
+.screen-face { aspect-ratio: 1.6; border-radius: 8px; overflow: hidden; background: #131417; }
 .show { position: relative; display: grid; place-items: center; min-height: 560px; margin-bottom: 20px; border-radius: 20px; border: 1px solid var(--divider); background: radial-gradient(circle at 1.5px 1.5px, #ffffff1f 1px, transparent 1.6px) 50% 50% / 32px 32px; }
 .show > .at { position: absolute; }
 .show[data-page] { min-height: 0; border: 0; background: none; }
@@ -2535,7 +2535,7 @@ footer p {
   .sources { margin: 6px 0 0; }
   .sources + .group { margin-top: 24px; }
   .screens { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 14px; }
-  .screen-face { border-radius: 9px; }
+  .screen-face { border-radius: 6px; }
   .page { padding-top: calc(64px + 20px); }
   .page-head { margin-bottom: 24px; }
   .page-head:has(+ .finder) { margin-bottom: 8px; }
@@ -2554,4 +2554,9 @@ footer p {
   .show { min-height: 400px; }
   .ext-head { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
   .ext-head .x-acts { grid-column: 1 / -1; }
+}
+/* The widgets' corner: a squircle needs 1.75 times the radius to look as soft (squircleCornerBoost). */
+@supports (corner-shape: squircle) {
+  .screen-face { border-radius: 14px; corner-shape: squircle; }
+  @media (max-width: 720px) { .screen-face { border-radius: 10.5px; } }
 }
