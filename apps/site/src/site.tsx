@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { defaultLook } from './haku'
+import { Nav } from './frame'
 import { Hero } from './hero'
-import { Intro, Nav, Rest } from './sections'
+import { Intro, Rest } from './sections'
 
 export function Site() {
   const [look, setLook] = useState(defaultLook)

@@ -5,6 +5,8 @@
   "preview_urls": true,
   "previews": {},
   "assets": {
-    "directory": "./dist"
+    "directory": "./dist",
+    "html_handling": "drop-trailing-slash",
+    "not_found_handling": "404-page"
   }
 }

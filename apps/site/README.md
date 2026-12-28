@@ -1,24 +1,30 @@
 # Haku website
 
-The home page at [hakudisplay.dev](https://hakudisplay.dev). It is one static page. The widgets on it are Haku's own, drawn by the shared renderer on sample data, and its buttons, switches and sliders are Studio's.
+The website at [hakudisplay.dev](https://hakudisplay.dev): the home page and the changelog, as static pages. The widgets on the home page are Haku's own, drawn by the shared renderer on sample data, and its buttons, switches and sliders are Studio's.
 
 ```sh
 npm run dev:site      # from the root of the repository, at http://127.0.0.1:5178
 npm run build --workspace @haku/site
 ```
 
-The build puts the page's text into `index.html`, so it can be read and indexed without JavaScript. The browser then draws the page again with its widgets.
+The build puts each page's text into its HTML file, so it can be read and indexed without JavaScript. The browser then draws the home page again with its widgets.
 
 ## Where things are
 
 | File | What it has |
 | --- | --- |
 | [hero.tsx](src/hero.tsx) | The display at the top, and its pages |
-| [sections.tsx](src/sections.tsx) | The navigation and most sections, with their text |
+| [frame.tsx](src/frame.tsx) | The navigation, the menu on phones and the footer of every page |
+| [sections.tsx](src/sections.tsx) | Most sections of the home page, with their text |
 | [features.tsx](src/features.tsx) | The Features tiles |
 | [studio.tsx](src/studio.tsx) | The animated picture of Studio |
 | [haku.tsx](src/haku.tsx) | Draws widgets and pages, and their sample data |
+| [changelog-page.tsx](src/changelog-page.tsx) | The changelog, made from the repository's [CHANGELOG.md](../../CHANGELOG.md), and its RSS feed |
 | [provider.ts](src/provider.ts) | Changes the sample data when a widget is used, as an integration would |
+
+## Add a page
+
+A page is an HTML file beside [index.html](index.html), with its title and description. Name it in [vite.config.ts](vite.config.ts), in `pages` in [prerender.tsx](src/prerender.tsx), and in the [sitemap](public/sitemap.xml).
 
 ## Show another widget
 
@@ -33,6 +39,8 @@ node scripts/save-extension-widgets.ts ../../../haku-plex ../../../haku-beszel â
 ## Before a release
 
 The page shows Haku's version in [sections.tsx](src/sections.tsx). Change it with each release.
+
+Add the version and its day to [releases.json](src/releases.json). Until then, the changelog shows it as coming next and the feed leaves it out.
 
 ## Host it
 

@@ -8,6 +8,7 @@
 @source "../../studio-web/src/components/ui/switch.tsx";
 @source "../../studio-web/src/components/ui/slider.tsx";
 @source "../../studio-web/src/components/ui/toggle.tsx";
+@source "../../studio-web/src/components/ui/sheet.tsx";
 @source "../../studio-web/src/components/ui/radio-group.tsx";
 @source "../../studio-web/src/components/haku/choice-segments.tsx";
 @source "./ui.tsx";
