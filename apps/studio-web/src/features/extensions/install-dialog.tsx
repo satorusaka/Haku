@@ -82,7 +82,7 @@ export function InstallDialog({ preview, open, onOpenChange, onInstalled, finalF
     </>}>
     {notice ? <CodeNotice /> : <>
     <dl className="-mx-4">
-      <DetailRow label="Adds" meta={widgets || undefined}>{contentsLabel(preview.widgets.length, Boolean(preview.manifest.runtime))}</DetailRow>
+      <DetailRow label="Adds" meta={widgets || undefined}>{contentsLabel(preview.manifest)}</DetailRow>
       <DetailRow label="Source" meta={sourceLabels[preview.origin]} mono>{preview.repository}</DetailRow>
       <DetailRow label="Digest" meta="Matches the release manifest" mono>{shortDigest(preview.manifestDigest)}</DetailRow>
       {!runsCode && <DetailRow label="Access" meta="No code runs on the server">Read-only</DetailRow>}

@@ -83,15 +83,18 @@ export const v1GitHubDeviceStatusSchema = z.discriminatedUnion('status', [
   z.object({ status: z.enum(['expired', 'denied']) }),
 ])
 
+const releasePackages = z.array(z.object({
+  key: z.string().min(1).max(128), title: extensionLabelSchema, release: z.string().min(1).max(64),
+  /** A widget format 1 package (HAK-330). */
+  package: v1StoredPackageSchema,
+})).max(extensionPartsMax)
+
 /** What a release holds, for drawing it before it's installed. */
 const releaseContents = z.object({
   repository, version,
   manifest: v1ExtensionManifestSchema,
-  widgets: z.array(z.object({
-    key: z.string().min(1).max(128), title: extensionLabelSchema, release: z.string().min(1).max(64),
-    /** A widget format 1 package (HAK-330). */
-    package: v1StoredPackageSchema,
-  })).max(extensionPartsMax),
+  widgets: releasePackages,
+  complications: releasePackages.default([]),
   /** The capabilities this release defines (ADR-031), so Studio draws its widgets' previews before it is installed. */
   capabilities: z.array(v2CapabilityDefinitionSchema).max(extensionPartsMax).default([]),
 })
@@ -203,6 +206,8 @@ export const v1ExtensionRemovalSchema = z.object({
   displays: z.array(z.object({
     id: z.uuid(), name: z.string(),
     widgetCount: z.int().nonnegative(),
+    /** Complications that leave a page which stays. */
+    complicationCount: z.int().nonnegative(),
     /** Its background, or a page's, shows photos from one of the connections. */
     photoBackground: z.boolean(),
   })),
@@ -215,6 +220,8 @@ export const v1ExtensionUpdateImpactSchema = z.object({
     id: z.uuid(), name: z.string(),
     /** The titles of the widgets that go. */
     widgets: z.array(z.string()),
+    /** The titles of the complications that leave a page which stays. */
+    complications: z.array(z.string()),
     /** It shows photos the new release can't bring up to date. */
     photos: z.boolean(),
   })),

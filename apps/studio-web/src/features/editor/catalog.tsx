@@ -44,13 +44,13 @@ export function isLight(entry?: CatalogEntry) {
 }
 
 /** An installed complication (doc 29): it fills a Full Page widget's slot and never goes on the grid. */
-export type ComplicationEntry = { id: string; key: string; title: string; manifest: ComplicationManifest }
+export type ComplicationEntry = { id: string; key: string; title: string; manifest: ComplicationManifest; extension?: CatalogEntry["extension"] }
 export type ComplicationCatalog = ReadonlyMap<string, ComplicationEntry>
 
 /** Installed complications by definition id. */
 export function complicationsOf(entries: (Omit<CatalogEntry, "manifest"> & { manifest: WidgetPackage })[]): ComplicationCatalog {
   return new Map(entries.flatMap(entry => entry.manifest.kind === "complication"
-    ? [[entry.id, { id: entry.id, key: entry.key, title: entry.title, manifest: entry.manifest }] as const] : []))
+    ? [[entry.id, { id: entry.id, key: entry.key, title: entry.title, manifest: entry.manifest, extension: entry.extension }] as const] : []))
 }
 
 /** The complications Studio offers for Full Page slots. Empty until the catalog loads. */

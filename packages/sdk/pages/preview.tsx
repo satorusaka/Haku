@@ -2,8 +2,8 @@
 // 75%. A missing preview is listed with the sample the host generates instead. The page follows the author's edits.
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { guidelineHints, isWidget, widgetFootprintCorners, previewData, previewHints, standardRegistry, type WidgetPackage, type WidgetRegistry } from '@haku/contracts/widgets'
-import { registerIcons, type IconData } from '@haku/renderer-react'
+import { guidelineHints, isWidget, widgetFootprintCorners, previewComplication, previewData, previewHints, standardRegistry, worstCaseComplication, type ComplicationManifest, type WidgetManifest, type WidgetRegistry } from '@haku/contracts/widgets'
+import { HakuIcon, registerIcons, type IconData } from '@haku/renderer-react'
 import { WidgetPreview } from '@haku/renderer-react/widgets'
 import '@haku/renderer-react/widgets.css'
 import type { PreviewState } from '../src/cli/preview.ts'
@@ -14,8 +14,32 @@ const looks = [
   { name: 'Tinted', theme: 'dark', tinted: true, page: '#101113', ink: '#bfc0c6' },
 ] as const
 
-function Widget({ manifest, registry }: { manifest: WidgetPackage; registry: WidgetRegistry }) {
-  if (!isWidget(manifest)) return <p style={{ color: '#ccc', font: '14px system-ui', padding: 24 }}>{manifest.title} is a complication. Complications have no layout of their own; preview them in a Full Page widget.</p>
+/** A complication as a page shows it, and every form a page may ask for. Its longest text is what pages make room for. */
+function Complication({ manifest, registry }: { manifest: ComplicationManifest; registry: WidgetRegistry }) {
+  const now = previewComplication(manifest, registry, { locale: 'en-GB', hourCycle: 'h23' })
+  const forms = [['Text', now.text], ['Label', now.label], ['Short, while it has no data', now.short], ['Spoken', now.spoken], ['Longest text', worstCaseComplication(manifest, registry).text]] as const
+  return <div style={{ font: '12px system-ui' }}>
+    <header style={{ padding: '20px 24px 16px', color: '#eee' }}>
+      <h1 style={{ font: '600 16px system-ui', margin: 0 }}>{manifest.title} · {manifest.key} {manifest.release}</h1>
+      <p style={{ color: '#9a9ba1' }}>Sample data from the complication's preview.</p>
+    </header>
+    <div style={{ display: 'flex' }}>
+      {looks.filter(look => !look.tinted).map(look => <section key={look.name} data-look={look.name} style={{ flex: 1, background: look.page, padding: '16px 24px 24px' }}>
+        <h2 style={{ font: '600 13px system-ui', margin: '0 0 12px', color: look.ink }}>{look.name}</h2>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, font: '500 14px system-ui', color: look.ink }}>
+          {now.icon && <HakuIcon name={now.icon} width={18} height={18} />}{now.label}
+        </div>
+        <div style={{ font: '600 24px system-ui', marginTop: 2, color: look.theme === 'dark' ? '#fff' : '#111' }}>{now.text}</div>
+      </section>)}
+    </div>
+    <dl style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '8px 24px', margin: 0, padding: 24, color: '#eee', fontSize: 13 }}>
+      {forms.map(([name, value]) => value !== undefined && <div key={name} style={{ display: 'contents' }}>
+        <dt style={{ color: '#9a9ba1' }}>{name}</dt><dd style={{ margin: 0 }}>{value}</dd></div>)}
+    </dl>
+  </div>
+}
+
+function Widget({ manifest, registry }: { manifest: WidgetManifest; registry: WidgetRegistry }) {
   const hints = [...previewHints(manifest), ...guidelineHints(manifest)]
   return <div style={{ font: '12px system-ui' }}>
     <header style={{ padding: '20px 24px 8px', color: '#eee' }}>
@@ -57,14 +81,15 @@ function Preview() {
   }, [])
   if (!state) return null
   const widget = state.widgets.find(({ key }) => key === chosen) ?? state.widgets[0]
+  const registry = { ...standardRegistry, ...state.capabilities }
   return <>
     {state.widgets.length > 1 && <nav style={{ display: 'flex', flexWrap: 'wrap', gap: 16, padding: '16px 24px 0', font: '13px system-ui' }}>
       {state.widgets.map(({ key, title }) => <a key={key} href={'#' + encodeURIComponent(key)} aria-current={key === widget?.key ? 'page' : undefined}
         style={{ color: key === widget?.key ? '#fff' : '#9a9ba1', textDecoration: 'none' }}>{title}</a>)}
     </nav>}
     {state.problems.map((problem, i) => <pre key={i} role="alert" style={{ margin: 0, padding: '12px 24px 0', color: '#ff8a80', font: '12px ui-monospace, monospace', whiteSpace: 'pre-wrap' }}>{problem}</pre>)}
-    {widget ? <Widget key={widget.key} manifest={widget} registry={{ ...standardRegistry, ...state.capabilities }} />
-      : !state.problems.length && <p style={{ color: '#ccc', font: '14px system-ui', padding: 24 }}>This extension has no widgets.</p>}
+    {widget ? isWidget(widget) ? <Widget key={widget.key} manifest={widget} registry={registry} /> : <Complication key={widget.key} manifest={widget} registry={registry} />
+      : !state.problems.length && <p style={{ color: '#ccc', font: '14px system-ui', padding: 24 }}>This extension has no widgets or complications.</p>}
   </>
 }
 

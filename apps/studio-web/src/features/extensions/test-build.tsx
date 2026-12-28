@@ -12,8 +12,8 @@ import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { useMediaQuery } from "@/shell/use-media-query"
 import {
-  contentsLabel, extensionPath, releaseChanges, releaseWidgets, useCheckForUpdates, useCheckTestBuild, useDeveloperMode, useInstalledExtensions,
-  useInstalledWidgets, useInstallTestBuild, useAvailableUpdate, useSetDeveloperMode, type InstalledExtension, type TestBuildCheck, type TestBuildSource,
+  contentsLabel, extensionPath, releaseChanges, releasePackages, useCheckForUpdates, useCheckTestBuild, useDeveloperMode, useInstalledExtensions,
+  useInstalledPackages, useInstallTestBuild, useAvailableUpdate, useSetDeveloperMode, type InstalledExtension, type TestBuildCheck, type TestBuildSource,
 } from "./data"
 import { Computers } from "./computers"
 import { ExtensionIcon } from "./extension-icon"
@@ -110,10 +110,10 @@ export function TestBuildDialog({ source, check, open, onOpenChange, trigger, on
   const notice = runsCode && !check.codeNoticeSeen && !noticeAccepted
   const allow = check.runtimeWidening.length > 0
   const installed = useInstalledExtensions().data?.find(item => item.id === replaces?.id)
-  const current = useInstalledWidgets(replaces ? manifest.id : undefined)
+  const current = useInstalledPackages(replaces ? manifest.id : undefined)
   const displays = useDisplayNames(check.displayIds)
   const back = replaces?.testBuild ? installed?.previousVersion : replaces?.version
-  const changes = replaces && current ? releaseChanges(current, releaseWidgets(check.widgets.map(widget => widget.package)).widgets) : []
+  const changes = replaces && current ? releaseChanges(current, releasePackages(check)) : []
 
   const heading = !replaces ? `Install ${title} ${version} as a test build?`
     : replaces.testBuild ? `Replace the ${title} test build?` : `Replace ${title} ${replaces.version} with a test build?`
@@ -146,7 +146,7 @@ export function TestBuildDialog({ source, check, open, onOpenChange, trigger, on
       {replaces.testBuild || !allow ? <AccessRow manifest={manifest} widened={allow} /> : <RuntimePermissions manifest={manifest} />}
     </> : <>
       <dl className="-mx-4">
-        <DetailRow label="Adds" meta={check.widgets.map(widget => widget.title).join(", ") || undefined}>{contentsLabel(check.widgets.length, runsCode)}</DetailRow>
+        <DetailRow label="Adds" meta={releasePackages(check).map(item => item.title).join(", ") || undefined}>{contentsLabel(manifest)}</DetailRow>
         <DetailRow label={computer ? "From" : "File"} meta={computer ? undefined : "Only install files you trust"}>{source.name}</DetailRow>
         <DetailRow label="Updates">{computer ? "Each time you save" : "Only when you upload a new build"}</DetailRow>
       </dl>

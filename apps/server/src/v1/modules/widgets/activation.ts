@@ -122,8 +122,8 @@ async function repairDraft(
   `, [displayId, configuration, gone ? parsed.data.pages.flatMap(page => page.widgets.filter(gone).map(widget => widget.id)) : []])
 }
 
-/** What a display loses to an extension update: the titles of its widgets that went. */
-export type DisplayLoss = { id: string; name: string; widgets: string[] }
+/** What a display loses to an extension update: the titles of its widgets that went, and of complications on pages that stay. */
+export type DisplayLoss = { id: string; name: string; widgets: string[]; complications: string[] }
 
 export type Republished = {
   /** Displays republished with the new versions. */
@@ -205,7 +205,7 @@ async function republishAffectedDisplays(
           await db.query('SELECT haku_v1.drop_test_revision($1, $2)', [display.id, display.active_revision_id])
         }
         await repairDraft(db, display.id, byDefinition, tests, removed?.size ? item => removed.has(item.id) || removal!.dropped.has(item.definitionId) : undefined)
-        if (removed?.size) losses.push({ id: display.id, name: display.name, widgets: removedTitles(current, removed, titles) })
+        if (removed?.size) losses.push({ id: display.id, name: display.name, ...removedTitles(current, removed, titles) })
         await db.query('RELEASE SAVEPOINT republish_display')
         refusal = undefined
         break
@@ -241,8 +241,13 @@ async function republishAffectedDisplays(
 
 /** The titles of what went, in page order. A widget that went takes its complications with it, unnamed. */
 function removedTitles(configuration: V1Configuration, removed: ReadonlySet<string>, titles: ReadonlyMap<string, string>) {
-  return configuration.pages.flatMap(page => page.widgets.flatMap(widget => removed.has(widget.id) ? [widget]
-    : Object.values(widget.complications ?? {}).filter(item => removed.has(item.id)))).map(item => titles.get(item.definitionId) ?? 'A widget')
+  const placed = configuration.pages.flatMap(page => page.widgets)
+  const titled = (items: { id: string; definitionId: string }[], other: string) =>
+    items.filter(item => removed.has(item.id)).map(item => titles.get(item.definitionId) ?? other)
+  return {
+    widgets: titled(placed, 'A widget'),
+    complications: titled(placed.filter(widget => !removed.has(widget.id)).flatMap(widget => Object.values(widget.complications ?? {})), 'A complication'),
+  }
 }
 
 /**

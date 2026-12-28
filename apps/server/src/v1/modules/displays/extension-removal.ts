@@ -32,6 +32,8 @@ const showsPhotosFrom = (leaving: Leaving, photos: { source: { integrationId: st
  */
 export function withoutExtension(configuration: V1Configuration, leaving: Leaving, inputsOf: (definitionId: string) => Inputs | undefined) {
   const gone = new Set<string>()
+  const places = new Map(configuration.pages.flatMap(page => page.widgets.flatMap(widget =>
+    Object.values(widget.complications ?? {}).map(item => [item.id, widget.id] as const))))
   let photoBackground = false
   let changed = false
   const unbind = <T extends { id: string; definitionId: string; bindings: Record<string, V1Binding> }>(item: T): T => {
@@ -68,7 +70,9 @@ export function withoutExtension(configuration: V1Configuration, leaving: Leavin
   })
   return {
     configuration: changed || gone.size ? withoutRemovedWidgets({ ...configuration, pages }, item => gone.has(item.id)) : configuration,
-    removedIds: [...gone], photoBackground,
+    removedWidgets: [...gone].filter(id => !places.has(id)),
+    // One on a page that goes too isn't counted.
+    removedComplications: [...gone].filter(id => places.has(id) && !gone.has(places.get(id)!)), photoBackground,
   }
 }
 
@@ -78,7 +82,7 @@ type DisplayPlan = {
   published: Edit | null; draft: Edit | null; settingsBackground: boolean
   /** What the published revision pins, less what goes, when that differs. */
   bindings: RevisionBindings | null
-  widgetCount: number; photoBackground: boolean
+  widgetCount: number; complicationCount: number; photoBackground: boolean
 }
 
 /** What a revision pins, without the widgets its new configuration lacks and the resources that go. */
@@ -136,7 +140,8 @@ export async function planExtensionRemoval(db: PoolClient, extensionId: string, 
     if (!bindings && !draft && !settingsBackground) continue
     plans.push({
       display, published, draft, settingsBackground, bindings,
-      widgetCount: new Set([...published?.removedIds ?? [], ...draft?.removedIds ?? []]).size,
+      widgetCount: new Set([...published?.removedWidgets ?? [], ...draft?.removedWidgets ?? []]).size,
+      complicationCount: new Set([...published?.removedComplications ?? [], ...draft?.removedComplications ?? []]).size,
       photoBackground: settingsBackground || Boolean(published?.photoBackground || draft?.photoBackground),
     })
   }

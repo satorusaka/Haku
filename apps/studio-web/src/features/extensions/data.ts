@@ -1,7 +1,7 @@
 import { RequestError } from "@haku/browser"
 import { extensionsV1 } from "@haku/browser/v1"
 import type {
-  V1ExtensionComputer, V1ExtensionOrigin, V1ExtensionPreview, V1ExtensionRemoval, V1ExtensionUpdateImpact, V1ExtensionReleaseList, V1ExtensionTestBuildCheck, V1ExtensionSummary, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
+  V1ExtensionComputer, V1ExtensionManifest, V1ExtensionOrigin, V1ExtensionPreview, V1ExtensionRemoval, V1ExtensionUpdateImpact, V1ExtensionReleaseList, V1ExtensionTestBuildCheck, V1ExtensionSummary, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
 } from "@haku/contracts"
 import { queryOptions, skipToken, useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { widgetFootprint, widgetFootprintCovers, widgetFootprintLabel, widgetFootprintSpan, type WidgetManifest } from "@haku/contracts/widgets"
@@ -142,8 +142,10 @@ export function useInstall() {
 /** Short digest for display: sha256:9f2c…41ab. */
 export const shortDigest = (digest: string) => `sha256:${digest.slice(0, 4)}…${digest.slice(-4)}`
 
-export function contentsLabel(widgetCount: number, hasIntegration: boolean) {
-  const parts = [hasIntegration && "1 integration", widgetCount && `${widgetCount} ${widgetCount === 1 ? "widget" : "widgets"}`].filter(Boolean)
+/** "3 widgets", or false for none. */
+export const counted = (count: number, one: string) => count > 0 && `${count} ${one}${count === 1 ? "" : "s"}`
+export function contentsLabel({ runtime, widgets, complications = [] }: Pick<V1ExtensionManifest, "runtime" | "widgets" | "complications">) {
+  const parts = [runtime && "1 integration", counted(widgets.length, "widget"), counted(complications.length, "complication")].filter(Boolean)
   return parts.join(" · ") || "Nothing"
 }
 
@@ -418,9 +420,9 @@ export const useComputerBuild = (id: string, enabled: boolean) => useQuery({
 
 const between = ([from, to]: [number, number]) => Array.from({ length: to - from + 1 }, (_, index) => from + index)
 
-/** Widget keys and footprints that differ between two releases, for the update preview. */
-export function releaseChanges(current: { key: string; title: string; layouts: { footprint: string }[] }[], next: typeof current) {
-  type Sized = typeof current[number]
+/** Widgets, their footprints and complications that differ between two releases, for the update preview. */
+export function releaseChanges(current: { key: string; title: string; layouts?: { footprint: string }[] }[], next: typeof current) {
+  type Sized = { layouts: { footprint: string }[] }
   // A size inside another release's range isn't a change, so 4×4 becoming 4×4 to 6×8 only adds.
   const covers = ({ layouts }: Sized, footprint: string) => {
     const span = widgetFootprintSpan(footprint)
@@ -432,9 +434,11 @@ export function releaseChanges(current: { key: string; title: string; layouts: {
   for (const widget of next) {
     const before = current.find(item => item.key === widget.key)
     if (!before) { changes.push(`Adds ${widget.title}`); continue }
-    const added = missing(widget, before)
+    // A complication has no sizes.
+    const sizes = { layouts: widget.layouts ?? [] }, sizesBefore = { layouts: before.layouts ?? [] }
+    const added = missing(sizes, sizesBefore)
     // A range can lose only some of its sizes, so what is left says it best.
-    if (missing(before, widget).length) changes.push(`${widget.title} now comes in ${[...new Set(widget.layouts.map(({ footprint }) => sizeLabel(footprint)))].join(", ")}`)
+    if (missing(sizesBefore, sizes).length) changes.push(`${widget.title} now comes in ${[...new Set(sizes.layouts.map(({ footprint }) => sizeLabel(footprint)))].join(", ")}`)
     else if (added.length) changes.push(`${widget.title} adds ${added.join(", ")}`)
   }
   for (const widget of current) if (!next.some(item => item.key === widget.key)) changes.push(`Removes ${widget.title}`)
@@ -453,8 +457,8 @@ export function releaseWidgets(packages: readonly ({ formatVersion?: unknown; ki
   return { widgets, older }
 }
 
-/** Widget packages of an installed extension, read from this server's widget catalog by key. */
-export function useInstalledWidgets(packageKey: string | undefined) {
+/** The packages of an installed extension, read from this server's widget catalog by key. */
+export function useInstalledPackages(packageKey: string | undefined) {
   const list = useQuery({ queryKey: ["editor", "widgets"], queryFn: ({ signal }) => studioApi.widgets(signal), enabled: Boolean(packageKey) })
   const owned = (list.data ?? []).filter(widget => packageKey && widget.key.startsWith(packageKey + "."))
   const versions = useQueries({
@@ -465,5 +469,15 @@ export function useInstalledWidgets(packageKey: string | undefined) {
     })),
   })
   if (!list.isSuccess || versions.some(version => !version.data)) return undefined
-  return releaseWidgets(versions.map(version => version.data!.package)).widgets
+  return versions.map(version => version.data!.package)
 }
+
+/** Those of them that are widgets. */
+export function useInstalledWidgets(packageKey: string | undefined) {
+  const packages = useInstalledPackages(packageKey)
+  return packages && releaseWidgets(packages).widgets
+}
+
+/** Everything a release puts on displays, for comparing it with what is installed. */
+export const releasePackages = ({ widgets, complications }: Pick<V1ExtensionSummary, "widgets" | "complications">) =>
+  [...widgets, ...complications].map(item => item.package)

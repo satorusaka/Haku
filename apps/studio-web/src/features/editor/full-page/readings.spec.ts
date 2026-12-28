@@ -1,5 +1,6 @@
 import { expect, it } from "vitest"
 import { v1HouseholdBinding } from "@haku/contracts"
+import type { ComplicationManifest } from "@haku/contracts/widgets"
 import { builtin } from "../sample"
 import { builtinComplications, homeAssistant, homeDefaults, homeResources } from "../sample-home"
 import { readingGroups, readingIn, readingsOf, searchReadings, suggestedReadings } from "./readings"
@@ -52,6 +53,23 @@ it("groups the household's kinds first, then each integration, and finds by name
   expect(found("sg bus")).toEqual(["Opp Blk 210"])
   expect(found("climate")).toEqual(["Bedroom aircon"])
   expect(found("nothing like it")).toEqual([])
+})
+
+it("shows an extension's complications under its integration, by their own names", () => {
+  const extension = { id: "ext", title: "Jellyfin", version: "1.0.0" }
+  const entry = (key: string, title: string, inputs: ComplicationManifest["inputs"]) => {
+    const manifest = { ...builtinComplications.values().next().value!.manifest, key, title, inputs, settings: {} }
+    return [key, { id: key, key, title, manifest, extension }] as const
+  }
+  const catalog = new Map([
+    entry("example.watching", "Watching", { server: { capability: "example.stats.v1" } }),
+    entry("example.all", "All servers", { servers: { capability: "example.stats.v1", multiple: {} } }),
+    entry("example.tip", "Tip", {}),
+  ])
+  const server = (id: string, label: string) => ({ ...resources[0]!, id, label, capabilities: ["example.stats.v1"], integrationId: "one", integrationName: "My Jellyfin" })
+  const groupsOf = (...servers: ReturnType<typeof server>[]) => readingGroups(readingsOf(catalog, ["inline"], servers, undefined)).map(group => [group.title, group.items.map(item => item.name)])
+  expect(groupsOf(server("a", "Attic"))).toEqual([["Jellyfin", ["Tip"]], ["My Jellyfin", ["All servers", "Watching"]]])
+  expect(groupsOf(server("a", "Attic"), server("b", "Barn"))[1]).toEqual(["My Jellyfin", ["All servers", "Watching · Attic", "Watching · Barn"]])
 })
 
 it("suggests what says something now", () => {

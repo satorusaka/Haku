@@ -103,7 +103,7 @@ function Installed({ query }: { query: ReturnType<typeof useInstalledExtensions>
           </TableCell>
           <TableCell className="hidden font-mono text-xs tabular-nums sm:table-cell">{item.activeVersion}</TableCell>
           <TableCell className="hidden truncate text-haku-secondary lg:table-cell">
-            {contentsLabel(item.manifest.widgets.length, Boolean(item.manifest.runtime))}
+            {contentsLabel(item.manifest)}
           </TableCell>
           <TableCell className="hidden max-w-56 truncate text-haku-secondary md:table-cell"><UsedBy id={item.id} /></TableCell>
           <TableCell className="hidden font-mono text-xs text-haku-secondary tabular-nums xl:table-cell"><ExtensionMemory extensionId={item.id} /></TableCell>

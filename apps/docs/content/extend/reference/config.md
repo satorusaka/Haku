@@ -19,6 +19,7 @@ Keys marked * are needed. [Settings and secrets](../modules/settings.md) and [Re
 | `iconFile` | `string` | Its own icon: a 512×512 PNG, up to 256 KB, in place of `icon` |
 | `credit` | `{ label: string; url: string }` | A service that asks for a credit, linked in Studio |
 | `widgets` | `WidgetManifest[]` | Up to 24, from `widget` |
+| `complications` | `ComplicationManifest[]` | Up to 24, from `defineComplication`. Needs Haku 0.3.0 |
 | `capabilities` | `CapabilityDefinition[]` | Up to 24, from `defineCapability` |
 | `settings` | [list](#settings) | What the Owner enters, up to 24 |
 | `apiKey` | `{ setting: string; create?: { url: string } \| { setting: string; path: string } }` | The secret setting that holds an API key, and the page that creates one: a `url`, or a `path` on the address in another setting |

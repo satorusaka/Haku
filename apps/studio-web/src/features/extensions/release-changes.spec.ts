@@ -14,4 +14,8 @@ describe("what an update changes", () => {
   it("names widgets that come and go", () => {
     expect(releaseChanges([widget("Old", "2x2")], [widget("New", "2x2")])).toEqual(["Adds New", "Removes Old"])
   })
+  it("says nothing of a complication's sizes, as it has none", () => {
+    const complication = (key: string) => ({ key, title: key })
+    expect(releaseChanges([complication("Speed")], [complication("Speed"), complication("Active")])).toEqual(["Adds Active"])
+  })
 })
