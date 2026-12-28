@@ -120,7 +120,7 @@ export function SettingField({ name, declaration, value, onChange, context }: {
         </Select>
       </Field>
     }
-    case "number": return <Field className="items-stretch gap-1"><FieldLabel id={labelId}>{declaration.label}</FieldLabel>
+    case "number": return <Field className="items-stretch gap-1"><FieldLabel id={labelId} className={fieldLabel}>{declaration.label}</FieldLabel>
       {/* Saved when committed (blur, Enter or a step), clamped to the declared range; an emptied field means no value
           when the setting allows none, otherwise its default. */}
       <NumberField key={`${name}-${String(value)}`} min={declaration.min} max={declaration.max} step={declaration.step ?? 1}
@@ -139,7 +139,7 @@ export function SettingField({ name, declaration, value, onChange, context }: {
     case "text": {
       const maxLength = declaration.maxLength ?? 512
       const commit = (raw: string) => { const next = raw === "" && declaration.nullable ? null : raw; if (next !== value) onChange(next) }
-      return <Field className="items-stretch gap-1"><FieldLabel>{declaration.label}</FieldLabel>
+      return <Field className="items-stretch gap-1"><FieldLabel className={fieldLabel}>{declaration.label}</FieldLabel>
         {declaration.multiline
           ? <Textarea key={`${name}-${String(value)}`} maxLength={maxLength} rows={4} defaultValue={value === null ? "" : String(value)}
             onBlur={event => commit(event.target.value)} />

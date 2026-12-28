@@ -390,7 +390,9 @@ async function stageRelease(db: PoolClient, id: string, version: string, staged:
     INSERT INTO haku_v1.extension_releases (extension_id, version, commit_sha, manifest_digest, manifest, capabilities, runtime_module, icon, test_file, uploaded_at, test_computer)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $9::text IS NULL THEN NULL ELSE statement_timestamp() END, $10)
   `, [id, version, commit, staged.manifestDigest, staged.manifest, JSON.stringify(staged.capabilities), staged.runtimeModule ?? null, staged.icon ?? null, testFile, testComputer])
-  for (const widget of staged.widgets.slice().sort((a, b) => a.key.localeCompare(b.key))) {
+  // A complication is stored beside widgets, as Haku's own are.
+  const packages = [...staged.widgets, ...staged.complications as unknown as WidgetManifest[]]
+  for (const widget of packages.sort((a, b) => a.key.localeCompare(b.key))) {
     const stored = await stageWidgetVersion(db, widget, id, bundled, test)
     await db.query(`
       INSERT INTO haku_v1.extension_release_widgets (extension_id, release_version, definition_id, widget_version_id)
@@ -510,9 +512,10 @@ export async function updateLosses(db: PoolClient, id: string, expectedVersion: 
   const { losses, photoDisplayIds } = await updateExtension(db, id, expectedVersion, staged, { approved: true, allowRemoval: true })
   const { rows } = await db.query<{ id: string; name: string }>('SELECT id, name FROM haku_v1.displays WHERE id = ANY($1::uuid[]) ORDER BY name, id',
     [[...losses.map(loss => loss.id), ...photoDisplayIds]])
-  return { displays: rows.map(display => ({
-    ...display, widgets: losses.find(loss => loss.id === display.id)?.widgets ?? [], photos: photoDisplayIds.includes(display.id),
-  })) }
+  return { displays: rows.map(display => {
+    const { widgets = [], complications = [] } = losses.find(loss => loss.id === display.id) ?? {}
+    return { ...display, widgets, complications, photos: photoDisplayIds.includes(display.id) }
+  }) }
 }
 
 /** What removing an extension would take with it, for the Owner to confirm. */
@@ -522,7 +525,8 @@ export async function extensionRemoval(db: PoolClient, id: string): Promise<V1Ex
   const plans = await planExtensionRemoval(db, extension.id, attached.map(connection => connection.id))
   return {
     connections: attached.map(({ id, name }) => ({ id, name })),
-    displays: plans.filter(plan => plan.widgetCount || plan.photoBackground).map(({ display, widgetCount, photoBackground }) => ({ id: display.id, name: display.name, widgetCount, photoBackground })),
+    displays: plans.filter(plan => plan.widgetCount || plan.complicationCount || plan.photoBackground)
+      .map(({ display, widgetCount, complicationCount, photoBackground }) => ({ id: display.id, name: display.name, widgetCount, complicationCount, photoBackground })),
   }
 }
 
@@ -553,7 +557,8 @@ export async function removeExtension(db: PoolClient, id: string, audit: AuditAc
  * the Owner's approval of what its extensions may do.
  */
 export async function activateBundledRelease(db: PoolClient, release: ExtensionRelease) {
-  const staged = { ...release, widgets: release.widgets.map(widget => ({ ...widget, release: `${widget.release}-${widgetPackageDigest(widget).slice(0, 12)}` })) }
+  const built = <P extends { release: string }>(item: P): P => ({ ...item, release: `${item.release}-${widgetPackageDigest(item).slice(0, 12)}` })
+  const staged = { ...release, widgets: release.widgets.map(built), complications: release.complications.map(built) }
   await lockExtensions(db)
   const key = staged.manifest.id
   const version = buildVersion(staged)

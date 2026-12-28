@@ -1,0 +1,10 @@
+{
+  "extends": "../studio-web/tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": { "@/*": ["../studio-web/src/*"] },
+    "noUnusedLocals": false,
+    "noUnusedParameters": false
+  },
+  "include": ["src", "scripts", "worker", "vite.config.ts"]
+}

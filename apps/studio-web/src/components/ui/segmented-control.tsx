@@ -170,6 +170,17 @@ function SegmentedControlIndicator(): React.ReactElement {
   const ref = React.useRef<HTMLSpanElement>(null);
   const [rect, setRect] = React.useState<ActiveItemRect | null>(null);
 
+  // Haku: when the choice changes in a render, move with it. The observer below only hears of it afterwards, which
+  // leaves the highlight on the old item while a busy page catches up.
+  React.useLayoutEffect(() => {
+    const root = ref.current?.parentElement;
+    const item = root?.querySelector<HTMLElement>(activeItemSelector);
+    if (root && item) {
+      const next = measureItem(item, root);
+      setRect((previous) => (isSameRect(previous, next) ? previous : next));
+    }
+  });
+
   React.useLayoutEffect(() => {
     const root = ref.current?.parentElement;
     if (!root) {

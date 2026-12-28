@@ -452,7 +452,7 @@ test('extensions verify GitHub releases and retain published bindings through up
   await call('GET', path + '/removal', undefined, 403, signedIn)
   const removal = await body('GET', path + '/removal')
   assert.deepEqual(removal, { connections: [{ id: enrolled.json().id, name: config.name }],
-    displays: [{ id: display.id, name: 'Metrics screen', widgetCount: 1, photoBackground: false }] })
+    displays: [{ id: display.id, name: 'Metrics screen', widgetCount: 1, complicationCount: 0, photoBackground: false }] })
   await call('DELETE', path, undefined, 403, signedIn)
   await call('DELETE', path, undefined, 204)
   assert.deepEqual((await snapshot()).configuration.pages[0].widgets, [])

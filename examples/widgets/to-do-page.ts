@@ -1,7 +1,7 @@
 import { clock, frame, level, modify, padding, preview, scene, sceneText, setting, stack, value, when, widget } from 'haku-sdk/widgets'
 import type { WidgetNode, WidgetRef } from 'haku-sdk/widgets'
 import { pageInset, sizedPageLayouts } from './clock-date.ts'
-import { complicationLines, places } from './complication-line.ts'
+import { complicationRow, places } from './complication-line.ts'
 import { moment } from './samples.ts'
 import { allDone, left, line, lists, named, palette, sampleLists, serif, settings, tasks, tomorrow, unnamed } from './to-do-parts.ts'
 
@@ -17,7 +17,7 @@ const remaining = left(count => row({ align: 'baseline', justify: 'start', gap: 
 const next = tomorrow(3, serif('Tomorrow', 17, 600), task => level(serif(task.title!, 17, 330, { leading: 'relaxed', lines: 1 }), 'secondary'))
 const list = modify(column({ align: 'stretch', fill: true },
   tasks({ limit: 40, row: line({ size: 23, box: 26, inset: 13, gap: 16 }), empty: allDone(60), more: 15 })), frame('fill'))
-const lines = row({ gap: 22, justify: 'start' }, ...complicationLines(2, 15))
+const lines = complicationRow(2, 15)
 
 /** The room either side of the day for what an italic letter draws past its own width: the end of a y, the tail of a j. */
 const OVERHANG = 12

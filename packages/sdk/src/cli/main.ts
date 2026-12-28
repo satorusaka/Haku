@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { standardRegistry } from '@haku/contracts/widgets'
-import type { WidgetManifest, WidgetRegistry } from '@haku/contracts/widgets'
+import type { WidgetPackage, WidgetRegistry } from '@haku/contracts/widgets'
 import { extensionFileName, packExtensionFile, readExtensionFile } from '@haku/extension-host/extension-file'
 import { ExtensionProblem, buildRelease, manifestPath, openRelease, releaseFolder } from '../release-files.ts'
 import type { Release } from '../release-files.ts'
@@ -20,7 +20,7 @@ const usage = `haku ${sdkVersion}: build and test Haku extensions
                           --name "Bus times"  --repository example/haku-bus-times
   haku check [folder]     Check haku.config.ts, widgets, capabilities and module
   haku build [folder]     Write ${manifestPath} and ${releaseFolder}/
-  haku preview [folder]   Show the widgets in a browser, following your edits
+  haku preview [folder]   Show the widgets and complications in a browser, following your edits
                           --port 5181
   haku dev [folder]       Run the module in Haku's sandbox against the real service
                           --settings settings.json  --household 1.30,103.83,Asia/Singapore
@@ -37,9 +37,10 @@ const usage = `haku ${sdkVersion}: build and test Haku extensions
 For the other commands, the folder is the one with haku.config.ts: the current one by default.`
 
 const out = (line: string) => console.log(line)
-const generated = /\.(widget|capability)\.json$|^runtime\.js$|^icon\.png$/
-const summary = ({ manifest, widgets, capabilities, module }: Release) => [
+const generated = /\.(widget|complication|capability)\.json$|^runtime\.js$|^icon\.png$/
+const summary = ({ manifest, widgets, complications, capabilities, module }: Release) => [
   `${manifest.title} ${manifest.version}`, `${widgets.length} widget${widgets.length === 1 ? '' : 's'}`,
+  ...(complications.length ? [`${complications.length} complication${complications.length === 1 ? '' : 's'}`] : []),
   ...(capabilities.length ? [`${capabilities.length} capabilit${capabilities.length === 1 ? 'y' : 'ies'}`] : []),
   ...(module === undefined ? [] : [`module ${Math.ceil(Buffer.byteLength(module) / 1024)} KB`]),
 ].join(' · ')
@@ -126,15 +127,15 @@ async function fitProblems(root: string, { widgets, registry, sourceOf }: Releas
 
 /** For `haku preview`, in a process of its own: loads the widgets and sends them back. `target` may be one widget file. */
 async function describe(target: string, registry?: string) {
-  let state: { widgets: WidgetManifest[]; capabilities: WidgetRegistry; problems: string[] }
+  let state: { widgets: WidgetPackage[]; capabilities: WidgetRegistry; problems: string[] }
   try {
     if (/\.(json|m?[jt]s)$/.test(target)) {
-      const widget = target.endsWith('.json') ? JSON.parse(readFileSync(target, 'utf8')) as WidgetManifest
-        : (await import(pathToFileURL(target).href) as { default: WidgetManifest }).default
+      const widget = target.endsWith('.json') ? JSON.parse(readFileSync(target, 'utf8')) as WidgetPackage
+        : (await import(pathToFileURL(target).href) as { default: WidgetPackage }).default
       state = { widgets: [widget], capabilities: registry ? JSON.parse(readFileSync(registry, 'utf8')) as WidgetRegistry : {}, problems: [] }
     } else {
       const release = await buildRelease(target)
-      state = { widgets: release.widgets, problems: [], capabilities: Object.fromEntries(Object.entries(release.registry).filter(([name]) => !Object.hasOwn(standardRegistry, name))) }
+      state = { widgets: [...release.widgets, ...release.complications], problems: [], capabilities: Object.fromEntries(Object.entries(release.registry).filter(([name]) => !Object.hasOwn(standardRegistry, name))) }
     }
   } catch (error) { state = { widgets: [], capabilities: {}, problems: reasons(error) } }
   process.send!(state, () => process.exit())

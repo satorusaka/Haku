@@ -1,0 +1,39 @@
+{
+  "name": "@haku/site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "data": "node scripts/data.ts && node scripts/changelog.ts",
+    "save-catalog": "node scripts/save-catalog.ts",
+    "dev": "npm run data && vite --host 127.0.0.1 --port 5178 --strictPort",
+    "build": "npm run typecheck && vite build && vite build --ssr src/prerender.tsx --outDir dist-prerender && node scripts/prerender.ts",
+    "preview": "vite preview --host 127.0.0.1 --port 4178 --strictPort",
+    "typecheck": "npm run data && tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@base-ui/react": "1.9.0",
+    "@fontsource-variable/inter": "5.3.0",
+    "@haku/browser": "*",
+    "@haku/contracts": "*",
+    "@haku/renderer-react": "*",
+    "@hugeicons/core-free-icons": "4.4.0",
+    "@hugeicons/react": "1.1.10",
+    "@paper-design/shaders-react": "0.0.82",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "haku-sdk": "*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwind-merge": "3.7.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "22.20.1",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
+    "vite": "8.3.8"
+  }
+}

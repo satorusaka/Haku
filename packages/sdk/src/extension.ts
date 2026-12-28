@@ -1,7 +1,7 @@
 // What `haku.config.ts` exports: everything about an extension except its built files. `haku build` turns it into the
 // release Haku installs (haku-extension.json and the files it lists).
 import type { V2CapabilityDefinition, v1ExtensionManifestSchema } from '@haku/contracts'
-import type { WidgetManifest } from '@haku/contracts/widgets'
+import type { ComplicationManifest, WidgetManifest } from '@haku/contracts/widgets'
 import type { z } from 'zod'
 
 type ManifestInput = z.input<typeof v1ExtensionManifestSchema>
@@ -20,6 +20,8 @@ export type ExtensionConfig = Pick<ManifestInput, 'id' | 'title' | 'description'
   iconFile?: string
   /** Widgets built with `haku-sdk/widgets`. */
   widgets?: WidgetManifest[]
+  /** Small readings for the places on Full Pages, made with `defineComplication`. */
+  complications?: ComplicationManifest[]
   capabilities?: CapabilityDefinition[]
   settings?: ExtensionSetting[]
   /**

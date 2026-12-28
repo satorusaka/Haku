@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { v1ExtensionUpdateImpactSchema } from '@haku/contracts'
 import { readV1Migrations } from '../src/v1/schema.ts'
+import { seedBuiltins } from '../src/v1/modules/widgets/builtins.ts'
 import { sortUnfit } from '../src/v1/modules/displays/unfit-widgets.ts'
 import { capability, options, server } from '../test-support/unpublished-extensions.mjs'
 
@@ -147,7 +148,7 @@ test('widgets that can’t stay are named first, then leave the display and its 
   const hall = await display('Hall', [['map', 2]])
   const before = [await shown(kitchen), await shown(hall)]
 
-  assert.deepEqual(await losses('1.1.0'), [{ id: kitchen.id, name: 'Kitchen', widgets: ['Next', 'Gone'], photos: false }])
+  assert.deepEqual(await losses('1.1.0'), [{ id: kitchen.id, name: 'Kitchen', widgets: ['Next', 'Gone'], complications: [], photos: false }])
   // Looking changes nothing, and without agreement it is still refused.
   assert.deepEqual([await shown(kitchen), await shown(hall), await active()], [...before, '1.0.0'])
   assert.equal((await takePublished(extension, '1.0.0', 409)).result.code, 'WIDGET_IN_USE')
@@ -167,6 +168,50 @@ test('widgets that can’t stay are named first, then leave the display and its 
   await call('POST', `/extensions/installed/${extension.id}/rollback`, { expectedVersion: '1.1.0' })
   assert.deepEqual((await shown(kitchen)).widgets, stays)
   assert.equal((await call('GET', '/integrations/' + connection.id)).name, 'Our stop')
+})
+
+test('a complication follows its extension: an update keeps it, and one that drops it leaves the place empty', options, async t => {
+  const reading = (release, text) => ({
+    formatVersion: 1, kind: 'complication', key: 'example.buses.reading', release, title: 'Next bus', shape: 'inline',
+    inputs: { buses: { capability } }, settings: { label: { kind: 'text', label: 'Name', default: 'Bus' } },
+    content: { icon: 'directions_bus', text: [{ ref: 'buses.count' }, text], spoken: [{ ref: 'buses.count' }, text], short: ['Bus'] },
+  })
+  const { extension, call, devices, losses, takePublished, rows, pool } = await household(t, github => {
+    const about = { module: reporting(capability), widgets: [widget('next', capability)], capabilities: [arrivals(capability)] }
+    github.publish('1.0.0', { ...about, complications: [reading('1.0.0', ' min')] })
+    github.publish('1.1.0', { ...about, complications: [reading('1.1.0', ' mins')] })
+    github.publish('1.2.0', about)
+  })
+  await seedBuiltins(pool)
+  const spaceId = (await call('GET', '/spaces')).items[0].id
+  const listed = (await call('GET', '/widgets?limit=100')).items
+  const definition = key => listed.find(item => item.key === key)
+  assert.equal(definition('example.buses.reading').extension.id, extension.id)
+  const { id } = await call('POST', `/spaces/${spaceId}/displays`, { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Kitchen' }, 201)
+  const { configuration } = await call('GET', `/displays/${id}/draft`)
+  const face = randomUUID(), place = { id: randomUUID(), definitionId: definition('example.buses.reading').id, settings: { label: 'Work' }, bindings: { buses: devices.stop } }
+  Object.assign(configuration.pages[0], { fullPage: { instanceId: face }, widgets: [{ id: face, definitionId: definition('haku.stacked').id, settings: {}, bindings: {}, complications: { first: place } }] })
+  await call('PUT', `/displays/${id}/draft`, { expectedVersion: 0, configuration })
+  await call('POST', `/displays/${id}/publications`, { expectedVersion: 1, expectedRevisionId: null }, 201)
+  const places = async () => {
+    const { activeRevisionId } = await call('GET', '/displays/' + id)
+    const page = document => document.configuration.pages[0].widgets[0].complications
+    const pinned = await rows(`SELECT version.release FROM haku_v1.display_revision_widgets AS placed JOIN haku_v1.widget_versions AS version ON version.id = placed.version_id
+      WHERE placed.revision_id = $1 AND placed.definition_id = $2`, [activeRevisionId, place.definitionId])
+    return { live: page(await call('GET', `/displays/${id}/publications/${activeRevisionId}`)), draft: page(await call('GET', `/displays/${id}/draft`)), pinned: pinned.map(row => row.release) }
+  }
+  assert.deepEqual(await places(), { live: { first: place }, draft: { first: place }, pinned: ['1.0.0'] })
+  assert.deepEqual((await call('GET', `/extensions/installed/${extension.id}/removal`)).displays, [{ id, name: 'Kitchen', widgetCount: 0, complicationCount: 1, photoBackground: false }])
+
+  // The newest release drops it: said first, then the page stays with an empty place.
+  assert.deepEqual(await losses('1.1.0'), [])
+  assert.deepEqual(await losses('1.2.0'), [{ id, name: 'Kitchen', widgets: [], complications: ['Next bus'], photos: false }])
+  assert.equal((await takePublished(extension, '1.0.0', 409)).result.code, 'WIDGET_IN_USE')
+  await takePublished(extension, '1.0.0', 200, { allowRemoval: true })
+  const after = await places()
+  assert.deepEqual([after.live ?? {}, after.draft ?? {}, after.pinned], [{}, {}, []])
+  const draft = await call('GET', `/displays/${id}/draft`)
+  await call('POST', `/displays/${id}/publications`, { expectedVersion: draft.version, expectedRevisionId: draft.activeRevisionId }, 201)
 })
 
 test('a broken widget from elsewhere doesn’t hold an update back, and keeps what it had', options, async t => {

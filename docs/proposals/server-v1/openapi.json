@@ -15499,7 +15499,7 @@
               "$ref": "#/components/schemas/WidgetState"
             },
             "minItems": 0,
-            "maxItems": 100
+            "maxItems": 900
           },
           "navigation": {
             "anyOf": [

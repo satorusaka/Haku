@@ -7,12 +7,12 @@ description: Show the next buses at your stop, and how the MRT and LRT are runni
 
 ![Train lines, Train line map and Train status](pictures/singapore-trains-dark.webp)
 
-This extension isn't in the official catalog. You add its repository yourself.
+This is a [community extension](../extensions.md#community-extensions), not an official one. You can also [add its repository yourself](../extensions.md#your-own-repositories).
 
 ## Set it up
 
 1. Ask for an account key at [LTA DataMall](https://datamall.lta.gov.sg/content/datamall/en/request-for-api.html).
-2. In Studio, open **Extensions**, choose **Add repository**, and paste `satorusaka/haku-sg-bus-arrivals`. Install it.
+2. In Studio, open **Extensions**, turn on **Community extensions**, and install it. Or choose **Add repository** and paste `satorusaka/haku-sg-bus-arrivals`.
 3. Open **Integrations**, **Add integration**, choose **Connect** beside Singapore buses and trains, and enter the key.
 4. On the integration's **Settings** tab, add up to 30 bus stops, by name or by the five-digit code on the pole. Set **Location** to see the nearest first.
 

@@ -3,7 +3,7 @@ title: Full Pages
 description: Fill a page with one clock, calendar, forecast, photo or song.
 ---
 
-![A Full Page clock with the outside temperature and sunset](pictures/display-clock-dark.webp)
+![A Full Page clock with the time of sunset](pictures/display-clock-dark.webp)
 
 Choose **Add page** in the [editor](pages.md) and pick one.
 
@@ -22,7 +22,7 @@ Select the page to see its settings.
 
 ![The settings of a Full Page clock](pictures/full-page-inspector-dark.webp)
 
-- **Complications** are small extras on the page, such as **Outside temperature** and **Sunset**. The page decides how many places it has.
+- **Complications** are small extras on the page, such as the next event, the chance of rain, a sensor or what is playing. The page decides how many places it has. Tap **Add** on the page, or a complication already there, and pick another by what it says now. The gear beside one changes its name, icon or calendars.
 - **Zoom** changes how large everything is. It follows the display until you change it.
 - **Background** follows the display too. Some pages, such as the weather, draw their own.
 

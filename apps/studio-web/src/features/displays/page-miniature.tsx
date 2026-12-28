@@ -1,6 +1,6 @@
 import { gridPitch, pageProfile, withGutter, type V1RuntimeSnapshot } from "@haku/contracts"
 import { chosenPhotos } from "@haku/contracts/widgets"
-import { packagesOf, serverAsset, undrawnName, widgetResources } from "@haku/browser/widget-runtime"
+import { complicationPackagesOf, packagesOf, serverAsset, slotFills, undrawnName, widgetResources } from "@haku/browser/widget-runtime"
 import { DisplayGrid, DisplaySurface, displayFirstWeekday, registerIcons } from "@haku/renderer-react"
 import { StillWidgets, widgetBackground } from "@haku/renderer-react/widgets"
 import "@haku/renderer-react/style.css"
@@ -31,6 +31,7 @@ export const PageMiniature = memo(function PageMiniature({ displayId, snapshot, 
   // Histories and calendar ranges are read on request; the wall leaves those inputs loading. An unbound optional
   // calendar draws its dates (HAK-353).
   const packages = packagesOf(snapshot)
+  const complications = complicationPackagesOf(snapshot)
   const timeZone = useHousehold().data?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const firstWeekday = displayFirstWeekday(useHouseholdFormats())
   const settings = useDisplaySettings(displayId)
@@ -63,6 +64,7 @@ export const PageMiniature = memo(function PageMiniature({ displayId, snapshot, 
           imageUrl={backgroundImageUrl} photo={photo} backgroundStill renderWidget={(widget, rows, cols) => {
           const manifest = packages.get(widget.definitionId)
           return manifest ? <HouseholdTile manifest={manifest} settings={widget.settings} cols={cols} rows={rows} profile={grid}
+            slots={slotFills(widget, complications, id => states.get(id))}
             resources={widgetResources(manifest, states.get(widget.id), widget.bindings, {},
               { settings: widget.settings, now: Date.now(), timeZone, firstWeekday })} /> : <UndrawnTile name={undrawnName(snapshot.definitions, widget)} cols={cols} rows={rows} profile={grid} />
         }} />

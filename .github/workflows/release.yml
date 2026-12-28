@@ -95,3 +95,29 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --title "Haku $VERSION" --notes-file "$assets/notes.md" \
             --verify-tag --draft --prerelease="$PRERELEASE"
           gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest="$LATEST"
+  site:
+    name: Website
+    needs: [check, release]
+    if: needs.check.outputs.latest == 'true'
+    uses: ./.github/workflows/release-site.yml
+    permissions:
+      contents: write
+  # After the Haku release, so a stable SDK never needs a Haku that isn't out. A candidate brings a preview.
+  sdk:
+    name: haku-sdk
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: write
+      checks: read
+    steps:
+      - name: Run the haku-sdk release on this tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          run=$(gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/release-sdk.yml/dispatches" \
+            -f ref="$GITHUB_REF_NAME" -F return_run_details=true --jq .workflow_run_id)
+          echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
+          gh run watch "$run" --exit-status --interval 15

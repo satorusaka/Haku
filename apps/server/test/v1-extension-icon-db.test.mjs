@@ -88,7 +88,7 @@ test('an extension’s icon is redrawn by the server, before and after it is ins
   const summary = await inject('GET', `/extensions/catalog/summary?repository=${repository}`, undefined, cookie)
   assert.equal(summary.statusCode, 200, summary.body)
   const { manifest, capabilities, ...rest } = summary.json()
-  assert.deepEqual(rest, { repository, version: '1.0.0', widgets: [] })
+  assert.deepEqual(rest, { repository, version: '1.0.0', widgets: [], complications: [] })
   assert.equal(manifest.iconFile.sha256, digest)
   assert.equal(capabilities[0].name, 'demo.icon.count.v1')
   assert.equal((await inject('GET', `/extensions/catalog/summary?repository=${repository}&refresh=true`, undefined, cookie)).statusCode, 200)

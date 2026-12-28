@@ -21,7 +21,7 @@ import { DisplayBezel } from "@/components/haku/display-bezel"
 import { fitBottomInset, fitSideShare, minCanvasZoom, openingViewport, PAGE_BEZEL_SIZE, pageLabelSpace, pageOrigins, pageStyle, pageTop, pageTopInset, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
 import { findPlacement, findWidget, parkedFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
-import { showsBackground, StillWidgets } from "@haku/renderer-react/widgets"
+import { showsBackground, resizeTransition, StillWidgets, WidgetResize } from "@haku/renderer-react/widgets"
 import { dotsTransform, WorkspaceDots } from "./workspace-dots"
 import { defaultFootprint, footprintsFor, fullPageWidgetOf, needsSetup, PageGrid, presentedInput, unplacedSize, unplacedSpots, useOwnResources, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import "./editor.css"
@@ -269,9 +269,13 @@ type WidgetNode = Node<{
   parked?: boolean; ghost?: boolean; dragging?: boolean
   /** Fills its page: clipped to the screen's rounded corners, not a tile's. */
   fullPage?: boolean
+  /** Its empty places show Add, on the page being worked on. */
+  places?: boolean
   /** Not ready to publish: an input still needs a resource. */
   attention?: boolean
-  resize?: { size: Footprint; options: Footprint[]; stepX: number; stepY: number; preview: (size?: Footprint, commit?: boolean) => void }
+  resize?: { size: Footprint; options: Footprint[]; stepX: number; stepY: number; preview: (size?: Footprint, commit?: boolean) => void
+    /** The outline of the size being dragged to: the handle sits on its corner. */
+    outline?: { width: number; height: number; corner: Corner } }
   menu?: () => EditorMenuEntry[]; openMenu?: () => void
   /** Half the grid gap: the selection ring and resize arc run along the gutter centre this far outside the widget. */
   ringOffset?: number
@@ -294,6 +298,8 @@ type Corner = { radius: number; shape: "round" | "squircle" }
 const squircles = supportsSquircleCorners()
 const rectCorner = (radius: number): Corner => squircles ? { radius: radius * squircleCornerBoost, shape: "squircle" } : { radius, shape: "round" }
 const defaultCorner = rectCorner(widgetRadius)
+/** How what sits on a widget's edges moves as it glides to a new size. */
+const glide = typeof CSS !== "undefined" && typeof CSS.supports === "function" ? resizeTransition() : "0s"
 
 /**
  * The resize control: a thick rounded arc on the selection ring's centre line at the bottom-right corner.
@@ -352,7 +358,8 @@ type ResizeControl = NonNullable<WidgetNode["data"]["resize"]>
  * The resize handle, apart from the widget it sits on: it alone follows the canvas zoom, so panning and zooming
  * redraw only the selected widget's handle, not every widget on every page.
  */
-function ResizeHandle({ resize, offset, corner }: { resize: ResizeControl; offset: number; corner: Corner }) {
+function ResizeHandle({ resize, offset, corner, width, height }: { resize: ResizeControl; offset: number; corner: Corner; width: number; height: number }) {
+  const at = resize.outline ?? { width, height, corner }
   const start = useRef<Point | null>(null)
   const { zoom } = useViewport()
 
@@ -366,7 +373,7 @@ function ResizeHandle({ resize, offset, corner }: { resize: ResizeControl; offse
     if (commit) start.current = null
   }
 
-  return <button type="button" className="editor-resize nodrag nopan" aria-label="Resize widget" style={zoomStyle(zoom)}
+  return <button type="button" className="editor-resize nodrag nopan" aria-label="Resize widget" style={{ ...zoomStyle(zoom), left: at.width, top: at.height }}
     onPointerDown={event => {
       event.stopPropagation()
       event.currentTarget.setPointerCapture(event.pointerId)
@@ -386,10 +393,10 @@ function ResizeHandle({ resize, offset, corner }: { resize: ResizeControl; offse
       const current = resize.options.findIndex(size => size.cols === cols && size.rows === rows)
       const next = beside ?? (step[1] ? undefined : resize.options[current + step[0]!])
       if (next) resize.preview(next, true)
-    }}><ResizeArc zoom={zoom} offset={offset} corner={corner} /></button>
+    }}><ResizeArc zoom={zoom} offset={offset} corner={at.corner} /></button>
 }
 
-type TileProps = { style?: DisplayStyle; widget: DraftWidget; entry?: CatalogEntry; rows: number; cols: number; resources: readonly BindableLight[]; profile: GridProfile }
+type TileProps = { style?: DisplayStyle; widget: DraftWidget; entry?: CatalogEntry; rows: number; cols: number; resources: readonly BindableLight[]; profile: GridProfile; places?: boolean }
 
 function sameFields<T extends object>(a: T | undefined, b: T | undefined) {
   if (a === b) return true
@@ -400,7 +407,7 @@ function sameFields<T extends object>(a: T | undefined, b: T | undefined) {
 
 /** Whether a tile would draw the same: edits that copy the whole draft leave an unchanged widget equal, if not the same object. */
 function sameTile(a: TileProps, b: TileProps) {
-  return a.entry === b.entry && a.rows === b.rows && a.cols === b.cols && a.resources === b.resources
+  return a.entry === b.entry && a.places === b.places && a.rows === b.rows && a.cols === b.cols && a.resources === b.resources
     && sameFields(a.style, b.style) && sameFields(a.profile, b.profile)
     && (a.widget === b.widget || JSON.stringify(a.widget) === JSON.stringify(b.widget))
 }
@@ -422,14 +429,17 @@ function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<Widget
   const showSelection = selected && !data.ghost && !data.dragging
   // Only this widget's own devices: a live value for another device leaves its tile alone.
   const own = useOwnResources(data.widget, data.resources)
+  const frame = useRef<HTMLDivElement>(null)
 
   return <NodeMenu label={`Actions for ${widgetName(data.widget, data.entry)}`} entries={data.ghost ? undefined : data.menu} onOpen={data.openMenu}
     trigger={<div className="editor-widget" data-full-page={data.fullPage || undefined} data-selected={showSelection} data-ghost={data.ghost} data-bare={bare || undefined} data-attention={data.attention && !data.ghost || undefined}
-      style={{ "--editor-ring-offset": `${data.ringOffset ?? 4}px`, "--editor-widget-radius": `${corner.radius}px`, "--editor-corner-shape": corner.shape } as CSSProperties} />}>
-    <PagePhotoContext.Provider value={photo}><StillWidgets still={data.still}><WidgetTile style={style} widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols} resources={own} profile={data.profile} /></StillWidgets></PagePhotoContext.Provider>
-    <WidgetRings />
-    {data.resize && showSelection && <ResizeHandle resize={data.resize} offset={data.ringOffset ?? 4} corner={corner} />}
-    {data.parked && !data.ghost && <div aria-hidden className="editor-parked-outline" style={{ borderRadius: corner.radius + 13, cornerShape: corner.shape } as CSSProperties} />}
+      style={{ "--editor-ring-offset": `${data.ringOffset ?? 4}px`, "--editor-widget-radius": `${corner.radius}px`, "--editor-corner-shape": corner.shape, "--editor-glide": glide } as CSSProperties} />}>
+    <PagePhotoContext.Provider value={photo}><StillWidgets still={data.still}><WidgetResize footprint={`${data.cols}x${data.rows}`} follow={frame}><WidgetTile style={style} widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols} resources={own} profile={data.profile} places={data.places} /></WidgetResize></StillWidgets></PagePhotoContext.Provider>
+    <div ref={frame} className="editor-frame">
+      <WidgetRings />
+      {data.parked && !data.ghost && <div aria-hidden className="editor-parked-outline" style={{ borderRadius: corner.radius + 13, cornerShape: corner.shape } as CSSProperties} />}
+    </div>
+    {data.resize && showSelection && <ResizeHandle resize={data.resize} offset={data.ringOffset ?? 4} corner={corner} width={width} height={height} />}
   </NodeMenu>
 }
 
@@ -446,7 +456,7 @@ function DropFrame({ data }: NodeProps<DropNode>) {
 const nodeTypes = { page: PageFrame, widget: WidgetFrame, drop: DropFrame }
 
 export function EditorCanvas({ configuration, orientation, selected, focusPage, focusWidget, onSelect, onAddWidget, actions, pageMenu, widgetMenu, canvasMenu = [], toolbar,
-  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, catalog, readOnly = false, chrome = 0, displayStyle, displayBackground = null, gutter, onRenamePage, editName }: {
+  selectedWidgets, onSelectWidgets, onPickPlace, onMoveWidgets, parking, resources, catalog, readOnly = false, chrome = 0, displayStyle, displayBackground = null, gutter, onRenamePage, editName }: {
   /** Renames a page from the name field above it; absent when read-only. */
   onRenamePage?: (id: string, name: string) => void
   /** A page whose name field should take focus; `token` changes for each request. */
@@ -476,6 +486,8 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
   toolbar: ReactNode
   selectedWidgets: string[]
   onSelectWidgets: (ids: string[]) => void
+  /** Picks a complication for a place on a Full Page. */
+  onPickPlace?: (pageId: string, widgetId: string, slot: string) => void
   onMoveWidgets: (moves: WidgetMove[]) => void
   parking: ParkedPosition[]
   resources: readonly BindableLight[]
@@ -609,8 +621,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
         const placement = findPlacement(page, orientation, widget.id)
         const entry = catalog.get(widget.definitionId)
         const footprints = footprintsFor(entry)
-        const resizing = !placement && parkedResize?.id === widget.id ? parkedResize.size : undefined
-        const size = placement ?? resizing ?? unplacedSize(catalog, parking, orientation, widget)
+        const size = placement ?? unplacedSize(catalog, parking, orientation, widget)
         // A Full Page widget (0×0) fills the page frame; it isn't dragged or resized.
         const fullPage = page.fullPage?.instanceId === widget.id
         const local = fullPage ? { x: 0, y: 0, width: profile.widthCssPx, height: profile.heightCssPx } : gridRect(grid, { col: 0, row: 0, ...size, ...placement })
@@ -621,14 +632,22 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
           zIndex: 2, selected: !readOnly && selectedWidgets.includes(widget.id), draggable: !readOnly && !fullPage, selectable: !readOnly,
           data: { widget, rows: size.rows, cols: size.cols, profile: grid,
             entry, resources, parked: !placement, fullPage, dragging: Boolean(transient[widget.id]), attention: !readOnly && needsSetup(widget, entry, resources, presentedInput(page, widget, entry)),
-            menu: readOnly || !widgetMenu ? undefined : () => widgetMenu(widget.id), still: page.id !== selected, ringOffset: grid.gapCssPx / 2, style: styleFor(page),
+            menu: readOnly || !widgetMenu ? undefined : () => widgetMenu(widget.id), still: page.id !== selected, places: fullPage && !page.cover && !!onPickPlace && page.id === selected, ringOffset: grid.gapCssPx / 2, style: styleFor(page),
             backdrop: placement || fullPage ? page.background ?? displayBackground : null,
             openMenu: () => { if (!selectedWidgets.includes(widget.id)) onSelectWidgets([widget.id]) } },
         }
-        // An unplaced widget resizes in place: the outline follows the drag and the new size is kept on release.
+        // An unplaced widget resizes as a placed one does: an outline shows the new size, which it takes on release.
         if (!readOnly && !fullPage && footprints.length > 1 && !placement && selectedWidgets.length === 1 && selectedWidgets[0] === widget.id) {
-          const current = unplacedSize(catalog, parking, orientation, widget)
-          node.data.resize = { size: current, options: footprints, ...gridMetrics(grid), preview: (next, commit) => {
+          let outline: ResizeControl["outline"]
+          const current = size, next = parkedResize?.id === widget.id ? parkedResize.size : undefined
+          if (next) {
+            const { width, height } = gridRect(grid, { col: 0, row: 0, ...next })
+            const corner = widgetCorner(node.data, width, height, next)
+            outline = { width, height, corner }
+            nodes.push({ id: `drop:${widget.id}`, type: "drop", draggable: false, selectable: false, zIndex: 3000, position, width, height,
+              measured: { width, height }, data: { corner, invalid: false } })
+          }
+          node.data.resize = { size: current, options: footprints, ...gridMetrics(grid), outline, preview: (next, commit) => {
             if (commit) {
               if (next && (next.cols !== current.cols || next.rows !== current.rows)) onMoveWidgets([{ id: widget.id, target: { parking: position, size: next } }])
               setParkedResize(null)
@@ -637,7 +656,11 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
         }
         // A Full Page widget fills its page, so it has no size to change, even when its widget also comes in tile sizes.
         if (!readOnly && !fullPage && footprints.length > 1 && placement && selectedWidgets.length === 1 && selectedWidgets[0] === widget.id) {
-          node.data.resize = { size: placement, options: footprints, ...gridMetrics(grid), preview: (size, commit) => {
+          const target = preview.find(move => move.id === widget.id)?.target
+          const next = target && "placement" in target && !transient[widget.id] ? target.placement : undefined
+          const box = next && gridRect(grid, next)
+          const outline = box && { width: box.width, height: box.height, corner: widgetCorner(node.data, box.width, box.height, next) }
+          node.data.resize = { size: placement, options: footprints, ...gridMetrics(grid), outline, preview: (size, commit) => {
             const moves = size ? [{ id: widget.id, target: { pageId: page.id, placement: { ...placement, ...size } } }] : []
             if (commit) {
               if (size && (size.cols !== placement.cols || size.rows !== placement.rows)) onMoveWidgets(moves)
@@ -784,7 +807,12 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
         const surface = (event.currentTarget as HTMLElement).closest<HTMLElement>("[data-editor-canvas]")
         surface?.focus({ preventScroll: true })
         if (event.shiftKey) onSelectWidgets(selectedWidgets.includes(node.id) ? selectedWidgets.filter(id => id !== node.id) : [...selectedWidgets, node.id])
-        else onSelectWidgets([node.id])
+        else {
+          const slot = (event.target as Element).closest<HTMLElement>(".hw-slot")?.dataset.slot
+          const page = slot && pages.find(item => item.fullPage?.instanceId === node.id)
+          if (page && onPickPlace) onPickPlace(page.id, node.id, slot)
+          else onSelectWidgets([node.id])
+        }
       }}
       onSelectionEnd={() => {
         const ids = flow.getNodes().filter(node => node.type === "widget" && node.selected).map(node => node.id)

@@ -19,6 +19,10 @@
    own extent past its line box is allowed up to that room (HAK-459). */
 .hw :is(.hw-text,.hw-value)[data-sized][data-leading="tight"]:not([data-trim]) { padding-block:.1em; margin-block:-.1em; }
 .hw[data-inspecting] :is(.hw-text,.hw-value)[data-sized][data-leading="tight"]:not([data-trim]) { padding-block:0; margin-block:0; overflow-y:clip; }
+/* Text without a leading of its own takes the 1.1 of its arranged stack, so it needs the same room ("Reading lamp" lost
+   the tail of its g). Captions bring their own line height. */
+.hw :where([data-arranged] .hw-text:not([data-leading],[data-trim],[data-role="caption"])) { padding-block:.1em; margin-block:-.1em; }
+.hw[data-inspecting] :where([data-arranged] .hw-text:not([data-leading],[data-trim],[data-role="caption"])) { padding-block:0; margin-block:0; overflow-y:clip; }
 /* One line of a value set closer than its face (Google Sans Code at an arranged style's 1.1) has glyph boxes past its line
    box that are never clipped; the inspector clips them while it reads so they don't count as its row's overflow. */
 .hw[data-inspecting] .hw-value:not([data-lines],[data-trim]) { overflow-y:clip; }
@@ -120,7 +124,12 @@
 .hw > .hw-column > .hw-control[data-plain="true"]:only-child {
   position: absolute; inset: 0; min-width: 0; min-height: 0; border-radius: inherit; corner-shape: inherit; background: transparent;
 }
-.hw > .hw-column > .hw-control[data-plain="true"]:only-child::before { content: none; }
+/* The whole tile is its touch target, so the ::before of a control in a stack is its press shade instead (HAK-783). */
+.hw > .hw-column > .hw-control[data-plain="true"]:only-child::before {
+  inset: 0; width: auto; height: auto; transform: none; z-index: -1; pointer-events: none; border-radius: inherit; corner-shape: inherit;
+  background-color: var(--hw-press-shade); opacity: 0; transition: opacity var(--hw-dur-base) var(--hw-ease-out);
+}
+.hw > .hw-column > .hw-control[data-plain="true"]:only-child:active:not([aria-disabled="true"])::before { opacity: 1; transition-duration: var(--hw-dur-press); }
 .hw > .hw-column > .hw-control[data-plain="true"]:only-child > [data-arranged] { margin: calc(14 * var(--u)); pointer-events: none; align-self: stretch; }
 /* HAK-460: while a grid measures its cells' smallest width, text capped at a number of lines counts as none: it truncates. */
 .hw .hw-grid[data-measuring="minimum"] .hw-text[data-lines] { contain:inline-size; }

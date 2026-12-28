@@ -48,6 +48,8 @@ const widgetState = z.strictObject({
    */
   commandIntervals: z.record(key, z.number().int().min(0).max(10000)).refine(entries => Object.keys(entries).length <= 32).optional(),
 })
+/** One state per widget and per complication: up to 100 widgets on a display, each with up to 8 complications (HAK-787). */
+const widgetStates = z.array(widgetState).max(900)
 /**
  * A widget package as the server stores it (HAK-322). Only its shape is checked here: a client validates it
  * with `validateManifest` against the registry from the handshake, which also holds the extension capabilities.
@@ -125,7 +127,7 @@ export const v1CommandSchema = z.strictObject({
 })
 
 const stateFrame = frame.extend({
-  type: z.literal('state'), revisionId: id, projectionVersion: counter, widgets: z.array(widgetState).max(100), members,
+  type: z.literal('state'), revisionId: id, projectionVersion: counter, widgets: widgetStates, members,
   /** Drawings for icons that the reports started using since the display last loaded its snapshot. */
   icons: v1IconDrawingsSchema.optional(),
 })
@@ -150,7 +152,7 @@ export const v1RuntimeSnapshotSchema = z.strictObject({
   projectionVersion: counter,
   configuration: v1ConfigurationSchema,
   definitions: z.array(v1WidgetVersionSchema).max(100),
-  widgets: z.array(widgetState).max(100),
+  widgets: widgetStates,
   members,
   navigation: navigation.nullable(),
   /** Events showing as covers now, newest first. Absent when there are none. */

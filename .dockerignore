@@ -10,3 +10,6 @@ deploy/secrets
 secrets
 backups
 apps/docs
+# The website is not in the image. Its package.json stays, because package-lock.json lists it.
+apps/site/*
+!apps/site/package.json

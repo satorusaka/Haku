@@ -54,6 +54,6 @@ These protections stay: another website can't send commands to Haku, a new serve
 
 A display can't reopen its pages after a restart while the server is away, except on the server itself at `localhost`. A page that is already open keeps showing.
 
-Moving to HTTPS later keeps all data. People sign in again and each screen is added again, onto the display it had. A cookie copied before the move belongs to a session that is still in the database, so the guide for moving says to change the password, which ends every session, and adding a screen again replaces its old pairing.
+Moving to HTTPS later keeps all data. People sign in again and each screen is added again, onto the display it had. A cookie copied before the move belongs to a session that is still in the database, so the guide for moving says that everyone changes their password, which ends all of their sessions, and adding a screen again replaces its old pairing.
 
 The [threat model](../proposals/server-v1/security.md#home-network-mode) and [security model](../architecture/security-model.md) describe the mode for people who work on Haku.

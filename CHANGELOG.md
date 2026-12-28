@@ -14,11 +14,14 @@
 - Back up first. This version changes the database, so going back to 0.2 needs the backup.
 - Replace `compose.yaml` with the one from this release. The earlier file stays on 0.2. The new one needs Docker Compose 2.8 or later.
 - After the update, Full Pages look smaller at the same zoom on an iPad or a larger screen. Set the page’s Zoom to 125% on an iPad or 200% on a 1080p screen for about the size they had at 100%.
+- Once, clear the saved files for Haku’s address in each browser you use Studio in. Otherwise it can keep opening the Studio of the earlier version.
 
 ### What’s new
 
 - **To-do lists:** three new widgets show your Home Assistant lists and tick them off: a day’s tasks crossed out by hand, a shopping list, and a Full Page. Apple Reminders can come in through the Home Assistant app. Lists on Nextcloud and other CalDAV servers come in through Calendar, and to tick them on a Calendar you connected before, turn on **Allow from displays** in its settings.
 - **Todoist:** connect it with your API token, without Home Assistant. Each project is a list, and ticking a repeating task moves it to its next date.
+- **More complications:** 24 more small readings for Full Pages, such as the next event, to-dos left, the chance of rain, the time in another city, a sensor, how many lights are on and what is playing. Immich adds your photos and free storage. Pages now make room for long ones.
+- **Complication picker:** tap a place on a Full Page to fill it. Pick from everything your home can show, with its value now, by search or by integration. Previews of a display’s pages show complications too.
 - **Install without HTTPS:** download one file, start Haku, and open the setup link. Haku then answers only on your home network, and Studio says what waits for HTTPS. You can add an HTTPS address at any time and keep your pages.
 - **Screen size changed:** tap this notice on a display to calibrate it, after the settings PIN if you have one.
 - **Work board:** widgets without a place on a page no longer block publishing. They stay beside the pages in the editor, and the display doesn’t show them. A second layout now starts from the first one instead of empty.
@@ -29,18 +32,23 @@
 - **Test an address:** Test now checks that the service itself answers, such as Home Assistant or Immich, and says what is wrong when it doesn’t. Other extensions do this once they are updated.
 - **Gutters:** set the space between widgets in **Display settings**, or on the display, from 4 to 24 px. It shows at once and no widget moves.
 - **Duet clock:** a 4×2 size, with the two dials side by side.
+- **Button and switch presses:** calmer. The whole tile dips slightly under your finger, and nothing shrinks inside it or bounces back. Turning something on or off fades smoothly instead of jumping.
+- **More drawer:** its switches and segments now follow your finger when you drag them on a touchscreen.
 - **Extension updates:** **Update all** updates every extension at once. Updates that ask for more access or change a display are left for you.
 - **Logs:** download the last 7 days from **About**, or one integration’s from its page. They now say why something failed.
 - **Widget previews:** photos of Japan stand in for your pictures when you browse widgets that show some, such as Photos and news.
 - **Photos widget:** turn on **Widget label** to show the widget’s label on the photo.
-- **For extension developers:** a widget can pass its settings to its extension, for a list that is filtered or sorted as the widget asks. An extension can have 24 widgets, a longer secret, such as a long access token, and an API key that can be left out. What a tap changes in a list now shows at once, instead of up to 10 seconds later. Rows of a list can be ticked off, and drawings can draw themselves.
+- **For extension developers:** a widget can pass its settings to its extension, for a list that is filtered or sorted as the widget asks. An extension can have 24 widgets, a longer secret, such as a long access token, and an API key that can be left out. What a tap changes in a list now shows at once, instead of up to 10 seconds later. Rows of a list can be ticked off, and drawings can draw themselves. An extension can bring complications for Full Pages.
 
 ### Fixes
 
+- **Updates:** browsers open the new Studio and display pages after an update, instead of keeping the earlier ones for up to a year.
 - **Server:** uses less memory for each connected extension, and less CPU while integrations report to your displays.
 - **Extensions:** a busy server no longer cuts an extension’s work short, which could blank a long to-do list.
 - **Extension updates:** the Updates page and its release notes open right away instead of waiting for GitHub.
 - **Reduced motion:** gauges, rings and other drawings fade to their new value instead of jumping.
+- **Day dial:** AM and PM are no longer cut short beside the time.
+- **Widget names:** the tails of letters such as g and p are no longer cut off.
 - **Numbers:** a changing number no longer sits a little too high until it settles, such as on clocks and large readings.
 - **Integrations:** when a service can’t be reached, its page now says why, such as a service that gets too many requests.
 - **Displays:** long titles and lists that scroll by themselves now start from the beginning when you change to their page, instead of part of the way through.
@@ -55,11 +63,16 @@
 - **Studio on a phone:** rows of tabs and filters scroll sideways only.
 - **Editor:** Size, Zoom and Layouts are no longer cut off in the side panel of a display with two layouts.
 - **Editor:** always opens with the latest draft, such as the new size after you calibrate the display.
+- **Editor:** a widget glides to its new size when you let go of its corner or pick another size, instead of jumping.
 - **Editor:** opens with the whole Home page in view, instead of the first page at 100%.
+- **Editor:** Escape no longer clears the resource of a widget.
+- **Editor:** the sizes of a widget no longer run into each other in the side panel, and a Full Page lists its complications in order.
+- **Activity:** a screen that asks to be added, a calibrated screen and a changed calendar colour have a readable name.
 - **Editor:** a widget with nothing to choose from yet links to the page that sets up its integration.
 - **Integrations:** on the Settings tab, a section with one setting no longer leaves an empty strip under it, and an empty list no longer has a stray line.
 - **Now playing:** the artwork takes at most half the width beside the song’s name, so a squarer screen no longer breaks the name into pieces.
 - **Now playing:** the artwork shows when it opens on a display that has no Media widget for that player.
+- **Full Pages:** a complication that shows live data, such as the outside temperature, shows it on the display instead of “—”.
 - **Full Pages:** a higher zoom always makes a Full Page bigger. On some screens it used to make it smaller.
 
 ## 0.2.0

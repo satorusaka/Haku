@@ -3,7 +3,7 @@ import "@haku/renderer-react/widgets.css"
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentProps } from "react"
 import { boundIds, calendarRangeFor, policiesFor, readAgainMs, readCalendarRange, readHistory, readsOnRequest, readsWithSettings, readWithSettings, serverAsset, settingsReportMs, slotTexts, spacePaths, unboundCalendar, withSettings, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/widget-runtime"
 import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1HouseholdBindingFor, v1HouseholdFollows, type GridProfile, type Orientation, type V1Configuration, type V1ResolvedHouseholdDefaults } from "@haku/contracts"
-import { alignListUnits, combineList, calendarRangeCapability, chosenPhotos, findPreset, presetManifest, civilDateOf, isListInput, listAvailability, listReport, widgetFootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, widgetGridScale, widgetPageSize, type ComplicationManifest, type WidgetManifest, type WidgetPackage, type WidgetPreset, type WidgetRegistry } from "@haku/contracts/widgets"
+import { alignListUnits, combineList, calendarRangeCapability, chosenPhotos, findPreset, presetManifest, civilDateOf, isListInput, listAvailability, listReport, widgetFootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, sunAt, type CalendarRangeReport, widgetGridScale, widgetPageSize, type ComplicationManifest, type WidgetManifest, type WidgetPackage, type WidgetPreset, type WidgetRegistry } from "@haku/contracts/widgets"
 import { useSelectionPhoto } from "@/features/backgrounds/photo-data"
 import { DisplayGrid, displayFirstWeekday, useDisplayStyle, usePagePhoto } from "@haku/renderer-react"
 import { assetSource } from "@haku/browser/sample-pictures"
@@ -44,13 +44,13 @@ export function isLight(entry?: CatalogEntry) {
 }
 
 /** An installed complication (doc 29): it fills a Full Page widget's slot and never goes on the grid. */
-export type ComplicationEntry = { id: string; key: string; title: string; manifest: ComplicationManifest }
+export type ComplicationEntry = { id: string; key: string; title: string; manifest: ComplicationManifest; extension?: CatalogEntry["extension"] }
 export type ComplicationCatalog = ReadonlyMap<string, ComplicationEntry>
 
 /** Installed complications by definition id. */
 export function complicationsOf(entries: (Omit<CatalogEntry, "manifest"> & { manifest: WidgetPackage })[]): ComplicationCatalog {
   return new Map(entries.flatMap(entry => entry.manifest.kind === "complication"
-    ? [[entry.id, { id: entry.id, key: entry.key, title: entry.title, manifest: entry.manifest }] as const] : []))
+    ? [[entry.id, { id: entry.id, key: entry.key, title: entry.title, manifest: entry.manifest, extension: entry.extension }] as const] : []))
 }
 
 /** The complications Studio offers for Full Page slots. Empty until the catalog loads. */
@@ -187,6 +187,17 @@ export function newWidget(entry: CatalogEntry, id: string = newId()): DraftWidge
   }
 }
 
+/** Bindings with those that follow the household bound to what its defaults stand for. */
+function householdBindings(bindings: DraftWidget["bindings"], inputs: Record<string, { capability: string; multiple?: unknown }> | undefined,
+  household: V1ResolvedHouseholdDefaults | undefined): DraftWidget["bindings"] {
+  if (!Object.values(bindings).some(binding => v1FollowsHousehold(binding))) return bindings
+  return Object.fromEntries(Object.entries(bindings).map(([key, binding]) => {
+    if (!v1FollowsHousehold(binding)) return [key, binding]
+    const input = inputs && Object.hasOwn(inputs, key) ? inputs[key] : undefined
+    return [key, input && household ? v1HouseholdBindingFor(input.capability, Boolean(input.multiple), household) : null]
+  }))
+}
+
 /**
  * The widget as it draws now: inputs that follow the household bound to what its defaults stand for (P-HAK-17), as
  * publish will bind them. Without the defaults yet, they draw unbound.
@@ -194,15 +205,7 @@ export function newWidget(entry: CatalogEntry, id: string = newId()): DraftWidge
 export function withHouseholdBindings<W extends Pick<DraftWidget, "bindings" | "complications">>(widget: W,
   inputsOf: (definitionId: string | undefined) => Record<string, { capability: string; multiple?: unknown }> | undefined,
   definitionId: string | undefined, household: V1ResolvedHouseholdDefaults | undefined): W {
-  const expand = (bindings: DraftWidget["bindings"], id: string | undefined) => {
-    if (!Object.values(bindings).some(binding => v1FollowsHousehold(binding))) return bindings
-    const inputs = inputsOf(id)
-    return Object.fromEntries(Object.entries(bindings).map(([key, binding]) => {
-      if (!v1FollowsHousehold(binding)) return [key, binding]
-      const input = inputs && Object.hasOwn(inputs, key) ? inputs[key] : undefined
-      return [key, input && household ? v1HouseholdBindingFor(input.capability, Boolean(input.multiple), household) : null]
-    }))
-  }
+  const expand = (bindings: DraftWidget["bindings"], id: string | undefined) => householdBindings(bindings, inputsOf(id), household)
   const bindings = expand(widget.bindings, definitionId)
   const complications = widget.complications && Object.fromEntries(Object.entries(widget.complications).map(([slot, item]) =>
     [slot, { ...item, bindings: expand(item.bindings, item.definitionId) }]))
@@ -273,6 +276,19 @@ export function studioResources(widget: DraftWidget, entry: CatalogEntry, resour
     }]
   }))
 }
+
+/**
+ * A complication in a place, with its resources' current reports. Unlike a widget it never shows its preview data: with
+ * nothing bound it is unavailable, as on the display.
+ */
+export function slotFill(manifest: ComplicationManifest, item: Pick<PlacedComplication, "settings" | "bindings">, resources: readonly BindableLight[],
+  registry: WidgetRegistry, household?: V1ResolvedHouseholdDefaults): SlotFill {
+  const bindings = householdBindings(item.bindings, manifest.inputs, household)
+  const bound = Object.fromEntries(Object.entries(manifest.inputs).filter(([key]) => boundIds(bindings[key]).length))
+  return { manifest, settings: item.settings,
+    resources: studioResources({ ...noWidget, settings: item.settings, bindings }, { manifest: { ...manifest, inputs: bound } } as unknown as CatalogEntry, resources, "page", registry) }
+}
+export type PlacedComplication = NonNullable<DraftWidget["complications"]>[string]
 
 /** The Space whose history and calendar ranges Studio reads for the widgets it draws. Unset: those inputs stay loading. */
 export const StudioSpaceContext = createContext<string | undefined>(undefined)
@@ -426,8 +442,10 @@ export function PageGrid({ fullPage, resources, ...grid }: Omit<ComponentProps<t
   return <DisplayGrid {...grid} widgetBackground={background} />
 }
 
-export function WidgetPreview({ widget: placed, entry: own, rows, cols = 2, resources = [], profile = referenceProfile }: {
+export function WidgetPreview({ widget: placed, entry: own, rows, cols = 2, resources = [], profile = referenceProfile, places }: {
   widget: DraftWidget; entry?: CatalogEntry; rows: number; cols?: number; resources?: readonly BindableLight[]; profile?: GridProfile
+  /** Shows Add in a Full Page widget's empty places. */
+  places?: boolean
 }) {
   const footprint = footprintKey(cols, rows)
   const { widget, entry, drawn, registry } = usePlaced(placed, own, footprint, resources)
@@ -444,16 +462,10 @@ export function WidgetPreview({ widget: placed, entry: own, rows, cols = 2, reso
   const complications = useContext(ComplicationCatalogContext)
   const slots = useMemo(() => Object.fromEntries(Object.entries(widget.complications ?? {}).flatMap(([slot, item]): [string, SlotFill][] => {
     const found = complications.get(item.definitionId)
-    if (!found) return []
-    const bound = Object.fromEntries(Object.entries(found.manifest.inputs).map(([key, input]) => {
-      const resource = resources.find(candidate => candidate.id === item.bindings[key])
-      const report = resource?.values && Object.hasOwn(resource.values, input.capability) ? resource.values[input.capability] as Record<string, unknown> : null
-      return [key, { report, availability: report ? "ready" as const : "unavailable" as const }]
-    }))
-    return [[slot, { manifest: found.manifest, settings: item.settings, resources: bound }]]
-  })), [widget.complications, complications, resources])
+    return found ? [[slot, slotFill(found.manifest, item, resources, registry)]] : []
+  })), [widget.complications, complications, resources, registry])
   if (!entry) return <div className="editor-unsupported">{widgetName(widget)}</div>
-  return <HouseholdTile manifest={entry.manifest} settings={widget.settings} cols={cols} rows={rows} profile={profile} resources={drawn} slots={slots}
+  return <HouseholdTile manifest={entry.manifest} settings={widget.settings} cols={cols} rows={rows} profile={profile} resources={drawn} slots={slots} places={places}
     {...(moment ? { moment } : {})} />
 }
 
@@ -464,37 +476,49 @@ export function sampleOnly(widget: DraftWidget, manifest: WidgetManifest) {
 }
 
 /**
+ * How the household writes times and dates, and its sun, for what Studio draws now. `moment` replaces the clock for a
+ * widget drawn from its preview data, whose sun it leaves out.
+ */
+export function useHostFormat(moment?: { now: number; timeZone: string }) {
+  const formats = useHouseholdFormats()
+  const household = useHousehold().data
+  const timeZone = moment?.timeZone ?? household?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+  const locale = formats.locale ?? navigator.language
+  const cycle = formats.hourCycle ?? new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle
+  const now = moment?.now ?? Date.now()
+  return { now, locale, timeZone, firstWeekday: displayFirstWeekday(formats), hourCycle: cycle === "h11" || cycle === "h12" ? "h12" as const : "h23" as const,
+    units: household?.formats.units ?? "auto" as const, ...(!moment && household?.sun ? { sun: sunAt(household.sun, now, timeZone) } : {}) }
+}
+
+/**
  * A widget drawn inert with the household's formats and time zone and the surrounding display style, against the
  * registry displays use (with extension capabilities) and with server-served pictures such as media artwork.
  */
-export function HouseholdTile({ manifest, settings, cols, rows, profile, resources, slots, moment }: {
+export function HouseholdTile({ manifest, settings, cols, rows, profile, resources, slots, places, moment }: {
   manifest: WidgetManifest; settings: DraftWidget["settings"]; cols: number; rows: number; profile: GridProfile; resources: Record<string, RuntimeResource>
   /** A Full Page widget's filled slots (doc 29). */
   slots?: Record<string, SlotFill>
+  /** Shows Add in its empty places. */
+  places?: boolean
   /** Draw at this moment and zone instead of now in the household's: a widget drawn from its preview data (HAK-364). */
   moment?: { now: number; timeZone: string }
 }) {
-  const formats = useHouseholdFormats()
-  const household = useHousehold().data
+  const host = useHostFormat(moment)
   const style = useDisplayStyle()
   const registry = useWidgetRegistry()
   const tile = tileEnvironment(profile, cols, rows)
   const photo = useSelectionPhoto(chosenPhotos(manifest, settings), tile)
   const pagePhoto = usePagePhoto()
-  const timeZone = moment?.timeZone ?? household?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
-  const locale = formats.locale ?? navigator.language
-  const cycle = formats.hourCycle ?? new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle
   const env: Partial<WidgetEnvironment> = {
-    ...tile, locale, timeZone, firstWeekday: displayFirstWeekday(formats),
-    hourCycle: cycle === "h11" || cycle === "h12" ? "h12" : "h23", units: household?.formats.units ?? "auto",
+    ...tile, ...host,
     theme: style.appearance, backdrop: style.backdrop ?? style.appearance, tinted: style.rendering === "tinted",
     surface: style.surface, cornerScale: style.cornerScale, keyColor: style.keyColor, lowPower: style.lowPower,
-    active: false, now: moment?.now ?? Date.now(),
+    active: false,
   }
   const complications = slots && Object.keys(slots).length
-    ? slotTexts(slots, { now: env.now!, locale, timeZone, hourCycle: env.hourCycle! }) : undefined
+    ? slotTexts(slots, host) : undefined
   return <Widget manifest={manifest} footprint={footprintKey(cols, rows)} resources={resources} settings={settings} env={env}
-    photo={photo} backgroundPhoto={pagePhoto} registry={registry} resolveAsset={moment ? assetSource : serverAsset} {...(complications ? { complications } : {})} />
+    photo={photo} backgroundPhoto={pagePhoto} registry={registry} resolveAsset={moment ? assetSource : serverAsset} {...(complications ? { complications } : {})} slotTargets={places} />
 }
 
 /** The tile of a published widget that can't be drawn, as the display shows it. */

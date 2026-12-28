@@ -109,6 +109,9 @@ function inspect(root:HTMLElement) {
   let status:'ok'|'REQUIRED_OVERFLOW'|'FIT_BUDGET'|'RENDER_FAILED' = tileElements(root,'[data-render-failed]').length ? 'RENDER_FAILED' : root.dataset.fitBudget === 'true' ? 'FIT_BUDGET' : 'ok'
   const removed = tileElements(root,'[data-fit-removed]').map(el=>el.dataset.path ?? '')
   const selected = tileElements(root,'[data-choice]').find(visible)
+  // What is set to its container's end hangs out over its start, which no scroll extent counts. An alternative that does
+  // doesn't fit, whether it hangs out of its own box or its box hangs out of the column it stands in.
+  const start = selected && Math.max(layoutRect(selected,scale).left, selected.parentElement!.matches('.hw-row,.hw-column') ? layoutRect(selected.parentElement!,scale).left : -Infinity)
   const candidates = tileElements(root,'.hw-text[data-priority=required],.hw-stepper,.hw-stepper button,.hw-value,.hw-cell,.hw-grid,.hw-modifier,.hw-control,.hw-row,.hw-column,.hw-decoration[data-outside],[data-overflow="true"]')
   for (const child of candidates) {
     if (!visible(child)) continue
@@ -128,7 +131,8 @@ function inspect(root:HTMLElement) {
     // the tile as its own candidate.
     const containsHit = control || child.matches('[data-trim],.hw-decoration[data-outside]') ||
       !!child.querySelector('.hw-stepper button,.hw-control,.hw-modifier[data-op="bleed"],[data-trim],.hw-decoration[data-outside],.hw-scene')
-    const dx = Math.max(0,box.left-r.left,r.right-box.right,containsHit ? 0 : child.scrollWidth-child.clientWidth)
+    const over = start !== undefined && !containsHit && child.matches('.hw-row,.hw-column') && selected!.contains(child) ? start-r.left : 0
+    const dx = Math.max(0,over,box.left-r.left,r.right-box.right,containsHit ? 0 : child.scrollWidth-child.clientWidth)
     // Tight text's line box sits inside its face's ascent and descent; the .1em of ink room above and below hangs into
     // its neighbours and takes no layout space (HAK-459), so its scroll extent may pass the line box by that much. So
     // does one line of any text set closer than its face (Google Sans Code at the 1.1 an arranged style sets): its

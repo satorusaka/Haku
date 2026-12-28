@@ -220,17 +220,17 @@ try {
     await page.close()
   }
   {
-    // HAK-752: a row that is a glyph button and joined the list later springs in once, not each time its page turns up.
+    // HAK-752: a row that is a glyph button and joined the list later fades in once, not each time its page turns up.
     const { page, draw, arrow, shown } = await open()
-    const springing = () => page.locator('.hw-entry .hw-control > *').evaluateAll(all => all.flatMap(node => node.getAnimations().map(animation => animation.animationName)).filter(name => name === 'hw-glyph-in').length)
+    const appearing = () => page.locator('.hw-entry .hw-control > *').evaluateAll(all => all.flatMap(node => node.getAnimations().map(animation => animation.animationName)).filter(name => name === 'hw-glyph-in').length)
     await draw([[tile(songs, '', items.slice(0, 3))]])
     await page.clock.runFor(1000)
     await page.evaluate(json => window.draw(json, 'dark'), JSON.stringify([[tile(songs, '', items, { theme: 'dark' })]]))
-    check(await springing() > 0, 'a button that joins a drawn tile springs in')
+    check(await appearing() > 0, 'a button that joins a drawn tile fades in')
     await page.clock.runFor(1000)
     for (const name of ['Next page', 'Previous page', 'Next page']) {
       await arrow(name).click()
-      same(await springing(), 0, name + ' only slides its rows')
+      same(await appearing(), 0, name + ' only slides its rows')
       await page.clock.runFor(1000)
     }
     same(await shown(), ['Paperless', 'Uptime Kuma'], 'and the last page is there')

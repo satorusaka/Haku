@@ -32,6 +32,7 @@ Tokens on `.hw` are the only source of timing:
 
 * `--hw-ease-out: cubic-bezier(0.23, 1, 0.32, 1)` for anything arriving;
 * `--hw-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)` for things moving on screen;
+* `--hw-ease-state: cubic-bezier(0.4, 0, 0.2, 1)` for a surface that turns on or off;
 * `--hw-dur-quick` (150 ms), `--hw-dur-base` (220 ms), `--hw-dur-move` (280 ms) and `--hw-dur-turn` (420 ms, for a list's page).
 
 Rolling digits, scene glides, page turns, and the timers that clear chart motion once it ends, run in JavaScript, so `motion-tokens.ts` copies `--hw-dur-quick`, `--hw-dur-base`, `--hw-dur-move`, `--hw-dur-reveal`, `--hw-dur-turn`, `--hw-ease-out` and `--hw-ease-in-out`. `test/motion-tokens.test.mjs` fails if a token and its copy drift apart, so change both together.
@@ -54,6 +55,31 @@ Nothing uses ease-in. Only `transform` and `opacity` animate, plus `stroke-dasho
 * A swapping icon sits in one wrapper that stays the same element before, during and after a swap and carries its `data-path` and `data-priority`. Fitting sees one element per icon, and an optional icon hidden to fit stays hidden after a swap.
 * At most **24 elements** animate at once in one tile. Any change past that snaps.
 * `packages/renderer-react/visual/widget-motion.mjs`, run by `dev/widgets/verify.mjs`, checks each level, that the width holds, the direction, settling back to plain content, numbers flipping through quick changes, interrupted icons and text snapping, and the budget, including its release on unmount, and that an icon hidden by fitting stays hidden through a swap.
+
+## Presses (HAK-783)
+
+The host draws every press; a widget declares nothing. A press goes down in 90 ms (`--hw-dur-press`), comes back over the base duration, and never bounces.
+
+| Under the finger | Full | Reduced and Off |
+| --- | --- | --- |
+| A tile that is **one button or switch**: the control is the layout's root, or the only shown child of a root column | The whole tile dips to 97% under a light shade | Shade only |
+| A **loose glyph** (`plain`), such as play or skip | Dips to 92% and dims | Dims |
+| A **shaped button** (round, pill or wide) | Dips to 98% and darkens a little | Darkens |
+| A **list row** that is a switch or a button | Dims | Dims |
+| A tile that is one **slider** | Shade only, as the finger may be starting a drag | Shade only |
+
+Text in a widget, its More drawer and its notices can't be selected, so a drag or a long press is always a gesture.
+
+A plain glyph that takes another's place, as pause does for play, fades in from 90% over 180 ms.
+`packages/renderer-react/visual/widget-press.mjs` checks each of these in a browser.
+
+## On and off (HAK-783)
+
+A tile, chip, switch or segment that lights or goes out changes its surface, rim and glow together over 320 ms (`--hw-dur-state`) with `--hw-ease-state`, which is gentle at both ends. A strong ease-out covers most of the way from dark to pale in its first two frames, which reads as a jump. The ink goes the opposite way, so it turns within 100 ms (`--hw-dur-ink`), 60 ms in, around the moment the surface is mid-tone; slower ink would vanish into it.
+
+* Glyphs follow the ink frame by frame, through `--hw-glyph`. They have no colour transition of their own inside a tile or chip that lights, as it would trail behind.
+* A tile's shadows glide only while each state lists them in the same order: inner edges first, then outer shadows.
+* Reduced motion keeps this change, as nothing moves. Low power makes it instant.
 
 
 ## Page turns (HAK-674)
@@ -90,7 +116,7 @@ A scene mark with `transition: 'move'` (use `glide(mark)`) eases the **numbers i
 * Clock angles (`$clock.*Angle`) take the short way round: 354° to 0° is a 6° step forward, never a turn backwards.
 * A `select` on a yes or no glides between its two numbers.
 * A `pen` stroke that arrives after its tile was drawn, such as the one in an empty list's message, draws itself from nothing.
-* `$index` and `$scene.*` never glide, so resizing a tile does not animate.
+* `$index` and `$scene.*` never glide, so a scene doesn't animate its own marks when its tile is resized (see [Changing size](#changing-size)).
 * A live sweeping hand keeps its CSS sweep; `move` only matters when its time is pinned, such as in Studio.
 * Clips don't glide.
 * Only `full` motion glides, because a glide is movement. Under reduced motion the old drawing fades into the new one over the move duration, unless the mark also changed within the last 1.5 s: then it snaps. Low power draws the new value at once. Switching either on mid-glide lands the mark on its value at once; so do control glides.
@@ -117,6 +143,33 @@ In the examples:
 * Updates inside the 1.5 s quiet gap snap, as with icons and text.
 * A chart in motion holds one slot of the tile's 24-element budget.
 * Legend text is SVG, so it fades rather than rolling its digits.
+
+## Changing size
+
+A host that lets someone resize a tile, such as Studio's editor or Haku's website, wraps it in `WidgetResize` from `@haku/renderer-react/widgets`. A display never does this: its tiles only change size with a new page.
+
+```tsx
+const frame = useRef<HTMLDivElement>(null)
+<div style={{ position: 'relative', width, height }}>
+  <WidgetResize footprint="4x2" follow={frame}>
+    <WidgetPreview manifest={manifest} footprint="4x2" env={{ width, height }} />
+  </WidgetResize>
+  <div ref={frame} style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}>selection ring, handle</div>
+</div>
+```
+
+Give the new size to `footprint`, the box and the widget in the same render. Only a change of `footprint` glides; a change of zoom or grid is instant.
+
+| Full | Reduced motion (the browser's setting) |
+| --- | --- |
+| The surface springs from the old box to the new one, corners included. The old layout stretches with it and blurs away, and the new one comes into focus. `follow` keeps to the box. | The box changes at once and the layouts crossfade |
+
+* It takes `--hw-dur-resize` (520 ms), copied as `resizeDuration`. The display's Low power setting doesn't turn it off: the motion belongs to the editor, not to the display it draws.
+* The tile takes its new size at once and waits, hidden, under copies of its surface and layouts, so nothing is laid out or fitted again on the way. The new layout's copy follows the tile, so a chart that draws late is in it.
+* While it glides, the wrapper (`.hw-resize`) carries `data-gliding`, and `resizeTransition()` gives the glide's time and curve as CSS, for anything else a host moves along with it.
+* A resize part way through carries on from the box as drawn.
+* The old surface dissolves into the new one over the glide: its paint and whatever fills the tile (a control's face, artwork, a backdrop). Artwork and backdrops blur away and come into focus with the layouts on them.
+* `packages/renderer-react/visual/widget-resize.mjs` checks this. `RESIZE_SHOTS=dir` saves pictures of twelve built-in widgets part way through.
 
 ## Edge cases and recordings (HAK-256)
 

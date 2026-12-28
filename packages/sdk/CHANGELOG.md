@@ -6,11 +6,14 @@ Widgets that use these need Haku 0.3.0.
 
 ### What’s new
 
+- **Complications in an extension:** list them as `complications` in `haku.config.ts`, and people can put them on their Full Pages. `haku preview` shows them too.
+- **Complications that say more:** an icon from data with `iconWhen`, `weatherCondition` or an icon setting, words by condition with `fmt.when`, the time left with `fmt.until`, a time elsewhere with `zone`, and the name of a choice with `fmt.option`. `pick` finds the first item of a list that meets your conditions, such as the next event. An input can take several resources, a long text is cut to fit instead of refused, and `preview` holds sample data.
 - **To-do lists:** report `tasks.list.v1`, and Haku’s own to-do widgets show your service’s tasks and tick them off. Your widgets can read it too.
 - **Task lists on a calendar server:** `tasks: true` in a guide’s `account` lets the Owner pick task lists on a CalDAV server, such as Nextcloud. `ctx.readTasks` reads one as a `tasks.list.v1` report, and `ctx.setTaskDone` ticks its tasks.
 - **Due by a day:** a condition with `days` holds for what is over or due in the next few days, such as `{ field: item.due, days: 1 }` for by today. `clock.today` tells what is overdue.
 - **Lists to tick off:** a row of a `fitList` with a `key` can hold a `toggle`, whose `args` read the row. `linger` keeps a ticked row for a few seconds, so a wrong tap can be taken back.
 - **Rows that move:** when a row of a `fitList` with a `key` comes or goes, the others close up around it.
+- **Longer choices:** `choiceSetting` takes up to 64 options, up from 12.
 - **Rows that wrap:** `flow: 'wrap'` sets rows one after the other, such as chips.
 - **Strokes that draw themselves:** `trim` draws part of a line, an arc or a path, and `pen` draws it at the pace of a pen when that part changes.
 - **Drawing over things:** `over` draws a scene over a whole node, or over each line of its text, such as a line through the words.

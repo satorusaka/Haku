@@ -12,7 +12,7 @@ export const widgetPages = {
       section('Values from Haku', 'clock clockWeekDay sun photo backgroundPhoto event'),
       section('Tiles', 'capsule lit attention artwork weatherTint'),
       section('Pages and covers', 'shader imageColors colorFrom presents countdown dismissCover'),
-      section('Complications', 'defineComplication slot slotDeclaration fmt concat'),
+      section('Complications', 'defineComplication fmt concat iconWhen pick slot slotDeclaration'),
       { title: 'Types', text: `The tables name these types from the SDK:
 
 | Type | Is |
@@ -126,7 +126,7 @@ export const optionDocs = {
   // haku.config.ts
   'config.id': 'Its name, such as `demo.air`. It never changes', 'config.title': 'Its name in Studio', 'config.description': 'One line on what it brings, up to 160 characters', 'config.version': 'This release, such as `1.2.0`', 'config.repository': 'Where it lives on GitHub, such as `example/haku-air`, in lower case',
   'config.haku': 'The oldest Haku it works on. `haku build` says when it needs a newer one', 'config.icon': 'A Material Symbol', 'config.iconFile': 'Its own icon: a 512×512 PNG, up to 256 KB, in place of `icon`', 'config.credit': 'A service that asks for a credit, linked in Studio',
-  'config.widgets': 'Up to 24, from `widget`', 'config.capabilities': 'Up to 24, from `defineCapability`', 'config.settings': 'What the Owner enters, up to 24', 'config.apiKey': 'The secret setting that holds an API key, and the page that creates one: a `url`, or a `path` on the address in another setting', 'config.runtime': 'The module, and what it may reach. The Owner approves it',
+  'config.widgets': 'Up to 24, from `widget`', 'config.complications': 'Up to 24, from `defineComplication`. Needs Haku 0.3.0', 'config.capabilities': 'Up to 24, from `defineCapability`', 'config.settings': 'What the Owner enters, up to 24', 'config.apiKey': 'The secret setting that holds an API key, and the page that creates one: a `url`, or a `path` on the address in another setting', 'config.runtime': 'The module, and what it may reach. The Owner approves it',
 
   'config.settings.key': 'The name the module reads it by', 'config.settings.label': 'Its name in the form', 'config.settings.type': 'What it holds. `text` unless you say', 'config.settings.icon': 'A Material Symbol', 'config.settings.help': 'One line under the field', 'config.settings.section': 'Fields with the same section share a card', 'config.settings.visibleWhen': 'Shows the field only for a value of another',
   'config.settings.secret': 'Text only. Stored encrypted, and never shown again', 'config.settings.required': 'True unless you say', 'config.settings.default': 'What it starts with, for a choice, number, toggle or location', 'config.settings.maxLength': 'For text: up to 4,096. 256 unless you say',
@@ -181,8 +181,10 @@ export const optionDocs = {
 
   // Complications
   'defineComplication.key': 'Its name in the package. It never changes', 'defineComplication.release': 'Its version', 'defineComplication.title': 'Its name in Studio', 'defineComplication.inputs': 'What it reads', 'defineComplication.settings': 'Its settings',
-  'defineComplication.content': 'What it draws, what a screen reader says, and `short`, up to 10 characters for a small slot',
-  'defineComplication.shape': '`inline` is an icon and up to 24 characters. `text` is up to 16 characters, and a label if you give one', 'defineComplication.tap': 'What a tap sends',
+  'defineComplication.content': 'What it draws, what a screen reader says, and `short`, up to 10 characters for a small slot. `icon` is a Material Symbol, an icon setting or field, `weatherCondition(...)` or `iconWhen(...)`',
+  'defineComplication.shape': '`inline` is an icon and up to 24 characters. `text` is up to 16 characters, and a label if you give one', 'defineComplication.tap': 'What a tap sends. Displays don’t run it yet', 'defineComplication.picks': 'Items found in lists, each made with `pick`', 'defineComplication.preview': 'Made-up reports and settings that Studio shows it with',
+  'fmt.time.zone': 'The time there, such as `Asia/Tokyo` or a setting', 'fmt.weekday.zone': 'The day there', 'fmt.day.zone': 'The day there', 'fmt.month.zone': 'The month there',
+  'fmt.until.style': '`largest` keeps only the largest unit', 'fmt.until.zero': 'Said in the last minute, and after',
   'slotDeclaration.lines': 'How many lines its text may take', 'slotDeclaration.required': 'The page needs it filled',
 
   // Layout

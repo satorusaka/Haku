@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { noComplication, slotLabel, slotOptions } from "./slots"
+import { noComplication, slotLabel, slotOptions, slotsOf } from "./slots"
+import { builtin } from "../sample"
 
 const complication = (digest: string, title: string, shape: string) => ({ digest, manifest: { kind: "complication", title, shape } })
 const catalog = [
@@ -18,5 +19,15 @@ describe("slot options", () => {
   it("names slots the way Studio shows them", () => {
     expect(slotLabel("top")).toBe("Top")
     expect(slotLabel("bottomLeft")).toBe("Bottom left")
+  })
+})
+
+describe("slot order", () => {
+  it("follows the layouts, because stored manifests lose the order of an object's keys", () => {
+    const manifest = builtin("haku.stacked")
+    // What the database returns: jsonb sorts keys by length, then by letter.
+    const slots = Object.fromEntries(Object.entries(manifest.slots!).sort(([a], [b]) => a.length - b.length || (a < b ? -1 : 1)))
+    expect(Object.keys(slots)).toEqual(["first", "third", "fourth", "second"])
+    expect(slotsOf({ ...manifest, slots }).map(([name]) => name)).toEqual(["first", "second", "third", "fourth"])
   })
 })

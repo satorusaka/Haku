@@ -3,7 +3,7 @@
 import { widgetFootprintCovers, widgetFootprintKey, isFootprintRange } from './footprints.ts'
 import { photoSelectionSchema } from '../photos.ts'
 import { v2ReportValidator, v2SampleValue } from '../v2-capabilities.ts'
-import type { WidgetDiagnostic, WidgetManifest, WidgetPreviewDeclaration, WidgetPreviewSample, WidgetRegistry } from './types.ts'
+import type { WidgetDiagnostic, WidgetManifest, ComplicationManifest, WidgetPreviewDeclaration, WidgetPreviewSample, WidgetRegistry } from './types.ts'
 import { validSetting } from './semantics.ts'
 import { error, pointerPart } from './wire.ts'
 import { checkHistory, historyCapabilityKind, historyRequestFor, type HistoryReport } from './history.ts'
@@ -16,7 +16,7 @@ export const previewDefaults = { at: '2026-12-12T10:09:30', zone: 'UTC' } as con
 
 const samplePhotos = photoSelectionSchema.parse({ source: { integrationId: '00000000-0000-4000-8000-000000000000', show: 'collections', picks: [{ kind: 'sample', label: 'Photos' }] } })
 const civil = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/
-const validZone = (zone: string) => {
+export const validZone = (zone: string) => {
   try { new Intl.DateTimeFormat('en', { timeZone: zone }); return true } catch { return false }
 }
 const offsets = new Map<string, Intl.DateTimeFormat>()
@@ -90,9 +90,12 @@ export type WidgetPreviewData = {
   generated: string[]
 }
 
+/** What a preview belongs to: a widget, or a complication, whose sample has no footprints. */
+type Previewed = Pick<WidgetManifest | ComplicationManifest, 'inputs' | 'settings' | 'preview'>
+
 /** The sample a footprint draws: the widget's preview, with the footprint's own reports and settings over it. */
-export function previewData(manifest: WidgetManifest, footprint: string, registry: WidgetRegistry): WidgetPreviewData {
-  const preview = manifest.preview ?? {}
+export function previewData(manifest: Previewed, footprint: string, registry: WidgetRegistry): WidgetPreviewData {
+  const preview: WidgetPreviewDeclaration = manifest.preview ?? {}
   // A placed size takes its own sample, else the sample of the range that covers it (doc 36).
   const key = preview.footprints && (Object.hasOwn(preview.footprints, footprint) ? footprint
     : widgetFootprintKey(Object.keys(preview.footprints).filter(key => isFootprintRange(key)), footprint))
@@ -153,7 +156,7 @@ function checkListSample(input: WidgetManifest['inputs'][string], report: unknow
 }
 
 /** One preview sample's reports and settings, each for a declared input or setting and valid for it. */
-export function checkPreviewSample(manifest: WidgetManifest, part: WidgetPreviewSample, base: string, registry: WidgetRegistry): WidgetDiagnostic[] {
+export function checkPreviewSample(manifest: Previewed, part: WidgetPreviewSample, base: string, registry: WidgetRegistry): WidgetDiagnostic[] {
   const issues: WidgetDiagnostic[] = []
   for (const [alias, report] of Object.entries(part.reports ?? {})) {
     const path = base + '/reports/' + pointerPart(alias)
@@ -175,7 +178,7 @@ export function checkPreviewSample(manifest: WidgetManifest, part: WidgetPreview
  * Structural and semantic checks on a widget's preview: samples only for declared inputs, settings and footprints, each
  * report valid for its capability and each setting in range. An invalid preview fails like an invalid report would.
  */
-export function checkPreview(manifest: WidgetManifest, registry: WidgetRegistry): WidgetDiagnostic[] {
+export function checkPreview(manifest: Previewed & { layouts?: WidgetManifest['layouts'] }, registry: WidgetRegistry): WidgetDiagnostic[] {
   const preview: WidgetPreviewDeclaration | undefined = manifest.preview
   if (!preview) return []
   const issues: WidgetDiagnostic[] = []
@@ -189,7 +192,7 @@ export function checkPreview(manifest: WidgetManifest, registry: WidgetRegistry)
   sample(preview, '/preview')
   for (const [footprint, part] of Object.entries(preview.footprints ?? {})) {
     const path = '/preview/footprints/' + pointerPart(footprint)
-    if (!manifest.layouts.some(layout => layout.footprint === footprint || widgetFootprintCovers(layout.footprint, footprint))) {
+    if (!manifest.layouts?.some(layout => layout.footprint === footprint || widgetFootprintCovers(layout.footprint, footprint))) {
       issues.push(issue('PREVIEW_FOOTPRINT', path, 'declared footprint', footprint, 'Give a footprint sample only for a declared layout or a size inside one.'))
     } else sample(part, path)
   }

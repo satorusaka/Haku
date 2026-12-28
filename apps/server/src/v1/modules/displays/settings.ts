@@ -64,6 +64,7 @@ export async function readHousehold(db: Pick<PoolClient, 'query'>): Promise<V1Ho
     version: row?.version ?? 0, location, timeZone: row?.time_zone ?? serverTimeZone(), timeZoneSet: Boolean(row?.time_zone),
     formats: formats.success ? formats.data : v1HouseholdFormatsSchema.parse({}),
     pinSet: row?.pin_set ?? false,
+    ...(location ? { sun: sunTable(location.latitude, location.longitude, location.timeZone, new Date()) } : {}),
   }
 }
 
@@ -163,7 +164,7 @@ export async function readRuntimeSettings(db: PoolClient, displayId: string): Pr
     schedule: scheduleFor(household, row.settings, new Date()),
     household: {
       timeZone: household.timeZone, formats: household.formats,
-      ...(household.location ? { sun: sunTable(household.location.latitude, household.location.longitude, household.location.timeZone, new Date()) } : {}),
+      ...(household.sun ? { sun: household.sun } : {}),
     },
     ...(photos ? { photos } : {}),
   }

@@ -86,6 +86,8 @@ const iconUrl = z.string().startsWith('/api/v1/').max(500).nullable()
 export const v1WidgetIntegrationSchema = z.object({
   id: z.string().min(1).max(64), title: name, icon: iconNameSchema.nullable().catch(null), iconUrl,
   capabilities: z.array(z.string().max(128)), photos: z.boolean(),
+  /** Its connections' ids, which the resources of a Space name. */
+  connections: z.array(id),
 })
 export type V1WidgetIntegration = z.infer<typeof v1WidgetIntegrationSchema>
 export const v1WidgetIntegrationListSchema = z.object({ items: z.array(v1WidgetIntegrationSchema) })

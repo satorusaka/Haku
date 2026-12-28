@@ -294,7 +294,7 @@ function Overview({ view, repository, releases, installed, rollback, onReleases,
         <Facts>
           <Fact label="Version">{view.version}</Fact>
           {!testBuild && release?.publishedAt && <Fact label="Released">{releaseDate.format(new Date(release.publishedAt))}</Fact>}
-          <Fact label="Contains">{contentsLabel(view.widgetCount, Boolean(view.manifest.runtime))}</Fact>
+          <Fact label="Contains">{contentsLabel(view.manifest)}</Fact>
           {view.manifest.runtime && <Fact label="Refreshes">{view.manifest.runtime.live ? "As things change" : `Every ${view.manifest.runtime.refreshSeconds} seconds`}</Fact>}
           {view.older.length > 0 && <Fact label="Not shown">{view.older.join(", ")} (older format)</Fact>}
           {testBuild?.computer ? <><Fact label="From">{testBuild.computer}</Fact><Fact label="Last build">{uploadedAt(testBuild.uploadedAt)}</Fact></>

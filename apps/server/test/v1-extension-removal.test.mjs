@@ -39,7 +39,7 @@ test('an input keeps its other resources, and a widget goes only when it needs w
   assert.deepEqual(home.widgets[0].inputEntries, { list: { [stays]: { name: 'B' } } })
   assert.deepEqual(home.layouts.landscape.placements.map(item => item.instanceId), [list.id, optional.id])
   assert.deepEqual([clock.widgets[0].id, clock.widgets[0].complications, clock.fullPage], [face.id, {}, { instanceId: face.id }])
-  assert.equal(result.removedIds.length, 3)
+  assert.deepEqual([result.removedWidgets.length, result.removedComplications], [2, [complication.id]])
   assert.equal(withoutExtension(configuration, { definitions: new Set(), resources: new Set(), integrations: new Set() }, () => inputs).configuration, configuration)
 })
 
@@ -170,7 +170,7 @@ test('one removal clears displays, drafts and connections together, and leaves t
   // Landing's widget only follows the household, so it isn't listed: it keeps its place.
   const removal = v1ExtensionRemovalSchema.parse(await call('GET', path + '/removal'))
   assert.deepEqual(removal.connections, [{ id: connection.id, name: 'Our stop' }])
-  assert.deepEqual(removal.displays.map(({ name, widgetCount, photoBackground }) => [name, widgetCount, photoBackground]).sort(), [['Kitchen', 3, true], ['Study', 1, false]])
+  assert.deepEqual(removal.displays.map(({ name, widgetCount, complicationCount, photoBackground }) => [name, widgetCount, complicationCount, photoBackground]).sort(), [['Kitchen', 3, 0, true], ['Study', 1, 0, false]])
 
   // Something it can't clear refuses the whole removal, and nothing has changed.
   const imported = await call('POST', '/widgets/imports', { formatVersion: 1, kind: 'widget', key: 'demo.count', release: '1.0.0', title: 'Count', settings: {}, inputs: { buses: { capability } },

@@ -1,10 +1,10 @@
 import {
-  type WidgetRef, calendarInput, clock, fitList, frame, layoutPriority, level, modify, padding, paint, preview, rule, strip, text, textSetting,
+  type WidgetRef, alternatives, calendarInput, clock, fitList, fixedSize, frame, layoutPriority, level, modify, padding, paint, preview, rule, strip, text, textSetting,
   value, when, widget,
 } from 'haku-sdk/widgets'
 import { keep } from './calendar-chip.ts'
 import { pageCaption, pageInset, sizedPageLayouts, palette } from './clock-date.ts'
-import { complicationLines, places } from './complication-line.ts'
+import { complicationLinesIn, complicationRow, places } from './complication-line.ts'
 import { moreLine } from './more-line.ts'
 import { calendarRange, fullDay, moment } from './samples.ts'
 import { column, row } from './weather-pages.ts'
@@ -46,16 +46,21 @@ const list = (look: Look, days: number) => {
   }), frame('fill'))
 }
 
-const date = row({ gap: 9, justify: 'start' }, pageCaption(clock.weekdayLong, 15), pageCaption(clock.day, 15), pageCaption(clock.monthLong, 15))
-const lines = (gap: number) => row({ gap: gap, justify: 'start' }, ...complicationLines(3, 14))
+const date = row({ gap: 9, justify: 'start' }, ...[clock.weekdayLong, clock.day, clock.monthLong].map(part => modify(pageCaption(part, 15), fixedSize())))
+/** The date with the complications beside it, or under it on a page too narrow for both. */
+const head = () => {
+  const lines = (room: 'names' | 'readings' | 'short') => complicationLinesIn(room, 3, 14, { axis: 'horizontal', align: 'center', justify: 'start', gap: 20 })
+  const beside = (room: 'names' | 'readings') => row({ justify: 'between', align: 'center', gap: 20 }, date, lines(room))
+  return alternatives(beside('names'), beside('readings'), column({ align: 'start', gap: 8 }, date, lines('names')), column({ align: 'start', gap: 8 }, date, lines('short')))
+}
 
 const landscape = (roomy: boolean) => {
-  return { padding: pageInset(28, 44), root: column({ align: 'stretch', fill: true, gap: 14 }, row({ justify: 'between', align: 'center' }, date, lines(20)),
-    list({ title: 32, mono: 15, line: roomy ? 60 : 46, time: 70, places: 210 }, 7)) }
+  return { padding: pageInset(28, 44), root: column({ align: 'stretch', fill: true, gap: 14 }, head(),
+    list({ title: 32, mono: 15, line: roomy ? 60 : 46, time: 74, places: 210 }, 7)) }
 }
 const portrait = (roomy: boolean) => {
-  return { padding: pageInset(28, roomy ? 36 : 26), root: column({ align: 'stretch', fill: true, gap: 18 }, column({ align: 'start', gap: 10 }, date, lines(roomy ? 20 : 14)),
-    list({ title: 25, mono: 13, line: 60, time: 56, places: roomy ? 150 : 0 }, 14)) }
+  return { padding: pageInset(28, roomy ? 36 : 26), root: column({ align: 'stretch', fill: true, gap: 18 }, column({ align: 'start', gap: 10 }, date, complicationRow(3, 14, { gap: roomy ? 20 : 14 })),
+    list({ title: 25, mono: 13, line: 60, time: 64, places: roomy ? 150 : 0 }, 14)) }
 }
 
 const programme = widget('haku.programme', '1.0.1', 'Programme', [calendar], sizedPageLayouts(landscape, portrait), { label: textSetting('Name', 'Programme') }, palette, undefined,

@@ -39,6 +39,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip"
 import { ScreenNeeded } from "./screen-inspector"
 import { needsScreen } from "./screen"
 import { DisplayInspector, PageInspector, type DisplaySettingsEntry } from "./inspectors"
+import type { OpenPlace } from "./full-page/complication-places"
 import { FullPageInspector } from "./full-page/full-page-inspector"
 import { PhonePreview } from "./phone-preview"
 
@@ -87,6 +88,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const [requestedOrientation, setOrientation] = useState(initial.configuration.defaultOrientation)
   const orientation = configuration.profiles[requestedOrientation] ? requestedOrientation : configuration.defaultOrientation
   const [widgetIds, setWidgetIds] = useState<string[]>([])
+  const [place, setPlace] = useState<OpenPlace>()
   const [picker, setPicker] = useState(false)
   const [pagePicker, setPagePicker] = useState(false)
   const [editName, setEditName] = useState<{ id: string; token: number }>()
@@ -521,6 +523,11 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
             onSelect={selectPage} actions={pageActions} pageMenu={(page, index, total) => withHistory(pageMenu(page, index, total))}
             widgetMenu={id => withHistory(widgetMenu(id))} canvasMenu={withHistory(canvasMenu)}
             onAddWidget={!readOnly && catalog.size && !full ? id => { selectPage(id); setPicker(true) } : undefined}
+            onPickPlace={readOnly || viewConfiguration ? undefined : (pageId, widgetId, slot) => {
+              if (selected?.id !== pageId) selectPage(pageId)
+              setWidgetIds([widgetId])
+              setPlace({ widgetId, slot, onPage: true })
+            }}
             selectedWidgets={widgetIds} onSelectWidgets={setWidgetIds} onMoveWidgets={move} parking={draft.parking} resources={resources} catalog={catalog} readOnly={readOnly}
             onRenamePage={viewConfiguration ? undefined : renamePage} editName={editName}
             chrome={chrome} displayStyle={displayStyle} displayBackground={displaySettings?.background ?? null} gutter={gutter}
@@ -561,6 +568,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
               profile={pageProfile(configuration, fullPageOf.page, orientation)} resources={resources} entry={catalog.get(fullPageOf.widget.definitionId)}
               onEdit={widget => change({ ...configuration, pages: configuration.pages.map(page => page.id === fullPageOf.page.id
                 ? { ...page, widgets: page.widgets.map(item => item.id === widget.id ? widget : item) } : page) })}
+              place={place?.widgetId === fullPageOf.widget.id ? place : undefined} onPlace={setPlace}
               onMove={() => undefined} />}
             page={<PageInspector embedded page={fullPageOf.page} index={pages.indexOf(fullPageOf.page)} orientation={orientation}
               configuration={configuration} onChangeConfiguration={viewConfiguration ? undefined : change}

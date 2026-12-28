@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { hakuFeatures, hakuIsAtLeast } from '../packages/extension-host/src/haku-version.ts'
 
 const image = 'ghcr.io/satorusaka/haku'
 const migrationsFolder = 'apps/server/migrations/v1/'
@@ -111,6 +112,25 @@ export function releaseProblems(version, previous, changes, notes) {
   return problems
 }
 
+/** The haku-sdk that comes out with this version, and what changed in it since its own tag, if it has one. */
+function sdkRelease() {
+  const { version } = JSON.parse(readFileSync('packages/sdk/package.json', 'utf8'))
+  const tag = 'haku-sdk-v' + version
+  const released = git('tag', '--list', tag).trim() === tag
+  const changed = released ? git('diff', '--name-only', tag, 'HEAD', '--', 'packages/sdk/src', 'packages/contracts/src').split('\n').filter(Boolean) : []
+  return { version, features: hakuFeatures, released, changed }
+}
+
+export function sdkProblems(version, sdk) {
+  const problems = []
+  const early = sdk.features.filter(feature => !hakuIsAtLeast(version.stable, feature.since))
+  if (early.length) problems.push(`haku-sdk has features that need a later Haku, as packages/extension-host/src/haku-version.ts says:\n${early.map(({ name, since }) => `${name}: ${since}`).join('\n')}`)
+  if (sdk.released && sdk.changed.length) {
+    problems.push(`haku-sdk changed since ${sdk.version}. Raise version in packages/sdk/package.json and write its notes, so that it comes out with this release:\n${sdk.changed.join('\n')}`)
+  }
+  return problems
+}
+
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.chdir(fileURLToPath(new URL('..', import.meta.url)))
   const [command, text, folder] = process.argv.slice(2)
@@ -126,7 +146,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const notes = releaseNotes(readFileSync('CHANGELOG.md', 'utf8'), version)
     if (command === 'check') {
       const { previous, latest, tags } = releasePlan(version, releasedVersions())
-      const problems = releaseProblems(version, previous, changesSince(previous), notes)
+      const problems = [...releaseProblems(version, previous, changesSince(previous), notes), ...sdkProblems(version, sdkRelease())]
       for (const problem of problems) console.error(problem)
       if (problems.length) process.exitCode = 1
       else console.log([`version=${version.text}`, `previous=${previous?.text ?? ''}`, `latest=${latest}`, `prerelease=${version.candidate !== undefined}`, `tags=${tags.join(' ')}`].join('\n'))

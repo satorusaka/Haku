@@ -4,7 +4,7 @@ import {
 } from 'haku-sdk/widgets'
 import { keep } from './calendar-chip.ts'
 import { pageInset, sizedPageLayouts, palette } from './clock-date.ts'
-import { complicationLines, places } from './complication-line.ts'
+import { complicationLines, complicationRow, places } from './complication-line.ts'
 import { upcoming } from './programme.ts'
 import { calendarRange, fullDay, moment } from './samples.ts'
 import { column, row } from './weather-pages.ts'
@@ -60,7 +60,7 @@ const heading = (size: number) => column({ gap: 1, align: 'start' }, name(clock.
 const landscape = (roomy: boolean) => {
   return { padding: pageInset(28, 36), root: row({ align: 'stretch', fill: true, gap: 30 },
     modify(column({ align: 'stretch', justify: 'between', fill: true }, heading(40), upNext(24),
-      row({ gap: 22, justify: 'start' }, ...complicationLines(2, 15))), frame({ width: roomy ? 330 : 280 })),
+      complicationRow(2, 15)), frame({ width: roomy ? 330 : 280 })),
     day) }
 }
 const portrait = (roomy: boolean) => {

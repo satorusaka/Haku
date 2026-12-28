@@ -1,0 +1,18 @@
+/* A tile changing size (resize.tsx): copies of both surfaces and both layouts over the real tile, which waits hidden. */
+.hw-resize { position: relative; width: 100%; height: 100%; }
+.hw[data-resizing] { clip-path: inset(50%) !important; }
+.hw-capsule-shadow[data-resizing] { display: none !important; }
+.hw.hw-resize-shell { position: absolute; left: 0; top: 0; display: block; padding: 0; pointer-events: none; transition: none; }
+.hw.hw-resize-shell { background: none; }
+.hw.hw-resize-shell::before, .hw.hw-resize-shell::after { content: none; }
+.hw-resize-surfaces { position: absolute; inset: 0; isolation: isolate; border-radius: inherit; corner-shape: inherit; }
+/* Beats a tile's own inline size. */
+.hw-resize-surfaces > .hw-resize-surface { position: absolute; inset: 0; width: 100% !important; height: 100% !important; padding: 0; mix-blend-mode: plus-lighter;
+  border-radius: inherit !important; corner-shape: inherit !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; clip-path: none !important; }
+.hw-resize-surface .hw-resize-face { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hw-resize-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+/* A layout alone: the shell draws the surface. */
+.hw-resize-layer > .hw { background: none; box-shadow: none !important; -webkit-backdrop-filter: none; backdrop-filter: none; clip-path: none; }
+.hw-resize-layer > .hw::before, .hw-resize-layer > .hw::after { content: none; }
+.hw-resize-layer .hw-resize-faceless { background: none !important; box-shadow: none !important; }
+.hw-resize-shell *, .hw-resize-shell *::before, .hw-resize-shell *::after { animation: none !important; transition: none !important; }

@@ -33,8 +33,7 @@ try {
   assert.deepEqual(diagnostics,[])
   const format = {locale:'en-GB',timeZone:zone,hourCycle:'h23'}
   const now = new Date(clock)
-  const read = ref => ref.startsWith('$sun.') ? sun[ref.slice(5)] ?? undefined : undefined
-  const filled = { top: resolveComplication(date,read,now,format), bottom: resolveComplication(sunset,read,now,format) }
+  const filled = { top: resolveComplication(date,{reports:{},sun},now,format), bottom: resolveComplication(sunset,{reports:{},sun},now,format) }
   const cases = [
     ['landscape-dark', {width:1180,height:820,theme:'dark'}, filled],
     ['landscape-light', {width:1180,height:820,theme:'light'}, filled],
@@ -42,7 +41,7 @@ try {
     ['portrait-dark', {width:820,height:1180,theme:'dark'}, filled],
     ['portrait-light', {width:820,height:1180,theme:'light'}, filled],
     ['bottom-empty', {width:1180,height:820,theme:'dark'}, {top:filled.top}],
-    ['sunset-unavailable', {width:1180,height:820,theme:'dark'}, {top:filled.top,bottom:resolveComplication(sunset,()=>undefined,now,format)}],
+    ['sunset-unavailable', {width:1180,height:820,theme:'dark'}, {top:filled.top,bottom:resolveComplication(sunset,{reports:{}},now,format)}],
     ['worst-case', {width:1180,height:820,theme:'dark'}, {top:worstCaseComplication(date,registry),bottom:worstCaseComplication(sunset,registry)}],
     ['landscape-75', {width:1180*.75,height:820*.75,zoom:75,theme:'dark'}, filled],
   ]

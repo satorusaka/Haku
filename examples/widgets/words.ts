@@ -1,6 +1,6 @@
 import { type WidgetNode, backgroundSetting, hourCycleSetting, textSetting, caption, clock, frame, level, modify, rule, scaleToFill, stack, text, widget } from 'haku-sdk/widgets'
 import { pageCaption, pageInset, pageLayouts, palette } from './clock-date.ts'
-import { complicationLines, places } from './complication-line.ts'
+import { complicationRow, places } from './complication-line.ts'
 
 // Word clock (HAK-273): the time in words, set in Fraunces, with the exact time in mono above it. The phrase
 // crossfades when it changes. English households get the phrase; other locales show the time.
@@ -16,7 +16,7 @@ const pageDate = stack({ axis: 'horizontal', gap: 10 },
 
 /** The sentence, and the complications under a rule. */
 const foot = (sentence: WidgetNode) => modify(stack({ axis: 'vertical', align: 'stretch', gap: 14 }, sentence,
-  stack({ axis: 'vertical', align: 'stretch', gap: 14 }, rule(), stack({ axis: 'horizontal', justify: 'between', gap: 16 }, ...complicationLines(3, 16)))), frame({ width: 'fill' }))
+  stack({ axis: 'vertical', align: 'stretch', gap: 14 }, rule(), complicationRow(3, 16, { justify: 'between', gap: 16 }))), frame({ width: 'fill' }))
 
 export default widget('haku.words', '1.0.0', 'Word clock', [], {
   '2x1': { padding: 'tight', root: stack({ axis: 'vertical', justify: 'center', fill: true }, words(16, 400)) },

@@ -548,24 +548,44 @@ export type WidgetCoverPresentation = { event: string; input: string }
  */
 export type ComplicationShape = 'inline' | 'text' | 'value'
 /**
- * One piece of complication text: a literal, a binding (a string or whole-number field, a setting, `$clock` or `$sun`),
- * or a binding the host formats with the household's locale and 12/24-hour choice.
+ * One piece of complication text: a literal, a binding (a string or whole-number field, a setting, `$clock`, `$sun` or
+ * `$pick`), a binding the host formats with the household's locale and 12/24-hour choice, or parts that depend on
+ * conditions (HAK-792). A bound text too long for its place ends in an ellipsis; everything around it stays.
  */
 export type WidgetTextPart =
   | string
   | WidgetRef
-  | { format: 'time' | 'weekday' | 'day' | 'month'; value: WidgetRef }
-  | { format: 'number'; value: WidgetRef; digits?: 0 | 1 | 2 }
+  /** `zone` is an IANA time zone or a ref to one, for the time elsewhere; without it the report's own or the household's. */
+  | { format: 'time' | 'weekday' | 'day' | 'month'; value: WidgetRef; zone?: string | WidgetRef }
+  /** `digits` may read the sensor's own, at most 2; a missing one shows up to one decimal. */
+  | { format: 'number'; value: WidgetRef; digits?: 0 | 1 | 2 | WidgetRef }
+  /** The time left until an instant: "1 hr 5 mins", or with `largest` only "1 hr". `zero` replaces the last minute. */
+  | { format: 'until'; value: WidgetRef; style?: 'words' | 'largest'; zero?: string }
+  /** The name of the option a choice setting has. */
+  | { format: 'option'; value: WidgetRef }
+  /** `then` while the conditions hold, `else` (or nothing) otherwise. */
+  | { when: WidgetPredicate[]; then: WidgetTextPart[]; else?: WidgetTextPart[] }
 /** Complication text: parts joined in order. */
 export type ComplicationText = WidgetTextPart[]
+/**
+ * A complication's icon (HAK-792): a name, an icon setting or a report's icon name, the glyph of a weather condition, or
+ * one that depends on conditions. A binding that names no icon draws none.
+ */
+export type ComplicationIcon = IconName | (WidgetRef & { map?: 'weather' })
+  | { when: WidgetPredicate[]; then: ComplicationIcon; else?: ComplicationIcon }
+/**
+ * The first item of a list that meets the conditions (HAK-792), which read it as `$item`: the next event, the first
+ * server that is down. Read as `$pick.<name>.item.<field>`; `$pick.<name>.count` is how many meet them.
+ */
+export type ComplicationPick = { from: WidgetRef; where?: WidgetPredicate[] }
 export type ComplicationContent = {
   /** Required for `inline`, refused for `text`. */
-  icon?: IconName
+  icon?: ComplicationIcon
   text: ComplicationText
   label?: ComplicationText
   /** Plain form for screen readers. Required. */
   spoken: ComplicationText
-  /** Shown when the slot is too small or the complication is unavailable. Literals and `$clock` only. Required. */
+  /** Shown when the slot is too small or the complication is unavailable. Literals, `$clock` and settings only. Required. */
   short: ComplicationText
 }
 /** A complication: inputs, settings and grants like a widget, but one shape and its content instead of layouts. */
@@ -578,9 +598,13 @@ export type ComplicationManifest = {
   inputs: Record<string, WidgetInputDeclaration>
   settings: Record<string, WidgetSetting>
   shape: ComplicationShape
+  /** Items found in lists, by name. */
+  picks?: Record<string, ComplicationPick>
   content: ComplicationContent
   /** Optional trusted action, the same contract as a widget button's command. */
   tap?: { action: WidgetAction; args?: Record<string, WidgetScalar> }
+  /** Made-up sample data Studio and the CLI draw it with, as a widget's. */
+  preview?: Omit<WidgetPreviewDeclaration, 'footprints'>
 }
 export type WidgetPackage = WidgetManifest | ComplicationManifest
 

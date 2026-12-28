@@ -1,0 +1,38 @@
+name: Release site
+
+# Moves the `site` branch, which Cloudflare builds hakudisplay.dev from. The Release workflow runs this on a stable
+# tag. Run by hand, it puts main online. See apps/site/README.md.
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-site
+
+jobs:
+  site:
+    name: Move the site branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Move site to this commit
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo '::error::Only commits on main can go online. Run this workflow on main.'
+            exit 1
+          fi
+          # The site can already be past a release's tag, after a run by hand. It never goes back.
+          if git rev-parse --verify --quiet origin/site && git merge-base --is-ancestor "$GITHUB_SHA" origin/site; then
+            echo "hakudisplay.dev already has ${GITHUB_SHA::7}." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git push origin "$GITHUB_SHA:refs/heads/site"
+          echo "Moved site to ${GITHUB_SHA::7}. Cloudflare now builds hakudisplay.dev from it." | tee -a "$GITHUB_STEP_SUMMARY"

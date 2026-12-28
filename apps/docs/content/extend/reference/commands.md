@@ -9,7 +9,7 @@ Run a command as `npx haku <command>` in the folder with `haku.config.ts`, or gi
 | --- | --- |
 | [`haku init`](#haku-init) | Starts a new extension |
 | [`haku check`](#haku-check) | Says what is wrong with it |
-| [`haku preview`](#haku-preview) | Shows the widgets in a browser |
+| [`haku preview`](#haku-preview) | Shows the widgets and complications in a browser |
 | [`haku dev`](#haku-dev) | Runs the module, or sends each save to your Haku |
 | [`haku pack`](#haku-pack) | Writes one file to try on your Haku |
 | [`haku build`](#haku-build) | Writes the release |
@@ -32,11 +32,11 @@ Writes a small extension that works into a new folder. It asks for what you leav
 
 ## haku check
 
-Checks `haku.config.ts`, the widgets, the capabilities and the module, and writes nothing.
+Checks `haku.config.ts`, the widgets, the complications, the capabilities and the module, and writes nothing.
 
 ## haku preview
 
-Draws every widget in a browser with its [preview data](../widgets/preview-data.md), at each size, and follows your edits.
+Draws every widget in a browser with its [preview data](../widgets/preview-data.md), at each size, and follows your edits. A complication shows its text, its short and spoken forms, and its longest text.
 
 | Option | |
 | --- | --- |

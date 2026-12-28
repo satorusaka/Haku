@@ -30,6 +30,6 @@ test('one filled place brings the stack back, without the empty one', () => {
   assert.doesNotMatch(html, /data-slot="left"/)
 })
 
-test('Studio shows the empty places', () => {
-  assert.equal(draw({ slotTargets: true }).match(/data-empty="true"/g)?.length, 2)
+test('Studio shows Add in the empty places', () => {
+  assert.equal(draw({ slotTargets: true }).match(/data-empty="true"[^>]*aria-label="Add a complication"/g)?.length, 2)
 })

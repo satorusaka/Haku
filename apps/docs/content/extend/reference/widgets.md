@@ -116,7 +116,7 @@ On or off.
 choiceSetting(label: string, initial, options)
 ```
 
-One of a few options, all text or all numbers.
+One of 2 to 64 options, all text or all numbers.
 
 ### listSetting
 
@@ -475,10 +475,82 @@ A small reading that a page shows in a slot.
 | `release` * | `string` | Its version |
 | `title` * | `string` | Its name in Studio |
 | `shape` * | `'inline' \| 'text'` | `inline` is an icon and up to 24 characters. `text` is up to 16 characters, and a label if you give one |
-| `content` * | `{ icon?: IconName; text: Text; label?: Text; spoken: Text; short: Text }` | What it draws, what a screen reader says, and `short`, up to 10 characters for a small slot |
-| `inputs` | `readonly { alias: string; capability: string; optional?: boolean }[]` | What it reads |
+| `content` * | `{ icon?: ComplicationIcon; text: Text; label?: Text; spoken: Text; short: Text }` | What it draws, what a screen reader says, and `short`, up to 10 characters for a small slot. `icon` is a Material Symbol, an icon setting or field, `weatherCondition(...)` or `iconWhen(...)` |
+| `inputs` | `readonly { alias: string; capability: string; optional?: boolean; multiple?: WidgetMultipleInput }[]` | What it reads |
 | `settings` | `Record<string, WidgetSetting>` | Its settings |
-| `tap` | `{ action: WidgetAction; args?: Record<string, WidgetScalar> }` | What a tap sends |
+| `picks` | `readonly ({ name: string } & ComplicationPick)[]` | Items found in lists, each made with `pick` |
+| `tap` | `{ action: WidgetAction; args?: Record<string, WidgetScalar> }` | What a tap sends. Displays don’t run it yet |
+| `preview` | `Omit<WidgetPreviewDeclaration, 'footprints'>` | Made-up reports and settings that Studio shows it with |
+
+### fmt
+
+Formats a value in a complication's text, in the household's language and clock. `zone` gives the time elsewhere, such as `fmt.time(clock.now, { zone: 'Asia/Tokyo' })`.
+
+| Name | |
+| --- | --- |
+| `time(value: WidgetRef, options?)` | "19:32" or "7:32 pm" |
+| `weekday(value: WidgetRef, options?)` | Short weekday, such as "Tue" |
+| `day(value: WidgetRef, options?)` | Day of the month, such as "15" |
+| `month(value: WidgetRef, options?)` | Short month, such as "Dec" |
+| `number(value: WidgetRef, digits?: 0 \| 1 \| 2 \| WidgetRef)` | A number with this many decimals (0–2), or as many as a field such as `sensor.field('digits')` says |
+| `until(value: WidgetRef, options?)` | The time left until an instant, such as "1 hr 5 mins", or only "1 hr" with `largest`. `zero` is for the last minute, such as "now" |
+| `option(value: WidgetRef)` | The name of the option a choice setting has |
+| `when(conditions: readonly WidgetPredicate[], then: WidgetTextPart \| ComplicationText, otherwise?: WidgetTextPart \| ComplicationText)` | `then` while every condition holds, else `otherwise`, or nothing |
+
+#### fmt.time
+
+| Option | Type | |
+| --- | --- | --- |
+| `zone` | `string \| WidgetRef` | The time there, such as `Asia/Tokyo` or a setting |
+
+#### fmt.weekday
+
+| Option | Type | |
+| --- | --- | --- |
+| `zone` | `string \| WidgetRef` | The day there |
+
+#### fmt.day
+
+| Option | Type | |
+| --- | --- | --- |
+| `zone` | `string \| WidgetRef` | The day there |
+
+#### fmt.month
+
+| Option | Type | |
+| --- | --- | --- |
+| `zone` | `string \| WidgetRef` | The month there |
+
+#### fmt.until
+
+| Option | Type | |
+| --- | --- | --- |
+| `style` | `'words' \| 'largest'` | `largest` keeps only the largest unit |
+| `zero` | `string` | Said in the last minute, and after |
+
+### concat
+
+```ts
+concat(...parts: WidgetTextPart[])
+```
+
+Joins text, references and formatted values in a complication.
+
+### iconWhen
+
+```ts
+iconWhen(conditions: readonly WidgetPredicate[], then, otherwise?)
+```
+
+An icon that depends on data: `then` while every condition holds, else `otherwise`, or none.
+
+### pick
+
+```ts
+pick(name: string, from: WidgetRef, where?: (item) => readonly WidgetPredicate[])
+```
+
+The first item of a list that meets every condition, such as the next event. Name it in the complication's `picks`, then read its fields with `item`, and how many items meet them with `count`.
 
 ### slot
 
@@ -500,26 +572,6 @@ What a page's slot takes: complications with these shapes, on one or two lines. 
 | --- | --- | --- |
 | `lines` | `1 \| 2` | How many lines its text may take |
 | `required` | `boolean` | The page needs it filled |
-
-### fmt
-
-Formats a value in a complication's text, in the household's language and clock.
-
-| Name | |
-| --- | --- |
-| `time(value: WidgetRef)` | "19:32" or "7:32 pm" |
-| `weekday(value: WidgetRef)` | Short weekday, such as "Tue" |
-| `day(value: WidgetRef)` | Day of the month, such as "15" |
-| `month(value: WidgetRef)` | Short month, such as "Dec" |
-| `number(value: WidgetRef, digits?: 0 \| 1 \| 2)` | A number with a fixed number of decimals (0–2) |
-
-### concat
-
-```ts
-concat(...parts: WidgetTextPart[])
-```
-
-Joins text, references and formatted values in a complication.
 
 ## Types
 

@@ -1,11 +1,18 @@
 name: Release haku-sdk
 
+# The Release workflow runs this on each v* tag: a stable Haku brings the stable SDK, and a candidate a preview.
+# Run by hand on main, it publishes a preview. A haku-sdk-v* tag is for a fix between Haku releases.
+# See docs/sdk/developer-tooling.md.
 on:
+  workflow_dispatch:
   push:
     tags: ['haku-sdk-v*']
 
 permissions:
   contents: read
+
+concurrency:
+  group: release-sdk
 
 jobs:
   release:
@@ -13,8 +20,11 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
-      # npm trusts this workflow by its identity, so there is no npm token to keep.
+      # npm trusts this workflow file by its name, so there is no npm token to keep. npm looks at the workflow a run
+      # started with, so another workflow has to dispatch this one instead of calling it.
       id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -22,23 +32,42 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - name: Check the tag matches the version and is on main
+      - name: Check the commit is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Choose the version, and check the Haku it needs is released
         run: |
-          test "$GITHUB_REF_NAME" = "haku-sdk-v$(node -p "require('./packages/sdk/package.json').version")"
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          haku=$(gh release view --json tagName --jq .tagName)
+          node packages/sdk/scripts/release-plan.mjs "$GITHUB_REF" "$GITHUB_RUN_NUMBER" "$haku" > "$RUNNER_TEMP/plan"
+          cat "$RUNNER_TEMP/plan"
+          # As sdk_publish, sdk_version and sdk_tag, for the steps below.
+          sed 's/^/sdk_/' "$RUNNER_TEMP/plan" >> "$GITHUB_ENV"
       - name: Take the version's notes from packages/sdk/CHANGELOG.md
-        run: node packages/sdk/scripts/release-notes.mjs "${GITHUB_REF_NAME#haku-sdk-v}" > "$RUNNER_TEMP/notes.md"
-      - run: npm ci
-      - run: node packages/sdk/scripts/pack.mjs "$RUNNER_TEMP/haku-sdk"
-      - run: node packages/sdk/scripts/try-package.mjs "$RUNNER_TEMP"/haku-sdk/*.tgz
-      - name: Publish to npm
+        if: env.sdk_publish == 'true'
+        run: node packages/sdk/scripts/release-notes.mjs "${sdk_version%-next.*}" > "$RUNNER_TEMP/notes.md"
+      - if: env.sdk_publish == 'true'
+        run: npm ci
+      - name: Pack it and make an extension with it
+        if: env.sdk_publish == 'true'
         run: |
-          version=${GITHUB_REF_NAME#haku-sdk-v}
-          if [[ $(npm view "haku-sdk@$version" version 2>/dev/null) == "$version" ]]; then
-            echo "haku-sdk $version is already on npm."
+          npm pkg set version="$sdk_version" --workspace haku-sdk
+          node packages/sdk/scripts/pack.mjs "$RUNNER_TEMP/haku-sdk"
+          node packages/sdk/scripts/try-package.mjs "$RUNNER_TEMP"/haku-sdk/*.tgz
+      - name: Publish to npm
+        if: env.sdk_publish == 'true'
+        run: |
+          if [[ $(npm view "haku-sdk@$sdk_version" version 2>/dev/null) == "$sdk_version" ]]; then
+            echo "haku-sdk $sdk_version is already on npm."
             exit 0
           fi
-          npm publish "$RUNNER_TEMP"/haku-sdk/*.tgz
-      - run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --latest=false --verify-tag --notes-file "$RUNNER_TEMP/notes.md"
-        env:
-          GH_TOKEN: ${{ github.token }}
+          npm publish "$RUNNER_TEMP"/haku-sdk/*.tgz --tag "$sdk_tag"
+      # Adds the tag haku-sdk-v<version> when a Haku release started this.
+      - name: Publish the GitHub release
+        if: env.sdk_publish == 'true' && env.sdk_tag == 'latest'
+        run: |
+          own_tag=(--verify-tag)
+          [[ "$GITHUB_REF_NAME" == "haku-sdk-v$sdk_version" ]] || own_tag=(--target "$GITHUB_SHA")
+          gh release create "haku-sdk-v$sdk_version" "${own_tag[@]}" --title "haku-sdk-v$sdk_version" --latest=false --notes-file "$RUNNER_TEMP/notes.md" || {
+            # GitHub refuses this token a new tag on a commit whose workflows differ from main's.
+            echo "::error::haku-sdk $sdk_version is on npm. To finish its GitHub release, run: git tag haku-sdk-v$sdk_version $GITHUB_SHA && git push origin haku-sdk-v$sdk_version"
+            exit 1
+          }

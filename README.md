@@ -1,44 +1,98 @@
+<div align="center">
+
+<img src="apps/docs/public/favicon.svg" alt="" width="88" height="88">
+
 # Haku
 
-An open-source, self-hosted platform for customizable smart displays and dashboards.
+**Self-hosted smart displays**
 
-**[Documentation](https://docs.hakudisplay.dev)**
+Home Assistant, Immich, Jellyfin, your calendars and more on any touchscreen with a browser.
+
+[![Release](https://img.shields.io/github/v/release/satorusaka/Haku?filter=v*&label=release&color=008668)](https://github.com/satorusaka/Haku/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/satorusaka/Haku/edge.yml?branch=main&label=build)](https://github.com/satorusaka/Haku/actions/workflows/edge.yml)
+[![haku-sdk on npm](https://img.shields.io/npm/v/haku-sdk?label=haku-sdk&color=008668)](https://www.npmjs.com/package/haku-sdk)
+[![MIT License](https://img.shields.io/badge/license-MIT-008668)](LICENSE)
+
+[Documentation](https://docs.hakudisplay.dev) · [Install](#install) · [Integrations](#integrations) · [Changelog](CHANGELOG.md)
+
+<img src=".github/readme/kitchen.webp" alt="A tablet on a kitchen wall showing a clock, the weather, a calendar, a shopping list, lights and the music that is playing" width="100%">
+
+</div>
+
+## Features
+
+- **Widgets for the whole home:** lights, climate, media, calendars, to-do lists, weather, sensors, charts and clocks. Tap and drag them on the display.
+- **Studio:** arrange pages in the browser and publish them to your displays.
+- **Full pages:** a clock, the weather, your photos or the music that is playing, on the whole screen.
+- **Activities:** show a cover when music starts, or turn to another page when something happens.
+- **Your look:** light and dark, glass or solid, any colour, with photos or moving backgrounds.
+- **Extensions:** install more services from Studio, or write your own.
+
+## Screenshots
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="apps/docs/content/use/pictures/editor-light.webp">
+  <img src="apps/docs/content/use/pictures/editor-dark.webp" alt="The editor in Studio, with a page of widgets" width="100%">
+</picture>
+
+| Widgets | Full page |
+| --- | --- |
+| <img src="apps/docs/content/use/pictures/display-widgets-dark.webp" alt="A display with climate, an analog clock, blinds, a calendar, a temperature chart, a lamp and a to-do list"> | <img src="apps/docs/content/use/pictures/display-clock-dark.webp" alt="A clock on the whole screen, over a photo of Mount Fuji"> |
 
 ## Install
 
-Haku runs with Docker Compose 2.8 or newer, on amd64 or arm64.
+You need Docker with Docker Compose 2.8 or newer, on amd64 or arm64.
 
-1. Download `compose.yaml` from the [newest release](https://github.com/satorusaka/Haku/releases/latest) into an empty folder, with `curl -fLO https://github.com/satorusaka/Haku/releases/latest/download/compose.yaml`.
-2. Start Haku with `docker compose up -d --wait`.
-3. Open the setup link that `docker compose logs haku` prints.
+1. Download `compose.yaml` into an empty folder.
 
-Haku starts over plain HTTP, for your home network only. Next, [give it an HTTPS address](apps/docs/content/use/reverse-proxy.md), so that the connection is encrypted and displays can restart while the server is away. On a server with a public address, do that before you start Haku.
+   ```sh
+   curl -fLO https://github.com/satorusaka/Haku/releases/latest/download/compose.yaml
+   ```
 
-Then copy `secrets/encryption/key` somewhere safe, away from the server. [Install Haku](apps/docs/content/use/install.md) has the details.
+2. Optional, but strongly recommended: [set up HTTPS](apps/docs/content/use/reverse-proxy.md). Download the example settings, then edit `.env`: remove the `#` before `HAKU_ORIGIN` and set it to your HTTPS address.
 
-To get fixes, run `docker compose pull` and `docker compose up -d --wait`. [Update Haku](apps/docs/content/use/update.md) covers moving to a new minor version. [Back up and restore](apps/docs/content/use/back-up.md) covers backups and moving to another server.
+   ```sh
+   curl -fL -o .env https://github.com/satorusaka/Haku/releases/latest/download/example.env
+   ```
 
-Report a security problem [privately](SECURITY.md).
+3. Start Haku.
 
-## Run Haku locally
+   ```sh
+   docker compose up -d --wait
+   ```
 
-Run the same Compose stack on your machine from a [source build](docs/deployment/README.md#build-from-source), and open `http://localhost:3000`. First-time setup offers [Weather, calendars, Home Assistant and other integrations](apps/docs/content/use/integrations/index.md). Connect optional OpenID Connect from Studio.
+4. Open the setup link from the logs.
 
-To run the server outside Docker, start `npm start` (which runs `serve-v1`) against your own PostgreSQL after `migrate-v1`. [Server v1 delivery](docs/proposals/server-v1/delivery.md) lists the settings.
+   ```sh
+   docker compose logs haku
+   ```
 
-## Develop and check
+Then copy `secrets/encryption/key` somewhere safe, away from the server.
 
-For the standalone fixture, start `npm run dev:studio` and `npm run dev:display` in separate terminals. Studio's dev server proxies the API to a running v1 server (`HAKU_DEV_SERVER`, default `https://127.0.0.1:8443`). Open [Studio preview](http://127.0.0.1:5173/) and the [fixture display](http://127.0.0.1:5174/). The built service also serves `/studio/fixture` and `/display/fixture`. The standalone previews each simulate their own light.
+Haku also works over plain HTTP, on your home network only. We don’t recommend opening Haku to the internet, even with HTTPS.
 
-Use an 800 × 480 CSS pixel viewport at 100% zoom to see the 10 × 6 reference grid. The renderer reads controls in screen order and preserves the saved coordinates and empty cells. Smaller kiosk viewports scale uniformly and show a calibration hint. That scaling can shrink touch targets, so calibrate the device in Studio for day-to-day use.
+[Install](apps/docs/content/use/install.md) · [Update](apps/docs/content/use/update.md) · [Back up and restore](apps/docs/content/use/back-up.md)
+
+## Integrations
+
+- **Built in:** [Home Assistant](apps/docs/content/use/integrations/home-assistant.md), [Weather](apps/docs/content/use/integrations/weather.md), [Calendar](apps/docs/content/use/integrations/calendar.md), [Immich](apps/docs/content/use/integrations/immich.md), [Feeds](apps/docs/content/use/integrations/feeds.md), [Todoist](apps/docs/content/use/integrations/todoist.md)
+- **Official extensions:** [AdGuard Home](apps/docs/content/use/integrations/adguard-home.md), [AniList](apps/docs/content/use/integrations/anilist.md), [Arcane](apps/docs/content/use/integrations/arcane.md), [Beszel](apps/docs/content/use/integrations/beszel.md), [Emby](apps/docs/content/use/integrations/emby.md), [Jellyfin](apps/docs/content/use/integrations/jellyfin.md), [Music Assistant](apps/docs/content/use/integrations/music-assistant.md), [Plex](apps/docs/content/use/integrations/plex.md), [qui](apps/docs/content/use/integrations/qui.md), [Seerr](apps/docs/content/use/integrations/seerr.md), [Synology](apps/docs/content/use/integrations/synology.md), [Uptime Kuma](apps/docs/content/use/integrations/uptime-kuma.md)
+- **[Community extensions](apps/docs/content/use/extensions.md):** made by other people. You turn them on in Studio.
+
+## Write your own extension
+
+Extensions are written in TypeScript, and Haku runs them in a sandbox.
 
 ```sh
-npm run typecheck
-npm run build
-npm test
-HAKU_V1_TEST_DATABASE_URL=postgres://user:password@127.0.0.1:5432/haku_test npm test
+npx haku-sdk init my-extension
 ```
 
-The last command also runs the PostgreSQL-backed tests. Use a disposable database whose login can create test databases and roles. See the [Design Language v0.1](docs/design/README.md).
+[Make an extension](apps/docs/content/extend/make-an-extension.md) goes from there to a published one.
 
-Every pull request, and main after each merge, runs [Build and contract tests](.github/workflows/build-and-contract-tests.yml) with Node.js 24. The check installs the locked dependencies, type-checks, builds, and runs the full test suite. GitHub Actions supplies `HAKU_V1_TEST_DATABASE_URL` from a disposable PostgreSQL service. The check uses test fixtures and needs no repository secrets or external Home Assistant or OpenID Connect accounts. Relevant changes also run the separate [Compose deployment check](docs/deployment/README.md#deployment-acceptance).
+## Help and contributing
+
+Ask a question or report a problem in [GitHub issues](https://github.com/satorusaka/Haku/issues). Report a security problem [privately](SECURITY.md). To work on Haku itself, see [Contributing](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE). Some parts, such as photos, have [their own terms](THIRD_PARTY_NOTICES.md). The names and logos of other products belong to their owners.

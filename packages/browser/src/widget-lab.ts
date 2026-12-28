@@ -1,5 +1,6 @@
 // Transport for the loopback development hosts. Never fall through to the live API.
-import { canonicalJson, resolveComplication, widgetFootprintCovers, widgetDefaultPage, widgetPageSize, validateManifest, type ResolvedComplication, type ComplicationManifest, type WidgetManifest, type WidgetPackage, type WidgetRegistry, type WidgetPolicy } from '@haku/contracts/widgets'
+import { canonicalJson, widgetFootprintCovers, widgetDefaultPage, widgetPageSize, validateManifest, type ComplicationManifest, type WidgetManifest, type WidgetPackage, type WidgetRegistry, type WidgetPolicy } from '@haku/contracts/widgets'
+import { slotTexts } from './widget-runtime.ts'
 import { offlineResources, reportCache, withCachedReports } from './widgets/report-cache.ts'
 
 export { documentClock, documentMinuteClock } from './widgets/minute-clock.ts'
@@ -185,20 +186,7 @@ export function fixtureEnvironment(connection: Connection, footprint: string, se
  * Doc 29: resolve each published slot with its complication's own resources, settings and the host `$sun` and clock.
  * The face receives only this text, never the complication's inputs.
  */
-export function slotContent(revision: Pick<Revision, 'complications'>, env: { now: number; locale: string; timeZone: string; hourCycle: 'h12' | 'h23';
-  sun?: { nextRising: string | null; nextSetting: string | null } }): Record<string, ResolvedComplication> {
-  return Object.fromEntries(Object.entries(revision.complications ?? {}).map(([slot, item]) => {
-    const settings = { ...Object.fromEntries(Object.entries(item.manifest.settings).map(([key, s]) => [key, s.default])), ...item.settings }
-    const read = (ref: string) => {
-      const [alias = '', ...path] = ref.split('.')
-      let value: unknown = alias === '$sun' ? env.sun ?? undefined : alias === '$settings' ? settings
-        : item.resources[alias]?.availability === 'unavailable' ? undefined : item.resources[alias]?.report ?? undefined
-      for (const key of path) value = value && typeof value === 'object' ? (value as Record<string, unknown>)[key] ?? undefined : undefined
-      return value
-    }
-    return [slot, resolveComplication(item.manifest, read, new Date(env.now), env)]
-  }))
-}
+export const slotContent = (revision: Pick<Revision, 'complications'>, env: Parameters<typeof slotTexts>[1]) => slotTexts(revision.complications ?? {}, env)
 
 // The last good revision and each binding's last report survive a reload or reboot (HAK-283). In the lab they are
 // synthetic. Draw them while connecting or on network loss only: a rejected handshake or revoked revision must never

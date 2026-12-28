@@ -170,6 +170,14 @@ export const v1HouseholdFormatsSchema = z.strictObject({
 export type V1HouseholdFormats = z.infer<typeof v1HouseholdFormatsSchema>
 export const defaultHouseholdFormats: V1HouseholdFormats = v1HouseholdFormatsSchema.parse({})
 
+/**
+ * Today's and the next six local days' sunrise and sunset at the household location, for the `$sun` scope
+ * (HAK-322). A time is null where the sun doesn't rise or set that day. Absent without a location.
+ */
+const sunTable = z.array(z.strictObject({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), rising: z.iso.datetime().nullable(), setting: z.iso.datetime().nullable(),
+})).max(8).optional()
+
 export const v1HouseholdSchema = z.strictObject({
   version,
   location: v1HouseholdLocationSchema.nullable(),
@@ -180,6 +188,7 @@ export const v1HouseholdSchema = z.strictObject({
   formats: v1HouseholdFormatsSchema,
   /** Whether displays ask for a PIN before their Settings page opens (ADR-029). */
   pinSet: z.boolean(),
+  sun: sunTable,
 })
 export const v1HouseholdTimeZoneWriteSchema = z.strictObject({
   /** null goes back to the server's time zone. */
@@ -192,13 +201,7 @@ export type V1Household = z.infer<typeof v1HouseholdSchema>
 export const v1RuntimeHouseholdSchema = z.strictObject({
   timeZone: z.string().min(1).max(64),
   formats: v1HouseholdFormatsSchema,
-  /**
-   * Today's and the next six local days' sunrise and sunset at the household location, for the `$sun` scope
-   * (HAK-322). A time is null where the sun doesn't rise or set that day. Absent without a location.
-   */
-  sun: z.array(z.strictObject({
-    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), rising: z.iso.datetime().nullable(), setting: z.iso.datetime().nullable(),
-  })).max(8).optional(),
+  sun: sunTable,
 })
 export type V1RuntimeHousehold = z.infer<typeof v1RuntimeHouseholdSchema>
 

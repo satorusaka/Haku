@@ -125,7 +125,7 @@ test('the widgets of a bundled extension are offered under its name, and only a 
   await syncBundledExtension(pool, immich)
   const { items } = await body('GET', '/widgets')
   assert.deepEqual(items.filter(({ extension }) => extension).map(({ key, extension }) => [key, extension.title]).sort(),
-    [['haku.immich.library', 'Immich'], ['haku.immich.months', 'Immich']])
+    ['haku.immich.free-storage', 'haku.immich.library', 'haku.immich.months', 'haku.immich.photos'].map(key => [key, 'Immich']))
   assert.equal((await body('POST', '/widgets/imports', immich.widgets[0], 422)).code, 'RESERVED_WIDGET_KEY')
 })
 

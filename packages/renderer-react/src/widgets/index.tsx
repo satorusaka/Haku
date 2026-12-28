@@ -140,6 +140,10 @@ function ImageOrFallback({ src, alt, fallback }: { src: string | undefined; alt:
   </>
 }
 
+/** The mark beside "Add" in an empty place, drawn here because a display never needs it. */
+const AddMark = () => <svg aria-hidden="true" viewBox="0 0 24 24" width="1.2em" height="1.2em" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
+  <circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+
 /** Whether a node only holds places for complications, and rules between them, and none is filled (HAK-694). */
 function emptyPlaces(node: WidgetNode, context: Context): boolean {
   if (node.type === 'slot') return !!context.cover || !context.complications?.[node.slot]
@@ -215,7 +219,8 @@ function render(node: WidgetNode, scope: Scope, context: Context, key: number|st
       if (context.cover) return null
       const resolved = context.complications?.[node.slot]
       if (!resolved) return context.slotTargets
-        ? <span key={key} className="hw-slot" data-slot={node.slot} data-empty="true" role="button" aria-label={'Empty slot ' + node.slot} {...common}/>
+        ? <span key={key} className="hw-slot" data-slot={node.slot} data-empty="true" role="button" aria-label="Add a complication" {...common}>
+          <AddMark/><span aria-hidden="true">Add</span></span>
         : null
       const complication = { shape: resolved.shape, icon: resolved.icon, label: resolved.label,
         text: resolved.unavailable ? resolved.short : resolved.text, unavailable: resolved.unavailable }
@@ -602,7 +607,7 @@ function WidgetBody(props: WidgetProps & { morph?: string }) {
   const canOpen = useRef(false)
   const longPress = useLongPress(() => canOpen.current, () => setDrawerOpen(true), setPressing)
   useFitting(article)
-  // Settled a frame after the tile draws a layout, so glyphs drawn with it don't spring in (AppearContext).
+  // Settled a frame after the tile draws a layout, so glyphs drawn with it don't fade in (AppearContext).
   const settled = useRef(false)
   useEffect(() => {
     settled.current = false
@@ -780,7 +785,7 @@ function WidgetBody(props: WidgetProps & { morph?: string }) {
   {continuous && <span className="hw-capsule-shadow" aria-hidden="true" data-theme={env.theme} data-surface={env.surface ?? 'solid'}
     data-quiet={env.lowPower || env.reducedMotion} style={{'--hw-color':style['--hw-color' as never]} as CSSProperties} />}
   <article ref={attach} className="hw" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={name}
-    data-paint={bare && !art?.image && !art?.scrim ? layout.surface : paint} data-page-background={pageBackground} data-lit={lit} data-tone={attention ? 'attention' : undefined} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
+    data-paint={bare && !art?.image && !art?.scrim ? layout.surface : paint} data-page-background={pageBackground} data-lights={!!layout.lit || undefined} data-lit={lit} data-tone={attention ? 'attention' : undefined} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
     {...longPress}
     data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-faded={faded}
@@ -833,4 +838,5 @@ export { SceneRenderer, deriveSceneClock, deriveSweepAngles, sweepPeriods, type 
 export { widgetBackground, type WidgetBackground } from './page-background.tsx'
 export { CannotShowTile } from './cannot-show.tsx'
 export { HoldScrolling, StillWidgets } from './still.tsx'
+export { WidgetResize, resizeTransition, type WidgetResizeProps } from './resize.tsx'
 export { WidgetPreview, previewResources, type WidgetPreviewProps } from './preview.tsx'

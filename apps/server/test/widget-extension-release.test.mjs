@@ -18,10 +18,10 @@ const releaseWidget = (overrides = {}) => ({
   ...overrides,
 })
 
-function release(widgets, capabilities = [capability]) {
+function release(widgets, capabilities = [capability], complications = []) {
   const files = new Map()
-  const manifest = { formatVersion: 1, id: 'example.bus', title: 'Bus', repository, version: '2.0.0', compatibility: { serverMajor: 1 }, widgets: [], capabilities: [] }
-  for (const [kind, items] of [['widgets', widgets], ['capabilities', capabilities]]) {
+  const manifest = { formatVersion: 1, id: 'example.bus', title: 'Bus', repository, version: '2.0.0', compatibility: { serverMajor: 1 }, widgets: [], complications: [], capabilities: [] }
+  for (const [kind, items] of [['widgets', widgets], ['complications', complications], ['capabilities', capabilities]]) {
     for (const [index, item] of items.entries()) {
       const path = `release/${kind}-${index}.json`
       const bytes = Buffer.from(JSON.stringify(item))
@@ -66,7 +66,25 @@ test('a manifest with settings this server doesn’t know needs a newer Haku (HA
   assert.match(error.issues[0].message, /sparkle/)
 })
 
-test('widgets keep the extension key rules and may not be complications', async () => {
+const complication = (overrides = {}) => ({
+  formatVersion: 1, kind: 'complication', key: 'example.bus.stop', release: '1.0.0', title: 'Stop', shape: 'inline',
+  inputs: { arrivals: { capability: capability.name } }, settings: {},
+  content: { icon: 'directions_bus', text: [{ ref: 'arrivals.stop' }], spoken: ['Bus stop'], short: ['Stop'] }, ...overrides,
+})
+
+test('a release can ship complications, alone or beside widgets', async () => {
+  const { widgets, complications } = await release([releaseWidget()], [capability], [complication()])
+  assert.deepEqual([widgets.map(item => item.key), complications.map(item => item.key)], [['example.bus.board'], ['example.bus.stop']])
+  assert.equal((await release([], [], [complication({ inputs: {}, content: { icon: 'star', text: ['Hello'], spoken: ['Hello'], short: ['Hi'] } })])).complications.length, 1)
+  await rejected(release([complication()]), 'INVALID_EXTENSION_ARTIFACT')
+  await rejected(release([], [capability], [releaseWidget()]), 'INVALID_EXTENSION_ARTIFACT')
+  await rejected(release([], [capability], [complication({ key: 'other.stop' })]), 'INVALID_EXTENSION_ARTIFACT')
+  await rejected(release([releaseWidget()], [capability], [complication({ key: 'example.bus.board' })]), 'INVALID_EXTENSION_ARTIFACT')
+  const error = await rejected(release([], [capability], [complication({ content: { icon: 'star', text: [{ ref: 'arrivals.missing' }], spoken: ['Bus'], short: ['Bus'] } })]), 'INVALID_EXTENSION_ARTIFACT')
+  assert.match(error.issues[0].path, /^\/release\/complications-0\.json\/content\/text/)
+})
+
+test('widgets keep the extension key rules', async () => {
   await rejected(release([releaseWidget({ key: 'other.board' })]), 'INVALID_EXTENSION_ARTIFACT')
   await rejected(release([releaseWidget(), releaseWidget()]), 'INVALID_EXTENSION_ARTIFACT')
 })

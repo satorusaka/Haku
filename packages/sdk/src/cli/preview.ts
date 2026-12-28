@@ -1,13 +1,13 @@
-// `haku preview`: a local page that draws every widget with Haku's renderer and follows edits. Each edit loads the
+// `haku preview`: a local page that draws every widget and complication with Haku's renderer and follows edits. Each edit loads the
 // extension in a new process, so nothing is left over from the version before.
 import { fork } from 'node:child_process'
 import { createServer } from 'node:http'
 import type { ServerResponse } from 'node:http'
-import type { WidgetManifest, WidgetRegistry } from '@haku/contracts/widgets'
+import type { WidgetPackage, WidgetRegistry } from '@haku/contracts/widgets'
 import { iconDrawings, pageAssets } from '../pages.ts'
 import { watchSources } from './watch.ts'
 
-export type PreviewState = { widgets: WidgetManifest[]; capabilities: WidgetRegistry; problems: string[] }
+export type PreviewState = { widgets: WidgetPackage[]; capabilities: WidgetRegistry; problems: string[] }
 
 function describe(root: string, registry?: string) {
   return new Promise<PreviewState>(resolve => {
