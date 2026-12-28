@@ -69,6 +69,18 @@
   @apply font-mono text-xs font-normal tracking-[0.08em] uppercase text-tertiary;
 }
 
+/* The smooth corners of Haku's widgets and the website's cards, such as squircle-[1rem]. Where the browser draws them, the
+   radius grows as in the renderer (squircleCornerBoost), so corners look as soft as round ones. */
+@utility squircle-* {
+  --corner: --value([length]);
+  border-radius: var(--corner);
+
+  @supports (corner-shape: squircle) {
+    border-radius: calc(var(--corner) * 1.75);
+    corner-shape: squircle;
+  }
+}
+
 html {
   scrollbar-gutter: stable;
   background: var(--color-fd-background);
@@ -85,9 +97,43 @@ body {
 }
 
 /* The top bar and the sidebar are Studio's shell. Fumadocs has no option for these. */
-#nd-subnav, #nd-nav > nav {
+#nd-subnav {
   background: var(--shell);
   backdrop-filter: none;
+}
+
+/* The home page's top bar shows the light behind it until the page scrolls, as on the website. */
+#nd-nav > nav:not([class*='bg-fd-background']) {
+  border-color: transparent;
+  backdrop-filter: none;
+}
+
+/* The background of a Haku page, behind the top of the home page and the display on it. */
+.home-light {
+  position: relative;
+  isolation: isolate;
+
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: url('/home/light-light.webp') center / cover;
+    opacity: 0.5;
+    mask-image: linear-gradient(#000, #0000);
+  }
+
+  .dark &::before {
+    background-image: url('/home/light-dark.webp');
+  }
+}
+
+.home-light-soft {
+  background: linear-gradient(#fffa, #fff6), url('/home/light-light.webp') center / cover;
+
+  .dark & {
+    background: linear-gradient(#0b0c0ecc, #0b0c0e99), url('/home/light-dark.webp') center / cover;
+  }
 }
 
 #nd-subnav [data-search-full], #nd-nav [data-search-full] {
@@ -96,6 +142,17 @@ body {
 
 #nd-subnav [data-header-body] {
   @apply px-4;
+
+  /* Room for the links beside the name. */
+  & [data-search-full] {
+    @variant max-xl {
+      max-width: --spacing(64);
+
+      & ~ * {
+        flex: none;
+      }
+    }
+  }
 }
 
 #nd-sidebar a {
