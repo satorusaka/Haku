@@ -221,7 +221,7 @@ export function connectionSettingValueIssue(setting: SettingRules, value: string
     case 'choice': return setting.options?.some(option => option.value === value) ? undefined : `Choose one of the options for ${setting.label}.`
     case 'number': return /^-?\d+(\.\d+)?$/.test(value) ? numberIssue(setting, Number(value)) : `${setting.label} is a number.`
     case 'toggle': return value === 'true' || value === 'false' ? undefined : `${setting.label} is on or off.`
-    case 'address': return readSettingAddress(value) ? undefined : `Enter ${setting.label} as an address, such as 192.168.1.20:8080 or https://nas.local.`
+    case 'address': return readSettingAddress(value) ? undefined : `Enter ${setting.label} as an address, such as <device-ip>:8080 or https://nas.local.`
     default: return undefined
   }
 }

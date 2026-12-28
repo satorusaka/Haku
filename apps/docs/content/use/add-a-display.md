@@ -7,7 +7,7 @@ Any screen with a current browser works: a tablet, a Raspberry Pi with a monitor
 
 ## Pair it
 
-1. On the screen, open Haku's address with `/display` after it, such as `https://haku.example.com/display`, or `http://192.168.1.20:3000/display` without HTTPS. It shows a code.
+1. On the screen, open Haku's address with `/display` after it, such as `https://haku.example.com/display`, or `http://<server-ip>:3000/display` without HTTPS. It shows a code.
 
    ![The code on a new screen](pictures/display-code-dark.webp)
 

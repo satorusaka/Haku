@@ -7,7 +7,7 @@ description: Show what Plex is playing, and what is new on it.
 
 ## Set it up
 
-1. In Studio, open **Extensions**, **Discover**, and install Plex. Then open **Integrations**, **Add integration**, and choose **Connect** beside it. Enter Plex's address, such as `192.168.1.20:32400`.
+1. In Studio, open **Extensions**, **Discover**, and install Plex. Then open **Integrations**, **Add integration**, and choose **Connect** beside it. Enter Plex's address, such as `<device-ip>:32400`.
 2. On the integration's page, choose **Sign in to Plex** and enter the code at [plex.tv/link](https://plex.tv/link). Plex calls Haku an unverified app there. Check that the code matches.
 
 ## Widgets

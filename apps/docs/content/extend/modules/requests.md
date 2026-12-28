@@ -18,7 +18,7 @@ Name each host in full, up to 32. Requests go over `https` on port 443. A redire
 You can't know the address of someone's server, so ask for it in an `address` setting and name that setting:
 
 ```ts
-settings: [{ key: 'address', label: 'NAS address', type: 'address', placeholder: 'https://192.168.1.20:5001' }],
+settings: [{ key: 'address', label: 'NAS address', type: 'address', placeholder: 'https://<device-ip>:5001' }],
 runtime: {
   module: 'src/module.ts',
   local: [{ setting: 'address', protocols: ['http', 'https'], purpose: 'Reads your NAS’s status' }],

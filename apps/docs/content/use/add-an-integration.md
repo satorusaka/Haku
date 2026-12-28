@@ -19,7 +19,7 @@ An integration connects Haku to a service or device. What it brings in, such as 
 
 The steps for each are in [Integrations](integrations/index.md). To connect a second one of the same kind, such as another calendar account, choose **Add another**.
 
-Use an address that the Haku server can reach. `localhost` is the server's own container, so put the device's address there instead, such as `192.168.1.20`.
+Use an address that the Haku server can reach. `localhost` is the server's own container, so put the device's address there instead, such as `<device-ip>:8080`.
 
 ## Check on it
 

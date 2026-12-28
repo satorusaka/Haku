@@ -22,13 +22,13 @@ The validator checks the exact file bytes and existing widget contract. Its JSON
 Set `HAKU_METRICS_HOST` to a private LAN IP address that Haku can reach, then run the fixture provider:
 
 ```sh
-HAKU_METRICS_HOST=192.168.1.20 HAKU_METRICS_TOKEN=fixture-token node examples/sample-metrics/provider.mjs
+HAKU_METRICS_HOST='<your-ip>' HAKU_METRICS_TOKEN=fixture-token node examples/sample-metrics/provider.mjs
 ```
 
 The default port is 8780 and the endpoint is `/metrics`. Use `HAKU_METRICS_PORT` to override the port. Then run the module on your machine, as Haku would:
 
 ```sh
-echo '{ "address": "http://192.168.1.20:8780/metrics", "token": "fixture-token" }' > settings.json
+echo '{ "address": "http://<your-ip>:8780/metrics", "token": "fixture-token" }' > settings.json
 npm run haku -- dev examples/sample-metrics/releases/1.1.0 --settings settings.json
 ```
 

@@ -11,7 +11,7 @@ Needs Haku 0.3.0 and Music Assistant 2.11, or later.
 
 1. In Music Assistant, open **Settings**, **Users**, and add a user for Haku with the ordinary role. Haku has the same limits as this user.
 2. Sign in as that user, open **Settings**, **Profile**, **Security**, and choose **Create new token**.
-3. In Studio, open **Extensions**, **Discover**, and install Music Assistant. Then open **Integrations**, **Add integration**, and choose **Connect** beside it. Enter its address, such as `http://192.168.1.20:8095`, and the token.
+3. In Studio, open **Extensions**, **Discover**, and install Music Assistant. Then open **Integrations**, **Add integration**, and choose **Connect** beside it. Enter its address, such as `http://<device-ip>:8095`, and the token.
 
 If Music Assistant runs as a Home Assistant app, open port 8095 in the app's network settings first.
 

@@ -7,7 +7,7 @@ description: Show your servers and containers from a Beszel hub.
 
 ## Set it up
 
-1. **Add a read-only user.** Open `/_/` on your hub, such as `http://192.168.1.20:8090/_/`, and sign in as a superuser. Under **users**, add one with the **readonly** role.
+1. **Add a read-only user.** Open `/_/` on your hub, such as `http://<device-ip>:8090/_/`, and sign in as a superuser. Under **users**, add one with the **readonly** role.
 2. **Share your servers with it.** For all of them, set `SHARE_ALL_SYSTEMS=true` in the hub's environment and restart it. Every Beszel user then sees every server. For only some, open each server under **systems** and add the user to **users**.
 3. **Make a key.** Under **users**, open the user and choose **Impersonate**. Set how long it lasts in seconds, such as 31536000 for a year, and copy the token.
 4. In Studio, open **Extensions**, **Discover**, and install Beszel. Then open **Integrations**, **Add integration**, and choose **Connect** beside it. Enter the hub's address and the token.

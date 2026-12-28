@@ -10,7 +10,7 @@ This extension hasn't been tried on a real NAS yet.
 ## Set it up
 
 1. In DSM, create a user for Haku, without 2-factor authentication.
-2. In Studio, open **Extensions**, **Discover**, and install Synology. Then open **Integrations**, **Add integration**, and choose **Connect** beside it. Enter the NAS's address, such as `https://192.168.1.20:5001`, and that user's name and password.
+2. In Studio, open **Extensions**, **Discover**, and install Synology. Then open **Integrations**, **Add integration**, and choose **Connect** beside it. Enter the NAS's address, such as `https://<device-ip>:5001`, and that user's name and password.
 
 For a self-signed certificate, compare and trust it on the integration's page.
 

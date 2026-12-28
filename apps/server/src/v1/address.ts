@@ -108,7 +108,7 @@ h1 { font-size: 1.25rem; margin: 0 }
 </style>
 <main>
 <h1>Haku needs an HTTPS address</h1>
-<p>Without one, Haku only answers on your home network, at an address such as <code>http://192.168.1.20:3000</code>.</p>
+<p>Without one, Haku only answers on your home network, at an address like <code>http://&lt;server-ip&gt;:3000</code>.</p>
 <p>To use this address, set <code>HAKU_ORIGIN</code> to it, starting with <code>https://</code>, and start Haku again. <a href="${httpsGuide}">Set up HTTPS</a></p>
 </main>
 </html>

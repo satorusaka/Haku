@@ -178,7 +178,7 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
     const code = await bootstrapRequired(lock.client) ? opaqueToken() : undefined
     const announceSetupCode = (value: string) =>
       console.info(`One-time Haku v1 owner setup code (valid 10 minutes)\n${value}\nOr open ${setupLink(origin ?? `http://${openAt}`, value)}`
-        + (origin || !openAt.startsWith('localhost:') ? '' : '\nOn another device, put this server’s address in place of localhost, such as 192.168.1.20.'))
+        + (origin || !openAt.startsWith('localhost:') ? '' : '\nOn another device, put this server’s address in place of localhost.'))
     if (!lock.isHeld() || closing) throw new V1StartupError('Haku v1 cannot serve without database ownership.')
     const config = typeof connection === 'string' ? { connectionString: connection } : connection
     pool = new pg.Pool({ ...config, max: 8, connectionTimeoutMillis: 5000, statement_timeout: 4000 })

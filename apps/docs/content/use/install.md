@@ -44,7 +44,7 @@ Docker with Docker Compose 2.8 or newer, on amd64 or arm64.
    docker compose logs haku
    ```
 
-   Without HTTPS, on another device, put the server's address in place of `localhost`, such as `192.168.1.20`.
+   Without HTTPS, on another device, put the server's address in place of `localhost`.
 
 The link works once, for ten minutes. If it has expired, choose **Print a new code** on the setup page and look in the logs again.
 
@@ -90,7 +90,7 @@ sudo cp secrets/encryption/key /path/to/a/safe/place
 - **`docker compose up` reports a failure:** run `docker compose logs migrate`, then `docker compose logs haku`. Fix the cause and start again. Don't delete the database volume.
 - **The port is already in use:** [choose another one](#change-the-port).
 - **The browser says the site can't provide a secure connection:** it switched to `https://`. Type the address with `http://` in front. If it still switches, turn off its HTTPS-only setting for this address.
-- **A page says Haku needs an HTTPS address:** without HTTPS, Haku answers only at a private address such as `192.168.1.20`, or a local name such as `nas.local`.
+- **A page says Haku needs an HTTPS address:** without HTTPS, Haku answers only at its private IP address, such as `http://<server-ip>:3000`, or a local name such as `nas.local`.
 - **The server's address changed:** open Haku at the new one and sign in. On each screen, open the new address, then choose **Replace screen** on its display in Studio. Reserve the server's address in your router to keep it.
 - **The address doesn't open:** on the server, run `curl http://127.0.0.1:3000/health/ready`, with your own port if you changed it. If that answers, check the server's firewall, or the proxy if you use one.
 - **Studio opens, but displays don't update:** the proxy isn't passing [WebSockets](reverse-proxy.md) on.

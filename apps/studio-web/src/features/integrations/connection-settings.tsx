@@ -126,7 +126,7 @@ export function SettingField({ setting, value, onChange, disabled, problem, exte
   const input = <Input name={name} type={setting.secret ? "password" : "text"} value={value}
     onChange={event => onChange(event.target.value)} maxLength={setting.maxLength} autoComplete="off"
     spellCheck={false} autoCapitalize="off" disabled={disabled} required={!optional} aria-labelledby={labelId}
-    placeholder={type === "address" ? "192.168.1.20:8080" : undefined} inputMode={type === "address" ? "url" : undefined} />
+    placeholder={type === "address" ? "<device-ip>:8080" : undefined} inputMode={type === "address" ? "url" : undefined} />
   if (type === "address" && extensionId) return <Field invalid={Boolean(problem)}>
     {label}
     <AddressTest extensionId={extensionId} settingKey={setting.key} label={setting.label} value={value} disabled={disabled}>{input}</AddressTest>
