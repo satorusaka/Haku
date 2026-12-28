@@ -272,7 +272,7 @@ SOFTWARE.
 
 ## Photos of Japan
 
-The photos in `packages/browser/src/photos`, which the widget previews in Studio and the pictures in the documentation show, are © satorusaka. They may be copied and shared as part of Haku. The MIT License of the code does not cover them, so ask before using them elsewhere.
+The photos in `packages/browser/src/photos`, which the widget previews in Studio show, and the ones in the pictures of the README and the documentation, are © satorusaka. They may be copied and shared as part of Haku. The MIT License of the code does not cover them, so ask before using them elsewhere.
 
 ## Documentation home page picture
 

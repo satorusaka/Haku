@@ -3,7 +3,7 @@ title: Full Pages
 description: Fill a page with one clock, calendar, forecast, photo or song.
 ---
 
-![A Full Page clock with the outside temperature and sunset](pictures/display-clock-dark.webp)
+![A Full Page clock with the time of sunset](pictures/display-clock-dark.webp)
 
 Choose **Add page** in the [editor](pages.md) and pick one.
 
