@@ -193,11 +193,12 @@ function Cluster({ show }: { show: Show }) {
         if (tile.grow) setTimeout(() => Object.entries(tile.grow!).forEach(([alias, report]) => setReport(tile.id, alias, report)), 260 + (tile.at[0] + tile.at[1]) * 45)
     }
   }, [])
+  // Always in the same order: React moving a tile's element would start its entrance again instead of letting it glide.
   const all = [
     ...placed(at).map(tile => ({ tile, state: 'in' as const })),
     ...soon.map(tile => ({ tile, state: 'soon' as const })),
     ...leaving.map(tile => ({ tile, state: 'out' as const })),
-  ]
+  ].sort((a, b) => (a.tile.key < b.tile.key ? -1 : 1))
   return (
     <Canvas colors={show.colors(at)}>
       <div className="board" style={{ width: 6 * G - 8, height: 4 * G - 8 }}>
