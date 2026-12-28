@@ -28,9 +28,19 @@ The build puts each page's text into its HTML file, so it can be read and indexe
 
 ## Add a page
 
-A page is an HTML file beside [index.html](index.html), with its title and description. Name it in [vite.config.ts](vite.config.ts), and in `pages` in [prerender.tsx](src/prerender.tsx). The build puts it in the sitemap.
+A page is an HTML file beside [index.html](index.html), with its title, description and share picture. Name it in [vite.config.ts](vite.config.ts), and in `pages` in [prerender.tsx](src/prerender.tsx). The build puts it in the sitemap.
 
 Every widget and extension gets a page by itself, made from [widget.html](widget.html) or [extension.html](extension.html). A new widget goes under More on the Widgets page until it is in `kinds` in [widgets-page.tsx](src/widgets-page.tsx).
+
+## Pictures for shared links
+
+Chats and social media show a page's title, its description and a picture from [public/share](public/share): one for the home page, one for widgets and one for extensions. They are drawn in [share-main.tsx](src/share-main.tsx). To change them, start `npm run dev:site`, look at `/share.html?cover=home`, then save all three:
+
+```sh
+npm run share --workspace @haku/site
+```
+
+Telegram and others keep the first picture they get for a link. To have Telegram read a page again, send its address to [@WebpageBot](https://t.me/WebpageBot).
 
 ## Show another widget on the home page
 
