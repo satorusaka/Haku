@@ -1,13 +1,13 @@
 # Haku website
 
-The website at [hakudisplay.dev](https://hakudisplay.dev): the home page and the changelog, as static pages. The widgets on the home page are Haku's own, drawn by the shared renderer on sample data, and its buttons, switches and sliders are Studio's.
+The website at [hakudisplay.dev](https://hakudisplay.dev): the home page, a page for every widget and extension, and the changelog, as static pages. The widgets on them are Haku's own, drawn by the shared renderer on sample data, and its buttons, switches and sliders are Studio's.
 
 ```sh
 npm run dev:site      # from the root of the repository, at http://127.0.0.1:5178
 npm run build --workspace @haku/site
 ```
 
-The build puts each page's text into its HTML file, so it can be read and indexed without JavaScript. The browser then draws the home page again with its widgets.
+The build puts each page's text into its HTML file, so it can be read and indexed without JavaScript. The browser then draws the pages with widgets again.
 
 ## Where things are
 
@@ -19,22 +19,38 @@ The build puts each page's text into its HTML file, so it can be read and indexe
 | [features.tsx](src/features.tsx) | The Features tiles |
 | [studio.tsx](src/studio.tsx) | The animated picture of Studio |
 | [haku.tsx](src/haku.tsx) | Draws widgets and pages, and their sample data |
+| [widgets-page.tsx](src/widgets-page.tsx) | The Widgets page, and the page of each widget |
+| [extensions-page.tsx](src/extensions-page.tsx) | The Extensions page, and the page of each extension |
+| [extension-lists.ts](src/extension-lists.ts) | How the Extensions page groups them, and which widget each shows first |
+| [worker/index.ts](worker/index.ts) | Keeps the extensions up to date between builds |
 | [changelog-page.tsx](src/changelog-page.tsx) | The changelog, made from the repository's [CHANGELOG.md](../../CHANGELOG.md), and its RSS feed |
 | [provider.ts](src/provider.ts) | Changes the sample data when a widget is used, as an integration would |
 
 ## Add a page
 
-A page is an HTML file beside [index.html](index.html), with its title and description. Name it in [vite.config.ts](vite.config.ts), in `pages` in [prerender.tsx](src/prerender.tsx), and in the [sitemap](public/sitemap.xml).
+A page is an HTML file beside [index.html](index.html), with its title and description. Name it in [vite.config.ts](vite.config.ts), and in `pages` in [prerender.tsx](src/prerender.tsx). The build puts it in the sitemap.
 
-## Show another widget
+Every widget and extension gets a page by itself, made from [widget.html](widget.html) or [extension.html](extension.html). A new widget goes under More on the Widgets page until it is in `kinds` in [widgets-page.tsx](src/widgets-page.tsx).
+
+## Show another widget on the home page
 
 Name it in the source: `'lamp'` is `haku.lamp`, and `'~plex.recent'` is `satorusaka.plex.recent`. `npm run data`, which every build runs, collects the named widgets and their icons into `src/generated`.
 
-Widgets of the official extensions are saved in [extension-widgets.json](src/extension-widgets.json), so the build needs no other repository. After changing which ones the page shows, or to take a new release of an extension, save them again with the checkouts of all the extensions:
+## Extensions
+
+The Extensions page shows the extensions that come with Haku and everything in the [official](https://github.com/satorusaka/haku-extension-catalog) and [community](https://github.com/satorusaka/haku-community-catalog) catalogs.
+
+A new release, a new extension or a blocked one shows on the site within about an hour, without a build. The [Worker](worker/index.ts) reads both catalogs from GitHub once an hour, and keeps the result for all visitors. For an extension that changed since the build, it reads the release the catalog names and checks its files against their digests. While GitHub is down, the site shows what it had.
+
+Everything else comes from the copy of the catalogs in [src/catalog](src/catalog), so the build needs no network. Save them again now and then, and when the home page needs something newer:
 
 ```sh
-node scripts/save-extension-widgets.ts ../../../haku-plex ../../../haku-beszel …
+npm run save-catalog --workspace @haku/site
 ```
+
+A new extension goes under More on the page until it is in `subjects` in [extension-lists.ts](src/extension-lists.ts). The site shows no previews for one that needs a newer Haku than the site's own.
+
+`npm run dev:site` shows the saved copy. To try the Worker, build the site and run `npx wrangler@4.177.0 dev` in this folder.
 
 ## Before a release
 
@@ -44,7 +60,7 @@ Add the version and its day to [releases.json](src/releases.json). Until then, t
 
 ## Host it
 
-[wrangler.jsonc](wrangler.jsonc) sets the site up as static files on Cloudflare Workers, like the [documentation site](../docs/README.md#host-it). In Cloudflare, import this repository as a Worker named `haku`, with these build settings:
+[wrangler.jsonc](wrangler.jsonc) sets the site up on Cloudflare Workers, like the [documentation site](../docs/README.md#host-it): static files, and the Worker for the addresses of extensions. In Cloudflare, import this repository as a Worker named `haku`, with these build settings:
 
 | Setting | Value |
 | --- | --- |

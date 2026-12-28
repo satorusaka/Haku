@@ -1,3 +1,4 @@
+import './home-data'
 import { useState } from 'react'
 import { defaultLook } from './haku'
 import { Nav } from './frame'
