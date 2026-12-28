@@ -2488,7 +2488,7 @@ footer p {
 .show { position: relative; display: grid; place-items: center; min-height: 560px; margin-bottom: 20px; border-radius: 20px; border: 1px solid var(--divider); background: radial-gradient(circle at 1.5px 1.5px, #ffffff1f 1px, transparent 1.6px) 50% 50% / 32px 32px; }
 .show > .at { position: absolute; }
 .show[data-page] { min-height: 0; border: 0; background: none; }
-.sizes { overflow: auto hidden; scrollbar-width: none; margin-bottom: 16px; }
+.size-tabs { overflow: auto hidden; scrollbar-width: none; margin-bottom: 16px; }
 .nothing { margin-top: 64px; color: var(--soft); }
 @media (max-width: 720px) {
   .ext-row { grid-template-columns: minmax(0, 1fr); padding-block: 16px 20px; }

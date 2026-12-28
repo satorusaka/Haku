@@ -98,7 +98,7 @@ export function WidgetPage({ w }: { w: string }) {
         <div className="show" ref={ref} data-page={size === 'page' || undefined}>
           {width > 0 && (size === 'page' ? <Bezel><Screen w={w} id={'d.' + w} look={look} width={Math.min(width - (phone ? 17 : 23), 900)} live /></Bezel> : <div className="at" style={middle}><One w={w} id={'d.' + w} cols={c} rows={r} pitch={pitch} look={look} report={sample[w]?.report} /></div>)}
         </div>
-        {options.length > 1 && <div className="sizes"><Choices label="Size" value={size} options={options} onChange={setSize} /></div>}
+        {options.length > 1 && <div className="size-tabs"><Choices label="Size" value={size} options={options} onChange={setSize} /></div>}
         <LookBar look={look} setLook={setLook} />
         <dl className="x-facts">
           {from.length > 0 && <div><dt>Works with</dt><dd className="x-logos">{from.map(e => <a key={e.slug} href={'/extensions/' + e.slug}>{e.logo && <img src={e.logo} width={20} height={20} alt="" />}{e.title}</a>)}</dd></div>}
