@@ -116,7 +116,7 @@ On or off.
 choiceSetting(label: string, initial, options)
 ```
 
-One of a few options, all text or all numbers.
+One of 2 to 64 options, all text or all numbers.
 
 ### listSetting
 

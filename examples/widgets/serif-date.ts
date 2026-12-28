@@ -1,6 +1,6 @@
-import { type WidgetNode, backgroundSetting, textSetting, caption, clock, level, modify, padding, paint, stack, text, widget } from 'haku-sdk/widgets'
+import { type WidgetNode, backgroundSetting, textSetting, caption, clock, fixedSize, level, modify, padding, paint, stack, text, widget } from 'haku-sdk/widgets'
 import { pageCaption, pageInset, pageLayouts, palette, pin } from './clock-date.ts'
-import { complicationLines, places } from './complication-line.ts'
+import { complicationRow, places } from './complication-line.ts'
 
 // Serif date (HAK-273): the date in Fraunces, set like a letterhead, the month in the key's secondary tone. Words only, so the serif's
 // proportional figures never shift; it crossfades at midnight.
@@ -26,8 +26,8 @@ const page = (...children: WidgetNode[]) => stack({ axis: 'vertical', justify: '
 
 const letterhead = (vertical: number, side: number, size: number) => ({ padding: pageInset(vertical, side),
   root: stack({ axis: 'vertical', justify: 'between', gap: 0, fill: true },
-    stack({ axis: 'horizontal', justify: 'between', align: 'start', gap: 20 }, level(pageCaption(clock.year, 22), 'tertiary'),
-      stack({ axis: 'vertical', align: 'end', gap: 4 }, ...complicationLines(2, 16))),
+    stack({ axis: 'horizontal', justify: 'between', align: 'start', gap: 20 }, modify(level(pageCaption(clock.year, 22), 'tertiary'), fixedSize()),
+      complicationRow(2, 16, { gap: 18 })),
     stack({ axis: 'vertical', gap: 4 }, serif(clock.dateWordsDay, size, 380, 2),
       paint(serif(clock.dateWordsMonth, size, 300, 1), 'accentSecondary'))) })
 

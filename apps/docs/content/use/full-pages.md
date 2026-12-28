@@ -22,7 +22,7 @@ Select the page to see its settings.
 
 ![The settings of a Full Page clock](pictures/full-page-inspector-dark.webp)
 
-- **Complications** are small extras on the page, such as **Outside temperature** and **Sunset**. The page decides how many places it has.
+- **Complications** are small extras on the page, such as the next event, the chance of rain, a sensor or what is playing. The page decides how many places it has.
 - **Zoom** changes how large everything is. It follows the display until you change it.
 - **Background** follows the display too. Some pages, such as the weather, draw their own.
 

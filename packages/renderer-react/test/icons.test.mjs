@@ -43,7 +43,7 @@ test('identifies every static Fill pair and keeps media transport always filled'
     'keyboard_arrow_up', 'thermostat_auto', 'close', 'fan_indirect', 'fan_focus', 'first_page', 'swap_vert', 'horizontal_align_center', 'last_page',
     'remove', 'more_horiz', 'music_note',
     'add', 'power_settings_new', 'refresh', 'repeat', 'repeat_one', 'restaurant', 'shuffle', 'tune', 'ac_unit', 'device_thermostat',
-    'thermometer_minus', 'thermometer_add', 'vertical_align_bottom', 'vertical_align_center', 'vertical_align_top', 'directions_walk', 'wifi', 'wifi_off', 'air',
+    'thermometer_minus', 'thermometer_add', 'vertical_align_bottom', 'vertical_align_center', 'vertical_align_top', 'sensors', 'directions_walk', 'wifi', 'wifi_off', 'air',
     ...alwaysFilled,
   ]
   const staticNames = suggestedIcons.filter(name => JSON.stringify(namedIcons[name].regular) === JSON.stringify(namedIcons[name].fill))

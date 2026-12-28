@@ -27,3 +27,5 @@
 /* scaleToFill lays its content out at its natural size and scales the whole of it to the room (doc 36), so nothing
    inside gives way. */
 .hw .hw-fill-content [data-give]:not(.hw-control) { flex-shrink: 0; max-width: none; }
+/* So does what stands beside its node (AM/PM): its shrink-wrapped box comes out short of tracked text. */
+.hw .hw-decoration[data-outside] > [data-give] { flex-shrink: 0; max-width: none; }
