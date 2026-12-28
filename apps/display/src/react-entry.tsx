@@ -1,7 +1,7 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DisplayBackground, DisplayGrid, DisplaySurface, HakuIcon, WidgetBackgroundLayer, defaultDisplayStyle, displayFirstWeekday, householdFormats, referenceCellPitch, coverSize } from '@haku/renderer-react'
-import { complicationPackagesOf, packagesOf, registryOf, undrawnName, widgetResources, type SlotFill } from '@haku/browser/widget-runtime'
+import { complicationPackagesOf, packagesOf, registryOf, slotFills, undrawnName, widgetResources, type SlotFill } from '@haku/browser/widget-runtime'
 import type { WidgetIntent } from '@haku/renderer-react/widgets'
 import { displayV1 } from '@haku/browser/v1'
 import { pageProfile, withGutter, type GridProfile, type V1AppearanceSchedule, type V1DisplaySettings } from '@haku/contracts'
@@ -337,11 +337,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
     const deps = [widget.complications, slotPackages, ...items.map(([, item]) => frames.get(item.id))]
     const cached = slotCache.current.get(widget.id)
     if (cached && cached.deps.length === deps.length && cached.deps.every((dep, index) => dep === deps[index])) return cached.value
-    const value = widget.complications && Object.fromEntries(items.flatMap(([slot, item]) => {
-      const slotManifest = slotPackages.get(item.definitionId)
-      return slotManifest ? [[slot, { manifest: slotManifest, settings: item.settings,
-        resources: widgetResources(slotManifest as never, frames.get(item.id), item.bindings) }]] : []
-    }))
+    const value = slotFills(widget, slotPackages, id => frames.get(id))
     slotCache.current.set(widget.id, { deps, value })
     return value
   }

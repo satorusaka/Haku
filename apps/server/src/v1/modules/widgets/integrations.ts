@@ -5,9 +5,10 @@ import { managedIntegrationSql, offersPhotosSql, providerOf } from '../integrati
 
 /** The connected integrations and what each can feed a widget, so Studio's Add widgets picker can group by them. */
 export async function listWidgetIntegrations(pool: Pool): Promise<V1WidgetIntegration[]> {
-  const { rows } = await pool.query<Pick<V1WidgetIntegration, 'id' | 'capabilities' | 'photos'> & { kind: string; manifest: V1ExtensionManifest | null }>(`
+  const { rows } = await pool.query<Pick<V1WidgetIntegration, 'id' | 'capabilities' | 'photos' | 'connections'> & { kind: string; manifest: V1ExtensionManifest | null }>(`
     SELECT COALESCE(extension.id::text, integration.kind) AS id, integration.kind, release.manifest,
       ${offersPhotosSql} AND release.manifest #> '{runtime,photos}' IS NOT NULL AS photos,
+      array_agg(DISTINCT integration.id) AS connections,
       COALESCE(array_agg(DISTINCT capability.name ORDER BY capability.name) FILTER (WHERE capability.name IS NOT NULL), '{}') AS capabilities
     FROM haku_v1.integrations AS integration
     LEFT JOIN haku_v1.extensions AS extension ON extension.id = integration.extension_id

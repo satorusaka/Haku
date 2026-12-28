@@ -14,7 +14,7 @@ export const sampleResources = [
   { id: "00000000-0000-4000-8000-000000000018", label: "Garage door", icon: "garage_home", availability: "ready", allowDeviceControl: true, capabilities: ["cover.position.v1", "control.power.v1"], values: { "cover.position.v1": { state: "closed", position: null, since: null, deviceClass: "garage", supports: { open: true, close: true, stop: true, position: false } } } },
 ] as const
 
-/** The built-in widgets the server seeds (`dev/widgets/build-builtins.mjs`), keyed by package key. Its complications aren't here. */
+/** The built-in widgets the server seeds (`dev/widgets/build-builtins.mjs`), keyed by package key. Its complications are in `sample-home.ts`. */
 export const builtins = new Map((builtinPackages as unknown as WidgetManifest[]).filter(item => item.kind === "widget").map(item => [item.key, item]))
 export function builtin(key: string): WidgetManifest {
   const found = builtins.get(key)

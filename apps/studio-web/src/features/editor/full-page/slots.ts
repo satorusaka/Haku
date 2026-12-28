@@ -37,3 +37,23 @@ export function slotsOf(manifest: Pick<WidgetManifest, "slots" | "layouts">): [s
   const place = (name: string) => drawn.has(name) ? [...drawn].indexOf(name) : drawn.size
   return Object.entries(manifest.slots ?? {}).sort(([a], [b]) => place(a) - place(b))
 }
+
+const along = {
+  row: { 2: ["Left", "Right"], 3: ["Left", "Centre", "Right"], 4: ["Left", "Centre left", "Centre right", "Right"] },
+  column: { 2: ["Top", "Bottom"], 3: ["Top", "Middle", "Bottom"], 4: ["Top", "Upper middle", "Lower middle", "Bottom"] },
+} as Record<string, Record<number, string[]>>
+/**
+ * Where each place is on the page. Places in one line are named by their order in it, as the page's first layout draws
+ * them; others go by their own names.
+ */
+export function placeNames(manifest: Pick<WidgetManifest, "slots" | "layouts">): Record<string, string> {
+  const slots = slotsOf(manifest).map(([name]) => name)
+  const lineOf = (node: unknown): string | undefined => {
+    if (!node || typeof node !== "object") return undefined
+    if ("children" in node && Array.isArray(node.children) && "type" in node && Object.hasOwn(along, String(node.type))
+      && node.children.filter(child => child?.type === "slot").length === slots.length) return String(node.type)
+    return Object.values(node).reduce<string | undefined>((found, child) => found ?? lineOf(child), undefined)
+  }
+  const names = along[lineOf(manifest.layouts) ?? ""]?.[slots.length]
+  return Object.fromEntries(slots.map((slot, index) => [slot, names?.[index] ?? slotLabel(slot)]))
+}

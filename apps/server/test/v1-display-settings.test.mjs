@@ -320,6 +320,8 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   await until(() => modernFrames.some(frame => frame.type === 'settings' && frame.householdVersion === household.version + 1), 'household frame')
   // Clearing the location keeps the time zone, which can then go back to the server's.
   assert.deepEqual([unlocated.location, unlocated.timeZone, unlocated.timeZoneSet], [null, 'Asia/Singapore', true])
+  // Studio draws sunrise and sunset from the same table as displays.
+  assert.deepEqual([relocated.sun.length, unlocated.sun], [7, undefined])
   assert.equal((await body('PUT', '/household/time-zone', { timeZone: null })).timeZoneSet, false)
   assert.ok(legacyFrames.every(frame => frame.type !== 'settings'))
   modern.close()

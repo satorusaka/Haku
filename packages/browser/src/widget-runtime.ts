@@ -331,6 +331,15 @@ export async function readWithSettings(paths: Paths, manifest: WidgetManifest, i
 /** One filled slot of a Full Page widget: the complication, its settings and its own resources (doc 29). */
 export type SlotFill = { manifest: ComplicationManifest; settings: Record<string, unknown>; resources: Record<string, Pick<RuntimeResource, 'report' | 'availability'>> }
 
+/** A published widget's filled slots, from each complication's package and state. Undefined for a widget without any. */
+export function slotFills(widget: Pick<V1Configuration['pages'][number]['widgets'][number], 'complications'>, packages: ReadonlyMap<string, ComplicationManifest>,
+  stateOf: (instanceId: string) => V1RuntimeWidgetState | undefined): Record<string, SlotFill> | undefined {
+  return widget.complications && Object.fromEntries(Object.entries(widget.complications).flatMap(([slot, item]) => {
+    const manifest = packages.get(item.definitionId)
+    return manifest ? [[slot, { manifest, settings: item.settings, resources: widgetResources(manifest as never, stateOf(item.id), item.bindings) }]] : []
+  }))
+}
+
 /**
  * Doc 29: each filled slot resolved to the text the face shows, from the complication's own resources and settings,
  * the host's `$sun` and the clock. The face never sees the complication's inputs.

@@ -10,6 +10,7 @@ import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Combobox, ComboboxInput, ComboboxPopup, ComboboxPrimitive, ComboboxTrigger } from "@/components/ui/combobox"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { useSidewaysWheel } from "@/lib/sideways-wheel"
 import { cn } from "@/lib/utils"
 import { categoryRank, loadIconCatalog, readRecentIcons, rememberRecentIcon, searchIcons, useIconCatalog } from "./icon-catalog"
 
@@ -166,19 +167,7 @@ function rows(items: readonly string[]) {
 /** Suggested, then Material's categories; scrolls sideways when they don't fit. */
 function CategoryChips({ categories, chip, onChip }: { categories: string[]; chip: string; onChip: (chip: string) => void }) {
   const row = useRef<HTMLDivElement>(null)
-  // A mouse wheel only scrolls up and down: turn that into sideways scrolling here. React's wheel handler is passive,
-  // so it can't stop the page from scrolling too; a native listener can.
-  useEffect(() => {
-    const element = row.current
-    if (!element) return
-    const onWheel = (event: WheelEvent) => {
-      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || element.scrollWidth <= element.clientWidth) return
-      event.preventDefault()
-      element.scrollLeft += event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaY
-    }
-    element.addEventListener("wheel", onWheel, { passive: false })
-    return () => element.removeEventListener("wheel", onWheel)
-  }, [])
+  useSidewaysWheel(row)
   // A coss Toggle Group with one chip pressed at a time; pressing the pressed chip again keeps it.
   return <ToggleGroup ref={row} aria-label="Icon categories" value={[chip]} onValueChange={next => { const picked = next.at(-1); if (picked && picked !== chip) onChip(picked) }}
     className="-mx-2 flex w-auto justify-start gap-1.5 overflow-x-auto overflow-y-hidden px-2 [scrollbar-width:none]">
