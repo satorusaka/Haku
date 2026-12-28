@@ -49,7 +49,8 @@ export type RunnerRequest =
 export type RunnerReply =
   | { type: 'started' }
   | { type: 'loaded' }
-  | { type: 'fatal'; message: string }
+  /** `broken`: the engine itself failed, so the runner is of no more use. */
+  | { type: 'fatal'; message: string; broken?: boolean }
   | { type: 'log'; level: 'debug' | 'info' | 'warn' | 'error'; message: string }
   | { type: 'fetch' | 'calendar' | 'tasks' | 'store' | 'connection' | 'event' | 'resources' | 'renew'; id: number; payload: string }
   /** `keyRejected` is the module's reason for refusing the Owner's API key, or empty when it gave none (HAK-540). */

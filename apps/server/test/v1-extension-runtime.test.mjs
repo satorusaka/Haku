@@ -435,6 +435,32 @@ test('the sandbox stops loops, memory bombs, deep recursion, hangs and big resul
   } finally { runner.stop() }
 })
 
+test('an extension keeps nothing of the calls it has answered', async () => {
+  const runner = await startRunner({ code: 'globalThis.__module = { message: async () => null }', runtime: runtime(), values: {}, household: null })
+  try {
+    // 80 MB in all, over what the engine may hold.
+    const batch = [{ connection: 'nas', type: 'message', text: 'x'.repeat(100_000) }]
+    for (let count = 1; count <= 800; count++) assert.equal((await runner.call('message', [batch])).error, undefined, `message ${count}`)
+  } finally { runner.stop() }
+})
+
+test('a runner whose engine broke stops, so its connection starts over at once', async () => {
+  const code = `const kept = []
+    globalThis.__module = {
+      refresh: () => { try { for (;;) kept.push('x'.repeat(16384) + kept.length) } catch { return [] } },
+      message: async () => null,
+    }`
+  const runner = await startRunner({ code, runtime: runtime(), values: {}, household: null, limits: { ...defaultRunnerLimits, callCpuMs: 5000 } })
+  try {
+    assert.equal((await runner.call('refresh', [[]])).error, undefined)
+    // No room is left for this one.
+    const { error } = await runner.call('message', [[{ connection: 'nas', type: 'message', text: 'x'.repeat(100_000) }]])
+    assert.match(error, /memory access out of bounds/)
+    const stopped = await Promise.race([runner.stopped.then(() => true), new Promise(resolve => setTimeout(resolve, 5000, false))])
+    assert.ok(stopped, 'the process ended')
+  } finally { runner.stop() }
+})
+
 test('the runner process cannot read files, start processes or see the environment', async () => {
   const probe = `globalThis.__module = { catalog: async () => [] }`
   const runner = await startRunner({ code: probe, runtime: runtime(), values: {}, household: null })

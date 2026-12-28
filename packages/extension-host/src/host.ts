@@ -166,6 +166,7 @@ export async function startRunner(options: {
         failAll(`Runner error: ${message.message}`)
         waiting.get('loaded')?.(message)
         waiting.delete('loaded')
+        if (message.broken) child.kill('SIGKILL')
       } else {
         waiting.get(message.type)?.(message)
         waiting.delete(message.type)

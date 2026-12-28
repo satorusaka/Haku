@@ -361,8 +361,10 @@ async function call(id: string, handler: string, args: unknown[], data: unknown,
   }
   enter(id)
   const fn = vm.getProp(vm.global, '__call')
-  const result = vm.callFunction(fn, vm.undefined, vm.newString(handler), vm.newString(JSON.stringify(args)), vm.newString(JSON.stringify(data)))
+  const given = [handler, JSON.stringify(args), JSON.stringify(data)].map(text => vm.newString(text))
+  const result = vm.callFunction(fn, vm.undefined, ...given)
   fn.dispose()
+  for (const handle of given) handle.dispose()
   leave()
   if (result.error) {
     const failed = failure(vm.dump(result.error))
@@ -434,7 +436,8 @@ process.on('message', (message: RunnerRequest) => {
         pump(waiting.callId)
       } else if (message.type === 'memory') send(memory())
     } catch (error) {
-      send({ type: 'fatal', message: error instanceof Error ? error.message.slice(0, 500) : 'Runner error' })
+      // After a trap the engine's memory can't be trusted, and every later call would fail too.
+      send({ type: 'fatal', message: error instanceof Error ? error.message.slice(0, 500) : 'Runner error', broken: error instanceof WebAssembly.RuntimeError })
     }
   })()
 })

@@ -46,6 +46,7 @@
 - **Updates:** browsers open the new Studio and display pages after an update, instead of keeping the earlier ones for up to a year.
 - **Updates:** a display left on the earlier version after an update now reloads by itself. What it shows without a connection is updated too.
 - **Server:** uses less memory for each connected extension, and less CPU while integrations report to your displays.
+- **Extensions:** an integration that receives a lot, such as Uptime Kuma, no longer runs out of memory after a while. One that does fail this way starts over at once instead of after a minute.
 - **Extensions:** a busy server no longer cuts an extension’s work short, which could blank a long to-do list.
 - **Extension updates:** the Updates page and its release notes open right away instead of waiting for GitHub.
 - **Reduced motion:** gauges, rings and other drawings fade to their new value instead of jumping.
