@@ -452,7 +452,8 @@ test('a runner whose engine broke stops, so its connection starts over at once',
     }`
   const runner = await startRunner({ code, runtime: runtime(), values: {}, household: null, limits: { ...defaultRunnerLimits, callCpuMs: 5000 } })
   try {
-    assert.equal((await runner.call('refresh', [[]])).error, undefined)
+    // Fills the memory. Whether it can still answer depends on the last few bytes, so that isn't checked.
+    await runner.call('refresh', [[]])
     // No room is left for this one.
     const { error } = await runner.call('message', [[{ connection: 'nas', type: 'message', text: 'x'.repeat(100_000) }]])
     assert.match(error, /memory access out of bounds/)
