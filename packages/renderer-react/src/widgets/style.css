@@ -351,6 +351,7 @@
 .hw .hw-chart-hold { pointer-events: none; }
 .hw .hw-chart-sweep { transform-box: fill-box; transform-origin: 0 0; animation: hw-chart-sweep var(--hw-dur-reveal) var(--hw-ease-in-out) both; }
 @keyframes hw-chart-sweep { from { transform: scaleX(0); } }
+.hw .hw-chart-land { animation: hw-fade-in var(--hw-dur-quick) var(--hw-ease-out) calc(var(--hw-dur-reveal) - var(--hw-dur-quick)) both; }
 /* Scene text (doc 28, HAK-255): the tile's family unless the mark picks one. The renderer sets optical size inline. */
 .hw .hw-scene-text:not([data-family]) { font-family: inherit; }
 .hw .hw-scene-text[data-case="upper"] { text-transform: uppercase; }

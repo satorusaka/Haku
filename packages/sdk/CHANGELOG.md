@@ -1,5 +1,11 @@
 # haku-sdk changelog
 
+## 0.8.1
+
+### What’s new
+
+- **Charts that draw themselves in:** a chart with `reveal` now waits for its own readings and until it is on screen, so nobody misses it. Its `endDot` comes in at the end of the sweep.
+
 ## 0.8.0
 
 Widgets that use these need Haku 0.3.0.

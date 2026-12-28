@@ -372,6 +372,24 @@ try {
       await draw(temperature, level, indoorOf(23.9))
       assert.equal((await classes()).ghosts, 0, `${level}: a change inside the quiet gap snaps`)
     }
+    // On a page beside the current one, the line waits unseen and sweeps in once the page comes on screen.
+    for (const level of ['full', 'reduced']) {
+      await page.evaluate(() => { window.reset(); document.getElementById('root').style.transform = 'translateX(2000px)' })
+      await draw(temperature, level, indoorOf(22.8))
+      await page.waitForTimeout(900)
+      const lines = () => page.evaluate(() => [...document.querySelectorAll('path[data-kind="path"]')].map(p => getComputedStyle(p).visibility))
+      assert.deepEqual([(await classes()).animations, await lines()], [[], ['hidden', 'hidden']], `${level}: off screen, the line is held back`)
+      await page.evaluate(() => { document.getElementById('root').style.transform = '' })
+      await page.waitForTimeout(100)
+      const came = await classes()
+      assert.deepEqual([came.sweeps, came.appear, await lines()], [level === 'full' ? 1 : 0, level === 'full' ? 0 : 2, ['visible', 'visible']], `${level}: on screen, it draws in`)
+      await page.waitForTimeout(800)
+      await page.evaluate(() => { document.getElementById('root').style.transform = 'translateX(2000px)' })
+      await page.waitForTimeout(100)
+      await page.evaluate(() => { document.getElementById('root').style.transform = '' })
+      await page.waitForTimeout(100)
+      assert.deepEqual([(await classes()).animations, await lines()], [[], ['visible', 'visible']], `${level}: coming back does not replay it`)
+    }
     // A reading that rescales a fitted axis moves the line rather than drawing it twice: at the start the new path sits
     // on the old one (its readings in the old scale), both move together, and only the old tail fades. The new path is
     // never faded, so the line does not dim. Reduced motion does not move it.

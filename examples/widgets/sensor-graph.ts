@@ -29,7 +29,7 @@ const note = (words: string) => level(text(words, 'body', { size: 12 }), 'second
 const trend = (average: boolean) => chart({
   sources: { a: sensor.series },
   scales: { x: windowTime(), y: fit(undefined, { resolution: 0.1, padding: average ? 'none' : 'auto', ...fixedScale(settings) }) },
-  paints: { wash: verticalFade('accent', { light: 0.28, dark: 0.38 }, 0) }, summary: 'extrema', ...(average ? { axes: ['x' as const] } : {}),
+  paints: { wash: verticalFade('accent', { light: 0.28, dark: 0.38 }, 0) }, summary: 'extrema', reveal: true, ...(average ? { axes: ['x' as const] } : {}),
 }, plot.area('a', 'at', 'value', { paint: 'wash', baseline: 'plotMin', gaps: 'break', curve: 'monotone' }),
    ...(average ? [plot.rule(plot.mean('a', 'value'), 'secondary')] : []),
    plot.line('a', 'at', 'value', { paint: 'accent', gaps: 'break', curve: 'monotone', endDot: true }))

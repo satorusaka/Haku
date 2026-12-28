@@ -8,6 +8,7 @@ import { chooseBucketLabels, chooseCategoryLabels, chooseTimeTicks, clockText, c
 import type { WidgetResource } from './model.ts'
 import { defaultPaints, resolvedPaint, stopOpacity, useLayoutSize } from './scene-renderer.tsx'
 import { useChartMotion } from './chart-motion.ts'
+import { useMotionHost } from './motion.tsx'
 import { entryTone, expandEntries } from './chart-entries.ts'
 
 /** `settings`: the widget's setting values, read where the chart names one (HAK-488). */
@@ -187,6 +188,20 @@ function layoutChart(chart: WidgetDrawnChart, sources: Record<string, ChartSourc
   return { plot, geometry, xLabels, yTicks, rowLabels, legend, overflow, lineHeight, measure, edges, ...(pill ? { pill } : {}) }
 }
 
+/** True once a good part of the element has been on screen. A page beside the current one is drawn before it is swiped to. */
+function useSeen(ref: { readonly current: Element | null }, wanted: boolean) {
+  const [seen, setSeen] = useState(false)
+  useEffect(() => {
+    const element = ref.current
+    if (!wanted || seen || !element) return
+    if (typeof IntersectionObserver === 'undefined') { setSeen(true); return }
+    const sight = new IntersectionObserver(entries => { if (entries.some(entry => entry.intersectionRatio >= 0.3)) setSeen(true) }, { threshold: 0.3 })
+    sight.observe(element)
+    return () => sight.disconnect()
+  }, [ref, wanted, seen])
+  return seen
+}
+
 export function ChartRenderer({ chart: declared, settings, resources: bound, now, env, paints: given = {}, path, limits: allowed, redacted }: Props) {
   // The Owner's goal, colour or scale go in before anything is drawn (HAK-488).
   const settingsKey = JSON.stringify(settings ?? {})
@@ -228,7 +243,13 @@ export function ChartRenderer({ chart: declared, settings, resources: bound, now
   const motionTexts: Record<string, string> = {}
   chrome?.legend.forEach((item, i) => { motionTexts['legend' + i] = item.text })
   chrome?.geometry.shapes.forEach((shape, i) => { if (shape.kind === 'label') motionTexts['label' + i] = String(shape.text) })
-  const motion = useChartMotion(chrome?.geometry.shapes, motionTexts, chrome ? `${Math.round(chrome.plot.width)}x${Math.round(chrome.plot.height)}` : '', chart.reveal,
+  // A chart that draws itself in waits, with its lines unseen, for its own readings (a loading skeleton draws the preview's)
+  // and until it is on screen.
+  const { level } = useMotionHost()
+  const reveals = chart.reveal === true && level !== 'off'
+  const seen = useSeen(ref, reveals && !redacted && chrome !== undefined)
+  const held = reveals && (!seen || !!redacted)
+  const motion = useChartMotion(held ? undefined : chrome?.geometry.shapes, motionTexts, chrome ? `${Math.round(chrome.plot.width)}x${Math.round(chrome.plot.height)}` : '', chart.reveal,
     chrome ? { width: chrome.plot.width, height: chrome.plot.height, x: chrome.geometry.x?.domain, y: chrome.geometry.y?.domain } : undefined)
   if (resolved.failed) return <span data-render-failed="true" data-reason={resolved.failed} data-path={path} hidden/>
   const svg = { ref, width: '100%', height: '100%', 'data-chart': 'true', 'data-fit': 'fill', 'aria-hidden': true }
@@ -326,7 +347,7 @@ export function ChartRenderer({ chart: declared, settings, resources: bound, now
                 ? <path {...data} d={d} fill={paint(shape.paint)} stroke="none" {...extra}/>
                 : <path {...data} d={d} fill="none" stroke={paint(shape.paint)} strokeWidth={shape.stroke} strokeLinejoin="round"
                     strokeLinecap="round" strokeDasharray={dashes[shape.pattern ?? 'solid']} vectorEffect="non-scaling-stroke" {...extra}/>
-              return <g key={i} clipPath={motion.sweep ? `url(#${id}-sweep)` : undefined}>
+              return <g key={i} clipPath={motion.sweep ? `url(#${id}-sweep)` : undefined} visibility={held ? 'hidden' : undefined}>
                 {move?.ghost !== undefined && draw(move.ghost, { className: move.ghostClassName ?? 'hw-chart-out', style: move.ghostStyle, 'aria-hidden': true, 'data-ghost': true })}
                 {draw(shape.d, move ? { className: move.className, style: move.style } : {})}
               </g>
@@ -388,7 +409,9 @@ export function ChartRenderer({ chart: declared, settings, resources: bound, now
         }
         if (shape.kind === 'currentDot') return <circle key={'t' + i} data-mark={shape.mark} data-kind="currentDot" cx={shape.at[0]} cy={shape.at[1]} r={4}
           fill={env.theme === 'light' ? '#ffffff' : '#fafafc'} stroke={paint(shape.paint)} strokeWidth={2}/>
-        if (shape.kind === 'endDot') return <g key={'t' + i} data-mark={shape.mark} data-kind="endDot">
+        // The dot on now comes in as the sweep reaches it.
+        if (shape.kind === 'endDot') return <g key={'t' + i} data-mark={shape.mark} data-kind="endDot" visibility={held ? 'hidden' : undefined}
+          className={motion.sweep ? 'hw-chart-land' : motion.revealing ? 'hw-chart-appear' : undefined}>
           <circle cx={shape.at[0]} cy={shape.at[1]} r={endHalo} fill={paint(shape.paint)} fillOpacity={0.18}/>
           <circle cx={shape.at[0]} cy={shape.at[1]} r={3.6} fill={paint(shape.paint)} stroke={env.theme === 'light' ? '#f0f0ee' : '#1c1d20'} strokeWidth={1.5}/>
         </g>

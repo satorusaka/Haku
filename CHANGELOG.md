@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+### What’s new
+
+- **Lines that draw in:** the lines of Sensor graph and Compare draw themselves from left to right when they first come on screen.
+
 ## 0.3.0
 
 ### New or changed settings
