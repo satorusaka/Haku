@@ -2093,6 +2093,79 @@ footer p {
   }
 }
 
+/* The pages reach the tile's edges, so there is more to see on both sides of the display. */
+.feature.f-pages {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 0;
+  overflow: hidden;
+}
+.f-pages .say {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 20px 40px;
+  padding: 28px 28px 0;
+}
+.f-pages .say h3 {
+  margin: 0;
+}
+.f-pages .say p {
+  min-height: 0;
+}
+.through {
+  position: relative;
+  min-height: 260px;
+  margin-bottom: 12px;
+}
+.passing {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.sheet {
+  position: relative;
+  flex: none;
+  isolation: isolate;
+  overflow: hidden;
+  scroll-snap-align: center;
+  border-radius: 12px;
+  opacity: 0.45;
+  cursor: pointer;
+  transition: opacity 0.3s var(--ease);
+}
+.sheet[data-current] {
+  opacity: 1;
+  cursor: auto;
+}
+.sheet .under {
+  position: absolute;
+  inset: 0;
+}
+.around {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 9px #1d1f23,
+    0 0 0 10px #45474c;
+  pointer-events: none;
+}
+@media (max-width: 720px) {
+  .f-pages .say {
+    padding: 20px 20px 0;
+  }
+  .through {
+    min-height: 200px;
+  }
+}
+
 .build.second {
   margin-top: clamp(64px, 8vw, 112px);
   align-items: start;
@@ -2415,7 +2488,7 @@ footer p {
 .show { position: relative; display: grid; place-items: center; min-height: 560px; margin-bottom: 20px; border-radius: 20px; border: 1px solid var(--divider); background: radial-gradient(circle at 1.5px 1.5px, #ffffff1f 1px, transparent 1.6px) 50% 50% / 32px 32px; }
 .show > .at { position: absolute; }
 .show[data-page] { min-height: 0; border: 0; background: none; }
-.sizes { overflow: auto hidden; scrollbar-width: none; margin-bottom: 16px; }
+.size-tabs { overflow: auto hidden; scrollbar-width: none; margin-bottom: 16px; }
 .nothing { margin-top: 64px; color: var(--soft); }
 @media (max-width: 720px) {
   .ext-row { grid-template-columns: minmax(0, 1fr); padding-block: 16px 20px; }
