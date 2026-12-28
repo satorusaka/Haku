@@ -40,8 +40,10 @@ export function Choices<T extends string>({
     if (first.current) return void (first.current = false)
     const node = row.current!,
       chosen = node.querySelector<HTMLElement>('[data-checked]')
-    if (chosen && node.scrollWidth > node.clientWidth)
-      node.scrollTo({ left: chosen.offsetLeft - (node.clientWidth - chosen.offsetWidth) / 2, behavior: 'smooth' })
+    if (!chosen) return
+    // Only to a place the row can be: Safari on iPhone scrolls past an end and jumps back.
+    const middle = chosen.offsetLeft - (node.clientWidth - chosen.offsetWidth) / 2
+    node.scrollTo({ left: Math.max(0, Math.min(middle, node.scrollWidth - node.clientWidth)), behavior: 'smooth' })
   }, [value])
   return (
     <RadioGroup

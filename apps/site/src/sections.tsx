@@ -244,13 +244,26 @@ function Uses() {
   useEffect(() => {
     if (width) scrolled()
   }, [width])
-  const move = (by: number) => {
-    const [one, two] = ref.current!.children as unknown as HTMLElement[]
-    ref.current!.scrollBy({ left: by * (two!.offsetLeft - one!.offsetLeft), behavior: reducedMotion ? 'instant' : 'smooth' })
+  // Where the buttons last sent the track, so quick taps add up. Moving it by hand forgets it.
+  const goal = useRef<number>(null)
+  const forget = () => {
+    goal.current = null
+  }
+  const move = (by: 1 | -1) => {
+    // Safari on iPhone scrolls past an end and jumps back, so every stop is a place the track can be.
+    const track = ref.current!,
+      cards = [...track.children] as HTMLElement[],
+      end = track.scrollWidth - track.clientWidth,
+      stops = cards.map(c => Math.min(c.offsetLeft - cards[0]!.offsetLeft, end)),
+      from = goal.current ?? track.scrollLeft,
+      to = by > 0 ? stops.find(stop => stop > from + 2) : stops.findLast(stop => stop < from - 2)
+    if (to === undefined) return
+    goal.current = to
+    track.scrollTo({ left: to, behavior: reducedMotion ? 'instant' : 'smooth' })
   }
   return (
     <section className="uses" aria-label="What Haku can show">
-      <div className="track" ref={ref} onScroll={scrolled} style={{ '--slide': card + 'px' } as never}>
+      <div className="track" ref={ref} onScroll={scrolled} onPointerDown={forget} onWheel={forget} style={{ '--slide': card + 'px' } as never}>
         {uses.map((use, i) => (
           <Use key={use.id} use={use} live={near && i >= first! && i <= last!} shown={drawn} />
         ))}
