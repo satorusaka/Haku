@@ -53,4 +53,13 @@ Add the version and its day to [releases.json](src/releases.json). Until then, t
 | Deploy command | `npx wrangler@4.177.0 deploy` |
 | Preview command | `npx wrangler@4.177.0 preview` |
 
-Add `hakudisplay.dev` as a custom domain under **Settings › Domains & Routes** of the Worker. Each push to main then updates the site, and each pull request gets a comment with its own preview.
+Set the production branch to `site`, and turn on builds for the other branches. Add `hakudisplay.dev` as a custom domain under **Settings › Domains & Routes** of the Worker.
+
+## Put it online
+
+hakudisplay.dev is built from the `site` branch, so it shows only what people can install. Don't commit to `site`: it follows main.
+
+- **A Haku release** moves `site` to its tag. Candidates don't.
+- **Between releases**, for a typo or new text, run [Release site](https://github.com/satorusaka/Haku/actions/workflows/release-site.yml) on main. It puts everything on main online, so check main's preview first.
+
+Each push to main updates main's own preview, which keeps its address. Each pull request gets a comment with its own.
