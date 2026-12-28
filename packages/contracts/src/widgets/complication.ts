@@ -1,50 +1,125 @@
-// Complications (doc 29): small packages a Full Page face shows in its slots. The face never sees a complication's
-// inputs; the host resolves the content with the complication's own grants and hands the face plain text.
+// Complications (doc 29): small packages a Full Page face shows in its slots. This file checks them; what a face
+// receives is resolved in complication-content.ts.
 import { v2ValueValidator, type V2ValueSchema as Schema } from '../v2-capabilities.ts'
 import type {
-  ComplicationManifest, ComplicationText, WidgetDiagnostic, WidgetRef, WidgetRegistry, WidgetTextPart,
+  ComplicationIcon, ComplicationManifest, ComplicationText, WidgetDiagnostic, WidgetFieldPredicate, WidgetPredicate, WidgetRef, WidgetRegistry,
+  WidgetSetting, WidgetTextPart,
 } from './types.ts'
+import { combineProblems, inputReportSchema, isListInput } from './list-input.ts'
+import { checkPreview, validZone } from './preview.ts'
 import { settingType, validSetting } from './semantics.ts'
 import { error, pointerPart } from './wire.ts'
 
-/** Worst-case character limits, per text form and shape. The host also clips at run time, but validation must pass first. */
+/**
+ * Character limits, per text form and shape. Fixed words, numbers and times must fit at their widest, or validation
+ * fails. A bound text of any length, such as an event's title, is cut to the room the rest leaves.
+ */
 export const complicationLimits = {
   text: { inline: 24, text: 16 },
-  label: 16,
+  label: 24,
   short: 10,
   spoken: 120,
 } as const
 
+type HostField = { type: 'string' | 'integer' | 'instant'; width: number }
 /**
- * Host scopes a complication may read. `$clock` is civil time in the display's zone; `$sun` is the next sunrise and
- * sunset from the household location (instants, absent where the sun doesn't rise or set that day).
+ * The `$clock` fields a complication may read, in the display's zone, with the widest text of each across the supported
+ * locales. Names match a widget's `$clock` (HAK-287). `now` and `today` are times, to format, to wait for and to compare
+ * with in a condition.
  */
-// Names match the `$clock` fields (HAK-287): `monthShort` is the short month name.
-export const complicationClockFields = ['shortTime', 'weekday', 'day', 'monthShort', 'hour'] as const
-export const sunFields = ['nextRising', 'nextSetting'] as const
+export const complicationClockFields = {
+  shortTime: { type: 'string', width: 8 }, hour: { type: 'integer', width: 2 },
+  weekday: { type: 'string', width: 3 }, weekdayLong: { type: 'string', width: 10 },
+  day: { type: 'integer', width: 2 }, monthShort: { type: 'string', width: 4 }, monthLong: { type: 'string', width: 9 },
+  year: { type: 'integer', width: 4 }, weekNumber: { type: 'integer', width: 2 }, dayOfYear: { type: 'integer', width: 3 },
+  now: { type: 'instant', width: 0 }, today: { type: 'instant', width: 0 },
+} as const satisfies Record<string, HostField>
+/** The `$sun` fields: today's and the next sunrise and sunset, absent where the sun doesn't rise or set that day. */
+export const sunFields = ['nextRising', 'nextSetting', 'rising', 'setting'] as const
 
-// Widest output of each host-formatted part, in characters, across the supported locales (en-GB "Sept", "12:59 pm").
-const widest = { time: 8, weekday: 3, day: 2, month: 4, hour: 2 } as const
-const clockKinds: Record<(typeof complicationClockFields)[number], 'string' | 'integer'> =
-  { shortTime: 'string', weekday: 'string', day: 'integer', monthShort: 'string', hour: 'integer' }
-const clockWidth: Record<(typeof complicationClockFields)[number], number> =
-  { shortTime: widest.time, weekday: widest.weekday, day: widest.day, monthShort: widest.month, hour: widest.hour }
+/** Widest output of each host-formatted part, in characters (en-GB "Sept", "12:59 pm", "23 hrs 59 mins"). */
+export const partWidths = { time: 8, weekday: 3, day: 2, month: 4, words: 14, largest: 8 } as const
+/** The most decimals a complication's number shows, also when `digits` reads a sensor's own. */
+export const complicationDigits = 2
 
-function own<T>(record: Readonly<Record<string, T>>, key: string): T | undefined {
-  return Object.hasOwn(record, key) ? record[key] : undefined
+function own<T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined {
+  return record && Object.hasOwn(record, key) ? record[key] : undefined
 }
-function issue(code: string, path: string, expected: string, actual: string, hint: string): WidgetDiagnostic {
-  return { ...error(code, path, expected, actual, hint), phase: 'semantic' }
-}
-const characters = (text: string) => [...text].length
+export const characters = (text: string) => [...text].length
 
-type Resolved = { schema?: Schema; width?: number; scope: 'input' | 'settings' | 'clock' | 'sun' }
+type Scope = 'input' | 'settings' | 'clock' | 'sun' | 'pick' | 'item'
+/** What a ref reads: the field's schema, whether it is a time, and the widest text of a host field. */
+export type ComplicationField = { schema: Schema; scope: Scope; instant?: true; width?: number }
+
+function fieldAt(schema: Schema | undefined, path: readonly string[]): Schema | undefined {
+  let field = schema
+  // A digit takes one place of a list, such as today in `forecast.daily.0`.
+  for (const part of path) field = field?.type === 'object' ? own(field.properties, part) : field?.type === 'array' && /^\d$/.test(part) ? field.items : undefined
+  return field
+}
+
+/** The field a complication's ref reads, or why it can't. `item` is a pick's list item, for its conditions. */
+export function complicationField(manifest: ComplicationManifest, registry: WidgetRegistry, ref: string, item?: Schema):
+  ComplicationField | { code: 'FIELD_MISSING' | 'SCOPE_INVALID'; expected: string; hint: string } {
+  const [alias = '', ...path] = ref.split('.')
+  const missing = (expected: string, hint: string) => ({ code: 'FIELD_MISSING' as const, expected, hint })
+  const found = (scope: Scope, schema: Schema | undefined): ReturnType<typeof complicationField> =>
+    schema ? { scope, schema } : missing('a declared input field, setting or pick', 'Select a declared input and field, setting or pick.')
+  switch (alias) {
+    case '$settings': {
+      const setting = own(manifest.settings, path[0] ?? '')
+      return found('settings', setting && fieldAt(settingType(setting), path.slice(1)))
+    }
+    case '$clock': {
+      const field: HostField | undefined = path.length === 1 ? own<HostField>(complicationClockFields, path[0]!) : undefined
+      if (!field) return missing(Object.keys(complicationClockFields).map(name => '$clock.' + name).join(', '), 'Use a supported clock field.')
+      return field.type === 'instant' ? { scope: 'clock', instant: true, schema: { type: 'string', maxLength: 40 } }
+        : { scope: 'clock', width: field.width, schema: field.type === 'integer' ? { type: 'integer' } : { type: 'string', maxLength: field.width } }
+    }
+    case '$sun':
+      if (path.length !== 1 || !(sunFields as readonly string[]).includes(path[0]!))
+        return missing(sunFields.map(name => '$sun.' + name).join(', '), 'Use a sunrise or a sunset.')
+      return { scope: 'sun', instant: true, schema: { type: 'string', maxLength: 64, nullable: true } }
+    case '$pick': {
+      const [name = '', part, ...rest] = path
+      const list = pickList(manifest, registry, name)
+      if (!list) return found('pick', undefined)
+      if (part === 'count' && !rest.length) return { scope: 'pick', schema: { type: 'integer', minimum: 0, maximum: list.maxItems } }
+      return found('pick', part === 'item' ? fieldAt(list.items, rest) : undefined)
+    }
+    case '$item':
+      if (item) return found('item', fieldAt(item, path))
+  }
+  if (alias.startsWith('$')) return { code: 'SCOPE_INVALID', expected: 'an input, $settings, $clock, $sun or $pick',
+    hint: 'Complications read their own inputs, settings and picks, the clock and the sun only.' }
+  const input = own(manifest.inputs, alias)
+  return found('input', input && fieldAt(inputReportSchema(input, registry), path))
+}
+
+/** The list a pick looks in. */
+function pickList(manifest: ComplicationManifest, registry: WidgetRegistry, name: string) {
+  const pick = own(manifest.picks, name)
+  if (!pick || pick.from.ref.startsWith('$')) return
+  const field = complicationField(manifest, registry, pick.from.ref)
+  return 'schema' in field && field.schema.type === 'array' ? field.schema : undefined
+}
+
+/** The choice setting whose option a `format: 'option'` part names. */
+export function optionSetting(manifest: ComplicationManifest, ref: string): Extract<WidgetSetting, { kind: 'choice' }> | undefined {
+  const [scope, key = '', ...rest] = ref.split('.')
+  const setting = scope === '$settings' && !rest.length ? own(manifest.settings, key) : undefined
+  return setting?.kind === 'choice' ? setting : undefined
+}
+
+/** True for a text whose length nobody bounds: it is cut to the room the rest leaves. */
+export const isCuttable = (field: ComplicationField) => field.schema.type === 'string' && !field.schema.enum && field.width === undefined && !field.instant
 
 /** Semantic checks for a structurally valid complication. */
 export function checkComplication(manifest: ComplicationManifest, registry: WidgetRegistry): WidgetDiagnostic[] {
   const issues: WidgetDiagnostic[] = []
-  const fail = (code: string, path: string, expected: string, actual: string, hint: string) =>
-    issues.push(issue(code, path, expected, actual, hint))
+  const fail = (code: string, path: string, expected: string, actual: string, hint: string): undefined => {
+    issues.push({ ...error(code, path, expected, actual, hint), phase: 'semantic' })
+  }
   const capability = (alias: string) => {
     const input = own(manifest.inputs, alias)
     return input && own(registry, input.capability)
@@ -52,258 +127,165 @@ export function checkComplication(manifest: ComplicationManifest, registry: Widg
 
   for (const [alias, input] of Object.entries(manifest.inputs)) {
     const path = '/inputs/' + pointerPart(alias)
-    if (!capability(alias)) fail('UNKNOWN_CAPABILITY', path + '/capability', 'registered capability', input.capability, 'Install the capability or select an available one.')
+    const contract = capability(alias)
+    if (!contract) fail('UNKNOWN_CAPABILITY', path + '/capability', 'registered capability', input.capability, 'Install the capability or select an available one.')
     if (input.history || input.range) fail('COMPLICATION_INPUT', path, 'a current-value input', input.history ? 'history' : 'range',
       'Complications show one current value. Use a widget for history or calendar ranges.')
     if (input.settings) fail('COMPLICATION_INPUT', path + '/settings', 'a current-value input', 'settings',
       'A complication reads what its resource reports. Use a widget to pass settings.')
-    if (input.multiple) fail('COMPLICATION_INPUT', path + '/multiple', 'one resource', 'multiple',
-      'A complication shows one resource. Use a widget to combine several.')
+    if (contract && isListInput(input) && input.multiple?.combine) for (const { key, expected } of combineProblems(contract.report, input.multiple.combine))
+      fail('FIELD_TYPE', path + '/multiple/combine/' + pointerPart(key), expected, key, 'Combine fields of the report by a rule that fits them.')
   }
   for (const [key, setting] of Object.entries(manifest.settings)) {
     if (!validSetting(setting, setting.default)) fail('INVALID_SETTING', '/settings/' + pointerPart(key) + '/default', setting.kind, 'invalid default', 'Use a default within the declared domain.')
   }
-
   if (manifest.shape === 'value') {
     fail('COMPLICATION_SHAPE', '/shape', 'inline or text', 'value', 'Value complications (bars and rings) arrive in a later milestone. Use inline or text.')
   }
   const { content } = manifest
   if (manifest.shape === 'inline' && !content.icon) fail('COMPLICATION_ICON', '/content/icon', 'an icon', 'none', 'An inline complication is an icon and text. Add an icon.')
-  if (manifest.shape === 'text' && content.icon) fail('COMPLICATION_ICON', '/content/icon', 'no icon', content.icon, 'A text complication has no icon. Use the inline shape, or remove the icon.')
+  if (manifest.shape === 'text' && content.icon) fail('COMPLICATION_ICON', '/content/icon', 'no icon', typeof content.icon === 'string' ? content.icon : 'icon', 'A text complication has no icon. Use the inline shape, or remove the icon.')
 
-  function resolve(ref: WidgetRef, path: string): Resolved | undefined {
-    const [alias = '', ...parts] = ref.ref.split('.')
-    let resolved: Resolved
-    switch (alias) {
-      case '$settings': {
-        const setting = own(manifest.settings, parts.shift() ?? '')
-        resolved = { scope: 'settings', ...(setting ? { schema: settingType(setting) } : {}) }
-        break
-      }
-      case '$clock': {
-        const key = parts.shift() as (typeof complicationClockFields)[number]
-        if (!complicationClockFields.includes(key) || parts.length) {
-          fail('FIELD_MISSING', path, complicationClockFields.map(field => '$clock.' + field).join(', '), ref.ref, 'Use a supported clock field.')
-          return
-        }
-        return { scope: 'clock', schema: { type: clockKinds[key], ...(clockKinds[key] === 'string' ? { maxLength: clockWidth[key] } : {}) } as Schema, width: clockWidth[key] }
-      }
-      case '$sun': {
-        const key = parts.shift() as (typeof sunFields)[number]
-        if (!sunFields.includes(key) || parts.length) {
-          fail('FIELD_MISSING', path, sunFields.map(field => '$sun.' + field).join(' or '), ref.ref, 'Use the next sunrise or sunset.')
-          return
-        }
-        return { scope: 'sun', schema: { type: 'string', maxLength: 64, nullable: true } }
-      }
-      default: {
-        if (alias.startsWith('$')) {
-          fail('SCOPE_INVALID', path, 'an input, $settings, $clock or $sun', alias, 'Complications read their own inputs, settings, the clock and the sun only.')
-          return
-        }
-        resolved = { scope: 'input', ...(capability(alias) ? { schema: capability(alias)!.report } : {}) }
-      }
-    }
-    let field = resolved.schema
-    for (const part of parts) field = field?.type === 'object' ? own(field.properties, part) : undefined
-    if (!field) {
-      fail('FIELD_MISSING', path, 'a declared input field or setting', ref.ref, 'Select a declared input and field or setting.')
-      return
-    }
-    return { ...resolved, schema: field }
+  function resolve(ref: WidgetRef, path: string, item?: Schema): ComplicationField | undefined {
+    const field = complicationField(manifest, registry, ref.ref, item)
+    if ('schema' in field) return field
+    return fail(field.code, path, field.expected, field.code === 'SCOPE_INVALID' ? ref.ref.split('.')[0]! : ref.ref, field.hint)
+  }
+  /** Resolves a ref of one of these types. */
+  function typed(ref: WidgetRef, path: string, types: readonly Schema['type'][], item?: Schema): ComplicationField | undefined {
+    const field = resolve(ref, path, item)
+    if (!field || types.includes(field.schema.type)) return field
+    return fail('FIELD_TYPE', path, types.join(' or '), field.schema.type, 'Read a field of the type this needs.')
   }
 
-  // Characters the part can take at worst, or undefined when it can't be bound.
-  function part(value: WidgetTextPart, path: string): { width: number; scope: Resolved['scope'] | 'literal' } | undefined {
-    if (typeof value === 'string') return { width: characters(value), scope: 'literal' }
+  const numeric = ['number', 'integer'] as const
+  function checkWhen(list: readonly WidgetPredicate[] | undefined, path: string, item?: Schema) {
+    list?.forEach((condition, index) => {
+      if ('any' in condition) condition.any.forEach((one, at) => checkCondition(one, `${path}/${index}/any/${at}`, item))
+      else checkCondition(condition, `${path}/${index}`, item)
+    })
+  }
+  function checkCondition(condition: WidgetFieldPredicate, path: string, item?: Schema) {
+    const at = path + '/field'
+    if ('present' in condition) resolve(condition.field, at, item)
+    else if ('includes' in condition) typed(condition.field, at, ['array'], item)
+    else if ('among' in condition) {
+      typed(condition.field, at, ['string', ...numeric], item)
+      typed(condition.among, path + '/among', ['string', 'array'], item)
+    } else if ('above' in condition || 'below' in condition) {
+      typed(condition.field, at, numeric, item)
+      const bound = 'above' in condition ? condition.above : condition.below
+      if (typeof bound === 'object') typed(bound, path + ('above' in condition ? '/above' : '/below'), numeric, item)
+    } else if ('after' in condition || 'before' in condition) {
+      typed(condition.field, at, ['string'], item)
+      typed('after' in condition ? condition.after : condition.before, path + ('after' in condition ? '/after' : '/before'), ['string'], item)
+    } else if ('days' in condition) {
+      typed(condition.field, at, ['string'], item)
+      if (typeof condition.days === 'object') typed(condition.days, path + '/days', ['integer'], item)
+    } else {
+      const type = typeof condition.equals as 'string' | 'number' | 'boolean'
+      typed(condition.field, at, type === 'number' ? numeric : [type], item)
+    }
+  }
+
+  for (const [name, pick] of Object.entries(manifest.picks ?? {})) {
+    const path = '/picks/' + pointerPart(name)
+    const list = pick.from.ref.startsWith('$')
+      ? fail('SCOPE_INVALID', path + '/from', 'a list of an input', pick.from.ref, 'Pick from a list in one of the inputs.')
+      : typed(pick.from, path + '/from', ['array'])
+    if (list?.schema.type === 'array') checkWhen(pick.where, path + '/where', list.schema.items)
+  }
+
+  function checkIcon(icon: ComplicationIcon, path: string) {
+    if (typeof icon === 'string') return
+    if ('when' in icon) {
+      checkWhen(icon.when, path + '/when')
+      checkIcon(icon.then, path + '/then')
+      if (icon.else) checkIcon(icon.else, path + '/else')
+    } else typed(icon, path, ['string'])
+  }
+  if (content.icon) checkIcon(content.icon, '/content/icon')
+
+  // Characters the part takes at worst, not counting text that is cut to fit. Undefined when it can't be bound.
+  function part(value: WidgetTextPart, path: string, short: boolean): number | undefined {
+    if (typeof value === 'string') return characters(value)
+    if ('when' in value) {
+      if (short) return fail('COMPLICATION_SHORT_SCOPE', path, 'literal text, a setting or $clock', 'conditions', 'The short form shows when the complication is unavailable, so it has no conditions.')
+      checkWhen(value.when, path + '/when')
+      const then = text(value.then, path + '/then', short), other = value.else ? text(value.else, path + '/else', short) : 0
+      return then === undefined || other === undefined ? undefined : Math.max(then, other)
+    }
+    const ref = 'ref' in value ? value : value.value
+    const field = resolve(ref, 'ref' in value ? path : path + '/value')
+    if (!field) return
+    if (short && field.scope !== 'clock' && field.scope !== 'settings') return fail('COMPLICATION_SHORT_SCOPE', path, 'literal text, a setting or $clock', ref.ref,
+      'The short form shows when the complication is unavailable, so it cannot read inputs, picks or the sun.')
+    const { schema } = field
     if ('ref' in value) {
-      const resolved = resolve(value, path)
-      if (!resolved?.schema) return
-      const field = resolved.schema
-      if (resolved.width !== undefined) return { width: resolved.width, scope: resolved.scope }
-      if (field.type === 'string') return { width: field.enum ? Math.max(...field.enum.map(characters)) : field.maxLength, scope: resolved.scope }
-      if (field.type === 'integer') return { width: numberWidth(field, 0), scope: resolved.scope }
-      fail('FIELD_TYPE', path, 'string or integer', field.type, field.type === 'number'
+      if (field.instant) return fail('FIELD_TYPE', path, 'text or a whole number', 'a time', "Format a time with { format: 'time' } or { format: 'until' }.")
+      if (field.width !== undefined) return field.width
+      if (schema.type === 'string') return schema.enum ? Math.max(...schema.enum.map(characters)) : 0
+      if (schema.type === 'integer') return numberWidth(schema, 0)
+      return fail('FIELD_TYPE', path, 'string or integer', schema.type, schema.type === 'number'
         ? "Format numbers with { format: 'number', digits }." : 'Bind text or a whole number.')
-      return
     }
-    const resolved = resolve(value.value, path + '/value')
-    if (!resolved?.schema) return
-    const field = resolved.schema
+    if (value.format === 'option') {
+      const setting = optionSetting(manifest, ref.ref)
+      return setting ? Math.max(...setting.options.map(option => characters(option.label)))
+        : fail('FIELD_TYPE', path + '/value', 'a choice setting', ref.ref, 'Name the option of a choice setting.')
+    }
     if (value.format === 'number') {
-      if (field.type !== 'number' && field.type !== 'integer') {
-        fail('FIELD_TYPE', path + '/value', 'number or integer', field.type, 'Format a numeric field as a number.')
-        return
-      }
-      return { width: numberWidth(field, value.digits ?? 0), scope: resolved.scope }
+      if (typeof value.digits === 'object') typed(value.digits, path + '/digits', ['integer'])
+      return schema.type === 'number' || schema.type === 'integer' ? numberWidth(schema, digitsAtMost(value.digits))
+        : fail('FIELD_TYPE', path + '/value', 'number or integer', schema.type, 'Format a numeric field as a number.')
     }
-    // Dates come from instants: an input's RFC 3339 string or $sun.
-    if (field.type !== 'string' || resolved.scope === 'clock') {
-      fail('FIELD_TYPE', path + '/value', 'an instant (RFC 3339 string or $sun)', resolved.scope === 'clock' ? 'clock field' : field.type,
-        resolved.scope === 'clock' ? 'Use the $clock field directly; it is already formatted.' : 'Format an instant field.')
-      return
-    }
-    return { width: widest[value.format], scope: resolved.scope }
+    // Times come from instants: an input's RFC 3339 string, $sun or $clock.now.
+    if (schema.type !== 'string' || field.scope === 'clock' && !field.instant) return fail('FIELD_TYPE', path + '/value', 'a time (RFC 3339 string, $sun or $clock.now)',
+      field.scope === 'clock' ? 'clock field' : schema.type, field.scope === 'clock' ? 'Use the $clock field directly; it is already formatted.' : 'Format a time.')
+    if (value.format === 'until') return Math.max(partWidths[value.style ?? 'words'], characters(value.zero ?? ''))
+    if (typeof value.zone === 'object') typed(value.zone, path + '/zone', ['string'])
+    else if (value.zone !== undefined && !validZone(value.zone)) fail('TIME_ZONE', path + '/zone', 'an IANA time zone', value.zone, 'Use a time zone such as Asia/Singapore.')
+    return partWidths[value.format]
   }
-
-  function text(value: ComplicationText | undefined, key: 'text' | 'label' | 'spoken' | 'short', limit: number) {
+  function text(parts: ComplicationText, path: string, short: boolean): number | undefined {
+    const widths = parts.map((item, index) => part(item, path + '/' + index, short))
+    return widths.reduce((total, width) => total === undefined || width === undefined ? undefined : total + width, 0)
+  }
+  function form(value: ComplicationText | undefined, key: 'text' | 'label' | 'spoken' | 'short', limit: number) {
     const path = '/content/' + key
     if (!value) {
       if (key === 'spoken' || key === 'short') fail('COMPLICATION_TEXT_REQUIRED', path, key === 'spoken' ? 'a spoken form' : 'a short form', 'none',
         key === 'spoken' ? 'Add a plain spoken form for screen readers.' : 'Add a short form for small slots and when the complication is unavailable.')
       return
     }
-    let width = 0
-    let bound = true
-    value.forEach((item, index) => {
-      const result = part(item, path + '/' + index)
-      if (!result) { bound = false; return }
-      width += result.width
-      if (key === 'short' && result.scope !== 'literal' && result.scope !== 'clock') {
-        fail('COMPLICATION_SHORT_SCOPE', path + '/' + index, 'literal text or $clock', typeof item === 'object' && 'ref' in item ? item.ref : 'binding',
-          'The short form shows when the complication is unavailable, so it cannot read inputs, settings or the sun.')
-      }
-    })
-    if (bound && width > limit) fail('COMPLICATION_TEXT_LENGTH', path, '≤ ' + limit + ' characters at worst', String(width),
+    const width = text(value, path, key === 'short')
+    if (width !== undefined && width > limit) fail('COMPLICATION_TEXT_LENGTH', path, '≤ ' + limit + ' characters at worst', String(width),
       'Shorten the text, bind a shorter field, or use a format with a bounded width.')
   }
-  text(content.text, 'text', manifest.shape === 'text' ? complicationLimits.text.text : complicationLimits.text.inline)
-  text(content.label, 'label', complicationLimits.label)
-  text(content.spoken, 'spoken', complicationLimits.spoken)
-  text(content.short, 'short', complicationLimits.short)
+  form(content.text, 'text', manifest.shape === 'text' ? complicationLimits.text.text : complicationLimits.text.inline)
+  form(content.label, 'label', complicationLimits.label)
+  form(content.spoken, 'spoken', complicationLimits.spoken)
+  form(content.short, 'short', complicationLimits.short)
 
   if (manifest.tap) {
     const { action, args = {} } = manifest.tap
-    const contract = capability(action.input)
+    const contract = own(manifest.inputs, action.input)?.multiple ? undefined : capability(action.input)
     const declared = contract && own(contract.actions, action.name)?.args
     if (!declared || !v2ValueValidator(declared).safeParse(args).success) {
       fail('ACTION_ARGUMENT', '/tap', 'a declared input action with its literal arguments', action.input + '.' + action.name,
-        'Choose an action of a declared input and give its arguments.')
+        'Choose an action of a declared input that takes one resource, and give its arguments.')
     }
   }
-  return issues
+  return [...issues, ...checkPreview(manifest, registry)]
 }
 
-function numberWidth(field: Schema, digits: number) {
+export const digitsAtMost = (digits: number | WidgetRef | undefined) => typeof digits === 'object' ? complicationDigits : digits ?? 0
+
+export function numberWidth(field: Schema | undefined, digits: number) {
   const fraction = digits ? digits + 1 : 0
-  if (field.type !== 'number' && field.type !== 'integer') return 0
+  if (field?.type !== 'number' && field?.type !== 'integer') return 6 + fraction
   const { minimum, maximum } = field
   // Unbounded fields: up to six characters with sign (−99999), which is generous for a household reading.
   if (minimum === undefined || maximum === undefined) return 6 + fraction
   return Math.max(...[minimum, maximum].map(bound => String(Math.trunc(bound)).length)) + fraction
-}
-
-/** How the host formats complication text: the display's locale, zone and 12/24-hour choice. */
-export type ComplicationFormat = { locale: string; timeZone: string; hourCycle: 'h12' | 'h23' }
-/** What a face receives for a slot. A face never sees the complication's inputs. */
-export type ResolvedComplication = {
-  shape: 'inline' | 'text'
-  icon?: string
-  text: string
-  label?: string
-  spoken: string
-  short: string
-  /** True when a binding had no value: the face shows `short` with the doc 27 fade. */
-  unavailable: boolean
-}
-
-function clockField(key: string, now: Date, format: ComplicationFormat): string | number | undefined {
-  const { locale, timeZone, hourCycle } = format
-  const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { timeZone, ...options }).format(now)
-  switch (key) {
-    case 'shortTime': return part({ hour: 'numeric', minute: '2-digit', hourCycle })
-    case 'weekday': return part({ weekday: 'short' })
-    case 'day': return Number(part({ day: 'numeric' }).replace(/\D/g, ''))
-    case 'monthShort': return part({ month: 'short' })
-    case 'hour': return Number(new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' }).format(now))
-  }
-}
-
-function instantPart(kind: 'time' | 'weekday' | 'day' | 'month', value: unknown, format: ComplicationFormat) {
-  if (typeof value !== 'string') return
-  const at = new Date(value)
-  if (!Number.isFinite(at.getTime())) return
-  const { locale, timeZone, hourCycle } = format
-  const options: Intl.DateTimeFormatOptions = kind === 'time' ? { hour: 'numeric', minute: '2-digit', hourCycle }
-    : kind === 'weekday' ? { weekday: 'short' } : kind === 'day' ? { day: 'numeric' } : { month: 'short' }
-  return new Intl.DateTimeFormat(locale, { timeZone, ...options }).format(at)
-}
-
-function clip(text: string, limit: number) {
-  const chars = [...text]
-  return chars.length <= limit ? text : chars.slice(0, limit - 1).join('') + '…'
-}
-
-/**
- * Resolve a complication's content for a face. `read` returns the complication's own input fields, settings and `$sun`
- * (the host applies its grants first); `$clock` comes from `now`. Text is clipped to the shape's limits as a last guard.
- */
-export function resolveComplication(
-  manifest: ComplicationManifest, read: (ref: string) => unknown, now: Date, format: ComplicationFormat,
-): ResolvedComplication {
-  let unavailable = false
-  const join = (parts: ComplicationText) => parts.map(item => {
-    if (typeof item === 'string') return item
-    const ref = 'ref' in item ? item.ref : item.value.ref
-    const [scope, key = ''] = ref.split('.')
-    const value = scope === '$clock' ? clockField(key, now, format) : read(ref)
-    let text: string | undefined
-    if ('ref' in item) text = typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value)) ? String(value) : undefined
-    else if (item.format === 'number') text = typeof value === 'number' && Number.isFinite(value)
-      ? new Intl.NumberFormat(format.locale, { minimumFractionDigits: item.digits ?? 0, maximumFractionDigits: item.digits ?? 0 }).format(value)
-      : undefined
-    else text = instantPart(item.format, value, format)
-    if (text === undefined) { unavailable = true; return '' }
-    return text
-  }).join('')
-  const shape = manifest.shape === 'text' ? 'text' : 'inline'
-  const content = manifest.content
-  const short = clip(join(content.short), complicationLimits.short)
-  const spoken = clip(join(content.spoken), complicationLimits.spoken)
-  const label = content.label && clip(join(content.label), complicationLimits.label)
-  const text = clip(join(content.text), complicationLimits.text[shape])
-  return { shape, ...(content.icon ? { icon: content.icon } : {}), text, ...(label ? { label } : {}), spoken, short, unavailable }
-}
-
-// Representative widest strings per part, for measuring slots against every complication (doc 29 step 2).
-const worstText = { time: '12:58 pm', weekday: 'Wed', day: '28', month: 'Sept', monthShort: 'Sept', hour: '23' } as const
-/**
- * The worst-case content of a complication: every binding replaced by its widest value. Faces measure their slots with
- * this, in both orientations and at 75% and 100% zoom, so a real value never overflows.
- */
-export function worstCaseComplication(manifest: ComplicationManifest, registry: WidgetRegistry): ResolvedComplication {
-  const schemaOf = (ref: string): Schema | undefined => {
-    const [alias = '', ...parts] = ref.split('.')
-    let field: Schema | undefined = alias === '$settings'
-      ? (() => { const s = own(manifest.settings, parts.shift() ?? ''); return s && settingType(s) })()
-      : own(registry, own(manifest.inputs, alias)?.capability ?? '')?.report
-    for (const part of parts) field = field?.type === 'object' ? own(field.properties, part) : undefined
-    return field
-  }
-  const numeric = (field: Schema | undefined, digits: number) => {
-    const width = field ? numberWidth(field, digits) : 6
-    const whole = Math.max(1, width - (digits ? digits + 1 : 0))
-    return '8'.repeat(whole) + (digits ? '.' + '8'.repeat(digits) : '')
-  }
-  const join = (parts: ComplicationText) => parts.map(item => {
-    if (typeof item === 'string') return item
-    const ref = 'ref' in item ? item.ref : item.value.ref
-    const [scope, key = ''] = ref.split('.')
-    if ('ref' in item) {
-      if (scope === '$clock') return worstText[key as keyof typeof worstText] ?? ''
-      const field = schemaOf(ref)
-      if (field?.type === 'string') return field.enum ? field.enum.reduce((a, b) => characters(b) > characters(a) ? b : a) : 'W'.repeat(Math.min(field.maxLength, 64))
-      return numeric(field, 0)
-    }
-    if (item.format === 'number') return numeric(scope === '$sun' ? undefined : schemaOf(ref), item.digits ?? 0)
-    return worstText[item.format]
-  }).join('')
-  const shape = manifest.shape === 'text' ? 'text' : 'inline'
-  const { content } = manifest
-  const label = content.label && clip(join(content.label), complicationLimits.label)
-  return {
-    shape, ...(content.icon ? { icon: content.icon } : {}),
-    text: clip(join(content.text), complicationLimits.text[shape]), ...(label ? { label } : {}),
-    spoken: clip(join(content.spoken), complicationLimits.spoken), short: clip(join(content.short), complicationLimits.short), unavailable: false,
-  }
 }

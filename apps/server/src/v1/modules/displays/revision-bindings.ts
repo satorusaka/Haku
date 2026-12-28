@@ -1,6 +1,6 @@
 import { v1BoundResourceIds, v1GroupMemberCapabilities, v1SnapshotMaxBytes, v2GroupMembersSchema, v2WorstCaseValue } from '@haku/contracts'
-import type { FieldIssue, Orientation, V1Configuration, V1RuntimeInputState, V1RuntimeWidgetState } from '@haku/contracts'
-import { combineList, isListInput, isWidget, listEntrySchema, listInputLimit, placedGrants, displayEventKinds, widgetFootprintCovers, standardRegistry, validateSettings, type ComplicationManifest, type WidgetListEntry, type WidgetManifest } from '@haku/contracts/widgets'
+import type { FieldIssue, Orientation, V1Configuration, V1RuntimeInputState, V1RuntimeWidgetState, V2ObjectSchema } from '@haku/contracts'
+import { combineList, isListInput, isWidget, listEntrySchema, listInputLimit, placedGrants, displayEventKinds, widgetFootprintCovers, standardRegistry, validateSettings, type ComplicationManifest, type WidgetInputDeclaration, type WidgetListEntry, type WidgetManifest } from '@haku/contracts/widgets'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import type { WidgetVersion } from '../widgets/catalog.ts'
@@ -13,6 +13,19 @@ type ResourceBinding = { instance_id: string; input_key: string; position: numbe
 export type RevisionBindings = { widgets: WidgetReference[]; resources: ResourceBinding[] }
 const sampleId = '00000000-0000-4000-8000-000000000000'
 const sampleTime = '2026-01-01T00:00:00.000Z'
+
+type SampleValue = Extract<V1RuntimeInputState, { availability: 'stale' }>['value']
+
+/** The largest report an input can carry, to size a snapshot with. A list input (HAK-481) carries one per bound resource, each with its entry. */
+function worstReport(report: V2ObjectSchema | undefined, input: WidgetInputDeclaration, count: number): SampleValue | null {
+  if (!report) return null
+  const sample = v2WorstCaseValue(report) as SampleValue
+  if (!isListInput(input)) return sample
+  // History is read on request, entry by entry: the snapshot carries only the entries' names.
+  if (input.history) return null
+  const entry = v2WorstCaseValue(listEntrySchema(listInputLimit(input))) as Record<string, unknown>
+  return combineList({ entries: Array.from({ length: Math.max(1, count) }, () => ({ ...sample as object, entry } as unknown as WidgetListEntry)), mixedUnits: true }, input, report) as unknown as SampleValue
+}
 
 export async function prepareRevisionBindings(
   db: PoolClient, displayId: string, published: V1Configuration, versions: WidgetVersion<WidgetManifest>[],
@@ -145,20 +158,13 @@ export async function prepareRevisionBindings(
         const single = typeof bound === 'string' ? bound : null
         const grouped = v1GroupMemberCapabilities.has(capability)
         if (grouped && single) groups.add(single)
-        let worst = contract ? v2WorstCaseValue(contract.report) as Record<string, unknown> : null
+        let worst = worstReport(contract?.report, input, ids.length)
         if (worst && grouped && single) {
-          worst = { ...worst }
-          delete worst.members
-        }
-        // A list input (HAK-481) carries one report per bound resource, each with its entry.
-        if (worst && isListInput(input)) {
-          const sample = worst
-          const entry = v2WorstCaseValue(listEntrySchema(listInputLimit(input))) as Record<string, unknown>
-          // History is read on request, entry by entry: the snapshot carries only the entries' names.
-          worst = input.history ? null : combineList({ entries: Array.from({ length: Math.max(1, ids.length) }, () => ({ ...sample, entry } as unknown as WidgetListEntry)), mixedUnits: true }, input, contract?.report)
+          const { members: _, ...rest } = worst as Record<string, unknown>
+          worst = rest as SampleValue
         }
         inputs.push([key, worst
-          ? { availability: 'stale', receivedAt: sampleTime, value: worst as Extract<V1RuntimeInputState, { availability: 'stale' }>['value'] }
+          ? { availability: 'stale', receivedAt: sampleTime, value: worst }
           : { availability: 'unavailable', receivedAt: sampleTime, value: null }])
         const bindingPath = path + '/bindings/' + key
         if (key === presenting) {
@@ -221,21 +227,29 @@ export async function prepareRevisionBindings(
             if (!Object.hasOwn(complication.inputs, key)) issue(at + '/bindings/' + key, 'UNKNOWN_WIDGET_INPUT', 'Choose an input declared by this complication.')
           }
           for (const [key, input] of Object.entries(complication.inputs)) {
+            const { capability, multiple } = input
             const bound = item.bindings[key]
-            const id = typeof bound === 'string' ? bound : null
-            const contract = Object.hasOwn(capabilities, input.capability) ? capabilities[input.capability] : undefined
-            const worst = contract ? v2WorstCaseValue(contract.report) as Extract<V1RuntimeInputState, { availability: 'stale' }>['value'] : null
+            const ids = v1BoundResourceIds(bound)
+            const contract = Object.hasOwn(capabilities, capability) ? capabilities[capability] : undefined
+            const worst = worstReport(contract?.report, input, ids.length)
             slotInputs.push([key, worst ? { availability: 'stale', receivedAt: sampleTime, value: worst } : { availability: 'unavailable', receivedAt: sampleTime, value: null }])
-            const available = id ? resources.get(id) : undefined
-            if (Array.isArray(bound)) issue(at + '/bindings/' + key, 'TOO_MANY_RESOURCES', 'This input takes one resource.')
-            else if (!id) { if (!input.optional) issue(at + '/bindings/' + key, 'RESOURCE_UNAVAILABLE', 'Choose an active, enabled resource.') }
-            else if (!available) issue(at + '/bindings/' + key, 'RESOURCE_UNAVAILABLE', 'Choose an active, enabled resource.')
-            else if (!available.capabilities.includes(input.capability)) issue(at + '/bindings/' + key, 'INCOMPATIBLE_RESOURCE', 'Choose a resource with the capability required by this input.')
-            else {
-              // A complication's only command is its tap, granted when the capability declares it.
-              const actions = tap?.input === key && contract && Object.hasOwn(contract.actions, tap.name) ? [tap.name] : []
-              bindings.push({ instance_id: item.id, input_key: key, position: 0, resource_id: id, capability: input.capability, actions })
-              for (const action of actions) slotActions.push({ inputKey: key, action })
+            const bindingPath = at + '/bindings/' + key
+            if (Array.isArray(bound) && !multiple) { issue(bindingPath, 'TOO_MANY_RESOURCES', 'This input takes one resource.'); continue }
+            if (multiple?.max !== undefined && ids.length > multiple.max) { issue(bindingPath, 'TOO_MANY_RESOURCES', `This input takes up to ${multiple.max} resources.`); continue }
+            if (!ids.length && !input.optional) issue(bindingPath, 'RESOURCE_UNAVAILABLE', 'Choose an active, enabled resource.')
+            for (const [position, id] of ids.entries()) {
+              const available = resources.get(id)
+              const path = Array.isArray(bound) ? `${bindingPath}/${position}` : bindingPath
+              if (!available) issue(path, 'RESOURCE_UNAVAILABLE', 'Choose an active, enabled resource.')
+              else if (!available.capabilities.includes(capability)) issue(path, 'INCOMPATIBLE_RESOURCE', 'Choose a resource with the capability required by this input.')
+              else if (!Object.hasOwn(standard, capability) && owners.get(capability) !== available.extensionId)
+                issue(path, 'INCOMPATIBLE_RESOURCE', 'Choose a resource from a connection linked to the extension that defines this capability.')
+              else {
+                // A complication's only command is its tap, granted when the capability declares it.
+                const actions = !multiple && tap?.input === key && contract && Object.hasOwn(contract.actions, tap.name) ? [tap.name] : []
+                bindings.push({ instance_id: item.id, input_key: key, position, resource_id: id, capability, actions })
+                for (const action of actions) slotActions.push({ inputKey: key, action })
+              }
             }
           }
           projectedStates.push({ instanceId: item.id, inputs: Object.fromEntries(slotInputs), availableActions: slotActions })

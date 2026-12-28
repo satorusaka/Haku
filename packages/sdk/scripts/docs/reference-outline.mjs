@@ -12,7 +12,7 @@ export const widgetPages = {
       section('Values from Haku', 'clock clockWeekDay sun photo backgroundPhoto event'),
       section('Tiles', 'capsule lit attention artwork weatherTint'),
       section('Pages and covers', 'shader imageColors colorFrom presents countdown dismissCover'),
-      section('Complications', 'defineComplication slot slotDeclaration fmt concat'),
+      section('Complications', 'defineComplication fmt concat iconWhen pick slot slotDeclaration'),
       { title: 'Types', text: `The tables name these types from the SDK:
 
 | Type | Is |
@@ -181,8 +181,10 @@ export const optionDocs = {
 
   // Complications
   'defineComplication.key': 'Its name in the package. It never changes', 'defineComplication.release': 'Its version', 'defineComplication.title': 'Its name in Studio', 'defineComplication.inputs': 'What it reads', 'defineComplication.settings': 'Its settings',
-  'defineComplication.content': 'What it draws, what a screen reader says, and `short`, up to 10 characters for a small slot',
-  'defineComplication.shape': '`inline` is an icon and up to 24 characters. `text` is up to 16 characters, and a label if you give one', 'defineComplication.tap': 'What a tap sends',
+  'defineComplication.content': 'What it draws, what a screen reader says, and `short`, up to 10 characters for a small slot. `icon` is a Material Symbol, an icon setting or field, `weatherCondition(...)` or `iconWhen(...)`',
+  'defineComplication.shape': '`inline` is an icon and up to 24 characters. `text` is up to 16 characters, and a label if you give one', 'defineComplication.tap': 'What a tap sends. Displays don’t run it yet', 'defineComplication.picks': 'Items found in lists, each made with `pick`', 'defineComplication.preview': 'Made-up reports and settings that Studio shows it with',
+  'fmt.time.zone': 'The time there, such as `Asia/Tokyo` or a setting', 'fmt.weekday.zone': 'The day there', 'fmt.day.zone': 'The day there', 'fmt.month.zone': 'The month there',
+  'fmt.until.style': '`largest` keeps only the largest unit', 'fmt.until.zero': 'Said in the last minute, and after',
   'slotDeclaration.lines': 'How many lines its text may take', 'slotDeclaration.required': 'The page needs it filled',
 
   // Layout

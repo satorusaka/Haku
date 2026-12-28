@@ -74,4 +74,36 @@ export default defineComplication({
 })
 ```
 
-`short` shows in small slots, and while there is no value. A page declares its slots after the drawer, `{ top: slotDeclaration(['inline', 'text']) }`, and places one with `slot('top')`. A row or column that holds only empty slots is left out, so the page closes up.
+`short` shows in small slots, and while there is no value. Fixed words, numbers and times must fit at their widest. A text of any length, such as a title, is cut to the room that is left.
+
+`fmt` also writes the time left, a time elsewhere, and words that depend on [conditions](index.md#references). The icon can follow data too:
+
+```ts
+import { clock, defineComplication, fmt, iconWhen, input } from 'haku-sdk/widgets'
+
+const lock = input('lock', 'demo.lock.v1')
+const locked = [{ field: lock.field('locked'), equals: true }]
+
+export default defineComplication({
+  key: 'demo.lock', release: '1.0.0', title: 'Lock', shape: 'inline', inputs: [lock],
+  content: {
+    icon: iconWhen(locked, 'lock', 'lock_open'),
+    text: fmt.when(locked, 'Locked', 'Open'),
+    spoken: fmt.when(locked, 'The door is locked', 'The door is open'),
+    short: 'Lock',
+  },
+})
+```
+
+`pick` finds the first item of a list that meets some conditions, such as the next event:
+
+```ts
+const calendar = input('calendar', 'calendar.events.v1')
+const next = pick('next', calendar.field('events'), item => [{ field: item.start, after: clock.now }])
+```
+
+Pass it in `picks: [next]`, then read `next.item.title`, or `next.count` for how many there are.
+
+A text setting called `label` and an icon setting called `icon` start as the resource's own, and the Owner can change them. `preview` gives the data that Studio shows it with. A tap does nothing yet.
+
+A page declares its slots after the drawer, `{ top: slotDeclaration(['inline', 'text']) }`, and places one with `slot('top')`. A row or column that holds only empty slots is left out, so the page closes up.

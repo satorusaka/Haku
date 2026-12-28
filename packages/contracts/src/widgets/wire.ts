@@ -6,7 +6,7 @@ import { sceneSchema } from './scene-wire.ts'
 import { chartSchema } from './chart-wire.ts'
 import { fontFamilySchema, fontWeightSchema, fontWidthSchema, numeralsSchema, roundnessSchema } from './fonts.ts'
 import { widgetAspectRatio } from './aspect.ts'
-import type { ComplicationManifest, WidgetDiagnostic, WidgetManifest, WidgetNode } from './types.ts'
+import type { ComplicationIcon, ComplicationManifest, WidgetTextPart, WidgetDiagnostic, WidgetManifest, WidgetNode } from './types.ts'
 
 // Defensive parser envelopes inherited from the existing local import path. These
 // are not performance measurements or production admission profiles (HAK-106).
@@ -306,22 +306,40 @@ export const manifestSchema: z.ZodType<WidgetManifest> = z.strictObject({
 })
 
 // Complication text parts (doc 29). Lengths and scopes are semantic checks, so authors get a named code.
-const textPart = z.union([
+const zone = z.union([z.string().min(1).max(64), ref])
+const plainParts = [
   z.string().max(64), ref,
-  z.strictObject({ format: z.enum(['time','weekday','day','month']), value: ref }),
-  z.strictObject({ format: z.literal('number'), value: ref, digits: z.union([z.literal(0),z.literal(1),z.literal(2)]).optional() }),
-])
-const complicationText = z.array(textPart).min(1).max(8)
+  z.strictObject({ format: z.enum(['time','weekday','day','month']), value: ref, zone: zone.optional() }),
+  z.strictObject({ format: z.literal('number'), value: ref, digits: z.union([z.literal(0),z.literal(1),z.literal(2),ref]).optional() }),
+  z.strictObject({ format: z.literal('until'), value: ref, style: z.enum(['words','largest']).optional(), zero: z.string().min(1).max(16).optional() }),
+  z.strictObject({ format: z.literal('option'), value: ref }),
+] as const
+/** How deep conditions may nest in a complication's text and icon: enough for a value with a few states. */
+export const complicationDepth = 6
+const partAt = (depth: number): z.ZodType<WidgetTextPart> => {
+  if (depth === 0) return z.union(plainParts)
+  const parts = z.array(partAt(depth - 1)).min(1).max(8)
+  return z.union([...plainParts, z.strictObject({ when: conditions.min(1), then: parts, else: parts.optional() })])
+}
+const complicationText = z.array(partAt(complicationDepth)).min(1).max(8)
+const plainIcons = [iconNameSchema, z.strictObject({ ref: ref.shape.ref, map: z.literal('weather').optional() })] as const
+const iconAt = (depth: number): z.ZodType<ComplicationIcon> => {
+  if (depth === 0) return z.union(plainIcons)
+  const icon = iconAt(depth - 1)
+  return z.union([...plainIcons, z.strictObject({ when: conditions.min(1), then: icon, else: icon.optional() })])
+}
 export const complicationSchema: z.ZodType<ComplicationManifest> = z.strictObject({
   formatVersion: z.literal(1), kind: z.literal('complication'), key: packageKey, release,
   title, inputs, settings: z.record(name, setting),
   shape: z.enum(['inline','text','value']),
+  picks: z.record(name, z.strictObject({ from: ref, where: conditions.min(1).optional() })).refine(picks => Object.keys(picks).length <= 4, 'A complication has at most 4 picks.').optional(),
   content: z.strictObject({
-    icon: iconNameSchema.optional(), text: complicationText, label: complicationText.optional(),
+    icon: iconAt(complicationDepth).optional(), text: complicationText, label: complicationText.optional(),
     // Required, but checked semantically so a missing form reports COMPLICATION_TEXT_REQUIRED.
     spoken: complicationText.optional(), short: complicationText.optional(),
   }) as z.ZodType<ComplicationManifest['content']>,
   tap: z.strictObject({ action, args: z.record(name, scalar).optional() }).optional(),
+  preview: preview.omit({ footprints: true }).optional(),
 })
 
 export const pointerPart = (key: PropertyKey) => String(key).replaceAll('~','~0').replaceAll('/','~1')

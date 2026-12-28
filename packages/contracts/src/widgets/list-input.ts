@@ -94,10 +94,12 @@ export function combineProblems(report: V2ObjectSchema, combine: WidgetCombine):
 }
 
 const byText = new Intl.Collator('en', { sensitivity: 'base' })
-/** Numbers by size and text by the alphabet; a missing value goes last. */
+const instant = /^\d{4}-\d{2}-\d{2}T/
+/** Numbers by size, times by when they are, whatever their offset, and other text by the alphabet; a missing value goes last. */
 function order(a: unknown, b: unknown, descending: boolean): number {
   if (a === undefined || a === null || b === undefined || b === null) return Number(a === undefined || a === null) - Number(b === undefined || b === null)
-  const found = typeof a === 'number' && typeof b === 'number' ? a - b : byText.compare(String(a), String(b))
+  const times = typeof a === 'string' && typeof b === 'string' && instant.test(a) && instant.test(b) ? Date.parse(a) - Date.parse(b) : NaN
+  const found = typeof a === 'number' && typeof b === 'number' ? a - b : Number.isFinite(times) ? times : byText.compare(String(a), String(b))
   return descending ? -found : found
 }
 
