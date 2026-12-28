@@ -58,7 +58,7 @@ Set `HAKU_BIND_ADDRESS` in `.env` to this server's private address, and point th
 
 On the same server, a proxy in a container can join Haku's `<project>_egress` network and use `http://haku:8080`. `<project>` is the name of Haku's folder, unless you chose another.
 
-The server's own address, such as `http://192.168.1.20:3000`, stops working for the proxy once `HAKU_ORIGIN` is set, and the proxy answers with error 502.
+The server's own address, `http://<server-ip>:3000`, stops working for the proxy once `HAKU_ORIGIN` is set, and the proxy answers with error 502.
 
 ## Move from plain HTTP
 

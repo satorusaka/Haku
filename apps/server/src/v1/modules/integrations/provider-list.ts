@@ -43,7 +43,7 @@ export async function listProviders(pool: Pool): Promise<V1IntegrationProvider[]
       builtIn: bundled, connections: connections.get(id) ?? 0, credit: manifest.credit ?? null,
       // A test build's repository may not be there yet.
       guide: bundled || test ? null : setupGuide(manifest.repository), endpoint: at ? null : runtimeEndpoint(manifest.id),
-      address: at ? { placeholder: address?.placeholder ?? 'http://192.168.1.20' } : null,
+      address: at ? { placeholder: address?.placeholder ?? 'http://<device-ip>' } : null,
       signsInAtAddress: Boolean(at), token: token ? { label: token.label, help: token.help ?? '' } : null, apiKey: at ? null : apiKeyOf(manifest),
       settings: settings.filter(setting => setting !== address && setting !== token),
       // An address its code reaches as a local device can be tried before it is saved.

@@ -12,7 +12,7 @@ Home Assistant comes with Haku. It connects over your network and shows changes 
 ![Connecting Home Assistant in Studio](pictures/connect-home-assistant-dark.webp)
 
 1. In Studio, open **Integrations**, **Add integration**, and choose **Connect** beside Home Assistant.
-2. Enter its address, such as `http://192.168.1.20:8123`, and choose **Test**.
+2. Enter its address, such as `http://<device-ip>:8123`, and choose **Test**.
 3. Choose **Sign in with Home Assistant**.
 
 To use a token instead, open your profile in Home Assistant, then **Security**, and create a long-lived access token. In Studio, choose **Use an access token instead** and paste it.

@@ -6,7 +6,7 @@ export const homeAssistantId = "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e20"
 const homeAssistant = {
   id: homeAssistantId, kind: "extension", extensionId: homeAssistantId, title: "Home Assistant",
   description: "Lights, climate, media, sensors and calendars from your Home Assistant server.", icon: "home", iconUrl: "/api/v1/extensions/icon?home-assistant", builtIn: true, credit: null, guide: null,
-  endpoint: null, address: { placeholder: "http://192.168.1.20:8123" }, signsInAtAddress: true,
+  endpoint: null, address: { placeholder: "http://<device-ip>:8123" }, signsInAtAddress: true,
   token: { label: "Long-lived access token", help: "Create one under Security in your Home Assistant profile." },
   apiKey: null, settings: [] as unknown[], testableSettings: [], controls: true, household: false,
   capabilities: ["light.power.v1", "climate.control.v1", "media.playback.v1", "sensor.number.v1", "calendar.events.v1", "weather.forecast.v1"], photos: false,

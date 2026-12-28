@@ -31,7 +31,7 @@ export async function testDeviceAddress(manifest: V1ExtensionManifest, key: stri
   const entry = runtime?.local.find(device => device.setting === key)
   if (!runtime || !entry) throw new V1Problem(422, 'ADDRESS_NOT_TESTABLE', 'Unprocessable Content')
   const typed = readSettingAddress(value)
-  if (!typed) return { result: 'refused', message: 'This isn’t an address, such as 192.168.1.20:8080 or https://nas.local.' }
+  if (!typed) return { result: 'refused', message: 'This isn’t an address, such as <device-ip>:8080 or https://nas.local.' }
   const protocol = typed.scheme ?? entry.protocols[0]
   if (!entry.protocols.includes(protocol as typeof entry.protocols[number])) {
     return { result: 'refused', message: `This extension connects with ${entry.protocols.join(' or ')}, not ${protocol}.` }
