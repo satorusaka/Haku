@@ -1,9 +1,17 @@
 ---
 title: To-do lists
-description: Show your to-do lists from Home Assistant, Apple Reminders and Nextcloud, and tick tasks off on a display.
+description: Show your to-do lists from Todoist, Home Assistant, Apple Reminders and Nextcloud, and tick tasks off on a display.
 ---
 
-Haku shows every to-do list in Home Assistant, such as its shopping list, Local to-do, Todoist, Google Tasks and Microsoft To Do. Connect Home Assistant in Studio under **Integrations**, and its lists are there to pick on a to-do widget.
+Connect a service in Studio under **Integrations**, then pick its lists on a to-do widget.
+
+## Todoist
+
+Each project is a list, and **All tasks** joins them. [Todoist](integrations/todoist.md) has the steps.
+
+## Home Assistant
+
+Haku shows every to-do list in Home Assistant, such as its shopping list, Local to-do, Google Tasks and Microsoft To Do.
 
 A change in Home Assistant shows on the display at once. A tick on the display goes back to Home Assistant, and from there to the service the list comes from.
 

@@ -14,8 +14,9 @@ These come with Haku. [Connect them](../add-an-integration.md) in Studio under *
 | [Calendar](calendar.md) | Google, Apple, Outlook, CalDAV and iCal links |
 | [Immich](immich.md) | Your photos as widgets, backgrounds and frames |
 | [Feeds](feeds.md) | Headlines from RSS and Atom |
+| [Todoist](todoist.md) | Your projects as to-do lists |
 
-[To-do lists](../to-do-lists.md) come from Home Assistant, and from CalDAV servers through Calendar.
+[To-do lists](../to-do-lists.md) come from Todoist and Home Assistant, and from CalDAV servers through Calendar.
 
 ## Official extensions
 

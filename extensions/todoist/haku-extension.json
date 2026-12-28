@@ -1,0 +1,54 @@
+{
+  "formatVersion": 1,
+  "id": "haku.todoist",
+  "title": "Todoist",
+  "description": "Your Todoist projects as to-do lists you can tick off.",
+  "icon": "checklist",
+  "repository": "satorusaka/haku",
+  "version": "1.0.0",
+  "compatibility": {
+    "serverMajor": 1,
+    "haku": "0.3.0"
+  },
+  "sdk": "0.8.0",
+  "iconFile": {
+    "path": "release/icon.png",
+    "sha256": "9834b4bc80967a25ee67c15dc8ff79fc1dfbea6f41523a93c78e28052bc8e23e"
+  },
+  "widgets": [],
+  "connection": {
+    "settings": [
+      {
+        "key": "token",
+        "label": "API token",
+        "help": "In Todoist under Settings, Integrations, Developer.",
+        "secret": true
+      }
+    ],
+    "apiKey": {
+      "setting": "token",
+      "create": {
+        "url": "https://app.todoist.com/app/settings/integrations/developer"
+      }
+    }
+  },
+  "runtime": {
+    "module": {
+      "path": "release/runtime.js",
+      "sha256": "20d0d8c7ae6c1927ca109daae9f36ae70637a67d761ef70082d23872b6d29675"
+    },
+    "refreshSeconds": 15,
+    "actions": true,
+    "network": [
+      {
+        "host": "api.todoist.com",
+        "purpose": "Your projects and tasks"
+      }
+    ],
+    "sendTo": {
+      "token": [
+        "api.todoist.com"
+      ]
+    }
+  }
+}

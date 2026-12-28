@@ -6,6 +6,7 @@ export const boards = {
   'home-assistant': { tiles: [['haku.climate', '4x4'], ['haku.lamp', '4x2'], ['haku.to-do', '4x2'], ['haku.cover', '4x1'], ['haku.fan', '2x1'], ['haku.switch', '2x1'], ['haku.sensor-graph', '4x2'], ['haku.usage-bars', '4x2']] },
   immich: { extension: 'extensions/immich', tiles: [['library', '4x4'], ['months', '4x2'], ['library', '2x2'], ['months', '2x2']] },
   feeds: { extension: 'extensions/feeds', tiles: [['top', '4x4'], ['headlines', '4x4'], ['top', '4x2'], ['headlines', '4x2']] },
+  todoist: { tiles: [['haku.to-do', '4x4', { show: 0 }], ['haku.shopping', '4x4'], ['haku.to-do', '4x2'], ['haku.shopping', '4x2']] },
   'adguard-home': { extension: 'haku-adguard-home', tiles: [['protection', '4x2'], ['top', '4x4'], ['blocked', '4x4'], ['recent', '4x2']] },
   arcane: { extension: 'haku-arcane', tiles: [['updates', '4x4'], ['overview', '4x4'], ['stacks', '4x4'], ['container', '4x2'], ['updates', '2x2'], ['container', '2x2']] },
   beszel: { extension: 'haku-beszel', tiles: [['servers', '4x4'], ['server', '4x2'], ['containers', '4x2']] },

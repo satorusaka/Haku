@@ -1,6 +1,6 @@
 // How the Extensions page arranges what it knows. An extension that is new since the last build goes under More.
 export const subjects: [name: string, slugs: string[]][] = [
-  ['Home', ['home-assistant', 'open-meteo', 'calendar-links', 'feeds', 'sgbus']],
+  ['Home', ['home-assistant', 'open-meteo', 'calendar-links', 'feeds', 'todoist', 'sgbus']],
   ['Media and photos', ['plex', 'jellyfin', 'emby', 'seerr', 'music-assistant', 'immich', 'anilist']],
   ['Servers and network', ['beszel', 'kuma', 'arcane', 'synology', 'adguard-home', 'qui']],
 ]
@@ -15,6 +15,7 @@ export const fills: Record<string, string[]> = {
   'home-assistant': ['climate', 'lamp', 'fan', 'media', 'blind', 'garage', 'sensor-graph', 'to-do'],
   'open-meteo': ['weather', 'hourly', 'daily'],
   'calendar-links': ['up-next', 'month', 'week', 'shopping'],
+  todoist: ['to-do', 'shopping'],
 }
 /** Guides in the documentation that aren't named after the extension. */
 export const guides: Record<string, string> = { kuma: 'uptime-kuma', 'open-meteo': 'weather', 'calendar-links': 'calendar', sgbus: 'singapore' }

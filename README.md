@@ -75,7 +75,7 @@ Haku also works over plain HTTP, on your home network only. We don’t recommend
 
 ## Integrations
 
-- **Built in:** [Home Assistant](apps/docs/content/use/integrations/home-assistant.md), [Weather](apps/docs/content/use/integrations/weather.md), [Calendar](apps/docs/content/use/integrations/calendar.md), [Immich](apps/docs/content/use/integrations/immich.md), [Feeds](apps/docs/content/use/integrations/feeds.md)
+- **Built in:** [Home Assistant](apps/docs/content/use/integrations/home-assistant.md), [Weather](apps/docs/content/use/integrations/weather.md), [Calendar](apps/docs/content/use/integrations/calendar.md), [Immich](apps/docs/content/use/integrations/immich.md), [Feeds](apps/docs/content/use/integrations/feeds.md), [Todoist](apps/docs/content/use/integrations/todoist.md)
 - **Official extensions:** [AdGuard Home](apps/docs/content/use/integrations/adguard-home.md), [AniList](apps/docs/content/use/integrations/anilist.md), [Arcane](apps/docs/content/use/integrations/arcane.md), [Beszel](apps/docs/content/use/integrations/beszel.md), [Emby](apps/docs/content/use/integrations/emby.md), [Jellyfin](apps/docs/content/use/integrations/jellyfin.md), [Music Assistant](apps/docs/content/use/integrations/music-assistant.md), [Plex](apps/docs/content/use/integrations/plex.md), [qui](apps/docs/content/use/integrations/qui.md), [Seerr](apps/docs/content/use/integrations/seerr.md), [Synology](apps/docs/content/use/integrations/synology.md), [Uptime Kuma](apps/docs/content/use/integrations/uptime-kuma.md)
 - **[Community extensions](apps/docs/content/use/extensions.md):** made by other people. You turn them on in Studio.
 

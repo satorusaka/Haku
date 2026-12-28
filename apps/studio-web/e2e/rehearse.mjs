@@ -26,6 +26,7 @@ import { fakeGitHubDevice, fakeGitHubExtensions, githubRawFromContents } from '.
 import { fakeHomeAssistant } from '../../../apps/server/test-support/fake-ha-v1.mjs'
 import { fakeCalendar, taskFiles } from './fake-calendars.mjs'
 import { fakeOpenMeteo } from './fake-open-meteo.mjs'
+import { answerTodoist, todoist, todoistToken } from './fake-todoist.mjs'
 import { createTemperatureFixture } from '../../../examples/sample-temperature/provider.mjs'
 
 const root = process.env.HAKU_REHEARSAL_DIR
@@ -111,6 +112,9 @@ try {
     if (url.pathname === '/__rehearsal/lists' && req.method === 'GET' && listsHomeAssistant) {
       // What Home Assistant holds now, so a test sees which list a task was ticked in.
       return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(listsHomeAssistant.todo))
+    }
+    if (url.pathname === '/__rehearsal/todoist' && req.method === 'GET') {
+      return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify([...todoist.items.values()]))
     }
     if (url.pathname.startsWith('/__rehearsal/task-files/') && req.method === 'GET') {
       return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(taskFiles(url.pathname.split('/')[3])))
@@ -205,7 +209,7 @@ try {
     { repository: 'example-public/haku-sample-temperature', title: 'Sample temperature readout', version: '1.0.0' },
   ] } })
   integrations = createIntegrationLifecycle(pool, randomBytes(32), {
-    runtimeTesting: { ...fakeOpenMeteo, respond: async request => fakeCalendar(request) ?? fakeOpenMeteo.respond(request) },
+    runtimeTesting: { ...fakeOpenMeteo, respond: async request => fakeCalendar(request) ?? await answerTodoist(request) ?? fakeOpenMeteo.respond(request) },
   })
   displayEvents = createDisplayEvents(pool, integrations.observations)
   commands = createRuntimeCommands(pool, integrations)
@@ -399,6 +403,7 @@ ${empty ? `  Setup             ${setupLink(origin, code)}` : `  Studio          
                     Play: curl -k -X PUT ${origin}/__rehearsal/media/play` : 'needs a private IPv4 interface'}
   Paging speaker    ${mediaHomeAssistant ? `Home Assistant at ${mediaHomeAssistant.origin}, token ${mediaHomeAssistant.credential} (a playing speaker with a cover)` : 'needs a private IPv4 interface'}
   To-do lists       ${listsHomeAssistant ? `Home Assistant at ${listsHomeAssistant.origin}, token ${listsHomeAssistant.credential}` : 'needs a private IPv4 interface'}
+  Todoist           API token ${todoistToken}
   Thermometer       ${thermometer ? `http://${fixtureAddress}:${thermometer.server.address().port}/temperature` : 'needs a private IPv4 interface'}
 
 To add a display, open ${origin}/display in a separate browser window (a private
@@ -434,6 +439,7 @@ window or another browser profile) and enter the code it shows in Studio.
           HAKU_E2E_SENSOR_HOME_ASSISTANT_TOKEN: sensorHomeAssistant?.credential ?? '',
           HAKU_E2E_LISTS_HOME_ASSISTANT_ORIGIN: listsHomeAssistant?.origin ?? '',
           HAKU_E2E_LISTS_HOME_ASSISTANT_TOKEN: listsHomeAssistant?.credential ?? '',
+          HAKU_E2E_TODOIST_TOKEN: todoistToken,
           HAKU_E2E_ROTATE_HOME_ASSISTANT_ORIGIN: rotateHomeAssistant?.origin ?? '',
           HAKU_E2E_ROTATE_HOME_ASSISTANT_TOKEN: rotateHomeAssistant?.credential ?? '',
           HAKU_E2E_TEMPERATURE_ENDPOINT: thermometer ? `http://${fixtureAddress}:${thermometer.server.address().port}/temperature` : '',

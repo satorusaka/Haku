@@ -31,7 +31,7 @@ test('each bundled extension’s built files match its source (run npm run haku 
 
 test('the server reads every bundled extension it ships', async () => {
   const releases = await readBundledExtensions()
-  assert.deepEqual(releases.map(({ manifest }) => manifest.id), ['haku.calendar-links', 'haku.feeds', 'haku.home-assistant', 'haku.immich', 'haku.open-meteo'])
+  assert.deepEqual(releases.map(({ manifest }) => manifest.id), ['haku.calendar-links', 'haku.feeds', 'haku.home-assistant', 'haku.immich', 'haku.open-meteo', 'haku.todoist'])
   assert.ok(releases.every(({ runtimeModule }) => runtimeModule))
 })
 
@@ -113,7 +113,7 @@ test('a named product shows its logo, and a generic integration its symbol (HAK-
   const { pool, body, call } = await setup(t)
   for (const release of await readBundledExtensions()) await syncBundledExtension(pool, release)
   const { items } = await body('GET', '/integration-providers')
-  assert.deepEqual(items.filter(item => item.iconUrl).map(item => item.title), ['Home Assistant', 'Immich'])
+  assert.deepEqual(items.filter(item => item.iconUrl).map(item => item.title), ['Home Assistant', 'Immich', 'Todoist'])
   assert.ok(items.every(item => item.icon))
   for (const { iconUrl } of items) if (iconUrl) assert.equal((await call('GET', iconUrl.replace('/api/v1', ''))).headers['content-type'], 'image/webp')
 })
