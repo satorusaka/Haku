@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { hoistGroupMembers, v1ConfigurationSchema, v1FollowsHousehold, v1SnapshotMaxBytes, v2StandardCapabilities } from '@haku/contracts'
+import { hoistGroupMembers, v1ConfigurationSchema, v1SnapshotMaxBytes, v2StandardCapabilities } from '@haku/contracts'
 import type { V1DisplayEvent, V1IconDrawings, V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import { alignListUnits, combineList, isListInput, listAvailability, listReport, type WidgetInputDeclaration, type WidgetListSource } from '@haku/contracts/widgets'
@@ -114,7 +114,10 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
     : { ...state, value: convertReport(capability, state.value, units) } as V1RuntimeInputState
   const widgets: V1RuntimeWidgetState[] = []
   for (const page of configuration.pages) {
-    for (const instance of page.widgets) {
+    // A complication has inputs of its own (doc 29), so it gets a state beside its Full Page widget's (HAK-787).
+    const placed: Pick<(typeof page.widgets)[number], 'id' | 'definitionId' | 'bindings' | 'inputEntries'>[] =
+      page.widgets.flatMap(widget => [widget, ...Object.values(widget.complications ?? {})])
+    for (const instance of placed) {
       const manifest = byDefinition.get(instance.definitionId)
       if (!manifest) throw new Error('Published widget is missing its definition.')
       const inputs: Array<[string, V1RuntimeInputState]> = []
@@ -197,18 +200,6 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
       }
       widgets.push({ instanceId: instance.id, inputs: Object.fromEntries(inputs), availableActions,
         ...(Object.keys(commandIntervals).length ? { commandIntervals } : {}), ...(Object.keys(entries).length ? { entries } : {}) })
-    }
-  }
-  // A complication's bindings reach the display as the resources its revision bound: an input that follows the
-  // household (P-HAK-17) names the household's resource there, never the marker.
-  for (const page of configuration.pages) {
-    for (const instance of page.widgets) {
-      for (const item of Object.values(instance.complications ?? {})) {
-        for (const key of Object.keys(item.bindings)) {
-          if (!v1FollowsHousehold(item.bindings[key])) continue
-          item.bindings[key] = bindings.get(item.id + ':' + key)?.[0]?.resourceId ?? null
-        }
-      }
     }
   }
   const capabilities = extensionNames.filter(name => Object.hasOwn(contracts, name)).map(name => ({ name, ...contracts[name]! }))

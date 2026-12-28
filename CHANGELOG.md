@@ -66,6 +66,7 @@
 - **Integrations:** on the Settings tab, a section with one setting no longer leaves an empty strip under it, and an empty list no longer has a stray line.
 - **Now playing:** the artwork takes at most half the width beside the song’s name, so a squarer screen no longer breaks the name into pieces.
 - **Now playing:** the artwork shows when it opens on a display that has no Media widget for that player.
+- **Full Pages:** a complication that shows live data, such as the outside temperature, shows it on the display instead of “—”.
 - **Full Pages:** a higher zoom always makes a Full Page bigger. On some screens it used to make it smaller.
 
 ## 0.2.0

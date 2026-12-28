@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import pg from 'pg'
-import { v1RuntimeSnapshotSchema } from '@haku/contracts'
+import { complicationPackagesOf, slotTexts, widgetResources } from '@haku/browser/widget-runtime'
+import { v1DisplayStreamSchema, v1RuntimeSnapshotSchema } from '@haku/contracts'
 import switchGrid from '../../../examples/widgets/switch-grid.ts'
 import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
@@ -69,6 +70,7 @@ async function server(t) {
     { key: 'light.porch', label: 'Porch', capabilities: ['light.power.v1'] },
     { key: 'sensor.inside', label: 'Inside', capabilities: ['sensor.number.v1', 'history.sample.v1'] },
     { key: 'sensor.outside', label: 'Outside', capabilities: ['sensor.number.v1', 'history.sample.v1'] },
+    { key: 'weather.home', label: 'Home', capabilities: ['weather.forecast.v1'] },
   ]
   const identities = await inV1Transaction(pool, async db => {
     await replaceResourceCatalog(db, source.id, connection.generation, 1, catalog)
@@ -144,7 +146,7 @@ test('a list input binds each resource with its own grants, and the snapshot lis
 
   report('light.kitchen', 'light.power.v1', { isOn: true, level: 80 })
   report('light.hall', 'light.power.v1', { isOn: false })
-  report('sensor.inside', 'sensor.number.v1', { value: 21.5, unit: '°C' })
+  report('sensor.inside', 'sensor.number.v1', { value: 21.5, unit: '°C', hourly: [] })
   report('sensor.outside', 'sensor.number.v1', { value: 1.2, unit: 'kW' })
   const snapshot = v1RuntimeSnapshotSchema.parse((await projection.read(token)).snapshot)
   const gridState = snapshot.widgets.find(item => item.instanceId === ids.grid)
@@ -174,7 +176,7 @@ test('a list input binds each resource with its own grants, and the snapshot lis
   } }
   const again = createRuntimeProjection(counted, observations)
   const before = (await again.read(token)).snapshot
-  report('sensor.inside', 'sensor.number.v1', { value: 22, unit: '°C' })
+  report('sensor.inside', 'sensor.number.v1', { value: 22, unit: '°C', hourly: [] })
   const second = (await again.read(token)).snapshot
   assert.ok(read.length && !read.some(text => text.includes('artifact')), 'packages are not read from the database again')
   assert.equal(second.projectionVersion, before.projectionVersion + 1)
@@ -192,4 +194,57 @@ test('a list input binds each resource with its own grants, and the snapshot lis
   await store.submit(token, { ...base, commandId: randomUUID(), args: { isOn: false } })
   const { rows: [first] } = await pool.query('SELECT resource_id, position FROM haku_v1.runtime_commands ORDER BY created_at DESC LIMIT 1')
   assert.deepEqual([first.resource_id, first.position], [lights[0], 0])
+})
+
+test('a complication gets its resource’s reports, the first and every later one (HAK-787)', { skip: !database }, async t => {
+  const { call, display, resources, observations, report, ownerCookie, app, pool } = await server(t)
+  const { items } = await call('GET', '/widgets?limit=100')
+  const outside = items.find(item => item.key === 'haku.outside-temperature')
+  const face = await install(call, {
+    formatVersion: 1, kind: 'widget', key: 'test.face', release: '1.0.0', title: 'Face', inputs: {}, settings: {},
+    slots: { top: { accepts: ['inline'], lines: 1 } },
+    layouts: [{ footprint: 'page', root: { type: 'column', children: [
+      { type: 'text', text: { ref: '$clock.shortTime' }, role: 'body' },
+      { type: 'slot', slot: 'top', style: { type: 'text', text: { ref: '$complication.text' }, role: 'caption', typography: { lines: 1 } } },
+    ] } }],
+  })
+  const path = '/displays/' + display.id
+  const top = { id: randomUUID(), definitionId: outside.id, settings: {}, bindings: { weather: resources['weather.home'] } }
+  const widget = { id: randomUUID(), definitionId: face, settings: {}, bindings: {}, complications: { top } }
+  const draft = await call('GET', path + '/draft')
+  Object.assign(draft.configuration.pages[0], { widgets: [widget], fullPage: { instanceId: widget.id } })
+  await call('PUT', path + '/draft', { expectedVersion: draft.version, configuration: draft.configuration })
+  const current = await call('GET', path)
+  await call('POST', path + '/publications', { expectedVersion: draft.version + 1, expectedRevisionId: current.activeRevisionId }, 201)
+
+  const paired = await pairDisplay(app, { origin, ownerCookie, displayId: display.id })
+  const token = paired.headers['set-cookie'].split(';')[0].split('=')[1]
+  const projection = createRuntimeProjection(pool, observations)
+  /** The complication's input, and the text the display makes of the snapshot it receives. */
+  const read = async () => {
+    const snapshot = v1RuntimeSnapshotSchema.parse((await projection.read(token)).snapshot)
+    const manifest = complicationPackagesOf(snapshot).get(top.definitionId)
+    const state = snapshot.widgets.find(item => item.instanceId === top.id)
+    const item = snapshot.configuration.pages[0].widgets[0].complications.top
+    const slots = { top: { manifest, settings: item.settings, resources: widgetResources(manifest, state, item.bindings) } }
+    const { text } = slotTexts(slots, { now: Date.now(), locale: 'en-GB', timeZone: 'UTC', hourCycle: 'h23' }).top
+    return { version: snapshot.projectionVersion, availability: state?.inputs.weather.availability, text }
+  }
+  const forecast = temperature => ({ condition: 'sunny', temperature, unit: '°C', hourly: [] })
+  const waiting = await read()
+  assert.equal(waiting.availability, 'loading')
+  report('weather.home', 'weather.forecast.v1', forecast(28))
+  const first = await read()
+  assert.deepEqual([first.availability, first.text], ['ready', '28°'])
+  report('weather.home', 'weather.forecast.v1', forecast(31))
+  const second = await read()
+  assert.deepEqual([second.version, second.text], [first.version + 1, '31°'])
+})
+
+test('a snapshot holds a state for every widget and complication a display can have (HAK-787)', () => {
+  const state = () => ({ instanceId: randomUUID(), inputs: {}, availableActions: [] })
+  const frame = count => ({ v: 1, seq: 1, type: 'state', revisionId: randomUUID(), projectionVersion: 1, widgets: Array.from({ length: count }, state) })
+  // 100 widgets, each filling a page with 8 complications.
+  assert.equal(v1DisplayStreamSchema.safeParse(frame(900)).success, true)
+  assert.equal(v1DisplayStreamSchema.safeParse(frame(901)).success, false)
 })
