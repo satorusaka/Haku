@@ -503,6 +503,7 @@ export function FullPageBackground({
   zoom,
   photo,
   paused,
+  page,
 }: {
   tile: Omit<Tile, 'at'>
   id: string
@@ -512,6 +513,7 @@ export function FullPageBackground({
   zoom: number
   photo?: Photo
   paused?: boolean
+  /** The background of the page it is on, for a widget that brings none. */ page?: PageSpec['background']
 }) {
   const { manifest, resources, settings } = useWidget(tile, id, 'page', false)
   const background = widgetBackground({
@@ -522,6 +524,7 @@ export function FullPageBackground({
     photo: photo as never,
     resolveAsset: asset,
   })
+  if (!background && page) return <PageBackground page={{ background: page }} look={look} width={width} height={height} paused={paused} still={paused} />
   return (
     <DisplaySurface style={styleOf(look)}>
       <div style={{ width, height, position: 'relative', overflow: 'hidden' }}>
@@ -540,17 +543,19 @@ export function PageBackground({
   width,
   height,
   paused,
+  still,
 }: {
   page: Pick<PageSpec, 'background' | 'photo'>
   look: Look
   width: number
   height: number
   paused?: boolean
+  /** Shows a picture of a shader: many pages with the same one share it. */ still?: boolean
 }) {
   return (
     <DisplaySurface style={styleOf(look)}>
       <div style={{ width, height, position: 'relative', overflow: 'hidden', background: look.theme === 'dark' ? '#0b0c0e' : '#f3f5f6' }}>
-        <DisplayBackground background={page.background} photo={page.photo as never} screenCssPx={{ width, height }} paused={paused} />
+        <DisplayBackground background={page.background} photo={page.photo as never} screenCssPx={{ width, height }} paused={paused} still={still} />
       </div>
     </DisplaySurface>
   )
