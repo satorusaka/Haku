@@ -176,10 +176,11 @@ function Cluster({ show }: { show: Show }) {
       return placed(from).filter(t => !there.has(t.key))
     }
     // Bars grow only on a chart that has been still for a while, so a scene's bar charts are drawn, unseen, before it comes.
+    // A Full Page is too: it takes its colours from the artwork a moment after it is first drawn.
     window.reel.ready = n => {
-      const growing = missing(n, now.current).filter(t => t.grow)
+      const growing = missing(n, now.current).filter(t => t.grow || t.page)
       // One that was here before starts from nothing again.
-      for (const tile of growing) Object.entries(tile.report!).forEach(([alias, report]) => setReport(tile.id, alias, report))
+      for (const tile of growing) Object.entries(tile.report ?? {}).forEach(([alias, report]) => setReport(tile.id, alias, report))
       setSoon(growing)
     }
     window.reel.scene = n => {

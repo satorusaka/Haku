@@ -92,7 +92,7 @@ const clusters = {
   todoist: [2, press(1, 1200, 'todo', 'Done', 0), press(1, 1750, 'shopping', 'Done', 2), press(2, 1400, 'shopping', 'Done', 1)],
   'media-servers': [4],
   seerr: [2, press(1, 1400, 'pending', 'Approve', 0), ...twice(2, 1100, 'trending', 'Request', 0), { n: 2, after: 2070, call: ['outcome', 'requested'] }],
-  'music-assistant': [4, ...answered(1, 1400, 'speakers', 'Add', 'speaker'), press(2, 1400, 'queue', 'Next page'), ...answered(3, 1400, 'here', 'Play here', 'here'), ...answered(4, 1400, 'page', 'Next', 'next')],
+  'music-assistant': [4, ...answered(1, 1400, 'speakers', 'Add', 'speaker'), press(2, 1400, 'queue', 'Next page'), ...answered(3, 1400, 'here', 'Play here', 'here'), { n: 4, after: -1700, call: ['ready', 4] }, ...answered(4, 1400, 'page', 'Next', 'next')],
   anilist: [4, ...answered(1, 1400, 'progress', 'Mark as watched', 'watched'), ...answered(2, 1400, 'pick', 'Another', 'another')],
   beszel: [2, change(1, 1300, 'server', 'server', { cpu: 52, temperature: 64 }), change(1, 1800, 'nas', 'server', { cpu: 23 }), change(2, 1500, 'server', 'server', { cpu: 29, temperature: 60 })],
   kuma: [2],
