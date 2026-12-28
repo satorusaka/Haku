@@ -5,10 +5,10 @@
   "description": "Photo backgrounds and library stats from your own Immich server.",
   "icon": "photo_library",
   "repository": "satorusaka/haku",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "compatibility": {
     "serverMajor": 1,
-    "haku": "0.2.0"
+    "haku": "0.3.0"
   },
   "sdk": "0.8.0",
   "iconFile": {
@@ -23,6 +23,16 @@
     {
       "path": "release/haku.immich.months.widget.json",
       "sha256": "8be9b1d1e62b4aae668103089ab56714576ea1ec47028f29a1fdf269417a47cd"
+    }
+  ],
+  "complications": [
+    {
+      "path": "release/haku.immich.free-storage.complication.json",
+      "sha256": "71150ac4a4c00b5b0568a4b05891a0b527a562c25ad5df4358a4d34a8f196c7a"
+    },
+    {
+      "path": "release/haku.immich.photos.complication.json",
+      "sha256": "3c1809f19fca234c58a521778f5792d9b2e49d2167bbb55f53f7a3baf3bd4892"
     }
   ],
   "capabilities": [

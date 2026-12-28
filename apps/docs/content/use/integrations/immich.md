@@ -40,3 +40,5 @@ For each, choose favourites, photos from this day in past years, all photos, alb
 - **Photos by month** (2×2, 4×2): how many you took each month.
 
 They count the photos of the account the key belongs to, once an hour.
+
+Two complications for [full pages](../full-pages.md) show your number of photos and the free storage.

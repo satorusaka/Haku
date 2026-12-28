@@ -1,5 +1,6 @@
 import { defineExtension } from 'haku-sdk/extension'
 import { library } from './src/capability.ts'
+import { complications } from './src/complications.ts'
 import { widgets } from './src/widgets.ts'
 
 export default defineExtension({
@@ -9,9 +10,10 @@ export default defineExtension({
   icon: 'photo_library',
   iconFile: 'icon.png',
   repository: 'satorusaka/haku',
-  version: '1.1.0',
-  haku: '0.2.0',
+  version: '1.2.0',
+  haku: '0.3.0',
   widgets,
+  complications,
   capabilities: [library],
   settings: [
     { key: 'address', label: 'Server address', type: 'address' },
