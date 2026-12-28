@@ -1072,6 +1072,12 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.deepEqual(reloaded.json(), { delivered: 1 })
           assert.equal((await live.wait(frame => frame.type === 'reload')).seq, 3)
           assert.ok(!privateStream.frames.some(frame => frame.type === 'reload'))
+          // A screen on another version reloads by itself, and one on the server's version doesn't (HAK-803).
+          const present = appVersion => request('POST', '/runtime/presence', { server, session: cookie, payload: { revisionId, pageId: null, screen: { widthCssPx: 1280, heightCssPx: 800, devicePixelRatio: 2 }, appVersion } })
+          assert.equal((await present('v1.0.0-test')).statusCode, 204)
+          assert.equal((await present('v0.2.0')).statusCode, 204)
+          assert.equal((await live.wait(frame => frame.type === 'reload' && frame.seq > 3)).seq, 4)
+          assert.ok(!privateStream.frames.some(frame => frame.type === 'reload'))
 
           const policy = enabled => owner('PUT', path + '/write-policy', { allowDeviceControl: enabled })
           assert.equal((await policy(true)).statusCode, 200)

@@ -16,6 +16,7 @@ import {
   approveDisplayRequest, checkInDisplayRequest, claimDisplayRequest, createDisplayRequest, denyDisplayRequest, describeClient,
   listDisplayRequests,
 } from './display-requests.ts'
+import { createOutdatedScreens } from './outdated-screens.ts'
 import {
   displayCookie, endOwnPairing, listPairings, readDisplayScreen, readDisplaySession, reportPresence, revokePairing,
 } from './pairings.ts'
@@ -35,7 +36,8 @@ function secretOf(request: FastifyRequest) {
   return typeof value === 'string' ? value : undefined
 }
 
-export function registerPairingRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, changes: RuntimeChanges) {
+export function registerPairingRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, changes: RuntimeChanges, serverVersion: string) {
+  const reloadOutdated = createOutdatedScreens(serverVersion, changes.reload)
   const { readPage, pageOf } = createPaging(cursorKey)
   const limits = createAuthLimits()
   const wrongCodes = createAuthLimits()
@@ -134,6 +136,7 @@ export function registerPairingRoutes(app: FastifyInstance, pool: Pool, cursorKe
     const session = await readDisplaySession(pool, readCookie(request, displayCookie))
     const report = validate(v1DisplayPresenceReportSchema, request.body)
     await reportPresence(pool, session.pairingId, report)
+    reloadOutdated(session.pairingId, session.displayId, report.appVersion)
     return reply.code(204).send()
   })
 
