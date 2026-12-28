@@ -1,7 +1,9 @@
-// Two demo reels, drawn with Haku's real widgets on the website's sample household. scripts/reel.ts plays and films them:
+// Demo reels, drawn with Haku's real widgets on the website's sample household. scripts/reel.mjs plays and films them:
 // it steps the clock frame by frame, and its finger presses the widgets as a hand would.
 //   /reel.html?reel=widgets   widgets on Studio's canvas, moving between four grids
 //   /reel.html?reel=display   a small display, swiped through its pages
+//   /reel.html?reel=charts    the chart widgets, drawing in
+//   /reel.html?reel=qui       one extension's widgets, by its name in clusters.ts
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { StyledSurface, defaultDisplayStyle } from '@haku/renderer-react'
@@ -16,6 +18,11 @@ import {
   Active, FullPage, FullPageBackground, Live, PageBackground, Tiles, album, defaultLook, heightFor, manifests, photoOf, setReport, song,
   type Look, type PageSpec, type Tile,
 } from '../haku'
+import { addWidgets, type WidgetData } from '../haku'
+import { clusters, type Piece } from './clusters'
+import { charts, chartColors } from './charts'
+import { outcome } from './outcomes'
+import { withPictures } from './pictures'
 import { Pager, usePaging, useMoving, type Motion } from '../../../display/src/pager.tsx'
 
 const query = new URLSearchParams(location.search)
@@ -23,11 +30,12 @@ const theme = (query.get('theme') ?? (query.get('reel') === 'display' ? 'dark' :
 const look: Look = { ...defaultLook, theme, surface: (query.get('surface') ?? 'glass') as Look['surface'] }
 declare global {
   interface Window {
-    reel: { scene?: (n: number) => void; glow?: (colors: string[] | null) => void; readings: () => void; report: typeof setReport; touch: (x: number, y: number, on: boolean, down: boolean) => void }
+    reel: { scene?: (n: number) => void; ready?: (n: number) => void; glow?: (colors: string[] | null) => void; readings: () => void; report: typeof setReport; outcome: typeof outcome; touch: (x: number, y: number, on: boolean, down: boolean) => void }
   }
 }
 window.reel = {
   report: setReport,
+  outcome,
   touch: () => {},
   /** New readings on the widgets page: it warms up, and today's energy goes on counting. */
   readings: () => {
@@ -67,7 +75,7 @@ function Finger() {
 }
 
 // ——— Widgets ———
-type Placed = Tile & { key: string; id: string }
+type Placed = Tile & Partial<Piece> & { key: string; id: string }
 const G = 92
 const first = (run: string): Placed[] => [
   { key: 'lamp' + run, id: 'lamp' + run, w: 'lamp', at: [0, 0, 2, 4], set: { label: 'Reading lamp' }, report: { light: { isOn: true, level: 36 } } },
@@ -107,16 +115,23 @@ const scenes: { colors: string[]; tiles: Placed[] }[] = [
 ]
 const surface = { ...defaultDisplayStyle, appearance: look.theme, surface: look.surface, keyColor: look.keyColor } as never
 
-function Put({ tile, state }: { tile: Placed; state: 'in' | 'out' }) {
+function Put({ tile, state }: { tile: Placed; state: 'in' | 'soon' | 'out' }) {
   const frame = useRef<HTMLDivElement>(null)
   const [c, r, w, h] = tile.at, width = w * G - 8, height = h * G - 8
   return (
     <div className="spot" data-tile={tile.id} data-state={state}
       style={{ left: c * G, top: r * G, width, height, '--glide': resizeTransition(), '--delay': (c + r) * 38 + 'ms' } as CSSProperties}>
+      {tile.page ? (
+        <div className="full">
+          <FullPageBackground tile={tile} id={tile.id} look={look} width={width} height={height} zoom={fullZoom} />
+          <div><FullPage tile={tile} id={tile.id} look={look} width={width} height={height} zoom={fullZoom} /></div>
+        </div>
+      ) : (
       <WidgetResize footprint={w + 'x' + h} follow={frame}>
         <Live tile={tile} id={tile.id} footprint={w + 'x' + h} look={look} width={width} height={height} pitch={G} backdrop={look.theme}
           photo={tile.w === 'photos' ? album[4] : undefined} />
       </WidgetResize>
+      )}
       <div ref={frame} className="holds" />
     </div>
   )
@@ -138,6 +153,60 @@ function Widgets() {
   return (
     <Canvas colors={scenes[at]!.colors}>
       <div className="board" style={{ width: 6 * G - 8, height: 4 * G - 8 }}>
+        <StyledSurface style={surface}>
+          {all.map(({ tile, state }) => <Put key={tile.key} tile={tile} state={state} />)}
+        </StyledSurface>
+      </div>
+    </Canvas>
+  )
+}
+
+// ——— Extensions and charts ———
+/** Widgets that come in, move between a few arrangements and leave. Scene 0 is an empty canvas. */
+type Show = { labels: { name: string; logo?: string }[]; labelAt: (scene: number) => number; colors: (scene: number) => string[]; grids: Record<string, Piece>[] }
+function Cluster({ show }: { show: Show }) {
+  const [at, setAt] = useState(Number(query.get('scene') ?? 0)),
+    [soon, setSoon] = useState<Placed[]>([]),
+    [leaving, setLeaving] = useState<Placed[]>([])
+  const now = useRef(at)
+  const placed = (n: number): Placed[] => Object.entries(show.grids[n - 1] ?? {}).map(([key, tile]) => ({ ...tile, key, id: key }))
+  useLayoutEffect(() => {
+    const missing = (from: number, to: number) => {
+      const there = new Set(placed(to).map(t => t.key))
+      return placed(from).filter(t => !there.has(t.key))
+    }
+    // Bars grow only on a chart that has been still for a while, so a scene's bar charts are drawn, unseen, before it comes.
+    window.reel.ready = n => {
+      const growing = missing(n, now.current).filter(t => t.grow)
+      // One that was here before starts from nothing again.
+      for (const tile of growing) Object.entries(tile.report!).forEach(([alias, report]) => setReport(tile.id, alias, report))
+      setSoon(growing)
+    }
+    window.reel.scene = n => {
+      setLeaving(missing(now.current, n))
+      const fresh = missing(n, now.current)
+      now.current = n
+      setSoon([])
+      setAt(n)
+      setTimeout(() => setLeaving([]), 420)
+      for (const tile of fresh)
+        if (tile.grow) setTimeout(() => Object.entries(tile.grow!).forEach(([alias, report]) => setReport(tile.id, alias, report)), 260 + (tile.at[0] + tile.at[1]) * 45)
+    }
+  }, [])
+  const all = [
+    ...placed(at).map(tile => ({ tile, state: 'in' as const })),
+    ...soon.map(tile => ({ tile, state: 'soon' as const })),
+    ...leaving.map(tile => ({ tile, state: 'out' as const })),
+  ]
+  return (
+    <Canvas colors={show.colors(at)}>
+      <div className="board" style={{ width: 6 * G - 8, height: 4 * G - 8 }}>
+        {show.labels.map(({ name, logo }, n) => (
+          <div key={name} className="board-label" data-shown={show.labelAt(at) === n}>
+            {logo ? <img src={`/logos/${logo}.png`} alt="" data-logo={logo} /> : null}
+            {name}
+          </div>
+        ))}
         <StyledSurface style={surface}>
           {all.map(({ tile, state }) => <Put key={tile.key} tile={tile} state={state} />)}
         </StyledSurface>
@@ -212,4 +281,15 @@ function Display() {
   )
 }
 
-createRoot(document.getElementById('app')!).render(query.get('reel') === 'display' ? <Display /> : <Widgets />)
+const reel = query.get('reel'),
+  root = createRoot(document.getElementById('app')!)
+if (reel && clusters[reel]) {
+  const { from = [reel], grids, ...own } = clusters[reel]!,
+    faces = clusters[reel]!.faces ?? [own],
+    labels = [...new Set(faces)],
+    // The empty canvas, before and after, is lit as the first arrangement is, so the film loops.
+    faceAt = (n: number) => faces[(n || 1) - 1] ?? faces[0]!
+  for (const slug of from) addWidgets(withPictures(slug, (await (await fetch(`/catalog/${slug}.json`)).json()) as WidgetData))
+  root.render(<Cluster show={{ grids, labels, labelAt: n => (n ? labels.indexOf(faceAt(n)) : -1), colors: n => faceAt(n).hues.map(hue => `oklch(0.86 0.095 ${hue})`) }} />)
+} else if (reel === 'charts') root.render(<Cluster show={{ grids: charts, labels: [], labelAt: () => -1, colors: n => chartColors[n]! }} />)
+else root.render(reel === 'display' ? <Display /> : <Widgets />)

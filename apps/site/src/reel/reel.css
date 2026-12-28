@@ -39,3 +39,12 @@ html, body { margin: 0; overflow: hidden; }
 /* On light tiles a white finger would vanish. */
 [data-theme='light'] .finger { background: #1b1f2433; border-color: #ffffffe6; box-shadow: 0 2px 10px #0003, 0 0 0 1px #0000001f; }
 [data-theme='light'] .finger[data-down='true'] { background: #1b1f2459; }
+.board-label { position: absolute; left: 2px; top: -34px; display: flex; align-items: center; gap: 8px; height: 22px; color: #1b1f24; font: 500 14px/22px 'Geist Variable', 'Inter Variable', sans-serif; opacity: 0; translate: 0 5px; transition: opacity .3s ease, translate .5s cubic-bezier(.23,1,.32,1); }
+.board-label[data-shown='true'] { opacity: 1; translate: 0; }
+.board-label img { width: 20px; height: 20px; object-fit: contain; }
+[data-theme='dark'] .board-label { color: #f4f5f6; }
+.spot[data-state='soon'] { visibility: hidden; animation: none; }
+/* Marks drawn in white, or on white, need a ground of their own on the light canvas. */
+.board-label img[data-logo='qui'], .board-label img[data-logo='kuma'] { background: #1b1f24; border-radius: 5px; padding: 2px; box-sizing: border-box; }
+.full { position: relative; width: 100%; height: 100%; border-radius: 26px; overflow: hidden; }
+.full > div { position: absolute; inset: 0; }
