@@ -280,11 +280,10 @@ The photos in `packages/browser/src/photos`, which the widget previews in Studio
 
 ## Documentation home page picture
 
-`apps/docs/public/displays-dark.webp` and `displays-light.webp` show Haku widgets with these pictures inside, scaled down and cropped. The docs home page carries the same credits.
+`apps/docs/public/home` has pictures from the Haku website.
 
-- *Sintel* poster © Blender Foundation, durian.blender.org, and *Big Buck Bunny* poster © Blender Foundation, www.bigbuckbunny.org: [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
-- *Cosmos Laundromat* poster by Andy Goralczyk and the Blender Foundation: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-- *Under the Wave off Kanagawa* by Katsushika Hokusai, about 1831, as the album cover: public domain, from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Tsunami_by_hokusai_19th_century.jpg).
+- `display-dark.webp` and `display-light.webp` show *Under the Wave off Kanagawa* by Katsushika Hokusai, about 1831, as an album cover: public domain, from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Tsunami_by_hokusai_19th_century.jpg).
+- The product logos in `logos` are drawn from [Dashboard Icons](#dashboard-icons), on the terms above.
 
 ## Website pictures
 

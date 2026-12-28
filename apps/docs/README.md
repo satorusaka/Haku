@@ -48,6 +48,16 @@ npm run dev
 
 The site looks like Studio: its colours, Geist, thin lines from edge to edge, and Jade only on the main button. [app.css](app/app.css) gives Fumadocs a copy of Studio's colours, so change them there too when [Studio's](../studio-web/src/styles.css) change.
 
+## The home page
+
+[home.tsx](app/routes/home.tsx) isn't part of a guide, so it always comes from main, and a change is online once it merges. Its links open the newest release, and the build fails when that release doesn't have the page. Add a new integration to its list after the release that has its guide.
+
+Its pictures and logos come from the [website](../site/README.md). To draw them again, start `npm run dev:site`, then:
+
+```sh
+npm run docs-home --workspace @haku/site
+```
+
 ## Host it
 
 The site is at [docs.hakudisplay.dev](https://docs.hakudisplay.dev).
