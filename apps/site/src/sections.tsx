@@ -38,7 +38,8 @@ import {
 import { Studio } from './studio'
 import { Faq, Features } from './features'
 import { Footer, Icon, Mark, docs, repo } from './frame'
-import { Button, ButtonLink, Seg, Slider, Toggle } from './ui'
+import { Choices } from './choices'
+import { Button, ButtonLink, Slider, Toggle } from './ui'
 
 export function Copy({ text, label = 'Copy', onCopy }: { text: string; label?: string; onCopy?: () => void }) {
   const [done, setDone] = useState(false)
@@ -366,12 +367,6 @@ function FullPages() {
     size = phone ? upright : landscape,
     slide = phone ? Math.min(320, width * 0.78) : Math.min(900, width * 0.84),
     scale = Math.max(0.1, (slide - (phone ? 14 : 20)) / size[0])
-  const tabs = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const row = tabs.current!,
-      tab = row.querySelector<HTMLElement>('[data-checked]')
-    if (tab) row.scrollTo({ left: tab.offsetLeft - row.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2, behavior: 'smooth' })
-  }, [at])
   const go = (i: number) => {
     const track = ref.current!
     const to = track.children[i] as HTMLElement
@@ -399,11 +394,11 @@ function FullPages() {
           <h2>Full-screen widgets</h2>
           <p>Photos, weather, music and more, each on a page designed for the whole screen.</p>
         </div>
-        <div className="tabs" ref={tabs}>
+        <div className="tabs">
           <Button variant="ghost" size="icon-lg" className="arrow" aria-label="Previous" disabled={at === 0} onClick={() => go(at - 1)}>
             <Icon icon={ArrowLeft01Icon} />
           </Button>
-          <Seg
+          <Choices
             label="Full-screen widgets"
             value={fulls[at]!.name}
             options={fulls.map(f => [f.name, f.name])}

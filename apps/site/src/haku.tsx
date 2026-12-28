@@ -5,6 +5,7 @@ import {
   memo,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -29,12 +30,11 @@ import { assetSource } from '@haku/browser/sample-pictures'
 import '@haku/renderer-react/style.css'
 import '@haku/renderer-react/widgets.css'
 import { slotTexts } from '@haku/browser/widget-runtime'
-import { act } from './provider'
-import data from './generated/data.json'
 import icons from './generated/icons.json'
+import { act } from './provider'
 
 registerIcons(icons as never)
-export const registry = { ...standardRegistry, ...data.capabilities } as never
+
 const pic = (name: string) => '/pics/' + name + '.webp'
 /** Classic films, all in the public domain, in place of the made-up ones in the widgets' sample data. */
 const films: [picture: string, title: string, year: number][] = [
@@ -69,7 +69,26 @@ function useFilms(value: any): void {
   }
   Object.values(value).forEach(useFilms)
 }
-for (const widget of Object.values(data.widgets as any) as any[]) useFilms(widget.preview)
+export type WidgetData = { widgets: object; capabilities: object; icons: object }
+const drawn = new Map<string, any>()
+/** The widgets that can be drawn, by key. Each page adds the ones it shows. */
+export const manifests: Record<string, any> = {}
+const registry: Record<string, unknown> = { ...standardRegistry }
+export function addWidgets({ widgets, capabilities, icons }: WidgetData) {
+  registerIcons(icons as never)
+  Object.assign(registry, capabilities)
+  for (const [key, widget] of Object.entries(widgets)) {
+    if (manifests[key] === widget) continue
+    useFilms(widget.preview)
+    // A newer release of it takes the place of the one from the build.
+    if (manifests[key]) for (const [id, tile] of drawn) if (tile.key === key) drawn.delete(id)
+    manifests[key] = widget
+  }
+}
+/** 'lamp' is haku.lamp, and '~plex.recent' is satorusaka.plex.recent. A name with an owner is a whole key. */
+export const keyOf = (w: string) =>
+  w.startsWith('~') ? 'satorusaka.' + w.slice(1) : manifests[w] ? w : 'haku.' + w
+export const nameOf = (key: string) => key.replace(/^satorusaka\./, '~').replace(/^haku\./, '')
 export function asset(id: unknown) {
   const name = String(id)
   if (name.startsWith('pic:')) return pic(name.slice(4))
@@ -79,14 +98,14 @@ export function asset(id: unknown) {
 }
 
 /** What a Full Page widget's slots can show here: Haku's own Sunset, and a room's temperature as an extension would offer it. */
-const outside = (data.widgets as any)['haku.outside-temperature']
-const complications = {
-  sunset: { manifest: (data.widgets as any)['haku.sunset'], settings: {}, resources: {} },
-  indoors: {
+function complication(name: 'sunset' | 'indoors') {
+  if (name === 'sunset') return { manifest: manifests['haku.sunset'], settings: {}, resources: {} }
+  const outside = manifests['haku.outside-temperature']
+  return {
     manifest: { ...outside, content: { ...outside.content, icon: 'home', label: ['Indoors'], short: ['Indoors'] } },
     settings: {},
     resources: { weather: { report: { temperature: 24 }, availability: 'ready' as const } },
-  },
+  }
 }
 
 export type Look = { theme: 'dark' | 'light'; surface: 'glass' | 'solid'; tinted: boolean; keyColor: string }
@@ -101,7 +120,7 @@ export type Tile = {
   report?: Record<string, object>
   id?: string
   /** Fill it from the shared sample calendar. */ days?: boolean
-  /** Complications in a Full Page widget's slots. */ slots?: Record<string, keyof typeof complications>
+  /** Complications in a Full Page widget's slots. */ slots?: Record<string, 'sunset' | 'indoors'>
 }
 export type PageSpec = {
   id: string
@@ -135,25 +154,23 @@ export const songs = [
 ]
 export const song = (index: number) => ({ player: { ...songs[index]!, app: 'Music', position: 74 } })
 
-const full = (key: string) => (key.startsWith('~') ? 'satorusaka.' + key.slice(1) : key.startsWith('demo.') ? key : 'haku.' + key)
-const calendar = () => Object.values((data.widgets as any)['haku.day-timeline'].preview.reports)[0] as object
-const manifests = new Map<string, any>()
+const calendar = () => Object.values(manifests['haku.day-timeline'].preview.reports)[0] as object
 function manifestOf(tile: Omit<Tile, 'at'>, id: string) {
-  const kept = manifests.get(id)
+  const kept = drawn.get(id)
   if (kept) return kept
-  const found = (data.widgets as any)[full(tile.w)]
+  const found = manifests[keyOf(tile.w)]
   if (!found) throw new Error('No widget ' + tile.w)
   const m = structuredClone(found)
   if (tile.w === 'climate') m.preview.reports.zone.current = 26.5
   if (tile.days) {
-    const p = (data.widgets as any)['haku.day-timeline'].preview
+    const p = manifests['haku.day-timeline'].preview
     m.preview = { ...m.preview, at: p.at, zone: p.zone, reports: { [Object.keys(m.inputs)[0]!]: calendar() }, footprints: undefined }
   }
   if (tile.report)
     for (const reports of [m.preview.reports, ...Object.values(m.preview.footprints ?? {}).map((f: any) => f.reports)])
       if (reports)
         for (const [alias, values] of Object.entries(tile.report)) if (reports[alias]) reports[alias] = { ...reports[alias], ...values }
-  manifests.set(id, m)
+  drawn.set(id, m)
   return m
 }
 
@@ -222,8 +239,8 @@ const ticking =
 function useWidget(tile: Omit<Tile, 'at'>, id: string, footprint: string, live: boolean) {
   const manifest = manifestOf(tile, id)
   const sample = useMemo(() => {
-    const d = previewData(manifest, footprint, registry),
-      r: any = previewResources(manifest, d, registry)
+    const d = previewData(manifest, footprint, registry as never),
+      r: any = previewResources(manifest, d, registry as never)
     if (r.player) r.player = { ...r.player, report: { ...r.player.report, positionAt: new Date(d.now).toISOString() } }
     // Every entry of a list grants its actions too, or its rows would only show.
     for (const resource of Object.values(r) as any[])
@@ -315,7 +332,7 @@ export const Live = memo(function Live({
     <Widget
       manifest={manifest}
       footprint={footprint}
-      registry={registry}
+      registry={registry as never}
       resources={resources}
       settings={settings}
       resolveAsset={asset}
@@ -325,7 +342,7 @@ export const Live = memo(function Live({
       {...(tile.slots
         ? {
             complications: slotTexts(
-              Object.fromEntries(Object.entries(tile.slots).map(([slot, name]) => [slot, complications[name]])) as never,
+              Object.fromEntries(Object.entries(tile.slots).map(([slot, name]) => [slot, complication(name)])) as never,
               { now, timeZone, locale: 'en-GB', hourCycle: 'h23', sun: sunOn(now, timeZone) },
             ),
           }
@@ -544,7 +561,8 @@ export function useBox<T extends HTMLElement>(margin = '200px'): [RefObject<T | 
   const ref = useRef<T>(null),
     [width, setWidth] = useState(0),
     [near, setNear] = useState(false)
-  useEffect(() => {
+  // Before the first paint, so a page that is gone back to is as long as it was and keeps its place.
+  useLayoutEffect(() => {
     const node = ref.current!
     setWidth(node.clientWidth)
     const size = new ResizeObserver(() => setWidth(node.clientWidth))
@@ -586,7 +604,7 @@ export { calendar, pic }
 
 /** The sizes a widget comes in, smallest first, with its ranges (2x2..2x4) spelled out. */
 export function sizesOf(w: string): (readonly [cols: number, rows: number])[] {
-  const layouts = (data.widgets as any)[w.startsWith('~') ? 'satorusaka.' + w.slice(1) : 'haku.' + w].layouts as { footprint: string }[],
+  const layouts = manifests[keyOf(w)].layouts as { footprint: string }[],
     sizes = new Set<string>()
   for (const { footprint } of layouts) {
     const [[c, r], [cc, rr] = [c, r]] = footprint.split('..').map(size => size.split('x').map(Number)) as [number[], number[]?]

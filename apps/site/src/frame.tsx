@@ -1,15 +1,15 @@
 // What every page has around it: the navigation, with its menu on phones, and the footer.
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
-import { Cancel01Icon, Github01Icon, Menu01Icon } from '@hugeicons/core-free-icons'
+import { ArrowLeft01Icon, Cancel01Icon, Github01Icon, Menu01Icon } from '@hugeicons/core-free-icons'
 import { Sheet, SheetClose, SheetPopup, SheetTrigger } from '@/components/ui/sheet'
 import { Button, ButtonLink } from './ui'
 
 export const docs = 'https://docs.hakudisplay.dev',
   repo = 'https://github.com/satorusaka/Haku'
 const links = [
-  ['Widgets', '/#pick'],
-  ['Extensions', '/#pick'],
+  ['Widgets', '/widgets'],
+  ['Extensions', '/extensions'],
   ['Changelog', '/changelog'],
   ['Docs', docs],
 ]
@@ -109,3 +109,17 @@ export function Footer() {
     </footer>
   )
 }
+
+/** Goes back in the browser when the visitor came from the list, so they return to where they were in it. */
+function back(event: MouseEvent<HTMLAnchorElement>) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || document.referrer !== event.currentTarget.href) return
+  event.preventDefault()
+  history.back()
+}
+/** The link from a page back to the list it came from. */
+export const Back = ({ href, children }: { href: string; children: string }) => (
+  <a className="back" href={href} onClick={back}>
+    <Icon icon={ArrowLeft01Icon} size={24} />
+    {children}
+  </a>
+)

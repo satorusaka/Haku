@@ -2,9 +2,9 @@
 import type { ReactNode } from 'react'
 import { Accordion as Base } from '@base-ui/react/accordion'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { ArrowDown01Icon } from '@hugeicons/core-free-icons'
+import { ArrowDown01Icon, Cancel01Icon, Search01Icon } from '@hugeicons/core-free-icons'
 import { Button, type ButtonProps } from '@/components/ui/button'
-import { ChoiceSegments } from '@/components/haku/choice-segments'
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { cn } from '@/lib/utils'
 export { Button } from '@/components/ui/button'
 export { Slider } from '@/components/ui/slider'
@@ -19,25 +19,33 @@ export function ButtonLink({ href, children, ...props }: Omit<ButtonProps, 'rend
     </Button>
   )
 }
-export function Seg<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string
-  value: T
-  options: [T, string][]
-  onChange: (value: T) => void
-}) {
+export function Search({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return (
-    <ChoiceSegments
-      aria-label={label}
-      value={value}
-      size="lg"
-      options={options.map(([value, label]) => ({ value, label }))}
-      onChange={onChange}
-    />
+    <InputGroup className="search">
+      <InputGroupAddon>
+        <HugeiconsIcon icon={Search01Icon} strokeWidth={1.8} aria-hidden />
+      </InputGroupAddon>
+      <InputGroupInput
+        type="search"
+        size="lg"
+        aria-label={label}
+        placeholder={label}
+        enterKeyHint="search"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        value={value}
+        onChange={event => onChange(event.currentTarget.value)}
+        onKeyDown={event => event.key === 'Enter' && event.currentTarget.blur()}
+      />
+      {value && (
+        <InputGroupAddon align="inline-end">
+          <Button variant="ghost" size="icon-xs" aria-label="Clear search" onClick={() => onChange('')}>
+            <HugeiconsIcon icon={Cancel01Icon} strokeWidth={1.8} aria-hidden />
+          </Button>
+        </InputGroupAddon>
+      )}
+    </InputGroup>
   )
 }
 

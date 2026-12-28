@@ -2,14 +2,28 @@
 // their places are empty until the page runs.
 import { renderToStaticMarkup, renderToString } from 'react-dom/server'
 import { ChangelogPage, Notes, releases } from './changelog-page'
+import { ExtensionPage, ExtensionsPage } from './extensions-page'
+import { built } from './extensions'
+import { titleOf } from './gallery'
 import { NotFoundPage } from './not-found-page'
 import { Site } from './site'
+import { WidgetPage, WidgetsPage, ownWidgets } from './widgets-page'
 
 export const pages: Record<string, () => string> = {
   index: () => renderToString(<Site />),
   changelog: () => renderToString(<ChangelogPage />),
+  widgets: () => renderToString(<WidgetsPage />),
+  extensions: () => renderToString(<ExtensionsPage />),
   '404': () => renderToString(<NotFoundPage />),
 }
+/** The pages made from widget.html, a page for each widget. */
+export const widgetPages = ownWidgets.map(w => ({
+  w,
+  title: titleOf(w),
+  html: () => renderToString(<WidgetPage w={w} />),
+}))
+/** The pages made from extension.html, a page for each extension. */
+export const extensionPages = built.map(extension => ({ extension, html: () => renderToString(<ExtensionPage from={extension} />) }))
 
 const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 /** The versions that are out, for feed readers. */

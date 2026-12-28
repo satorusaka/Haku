@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MeshGradient } from '@paper-design/shaders-react'
-import { HugeiconsIcon } from '@hugeicons/react'
-import { ArrowLeft01Icon, ArrowRight01Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
+import { ArrowLeft01Icon, ArrowRight01Icon, ChefHatIcon, Home01Icon, MusicNote03Icon, ServerStack01Icon } from '@hugeicons/core-free-icons'
 import { keyRamp } from '@haku/renderer-react'
 import { Pager, useMoving, usePaging, type Motion } from '../../display/src/pager.tsx'
 import { useImagePalette } from '../../../packages/renderer-react/src/display/image-color.ts'
-import { keyColors } from '@/features/displays/display-settings'
 import {
   Active,
   FullPage,
@@ -24,7 +23,8 @@ import {
   type Look,
   type PageSpec,
 } from './haku'
-import { Button, Seg } from './ui'
+import { Choices, LookBar } from './choices'
+import { Button } from './ui'
 
 export const pages: PageSpec[] = [
   {
@@ -88,8 +88,7 @@ export const pages: PageSpec[] = [
   { id: 'music', name: 'Music', background: null, full: { w: 'now-playing', report: song(0) }, tiles: [] },
 ]
 const order = pages.map(page => page.id)
-const names = [...keyColors.map(({ name, hex }) => ({ name, hex }))]
-export const swatches = [{ name: 'Haku', hex: '#4cd2ab' }, ...names]
+const icons: Record<string, IconSvgElement> = { home: Home01Icon, lab: ServerStack01Icon, kitchen: ChefHatIcon, music: MusicNote03Icon }
 
 const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
 const mix = (a: string, b: string, t: number) => {
@@ -217,10 +216,10 @@ function PageTabs({ at, go }: { at: number; go: (target: number) => boolean }) {
   const [picked, setPicked] = useState<number | null>(null)
   useEffect(() => setPicked(null), [at])
   return (
-    <Seg
+    <Choices
       label="Pages on the display"
       value={order[picked ?? at]!}
-      options={pages.map(p => [p.id, p.name])}
+      options={pages.map(p => [p.id, p.name, icons[p.id]])}
       onChange={id => {
         const target = order.indexOf(id)
         if (go(target)) setPicked(target)
@@ -343,48 +342,7 @@ export function Hero({ look, setLook, children }: { look: Look; setLook: (look: 
             </div>
           </div>
         </div>
-        <div className="looks">
-          <div className="swatches" role="group" aria-label="Key colour">
-            {swatches.map(({ name, hex }) => (
-              <button
-                key={hex}
-                type="button"
-                aria-label={name}
-                title={name}
-                aria-pressed={look.keyColor === hex}
-                style={{ '--c': hex } as never}
-                onClick={() => setLook({ ...look, keyColor: hex })}
-              />
-            ))}
-          </div>
-          <Seg
-            label="Appearance"
-            value={look.theme}
-            options={[
-              ['dark', 'Dark'],
-              ['light', 'Light'],
-            ]}
-            onChange={theme => setLook({ ...look, theme })}
-          />
-          <Seg
-            label="Surface"
-            value={look.surface}
-            options={[
-              ['glass', 'Glass'],
-              ['solid', 'Solid'],
-            ]}
-            onChange={surface => setLook({ ...look, surface })}
-          />
-          <Seg
-            label="Widget colour"
-            value={look.tinted ? 'tinted' : 'full'}
-            options={[
-              ['full', 'Full colour'],
-              ['tinted', 'Tinted'],
-            ]}
-            onChange={value => setLook({ ...look, tinted: value === 'tinted' })}
-          />
-        </div>
+        <LookBar look={look} setLook={setLook} />
       </div>
     </header>
   )

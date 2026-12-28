@@ -18,14 +18,13 @@ import {
   type Look,
   type Tile,
 } from './haku'
+import { GAP, One, solid } from './one'
 import { Handle, Ring, onArc } from './studio'
 import { WidgetResize, resizeTransition } from '@haku/renderer-react/widgets'
-import { swatches } from './hero'
-import { Accordion, AccordionItem, AccordionPanel, AccordionTrigger, Button, Seg, Switch } from './ui'
+import { Choices, Swatches } from './choices'
+import { Accordion, AccordionItem, AccordionPanel, AccordionTrigger, Button, Switch } from './ui'
 
 const Icon = ({ icon, size = 18 }: { icon: IconSvgElement; size?: number }) => <HugeiconsIcon icon={icon} size={size} strokeWidth={1.7} />
-const solid: Look = { ...defaultLook, surface: 'solid' }
-const GAP = 8
 
 /** One tile. Its demo is drawn once it is close to the screen. */
 function Feature({
@@ -56,50 +55,6 @@ function Feature({
     </article>
   )
 }
-/** A widget by itself at a grid size. */
-function One({
-  w,
-  id,
-  cols,
-  rows,
-  pitch,
-  look = solid,
-  inert,
-  days,
-  report,
-}: {
-  report?: Tile['report']
-  w: string
-  id: string
-  cols: number
-  rows: number
-  pitch: number
-  look?: Look
-  inert?: boolean
-  days?: boolean
-}) {
-  const width = cols * pitch - GAP,
-    height = rows * pitch - GAP
-  return (
-    <StyledSurface style={{ ...defaultDisplayStyle, surface: look.surface, keyColor: look.keyColor } as never}>
-      <div style={{ width, height }}>
-        <WidgetResize footprint={cols + 'x' + rows}>
-          <Live
-            tile={{ w, days, report }}
-            id={id}
-            footprint={cols + 'x' + rows}
-            look={look}
-            width={width}
-            height={height}
-            pitch={pitch}
-            inert={inert}
-          />
-        </WidgetResize>
-      </div>
-    </StyledSurface>
-  )
-}
-
 type Spot = [col: number, row: number, cols: number, rows: number]
 const board: Record<string, { w: string; spot: Spot }> = {
   clock: { w: 'duet-clock', spot: [0, 0, 4, 2] },
@@ -371,19 +326,7 @@ function ThemesDemo({ width }: { width: number }) {
           </figure>
         ))}
       </div>
-      <div className="swatches" role="group" aria-label="Colour">
-        {swatches.map(({ name, hex }) => (
-          <button
-            key={hex}
-            type="button"
-            aria-label={name}
-            title={name}
-            aria-pressed={keyColor === hex}
-            style={{ '--c': hex } as never}
-            onClick={() => setKeyColor(hex)}
-          />
-        ))}
-      </div>
+      <Swatches look={{ keyColor }} onChange={setKeyColor} />
     </>
   )
 }
@@ -443,7 +386,7 @@ function SizesDemo({ width }: { width: number }) {
           </div>
         </div>
       </div>
-      <Seg
+      <Choices
         label="Size"
         value={size}
         options={[
@@ -507,7 +450,7 @@ function RefitDemo() {
           </div>
         </div>
       </div>
-      <Seg
+      <Choices
         label="Screen"
         value={shape}
         options={[
@@ -572,7 +515,7 @@ function Activities() {
       <div className="say">
         <h3>Activities</h3>
         <p>Pick what each display does when music plays or an event starts: show a cover, rotate to a page, or nothing.</p>
-        <Seg
+        <Choices
           label="Activity"
           value={activity}
           options={[
@@ -581,7 +524,7 @@ function Activities() {
           ]}
           onChange={value => setActivity(value as 'music' | 'event')}
         />
-        <Seg
+        <Choices
           label="What the display does"
           value={reaction}
           options={[

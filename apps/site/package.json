@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "data": "node scripts/data.ts && node scripts/changelog.ts",
+    "save-catalog": "node scripts/save-catalog.ts",
     "dev": "npm run data && vite --host 127.0.0.1 --port 5178 --strictPort",
     "build": "npm run typecheck && vite build && vite build --ssr src/prerender.tsx --outDir dist-prerender && node scripts/prerender.ts",
     "preview": "vite preview --host 127.0.0.1 --port 4178 --strictPort",
