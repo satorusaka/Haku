@@ -91,7 +91,7 @@ export function ExtensionsPage() {
           <Choices label="Source" value={source} options={[['all', 'All'], ['Built in', 'Built in'], ['Official', 'Official'], ['Community', 'Community']]} onChange={setSource} />
         </div>
         {groups.map(({ name, items }) => (
-          <section className="group" key={name}>
+          <section className="group" key={name} id={name.toLowerCase().replaceAll(' ', '-')}>
             <h2>{name} <span>{items.length}</span></h2>
             <ul className="ext-rows">{items.map(e => <Row key={e.slug} extension={e} />)}</ul>
           </section>

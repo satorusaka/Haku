@@ -441,114 +441,134 @@ h3 {
 }
 
 .uses {
-  position: relative;
+  --edge: max(24px, calc((100% - 1160px) / 2));
   padding-block: clamp(56px, 6.5vw, 96px);
 }
+/* A card is made like a widget's tile (materials.css in the renderer): a satin face, a rim lit from the top left, the same
+   corners. Its key colour tints all of it. */
 .use {
+  position: relative;
+  isolation: isolate;
   flex: none;
   width: var(--slide);
-  scroll-snap-align: center;
+  scroll-snap-align: start;
   display: flex;
   flex-direction: column;
-  align-items: center;
   text-align: center;
-  padding: clamp(32px, 4.4vw, 60px) clamp(18px, 5vw, 72px);
-  border-radius: clamp(26px, 3vw, 36px);
-  background: radial-gradient(90% 60% at 50% 110%, color-mix(in srgb, var(--key) 20%, transparent), transparent), #131417;
+  padding: 40px 28px 28px;
+  border-radius: 28px;
+  background: linear-gradient(color-mix(in oklab, var(--key) 20%, #131417), color-mix(in oklab, var(--key) 11%, #101114));
+  box-shadow: inset 0 1px #ffffff1f;
 }
-.use:not([data-current]) {
-  cursor: pointer;
+.use::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 1.5px solid transparent;
+  border-radius: inherit;
+  background: linear-gradient(to bottom right, #ffffff47, #ffffff0f 45%, #ffffff24) border-box;
+  mask:
+    linear-gradient(black 0 0) padding-box exclude,
+    linear-gradient(black 0 0) border-box;
+}
+@supports (corner-shape: squircle) {
+  .use,
+  .use::before,
+  .feature {
+    corner-shape: squircle;
+  }
+  .use,
+  .features .feature {
+    border-radius: 49px;
+  }
 }
 .use h2 {
-  font-size: clamp(26px, 3vw, 38px);
+  font-size: clamp(26px, 2.4vw, 32px);
 }
 .use > p {
-  margin: 10px 0 0;
-  color: var(--soft);
+  margin-top: 10px;
+  color: #ffffffb8;
+  text-wrap: balance;
 }
 .use .grid {
   width: 100%;
-  max-width: 860px;
-  margin: clamp(28px, 3.4vw, 44px) auto auto;
+  margin: 32px 0 28px;
   text-align: start;
 }
 /* The grid clips to a page's edge. Here there is no page around the widgets, so their shadows fall on the card. */
 .use .grid .hd-grid {
   overflow: visible !important;
 }
-/* A scroller cuts at whole pixels, and a card's height rarely is one: the room above and below keeps its corners whole. */
-.uses .track {
-  gap: clamp(12px, 1.6vw, 22px);
-  padding-block: 8px;
-  margin-block: -8px;
-}
-.player {
+.use ul {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 14px;
-  margin-top: 30px;
+  gap: 8px 16px;
+  margin: auto 0 0;
+  padding: 0;
+  list-style: none;
+  color: #ffffffb8;
+  font-size: 13px;
+  line-height: 18px;
 }
-.dots {
+.use li {
   display: flex;
   align-items: center;
-  height: 56px;
-  padding: 0 16px;
-  border-radius: 28px;
-  background: #1d1e22;
+  gap: 6px;
 }
-.dots button {
-  display: grid;
-  place-items: center;
-  height: 44px;
-  padding: 0 8px;
+/* A scroller cuts at whole pixels, and a card's height rarely is one: the room above and below keeps its corners whole. */
+.uses .track {
+  gap: 24px;
+  padding: 8px var(--edge);
+  margin-block: -8px;
+  scroll-padding-inline: var(--edge);
 }
-.dots span {
+.uses-foot {
   position: relative;
-  display: block;
-  overflow: hidden;
-  width: 8px;
-  height: 8px;
-  border-radius: 4px;
-  background: #ffffff61;
-  transition:
-    width 0.4s var(--ease),
-    background 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 36px;
 }
-.dots button:hover span {
-  background: #ffffffa3;
+.uses-foot a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  padding-block: 10px;
+  color: var(--soft);
+  transition: color 0.15s;
 }
-.dots [aria-current] span {
-  width: 48px;
+.uses-foot a:hover {
+  color: var(--text, #fff);
 }
-.dots i {
-  position: absolute;
-  inset: 0;
-  border-radius: 4px;
-  background: #fffffff0;
+.uses-foot a svg {
+  transition: transform 0.25s var(--ease);
 }
-.dots .fill {
-  transform-origin: 0 50%;
-  animation: fill 6s linear both;
+.uses-foot a:hover svg {
+  transform: translateX(3px);
 }
-@keyframes fill {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: none;
-  }
-}
-.play {
-  width: 56px;
-  height: 56px;
+.uses-foot button {
   display: grid;
   place-items: center;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
-  background: #1d1e22;
-  transition: background 0.15s;
+  background: linear-gradient(#1d1e22, #121316);
+  box-shadow:
+    inset 0 1px #ffffff1f,
+    inset 0 0 0 1px #ffffff12;
+  transition:
+    background 0.15s,
+    color 0.15s;
 }
-.play:hover {
+.uses-foot button:hover:not(:disabled) {
   background: #2a2c31;
+}
+.uses-foot button:disabled {
+  color: #ffffff52;
+  cursor: default;
 }
 .say h3 {
   margin: 16px 0 8px;
@@ -610,6 +630,9 @@ h3 {
   flex: none;
   width: var(--slide);
   scroll-snap-align: center;
+}
+.slide:not([data-current]) {
+  cursor: pointer;
 }
 .scaled {
   position: relative;
@@ -1514,7 +1537,7 @@ footer p {
   min-width: 0;
   padding: 28px;
   border: 1px solid var(--divider);
-  border-radius: 18px;
+  border-radius: 28px;
   background: #101114;
 }
 .feature[data-large] {
@@ -1559,7 +1582,8 @@ footer p {
   cursor: grab;
   transition:
     left 0.25s var(--ease),
-    top 0.25s var(--ease);
+    top 0.25s var(--ease),
+    z-index 0s 0.25s;
 }
 .piece[data-held] {
   z-index: 4;
@@ -2244,31 +2268,31 @@ footer p {
     padding-block: 40px;
   }
   .use {
-    padding: 22px 16px 16px;
-    border-radius: 24px;
+    padding: 24px 16px 20px;
   }
   .use h2 {
     font-size: 21px;
   }
   .use > p {
-    margin-top: 4px;
-    font-size: 13px;
+    margin-top: 6px;
+    font-size: 15px;
     line-height: 1.4;
   }
   .use .grid {
-    margin-top: 18px;
+    margin-block: 20px;
   }
-  .player {
-    margin-top: 18px;
-    gap: 10px;
+  .uses {
+    --edge: 16px;
   }
-  .dots {
-    height: 44px;
-    padding: 0 12px;
+  .uses .track {
+    gap: 14px;
   }
-  .play {
-    width: 44px;
-    height: 44px;
+  .uses-foot {
+    margin-top: 24px;
+  }
+  .uses-foot button {
+    width: 46px;
+    height: 46px;
   }
 }
 /* The display's own status pill (react-display-status), at the frame's scale. */
@@ -2374,6 +2398,9 @@ footer p {
   border: 2.5px dashed var(--cta);
   border-radius: 13px;
   background: #4cd2ab1f;
+}
+.drop[data-under] {
+  z-index: 3;
 }
 .drop[data-invalid] {
   border-color: #fb2c36;

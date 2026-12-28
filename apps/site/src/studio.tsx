@@ -230,7 +230,8 @@ export function Studio() {
   const [ref, width, near] = useBox<HTMLDivElement>('0px'),
     [at, setAt] = useState(reducedMotion ? plans.desk.steps.length - 2 : 0),
     [playing, setPlaying] = useState(!reducedMotion)
-  const phone = width > 0 && width < 720,
+  // The phone's window grows to fill its frame up to here. In a wider frame, as on a tablet, the whole window is shown smaller.
+  const phone = width > 0 && width <= PW * 1.2,
     { px, steps, publish } = phone ? plans.phone : plans.desk
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => {
@@ -248,6 +249,7 @@ export function Studio() {
       <div className="w head">
         <div>
           <h2>Arrange it in Studio</h2>
+          <p>Add, move and resize widgets in your browser, then publish.</p>
         </div>
         <Button variant="outline" onClick={() => setPlaying(p => !p)}>
           <I icon={playing ? PauseIcon : PlayIcon} />
