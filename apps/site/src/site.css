@@ -474,10 +474,12 @@ h3 {
 }
 @supports (corner-shape: squircle) {
   .use,
-  .use::before {
+  .use::before,
+  .feature {
     corner-shape: squircle;
   }
-  .use {
+  .use,
+  .features .feature {
     border-radius: 49px;
   }
 }
@@ -1535,7 +1537,7 @@ footer p {
   min-width: 0;
   padding: 28px;
   border: 1px solid var(--divider);
-  border-radius: 18px;
+  border-radius: 28px;
   background: #101114;
 }
 .feature[data-large] {
