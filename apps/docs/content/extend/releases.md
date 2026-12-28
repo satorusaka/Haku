@@ -69,3 +69,13 @@ When a service asks to be credited, add `credit: { label: 'Open-Meteo', url: 'ht
 ## Show it to everyone
 
 [List it in the community catalog](community-catalog.md), and it shows under **Discover**.
+
+## Previews of the SDK
+
+A new `haku-sdk` comes out with the Haku it needs. To try it earlier, install the preview:
+
+```sh
+npm install --save-dev haku-sdk@next
+```
+
+What is new in it may need a Haku that isn't released. Publish your extension once that Haku is out.

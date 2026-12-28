@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { releaseHighlights } from '../apps/server/src/v1/modules/operations/releases.ts'
-import { noteProblems, parseVersion, releaseNotes, releasePlan, releaseProblems, releasedCompose, settingChanges, settings } from './release.mjs'
+import { noteProblems, parseVersion, releaseNotes, releasePlan, releaseProblems, releasedCompose, sdkProblems, settingChanges, settings } from './release.mjs'
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const versions = (...list) => list.map(parseVersion)
@@ -48,6 +48,16 @@ test('notes have to name each setting that changed, and a patch has no migration
   const problems = (version, migrations) => releaseProblems(parseVersion(version), parseVersion('0.1.0'), { settings: changed, migrations }, notes)
   assert.deepEqual(problems('0.2.0', ['0200_x.sql']), ['The notes don’t mention HAKU_A, which was changed since 0.1.0.'])
   assert.match(problems('0.1.1', ['0200_x.sql']).join(), /Release this as 0\.2\.0: 0200_x\.sql/)
+})
+
+test('a release brings an SDK that needs no newer Haku, under a new version when it changed', () => {
+  const problems = (version, { since = '0.3.0', released = false, changed = [] } = {}) =>
+    sdkProblems(parseVersion(version), { version: '0.8.0', features: [{ since, name: 'A thing' }], released, changed })
+  assert.deepEqual(problems('0.3.0-rc.1'), [])
+  assert.match(problems('0.2.1').join(), /need a later Haku.*A thing: 0\.3\.0/s)
+  assert.deepEqual(problems('0.3.1', { released: true }), [])
+  assert.match(problems('0.4.0', { released: true, changed: ['packages/sdk/src/init.ts'] }).join(), /Raise version.*init\.ts/s)
+  assert.deepEqual(problems('0.4.0', { changed: ['packages/sdk/src/init.ts'] }), [])
 })
 
 test('the repository’s own files can be released', () => {
