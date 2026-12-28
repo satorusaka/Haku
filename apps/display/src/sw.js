@@ -13,7 +13,13 @@ const photoPath = /^\/api\/v1\/runtime\/photos\/[0-9a-f-]{36}\/renditions\/\d+$/
 const playlistPath = /^\/api\/v1\/runtime\/photo-playlists\/[0-9a-f-]{36}$/
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(version).then((cache) => cache.addAll([shell, ...assets])))
+  event.waitUntil((async () => {
+    // The shell comes from the server, not the browser's saved files: Haku 0.2 let browsers keep it for a year, so the
+    // offline copy would start the earlier app (HAK-803).
+    await (await caches.open(version)).addAll([new Request(shell, { cache: 'reload' }), ...assets])
+    // A kiosk never closes its page, so a waiting worker would leave the earlier app as the offline copy.
+    await self.skipWaiting()
+  })())
 })
 
 self.addEventListener('activate', (event) => {

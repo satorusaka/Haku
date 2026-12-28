@@ -44,6 +44,7 @@
 ### Fixes
 
 - **Updates:** browsers open the new Studio and display pages after an update, instead of keeping the earlier ones for up to a year.
+- **Updates:** a display left on the earlier version after an update now reloads by itself. What it shows without a connection is updated too.
 - **Server:** uses less memory for each connected extension, and less CPU while integrations report to your displays.
 - **Extensions:** a busy server no longer cuts an extension’s work short, which could blank a long to-do list.
 - **Extension updates:** the Updates page and its release notes open right away instead of waiting for GitHub.

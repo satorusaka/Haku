@@ -412,7 +412,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   registerDisplaySettingsRoutes(app, pool, changes)
   registerBackgroundRoutes(app, pool, cursorKey)
   if (photos) registerPhotoRoutes(app, pool, photos)
-  registerPairingRoutes(app, pool, cursorKey, changes)
+  registerPairingRoutes(app, pool, cursorKey, changes, options.serverVersion ?? 'dev')
   registerResourceRoutes(app, pool, cursorKey, changes, options.integrations?.observations, options.integrations?.use)
   registerWidgetRoutes(app, pool, cursorKey, changes)
   const { waitingBuilds } = registerExtensionRoutes(app, pool, changes, cursorKey, { serverVersion: options.serverVersion, ...options.extensions }, options.integrations)
