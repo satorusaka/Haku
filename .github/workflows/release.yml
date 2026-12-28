@@ -95,6 +95,13 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --title "Haku $VERSION" --notes-file "$assets/notes.md" \
             --verify-tag --draft --prerelease="$PRERELEASE"
           gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest="$LATEST"
+  site:
+    name: Website
+    needs: [check, release]
+    if: needs.check.outputs.latest == 'true'
+    uses: ./.github/workflows/release-site.yml
+    permissions:
+      contents: write
   # After the Haku release, so a stable SDK never needs a Haku that isn't out. A candidate brings a preview.
   sdk:
     name: haku-sdk
