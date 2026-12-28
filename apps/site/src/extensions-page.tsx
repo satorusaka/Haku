@@ -143,7 +143,7 @@ export function ExtensionPage({ from }: { from: Extension }) {
         {keys !== null && <LookBar look={look} setLook={setLook} />}
         {keys === null ? <p className="nothing">Its widgets can’t be shown here yet.</p> : <Wall key={keys ? e.version : 'loading'} items={items} look={look} id={'x.' + e.slug} />}
         <dl className="x-facts">
-          <div><dt>From</dt><dd>{e.group === 'Built in' ? 'Built in to Haku' : e.group === 'Official' ? 'Official catalog' : 'Community catalog'}</dd></div>
+          <div><dt>From</dt><dd>{e.group === 'Built in' ? 'Built in to Haku' : e.group === 'Official' ? 'Official catalog' : 'Community catalog' + (e.author ? ', made and supported by ' + e.author : '')}</dd></div>
           <div><dt>Version</dt><dd>{e.version}</dd></div>
           <div><dt>Needs</dt><dd>Haku {e.haku} or later</dd></div>
           {e.needs.length > 0 && <div><dt>You enter</dt><dd>{e.needs.join(', ')}</dd></div>}
