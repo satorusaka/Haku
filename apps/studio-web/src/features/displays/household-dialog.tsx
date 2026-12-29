@@ -10,6 +10,7 @@ import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, Dia
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { canLocate } from "@/lib/location"
 import { parseCoordinates } from "./display-settings"
 
 const defaultName = "Home"
@@ -46,7 +47,6 @@ export function HouseholdDialog({ household, open, onOpenChange }: {
   const valid = coordinates !== null
 
   function locate() {
-    if (!navigator.geolocation) { setLocating("This browser can’t share its location. Enter the coordinates instead."); return }
     setLocating("Finding this browser’s location…")
     navigator.geolocation.getCurrentPosition(
       position => {
@@ -89,10 +89,10 @@ export function HouseholdDialog({ household, open, onOpenChange }: {
               <Input inputMode="decimal" required placeholder="103.8198" value={form.longitude} onChange={event => setForm({ ...form, longitude: event.target.value })} />
             </Field>
           </div>
-          <div className="grid justify-items-start gap-1">
+          {canLocate() && <div className="grid justify-items-start gap-1">
             <Button type="button" variant="outline" size="sm" onClick={locate}>Use this browser’s location</Button>
             {locating && <p role="status" className="text-xs text-haku-secondary">{locating}</p>}
-          </div>
+          </div>}
           <Field>
             <FieldLabel id="household-zone">Time zone</FieldLabel>
             <Select items={zones.map(zone => ({ value: zone, label: zone.replaceAll("_", " ") }))} value={form.timeZone}

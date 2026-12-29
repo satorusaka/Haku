@@ -32,7 +32,7 @@ A stable `haku-sdk` comes out with the Haku it needs, never before. Its version 
 | Run [Release haku-sdk](../../.github/workflows/release-sdk.yml) on main, or `gh workflow run release-sdk.yml` | A preview, such as `0.8.0-next.12` |
 | [Release a Haku candidate](../deployment/releasing.md), such as `v0.3.0-rc.1` | A preview |
 | Release a stable Haku, such as `v0.3.0` | The stable version, after Haku is out |
-| Push a tag `haku-sdk-v<version>` on main | The stable version, if it works with the newest released Haku |
+| Push a tag `haku-sdk-v<version>` on main or a release branch | The stable version, if it works with the newest released Haku |
 
 - **Previews** have npm's `next` tag, so only `npm install --save-dev haku-sdk@next` picks them. The number is the workflow's run number. After a stable release, `next` stays on the last preview until there is a new one.
 - **On its own**, a stable SDK is only for fixes. The workflow refuses it when `packages/contracts/src` or `packages/extension-host/src` differ from the newest released Haku, because that is what a server reads of an extension. Publish a preview until the next Haku release.
