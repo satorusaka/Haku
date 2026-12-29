@@ -1,9 +1,10 @@
-import { lazy, Suspense } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router"
 import { useAuthState } from "@/api/queries"
 
 import { AuthGate, AuthWait } from "@/features/auth/auth-gate"
 import { SignInPage } from "@/features/auth/sign-in"
+import { forgetReturnPath, keptReturnPath } from "@/features/auth/return-path"
 import { EditorLoading } from "@/features/editor/editor-loading"
 import { StudioShell } from "@/features/studio-shell"
 import { LiveEditor, studioPages } from "@/pages"
@@ -29,10 +30,12 @@ function EditorCodeLoading() {
 
 function StudioIndex() {
   const { search } = useLocation()
+  const [destination] = useState(keptReturnPath)
+  useEffect(forgetReturnPath, [])
   const oidc = new URLSearchParams(search).get("oidc")
   if (oidc === "linked") return <Navigate to="/account?oidc=linked" replace />
   if (oidc === "failed") return <OidcFailure />
-  return <Navigate to="/overview" replace />
+  return <Navigate to={destination} replace />
 }
 
 function OidcFailure() {

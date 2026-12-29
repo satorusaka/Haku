@@ -29,7 +29,7 @@ async function mockStudio(page: Page, signedIn = false) {
   const state = {
     signedIn,
     displayError: false,
-    oidcAvailable: true,
+    oidcAvailable: true, oidcOnly: false,
     revision: configuration,
     draft: configuration,
     unpublished: false,

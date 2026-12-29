@@ -13181,6 +13181,10 @@
           "oidcAvailable": {
             "type": "boolean"
           },
+          "oidcOnly": {
+            "type": "boolean",
+            "description": "Password sign-in is off: HAKU_OIDC_ONLY is set and the Owner has linked the provider."
+          },
           "encrypted": {
             "type": "boolean",
             "description": "False in home network mode (ADR-043), where Haku is served over plain HTTP."
@@ -13200,6 +13204,7 @@
           "bootstrapRequired",
           "setupOpen",
           "oidcAvailable",
+          "oidcOnly",
           "encrypted",
           "account"
         ]

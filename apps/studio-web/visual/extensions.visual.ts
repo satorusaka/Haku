@@ -84,7 +84,7 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, offi
   await page.route("**/api/v1/**", route => {
     const url = new URL(route.request().url())
     const path = url.pathname.slice("/api/v1".length)
-    if (path === "/auth/state") return route.fulfill({ json: { bootstrapRequired: false, setupOpen: false, encrypted: true, oidcAvailable: true, account: owner } })
+    if (path === "/auth/state") return route.fulfill({ json: { bootstrapRequired: false, setupOpen: false, encrypted: true, oidcAvailable: true, oidcOnly: false, account: owner } })
     if (path === "/spaces") return route.fulfill({ json: list([{ id: uuid("11"), name: "Home", archived: false, isDefault: true }]) })
     if (path === `/spaces/${uuid("11")}/displays`) return route.fulfill({ json: list([display]) })
     if (path === "/extensions/catalog") return route.fulfill({ json: { officialStatus, community: { enabled: false, offered: false, status: null }, items: [

@@ -14,6 +14,7 @@ import { createV1App } from './app.ts'
 import { createDisplayEvents, resolveEventResource } from './modules/display-events/engine.ts'
 import type { RaisedEvent } from '@haku/extension-host/events'
 import { hashPassword, requireArgon2 } from './modules/identity/password.ts'
+import { ownerLinked } from './modules/identity/oidc.ts'
 import { recoverOwnerPassword, recoveryPasswordFromStdin } from './modules/identity/recovery.ts'
 import { newSetupCode, setupLink } from './modules/identity/bootstrap.ts'
 import { bootstrapRequired, opaqueToken } from './modules/identity/sessions.ts'
@@ -95,7 +96,7 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
     return
   }
 
-  const { host, port, origin, openAt, secret, trustedProxies, oidc } = serverOptions(env)
+  const { host, port, origin, openAt, secret, trustedProxies, oidc, oidcOnly } = serverOptions(env)
   const openedAddresses = createOpenedAddresses(String(port))
   if (!secret) throw new V1StartupError('Configure an encryption key before serving Haku v1.')
   const serverVersion = env.HAKU_BUILD_VERSION ?? 'dev'
@@ -210,7 +211,7 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
     const community = catalogSetting('HAKU_COMMUNITY_CATALOG', communityRepository)
     app = createV1App(() => ready, log, {
       logs,
-      pool, origin, openedAddresses, cursorKey: secret, trustedProxies, oidc, integrations, commands, displayEvents, serverVersion, releaseCheck, serverBuild: { commit, builtAt }, extensions: {
+      pool, origin, openedAddresses, cursorKey: secret, trustedProxies, oidc, oidcOnly, integrations, commands, displayEvents, serverVersion, releaseCheck, serverBuild: { commit, builtAt }, extensions: {
         officialRepository, communityRepository: community, githubClientId: gitHubClientId(env.HAKU_GITHUB_CLIENT_ID),
         // Checks and notifies regardless; HAKU_EXTENSION_AUTO_UPDATES=off stops Haku applying updates on its own.
         updates: { intervalMs: 60_000, autoApply: env.HAKU_EXTENSION_AUTO_UPDATES?.trim().toLowerCase() !== 'off' },
@@ -227,6 +228,7 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
     ready = true
     log.info({ version: serverVersion, commit: commit?.slice(0, 7) }, 'Haku started')
     if (!origin) console.info('Haku runs over plain HTTP, on your home network only. Don’t forward its port to the internet. To use HTTPS, set HAKU_ORIGIN.')
+    if (oidcOnly && !await ownerLinked(pool)) log.warn('HAKU_OIDC_ONLY waits until the Owner links OpenID Connect in Account settings; passwords work until then')
     if (code) announceSetupCode(code)
     timer = setTimeout(() => void probe(), 1000)
   } catch (error) {

@@ -26,6 +26,10 @@ test('HAKU_ORIGIN decides the mode, and a wrong one says what to do', () => {
   const oidc = { HAKU_OIDC_ISSUER: 'https://id.example.com', HAKU_OIDC_CLIENT_ID: 'haku', HAKU_OIDC_CLIENT_SECRET: 'x' }
   refused(oidc, /Single sign-on needs HTTPS/)
   assert.ok(serverOptions({ HAKU_SECRET: secret, HAKU_ORIGIN: 'https://haku.example.com', ...oidc }).oidc)
+  const only = HAKU_OIDC_ONLY => serverOptions({ HAKU_SECRET: secret, HAKU_ORIGIN: 'https://haku.example.com', ...oidc, HAKU_OIDC_ONLY }).oidcOnly
+  assert.deepEqual([undefined, '', 'false', 'true', ' TRUE '].map(only), [false, false, false, true, true])
+  refused({ HAKU_ORIGIN: 'https://haku.example.com', ...oidc, HAKU_OIDC_ONLY: 'yes' }, /must be true or false/)
+  refused({ HAKU_OIDC_ONLY: 'true' }, /needs the three other/)
   // The setup link opens where Docker publishes Haku.
   for (const [HAKU_BIND_ADDRESS, HAKU_HOST_PORT, openAt] of [
     [undefined, undefined, 'localhost:3000'], ['', '', 'localhost:3000'], ['0.0.0.0', '8090', 'localhost:8090'],

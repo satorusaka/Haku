@@ -69,6 +69,10 @@ export function serverOptions(env: NodeJS.ProcessEnv) {
   const oidc = issuer && clientId && clientSecret ? { issuer, clientId, clientSecret } : undefined
   if (!oidc && (issuer || clientId || clientSecret)) throw new V1StartupError('Set all three OIDC settings to enable optional owner linking.')
   if (oidc && !origin) throw new V1StartupError('Single sign-on needs HTTPS. Set HAKU_ORIGIN to Haku’s HTTPS address, or remove the HAKU_OIDC settings.')
+  const only = env.HAKU_OIDC_ONLY?.trim().toLowerCase() || 'false'
+  if (only !== 'true' && only !== 'false') throw new V1StartupError('HAKU_OIDC_ONLY must be true or false.')
+  const oidcOnly = only === 'true'
+  if (oidcOnly && !oidc) throw new V1StartupError('HAKU_OIDC_ONLY needs the three other HAKU_OIDC settings.')
   const secretText = secretValue(env, 'HAKU_SECRET')
   const secret = secretText ? Buffer.from(secretText, 'base64') : undefined
   if (secret?.length !== 32) throw new V1StartupError('HAKU_SECRET must encode 32 bytes in base64.')
@@ -83,6 +87,7 @@ export function serverOptions(env: NodeJS.ProcessEnv) {
     host: env.HAKU_HOST ?? '127.0.0.1',
     port: portNumber(env.HAKU_PORT ?? '3000', 'HAKU_PORT'),
     oidc,
+    oidcOnly,
     secret,
     trustedProxies,
   }
