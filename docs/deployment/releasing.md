@@ -1,6 +1,6 @@
 # Release Haku
 
-A tag on main, such as `v0.1.0`, publishes that version: one image for amd64 and arm64 at `ghcr.io/satorusaka/haku`, and a GitHub release with the files to install it. The tag is the only place the version is written. The [Release workflow](../../.github/workflows/release.yml) does the rest.
+A tag on main, such as `v0.1.0`, or a [patch](#make-a-patch) on its release branch, publishes that version: one image for amd64 and arm64 at `ghcr.io/satorusaka/haku`, and a GitHub release with the files to install it. The tag is the only place the version is written. The [Release workflow](../../.github/workflows/release.yml) does the rest.
 
 ## Versions
 
@@ -39,13 +39,24 @@ The workflow then:
 4. adds the image tags and a signed record of where the image was built;
 5. publishes the GitHub release with `compose.yaml`, `example.env` and `SHA256SUMS`;
 6. publishes [`haku-sdk`](../sdk/developer-tooling.md#release-it): the stable version if it is new, or a preview for a candidate;
-7. puts the website online as it is at the tag, if this is the newest stable release.
+7. puts the website online as it is at the tag, if this is the newest stable release and the tag is on main.
 
 If only one of the last two steps fails, Haku is out. Run its failed job again, or do what its error says. For the website, you can also run [Release site](../../.github/workflows/release-site.yml) on main.
 
 Then put the version's documentation online: add the tag, and the SDK's if it has a new version, to [versions.json](../../apps/docs/versions.json) in a pull request, as [the site's README](../../apps/docs/README.md#versions) says. Leave out candidates.
 
 Nothing is published if a step before the fourth fails. Fix the cause on main and use a new version or candidate number. Never move a tag that was released.
+
+## Make a patch
+
+Features for the next minor version go to main, so a fix that can’t wait for it comes from a branch of its own.
+
+1. Fix it on main first, with a `## 0.3.1` section in CHANGELOG.md below the next minor version’s.
+2. The first time, make the branch from the release: `git switch -c release/0.3 v0.3.0`. Later patches go on the same branch.
+3. Take only the fix: `git cherry-pick -x <commit>`. In CHANGELOG.md, leave out the section of the next minor version.
+4. Check it with `node deploy/release.mjs check 0.3.1`, push the branch, and tag its last commit `v0.3.1`.
+
+The workflow does the same as for any release, except that it leaves the website alone. Afterwards, give the website the version and its day on main, and run [Release site](../../.github/workflows/release-site.yml) there.
 
 To check where an image was built, run `gh attestation verify oci://ghcr.io/satorusaka/haku:0.1.0 --owner satorusaka`.
 

@@ -34,6 +34,7 @@ import { Radio, RadioGroup } from "@/components/ui/radio-group"
 import { Switch } from "@/components/ui/switch"
 import { StatusBadge } from "@/shell/status-badge"
 import { parseCoordinates } from "@/features/displays/display-settings"
+import { canLocate } from "@/lib/location"
 import { cn } from "@/lib/utils"
 import { SettingField, testableBy, type ConnectionSetting, type SavedConnectionSettings } from "./connection-settings"
 import { AddressListCard } from "./addresses"
@@ -268,7 +269,6 @@ function LocationDialog({ setting, place, household, phone, open, onOpenChange, 
   const parsed = parseCoordinates(latitude, longitude)
   const valid = mode !== "custom" || parsed !== null
   function locate() {
-    if (!navigator.geolocation) { setLocating("This browser can’t share its location."); return }
     setLocating("Finding this device’s location…")
     navigator.geolocation.getCurrentPosition(position => {
       setMode("custom")
@@ -301,7 +301,7 @@ function LocationDialog({ setting, place, household, phone, open, onOpenChange, 
             <Input aria-label="Latitude" inputMode="decimal" placeholder="Latitude" value={latitude} onChange={event => setLatitude(event.target.value)} />
             <Input aria-label="Longitude" inputMode="decimal" placeholder="Longitude" value={longitude} onChange={event => setLongitude(event.target.value)} />
           </div>
-          <Button variant="secondary" size="sm" className="justify-self-start" onClick={locate}>Use this device’s location</Button>
+          {canLocate() && <Button variant="secondary" size="sm" className="justify-self-start" onClick={locate}>Use this device’s location</Button>}
           {locating && <p role="status" className="text-sm text-haku-secondary">{locating}</p>}
         </div>}
       </div>)}
