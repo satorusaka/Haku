@@ -22,7 +22,7 @@ export function layoutActions(node: unknown, found: WidgetAction[] = []): Widget
  * declares, in name order: the grants a publication records (ADR-042, V5). A footprint that is not placed grants nothing.
  */
 export function placedGrants(manifest: WidgetManifest, footprints: Iterable<string>, registry: WidgetRegistry): Record<string, string[]> {
-  // A range layout grants when any placed size falls inside it (doc 36).
+  // A layout grants when it covers any placed size (doc 36).
   const placed = [...footprints]
   const layouts: WidgetLayout[] = manifest.layouts.filter(layout => placed.some(size => widgetFootprintCovers(layout.footprint, size)))
   const grants: Record<string, Set<string>> = {}

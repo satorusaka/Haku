@@ -1,6 +1,6 @@
 // Widget previews (doc 30, HAK-278). A package can carry made-up sample data that the catalog, the gallery and the CLI
 // draw it with, and that the host redacts into a loading skeleton. Previews never hold the household's real data.
-import { widgetFootprintCovers, widgetFootprintKey, isFootprintRange } from './footprints.ts'
+import { widgetFootprintCovers, widgetFootprintKey, isFootprintGroup } from './footprints.ts'
 import { photoSelectionSchema } from '../photos.ts'
 import { v2ReportValidator, v2SampleValue } from '../v2-capabilities.ts'
 import type { WidgetDiagnostic, WidgetManifest, ComplicationManifest, WidgetPreviewDeclaration, WidgetPreviewSample, WidgetRegistry } from './types.ts'
@@ -96,9 +96,9 @@ type Previewed = Pick<WidgetManifest | ComplicationManifest, 'inputs' | 'setting
 /** The sample a footprint draws: the widget's preview, with the footprint's own reports and settings over it. */
 export function previewData(manifest: Previewed, footprint: string, registry: WidgetRegistry): WidgetPreviewData {
   const preview: WidgetPreviewDeclaration = manifest.preview ?? {}
-  // A placed size takes its own sample, else the sample of the range that covers it (doc 36).
+  // A placed size takes its own sample, else the sample of the range or list that covers it (doc 36).
   const key = preview.footprints && (Object.hasOwn(preview.footprints, footprint) ? footprint
-    : widgetFootprintKey(Object.keys(preview.footprints).filter(key => isFootprintRange(key)), footprint))
+    : widgetFootprintKey(Object.keys(preview.footprints).filter(key => isFootprintGroup(key)), footprint))
   const own = key ? preview.footprints![key] : undefined
   const timeZone = preview.zone ?? previewDefaults.zone
   const now = previewInstant(preview.at, timeZone)

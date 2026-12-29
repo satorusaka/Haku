@@ -56,8 +56,8 @@ export function dimmable(key: string, title: string, capability: 'light.power.v1
     }),
   } : {
     '1x1':capsule(switchNode(true)),'2x2':adjust('2x2'),'2x1':capsule(switchNode(false)),
-    // Ranges (doc 36): the 1×2, 4×1 and 4×2 faces serve 1×2 to 1×4, 3×1 to 6×1 and 3×2 to 6×3.
-    '1x2..1x4':capsule(adjust('1x2')),'3x1..6x1':capsule(adjust('4x1')),'3x2..6x3':adjust('4x2'),
+    // The 1×2, 4×1 and 4×2 faces serve every tall, one-row and wide size (doc 36).
+    '1x2, 1x3, 1x4':capsule(adjust('1x2')),'3x1, 4x1, 5x1, 6x1':capsule(adjust('4x1')),'3x2, 4x2, 5x2, 6x2':adjust('4x2'),
   }
   return widget(key,'1.0.0',title,[source],layouts,settings,{accent:{light:color,dark:color,tinted:'key'}})
 }

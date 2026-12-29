@@ -111,6 +111,6 @@ export function parseManifest(json: string, registry: WidgetRegistry = standardR
 }
 export { stepDomain } from './stepper.ts'
 export { layoutActions, placedGrants } from './grants.ts'
-export { widgetFootprint, widgetFootprintCorners, widgetFootprintCovers, widgetFootprintKey, widgetFootprintLabel, widgetFootprintPattern, widgetFootprintSpan, widgetFootprintsOverlap, isFootprintRange, type WidgetFootprintSpan } from './footprints.ts'
+export { widgetFootprint, widgetFootprintCorners, widgetFootprintCovers, widgetFootprintEntries, widgetFootprintKey, widgetFootprintLabel, widgetFootprintPattern, widgetFootprintSizes, widgetFootprintSpan, widgetFootprintSpans, widgetFootprintWithin, widgetFootprintsOverlap, isFootprintGroup, type WidgetFootprintSpan } from './footprints.ts'
 export { widgetDefaultPage, widgetGridScale, widgetLayoutFor, widgetPagePresets, widgetPageShapes, widgetPageSize, widgetPageSizeFloors, widgetPageSizes, widgetPageGeometry, widgetTileGeometry, type WidgetPageSize, type WidgetTileGeometry } from './targets.ts'
 export { amongIndex, conditionMatches, pinRank, rangeLimits, readBinding } from './bindings.ts'

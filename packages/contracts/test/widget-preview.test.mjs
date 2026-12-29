@@ -60,7 +60,7 @@ test('a missing preview only warns, and the host generates a valid sample from t
   assert.equal(rest.length, 0)
   assert.equal(hint.code, 'PREVIEW_MISSING')
   assert.equal(hint.severity, 'warning')
-  assert.equal(hint.actual, 'missing at 1x1, 2x1..4x1, 2x2, 3x2..6x4')
+  assert.equal(hint.actual, 'missing at 1x1, 2x1, 3x1, 2x2, 3x2, 4x2')
   for (const widget of [bare, { ...glance, preview: undefined }, { ...calendar, preview: undefined }]) {
     const { preview: __, ...plain } = widget
     const data = previewData(plain, plain.layouts[0].footprint, standardRegistry)

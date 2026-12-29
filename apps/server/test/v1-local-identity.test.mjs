@@ -1636,7 +1636,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const manifest = {
         formatVersion: 1, kind: 'widget', key: 'fixture.shared-caption', release: '1.0.0', title: 'First presentation',
         inputs: {}, settings: { caption: { kind: 'text', label: 'Caption', default: 'Default' } },
-        layouts: ['2x2', '3x2'].map(footprint => ({ footprint, root: { type: 'text', text: { ref: '$settings.caption' } } })),
+        layouts: ['2x2', '2x1'].map(footprint => ({ footprint, root: { type: 'text', text: { ref: '$settings.caption' } } })),
       }
       const stage = async payload => {
         const response = await owner('POST', '/widgets/imports', payload)
@@ -1667,7 +1667,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         const configuration = structuredClone(draft.configuration)
         const instanceId = randomUUID()
         configuration.pages[0].widgets = [{ id: instanceId, definitionId: v1.definitionId, settings: { caption: 'Display ' + index }, bindings: {} }]
-        configuration.pages[0].layouts.landscape.placements = [{ instanceId, col: 0, row: 0, cols: index + 2, rows: 2 }]
+        configuration.pages[0].layouts.landscape.placements = [{ instanceId, col: 0, row: 0, cols: 2, rows: 2 - index }]
         const saved = await owner('PUT', displayPath(id) + '/draft', { expectedVersion: 0, configuration })
         assert.equal(saved.statusCode, 200, saved.body)
         const published = await publish(id, 1, null)

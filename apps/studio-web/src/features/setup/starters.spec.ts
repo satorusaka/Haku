@@ -46,8 +46,9 @@ describe("starter pages", () => {
           }
           for (const [key, input] of Object.entries(catalog.get(widget.definitionId)!.manifest.inputs)) if (!input.optional) expect(widget.bindings[key], `${at}: ${key}`).toBeTruthy()
         }
-        // A 1440p monitor has more cells than the widgets can grow into; there the page is centred.
-        if (widthCssPx < 2560) expect.soft(covered.size, `${at}: ${grid.cols} × ${grid.rows}`).toBe(grid.cols * grid.rows)
+        // A widget takes the largest size it offers in its place, which can leave a narrow strip. A 1440p monitor has more
+        // cells than the widgets can grow into.
+        expect.soft(covered.size / (grid.cols * grid.rows), `${at}: ${grid.cols} × ${grid.rows}`).toBeGreaterThanOrEqual(widthCssPx < 2560 ? 0.85 : 0.75)
       }
     })
   }

@@ -148,7 +148,7 @@ test('widgets that can’t stay are named first, then leave the display and its 
   const hall = await display('Hall', [['map', 2]])
   const before = [await shown(kitchen), await shown(hall)]
 
-  assert.deepEqual(await losses('1.1.0'), [{ id: kitchen.id, name: 'Kitchen', widgets: ['Next', 'Gone'], complications: [], photos: false }])
+  assert.deepEqual(await losses('1.1.0'), [{ id: kitchen.id, name: 'Kitchen', widgets: ['Gone'], complications: [], photos: false }])
   // Looking changes nothing, and without agreement it is still refused.
   assert.deepEqual([await shown(kitchen), await shown(hall), await active()], [...before, '1.0.0'])
   assert.equal((await takePublished(extension, '1.0.0', 409)).result.code, 'WIDGET_IN_USE')
@@ -157,8 +157,11 @@ test('widgets that can’t stay are named first, then leave the display and its 
   const { result } = await takePublished(extension, '1.0.0', 200, { allowRemoval: true })
   assert.deepEqual([result.extension.activeVersion, result.heldDisplayIds, result.losses], ['1.1.0', [], undefined])
   const after = await shown(kitchen)
-  const stays = [kitchen.ids[1]]
-  assert.deepEqual([after.widgets, after.placed, after.draft, Object.keys(after.bound)], [stays, stays, stays, stays])
+  // The next buses lost their 4×2, so that one shrank where it is.
+  const stays = kitchen.ids.slice(0, 2)
+  assert.deepEqual([after.widgets, after.placed, after.draft, Object.keys(after.bound).sort()], [stays, stays, stays, [...stays].sort()])
+  const { configuration: { pages: [page] } } = await call('GET', `/displays/${kitchen.id}/publications/${after.revision}`)
+  assert.deepEqual(page.layouts.landscape.placements.map(({ col, row, cols, rows }) => [col, row, cols, rows]), [[0, 0, 2, 2], [0, 2, 2, 2]])
   assert.deepEqual((await shown(hall)).widgets, hall.ids)
   assert.deepEqual(await rows('SELECT * FROM haku_v1.display_widget_holds'), [])
 

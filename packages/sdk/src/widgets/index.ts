@@ -127,15 +127,16 @@ export const artwork = (layout: WidgetNode | Variant, options: NonNullable<Widge
 type PageSize = 'compact' | 'regular' | 'expanded'
 type Orientation = 'landscape' | 'portrait'
 /**
- * A tile footprint such as `4x2`, a range of sizes such as `4x2..6x3`, or a Full Page layout: `page`, optionally split by size class and orientation, such as
+ * A tile footprint such as `4x2`, a range of sizes such as `4x2..6x3`, a list such as `4x2, 6x3`, or a Full Page layout: `page`, optionally split by size class and orientation, such as
  * `page/compact`, `page/landscape` or `page/compact/landscape`. Every page needs a compact layout or one without
  * a size; a class without its own layout takes the one without a size, then the next smaller class.
  */
-type Footprint = `${number}x${number}` | `${number}x${number}..${number}x${number}` | 'page' | `page/${Orientation}` | `page/${PageSize}` | `page/${PageSize}/${Orientation}`
+type Tile = `${number}x${number}` | `${number}x${number}..${number}x${number}`
+type Footprint = Tile | `${Tile}, ${string}` | 'page' | `page/${Orientation}` | `page/${PageSize}` | `page/${PageSize}/${Orientation}`
 /**
  * A widget: a key that starts with your extension's id, a version, a title, its inputs, and a layout for each size. A
- * size is `4x2`, a range such as `4x2..6x3`, or `page`, which can name a size class and an orientation:
- * `page/compact/portrait`.
+ * size is `4x2`, a range such as `4x2..6x3`, a list such as `4x2, 6x3, 8x3`, or `page`, which can name a size class and
+ * an orientation: `page/compact/portrait`.
  */
 export function widget(
   key: string, release: string, title: string,

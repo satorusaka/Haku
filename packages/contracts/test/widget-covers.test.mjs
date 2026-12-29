@@ -11,8 +11,8 @@ const find = (node, test, out = []) => {
   return out
 }
 
-test('Blind, Cover and Garage door keep v2 footprints, now in ranges (doc 36), and validate as packages (HAK-310)', () => {
-  for (const [widget, footprints] of [[blind, ['2x2..3x6']], [cover, ['2x2', '4x1..6x1']], [garage, ['2x2', '4x1..6x1']]]) {
+test('Blind, Cover and Garage door come in their chosen sizes (HAK-814) and validate as packages (HAK-310)', () => {
+  for (const [widget, footprints] of [[blind, ['2x2, 2x3, 2x4, 2x5, 2x6']], [cover, ['2x2', '4x1, 5x1']], [garage, ['2x2', '4x1, 5x1']]]) {
     assert.deepEqual(validateManifest(widget), [], widget.key)
     assert.deepEqual(widget.layouts.map(layout => layout.footprint), footprints)
   }

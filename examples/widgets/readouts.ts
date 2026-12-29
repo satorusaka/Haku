@@ -14,12 +14,12 @@ const heading = (name: WidgetRef, glyph: WidgetRef, lines: number, filled?: Widg
  * The 2×1 and 2×2 layouts. `reading` gets the footprint's reading, small at 2×1 and large at 2×2. `filled` takes the
  * icon's filled form while it holds, as v2 does on a lit tile.
  */
-export const readoutLayouts = (name: WidgetRef, glyph: WidgetRef, reading: (size: 'small' | 'large' | 'fill') => WidgetNode, filled?: WidgetRef, spread = false) => ({
+export const readoutLayouts = (name: WidgetRef, glyph: WidgetRef, reading: (size: 'small' | 'large' | 'fill') => WidgetNode, filled?: WidgetRef, spread = false, oneRow: '2x1, 3x1' | '2x1, 3x1, 4x1' = '2x1, 3x1') => ({
   // A reading trimmed to its figures (`spread`, Readout) sits on the foot of the tile with the caption at its top, as v2's
   // figures do; that also fits a short tile at 75% zoom. A word (Status) stays centred under the caption. One-row tiles
-  // from 2 to 4 wide share it (doc 36).
-  '2x1..4x1': stack({ axis: 'vertical', align: 'stretch', justify: spread ? 'between' : 'center', gap: 3, fill: true }, heading(name, glyph, 1, filled), reading('small')),
+  // share it (doc 36): a word reads well across 4 columns, a number doesn't.
+  [oneRow]: stack({ axis: 'vertical', align: 'stretch', justify: spread ? 'between' : 'center', gap: 3, fill: true }, heading(name, glyph, 1, filled), reading('small')),
   '2x2': stack({ axis: 'vertical', align: 'stretch', justify: 'between', fill: true }, heading(name, glyph, 2, filled), reading('large')),
-  // Bigger tiles (3×2 to 6×4): the reading keeps its 2×2 size and only shrinks when it doesn't fit.
-  '3x2..6x4': stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 4, fill: true }, heading(name, glyph, 2, filled), reading('fill')),
+  // Wider tiles: the reading keeps its 2×2 size and only shrinks when it doesn't fit.
+  '3x2, 4x2': stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 4, fill: true }, heading(name, glyph, 2, filled), reading('fill')),
 })

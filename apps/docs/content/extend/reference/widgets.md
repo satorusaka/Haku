@@ -11,7 +11,7 @@ description: The widget itself, its inputs, settings and tile.
 widget(key: string, release: string, title: string, inputs, layouts, settings?: Record<string, WidgetSetting>, palette?: Record<string, { light: string; dark: string; tinted?: 'key' }>, drawer?, slots?: Record<string, WidgetSlotDeclaration>, presents?: WidgetCoverPresentation[])
 ```
 
-A widget: a key that starts with your extension's id, a version, a title, its inputs, and a layout for each size. A size is `4x2`, a range such as `4x2..6x3`, or `page`, which can name a size class and an orientation: `page/compact/portrait`.
+A widget: a key that starts with your extension's id, a version, a title, its inputs, and a layout for each size. A size is `4x2`, a range such as `4x2..6x3`, a list such as `4x2, 6x3, 8x3`, or `page`, which can name a size class and an orientation: `page/compact/portrait`.
 
 ### preview
 
