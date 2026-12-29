@@ -29,6 +29,9 @@ async function mockAbout(page: Page, { role = "owner", version = "v0.2.0", relea
 test.use({ locale: "en-GB", timezoneId: "Asia/Singapore" })
 const status = (page: Page) => page.getByRole("region", { name: "Version" }).getByRole("status").first()
 
+const reportForm = async (page: Page) =>
+  new URL((await page.getByRole("link", { name: "Report a problem" }).getAttribute("href"))!).searchParams
+
 test("About shows the version, its notes, the server and links", async ({ page, context }, info) => {
   await mockAbout(page)
   await page.goto("about")
@@ -52,6 +55,12 @@ test("About shows the version, its notes, the server and links", async ({ page, 
   expect(copied).toContain("Commit: f9ebfb8")
   expect(copied).not.toContain("home.arpa")
   await expect(page.getByRole("link", { name: "Download logs" })).toHaveAttribute("href", "/api/v1/owner/logs")
+
+  const form = await reportForm(page)
+  expect(form.get("template")).toBe("bug.yml")
+  expect(form.get("version")).toBe("v0.2.0")
+  expect(`Haku: v0.2.0\n${form.get("server")}`).toBe(copied)
+  expect(form.get("device")).toMatch(/^Studio in \S.* on \S/)
 
   if (info.project.name !== "desktop-1440") await page.getByRole("button", { name: "Open navigation" }).click()
   await expect(page.getByRole("link", { name: "About", exact: true })).toHaveAttribute("aria-current", "page")
@@ -93,5 +102,8 @@ test("an Editor sees the version without the server, also when GitHub can't be r
   await expect(page.getByText("0.2.0", { exact: true })).toBeVisible()
   await expect(page.getByRole("region", { name: "Server" })).toHaveCount(0)
   await expect(page.getByRole("link", { name: "Download logs" })).toHaveCount(0)
+  const form = await reportForm(page)
+  expect(form.get("version")).toBe("v0.2.0")
+  expect(form.has("server")).toBe(false)
   await expect(page.getByRole("region", { name: "What’s new" })).toHaveCount(0)
 })
