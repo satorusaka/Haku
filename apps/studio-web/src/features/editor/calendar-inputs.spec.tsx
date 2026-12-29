@@ -82,7 +82,6 @@ it("picks calendars as ordered rows, removes one, and adds in order (HAK-483)", 
   const widget = { ...newWidget(month, "month"), bindings: { calendar: ["work", "family"] } }
   const { rerender } = render(draw(widget))
   expect(screen.getByText("Calendars")).toBeInTheDocument()
-  expect(screen.getByText("Optional")).toBeInTheDocument()
   // Rows keep the binding's order; names say where they are from when calendars come from several integrations.
   const rows = screen.getAllByRole("button", { name: /^Remove / }).map(button => button.getAttribute("aria-label"))
   expect(rows).toEqual(["Remove Work · Home Assistant", "Remove Family · Home Assistant"])
@@ -99,24 +98,25 @@ it("picks calendars as ordered rows, removes one, and adds in order (HAK-483)", 
   rerender(draw({ ...widget, bindings: { calendar: ["family"] } }))
   fireEvent.click(screen.getByRole("button", { name: "Remove Family · Home Assistant" }))
   expect(onEdit.mock.lastCall?.[0].bindings.calendar).toBeNull()
-  // Adding appends in order, offering only calendars not yet in the list.
+  // Ticking appends in order; unticking takes one away.
   rerender(draw({ ...widget, bindings: { calendar: ["work"] } }))
-  const input = screen.getByRole("combobox", { name: /^Calendars/ })
-  fireEvent.keyDown(input, { key: "ArrowDown" })
+  fireEvent.click(screen.getByRole("combobox", { name: "Calendars 1 calendar" }))
   fireEvent.click(await screen.findByRole("option", { name: "School" }))
-  expect(screen.queryByRole("option", { name: "Work" })).toBeNull()
   expect(onEdit.mock.lastCall?.[0].bindings.calendar).toEqual(["work", "school"])
+  expect(screen.getByRole("option", { name: "Work" })).toHaveAttribute("aria-selected", "true")
+  fireEvent.click(screen.getByRole("option", { name: "Work" }))
+  expect(onEdit.mock.lastCall?.[0].bindings.calendar).toBeNull()
 })
 
-it("offers no calendar beyond max", () => {
+it("offers no calendar beyond max", async () => {
   const manifest = { ...month.manifest, inputs: { calendar: { ...month.manifest.inputs.calendar!, multiple: { max: 2 } } } }
   const widget = { ...newWidget(month, "month"), bindings: { calendar: ["work", "family"] } }
   render(<WidgetInspector widget={widget} page={{ id: "page", name: "Home", background: null, widgets: [widget],
     layouts: { landscape: { type: "grid", placements: [] } } }} resources={calendars} parkedAt={{ x: 0, y: 0 }}
     entry={{ ...month, manifest }} selectedCount={1} onEdit={() => {}} onMove={() => {}} />)
-  const input = screen.getByRole("combobox", { name: /^Calendars/ })
-  expect(input).toBeDisabled()
-  expect(input).toHaveAttribute("placeholder", "Up to 2")
+  fireEvent.click(screen.getByRole("combobox", { name: "Calendars 2 calendars" }))
+  expect(await screen.findByRole("option", { name: "School" })).toHaveAttribute("aria-disabled", "true")
+  expect(screen.getByRole("option", { name: "Work" })).not.toHaveAttribute("aria-disabled", "true")
   expect(screen.getByText("2 of 2")).toBeInTheDocument()
 })
 
