@@ -127,7 +127,7 @@ async function server(t) {
   for (const identity of identities) await inV1Transaction(pool, db => setResourceEnabled(db, source.id, identity.id, true))
   const byKey = new Map(identities.map(item => [item.key, item.id]))
   // The built-in Month takes up to eight calendars on one input (HAK-353).
-  const calendarDefinition = (await body('GET', '/widgets?limit=100')).items.find(item => item.key === 'haku.month').id
+  const calendarDefinition = (await body('GET', '/widgets?limit=1000')).items.find(item => item.key === 'haku.month').id
   return { app, ownerCookie, migrate, migrations, pool, call, body, cookie, display, source, connection, identities, byKey, cipher, calendarDefinition }
 }
 
@@ -209,7 +209,7 @@ test('resources carry their device class to Studio, and a widget keeps the prese
 
   const path = '/displays/' + display.id
   const draft = await body('GET', path + '/draft')
-  const definitionId = (await body('GET', '/widgets?limit=100')).items.find(item => item.key === 'haku.readout').id
+  const definitionId = (await body('GET', '/widgets?limit=1000')).items.find(item => item.key === 'haku.readout').id
   const instanceId = randomUUID()
   draft.configuration.pages[0].widgets = [{ id: instanceId, definitionId, bindings: { sensor: null }, settings: {}, preset: 'humidity' }]
   draft.configuration.pages[0].layouts.landscape.placements = [{ instanceId, col: 0, row: 0, cols: 2, rows: 2 }]

@@ -177,7 +177,7 @@ const until = async (check, what) => {
 test('widgets that follow the household publish its defaults and publish again when they change', { skip: !database }, async t => {
   const { app, pool, body, call, cookie, ownerCookie, spaceId, source, connection, ids, family, work, home, office, lounge } = await setup(t)
   const display = await body('POST', '/spaces/' + spaceId + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Kitchen' }, 201)
-  const definitions = (await body('GET', '/widgets?limit=100')).items
+  const definitions = (await body('GET', '/widgets?limit=1000')).items
   const definition = key => definitions.find(item => item.key === key).id
   const path = '/displays/' + display.id
   const month = randomUUID()
@@ -246,7 +246,7 @@ test('a household with more than eight calendars publishes them all', { skip: !d
   const calendars = (await body('GET', '/household/defaults')).resolved.calendars
   assert.equal(calendars.length, 12)
   const display = await body('POST', '/spaces/' + spaceId + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Desk' }, 201)
-  const definitions = (await body('GET', '/widgets?limit=100')).items
+  const definitions = (await body('GET', '/widgets?limit=1000')).items
   const definition = key => definitions.find(item => item.key === key).id
   const path = '/displays/' + display.id
   const month = randomUUID()

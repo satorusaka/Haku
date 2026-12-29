@@ -29,7 +29,7 @@ test("tasks of two joined lists are ticked on the display, each in the list it c
   await expect.poll(async () => (await send("GET", `/integrations/${connection}`, 200)).status).toBe("ready")
   const { items: resources } = await send("GET", `/integrations/${connection}/resources`, 200)
   const list = (label: string) => resources.find((item: { label: string }) => item.label === label).id as string
-  const { items: catalog } = await send("GET", "/widgets?limit=100", 200)
+  const { items: catalog } = await send("GET", "/widgets?limit=1000", 200)
   const widget = (key: string) => catalog.find((item: { key: string }) => item.key === key).id as string
   const { id } = await send("POST", `/spaces/${space.id}/displays`, 201, { name: "Kitchen lists", screen: { widthCssPx: 1280, heightCssPx: 800 } })
   const { version, configuration } = await send("GET", `/displays/${id}/draft`, 200) as { version: number; configuration: V1Configuration }
@@ -104,7 +104,7 @@ test("a calendar server's to-do lists are chosen in Studio and ticked on the dis
 
   const { items: resources } = await send("GET", `/integrations/${connection}/resources`, 200) as { items: { id: string; label: string; capabilities: unknown[] }[] }
   const list = (label: string) => resources.find(item => item.label === label && JSON.stringify(item.capabilities).includes("tasks.list.v1"))!.id
-  const { items: catalog } = await send("GET", "/widgets?limit=100", 200)
+  const { items: catalog } = await send("GET", "/widgets?limit=1000", 200)
   const widget = (key: string) => catalog.find((item: { key: string }) => item.key === key).id as string
   const { items: spaces } = await send("GET", "/spaces", 200)
   const { id } = await send("POST", `/spaces/${spaces.find((item: { name: string }) => item.name === "Home").id}/displays`, 201, { name: "Server lists", screen: { widthCssPx: 1280, heightCssPx: 800 } })

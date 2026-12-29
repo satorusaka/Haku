@@ -145,7 +145,7 @@ async function setup(t) {
   const spaceId = (await body('GET', '/spaces')).items[0].id
   const invite = await body('POST', '/invitations', { spaceIds: [spaceId] }, 201)
   const editor = cookieOf(await call('POST', '/auth/invitations/redeem', { code: invite.code, username: 'Editor', password }, 201, ''))
-  const definitions = (await body('GET', '/widgets?limit=100')).items
+  const definitions = (await body('GET', '/widgets?limit=1000')).items
   const definition = key => definitions.find(item => item.key === key).id
 
   /** Puts widgets side by side on a display's page: [widget key, bindings, cols, rows]. */

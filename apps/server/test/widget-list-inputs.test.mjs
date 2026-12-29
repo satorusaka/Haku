@@ -235,7 +235,7 @@ async function pageWith({ call, display, observations, ownerCookie, app, pool },
 test('a complication gets its resource’s reports, the first and every later one (HAK-787)', { skip: !database }, async t => {
   const host = await server(t)
   const { call, resources, report } = host
-  const { items } = await call('GET', '/widgets?limit=100')
+  const { items } = await call('GET', '/widgets?limit=1000')
   const outside = items.find(item => item.key === 'haku.outside-temperature')
   const read = await pageWith(host, { definitionId: outside.id, bindings: { weather: resources['weather.home'] } })
   const forecast = temperature => ({ condition: 'sunny', temperature, unit: '°C', hourly: [] })
