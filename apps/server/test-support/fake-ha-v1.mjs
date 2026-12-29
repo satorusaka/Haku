@@ -136,6 +136,8 @@ export async function fakeHomeAssistant(t, address, port = 0) {
       const message = JSON.parse(raw.toString())
       if (message.type !== 'auth') await checking
       if (!authenticated) {
+        // Haku sends its first questions with the sign-in, and a refused one leaves them without an answer.
+        if (checking && message.type !== 'auth') return
         assert.equal(message.type, 'auth')
         checking = (async () => {
           await fixture.beforeAuth(message.access_token)
