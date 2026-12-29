@@ -126,7 +126,7 @@ test('one removal clears displays, drafts and connections together, and leaves t
   const home = Object.fromEntries((await inV1Transaction(pool, db => activeCatalogIdentities(db, other.id))).map(item => [item.key, item.id]))
 
   const spaceId = (await call('GET', '/spaces')).items[0].id
-  const definitions = new Map((await call('GET', '/widgets?limit=100')).items.map(item => [item.key, item.id]))
+  const definitions = new Map((await call('GET', '/widgets?limit=1000')).items.map(item => [item.key, item.id]))
   const photos = { source: { integrationId: connection.id, show: 'collections', picks: [{ kind: 'album', id: 'a1', label: 'Holidays' }] }, order: 'newest' }
   async function draw(id, widgets, background = null) {
     const { version, configuration } = await call('GET', `/displays/${id}/draft`)

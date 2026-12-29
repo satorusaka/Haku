@@ -3,12 +3,13 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import pg from 'pg'
-import { v1RuntimeSettingsSchema, v1RuntimeSnapshotSchema } from '@haku/contracts'
+import { v1LargestWidgetPage, v1RuntimeSettingsSchema, v1RuntimeSnapshotSchema } from '@haku/contracts'
 import { sunAt } from '@haku/contracts/widgets'
 import dateComplication from '../../../examples/widgets/date.ts'
 import sunsetComplication from '../../../examples/widgets/sunset.ts'
 import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
+import { syncBundledExtensions } from '../src/v1/modules/extensions/bundled.ts'
 import { activeCatalogIdentities, beginCatalogConnection, registerIntegration, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
 import { integrationCredentialCipher } from '../src/v1/modules/integrations/credentials.ts'
 import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
@@ -111,7 +112,7 @@ async function install(call, manifest) {
 }
 
 async function catalog(call) {
-  const { items } = await call('GET', '/widgets?limit=100')
+  const { items } = await call('GET', '/widgets?limit=1000')
   return Object.fromEntries(items.map(item => [item.key, item]))
 }
 
@@ -129,6 +130,16 @@ async function publish(call, display, widgets, status = 201) {
 const readout = (key, root) => ({
   formatVersion: 1, kind: 'widget', key, release: '1.0.0', title: 'Reading', inputs: { sensor: { capability: 'sensor.number.v1' } }, settings: {},
   layouts: [{ footprint: '1x1', root }],
+})
+
+test('one page lists every widget Haku comes with, though there are over 100', { skip: !database }, async t => {
+  const { pool, call } = await server(t, { format: 1 })
+  await syncBundledExtensions(pool, (_id, error) => { throw error })
+  const { rows } = await pool.query('SELECT key FROM haku_v1.widget_definitions WHERE NOT retired ORDER BY key')
+  assert.ok(rows.length > 100, `Haku comes with ${rows.length} widgets.`)
+  const { items, nextCursor } = await call('GET', '/widgets?limit=' + v1LargestWidgetPage)
+  assert.deepEqual(items.map(item => item.key).sort(), rows.map(row => row.key).sort())
+  assert.equal(nextCursor, null)
 })
 
 test('a server shakes hands, seeds built-ins and refuses other clients', { skip: !database }, async t => {

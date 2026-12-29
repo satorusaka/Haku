@@ -449,7 +449,7 @@ test("Owner manages a display while Editors can inspect its pages and publicatio
   expect(first.status(), await first.text()).toBe(201)
   const { id: firstRevision } = await first.json()
 
-  const catalog = await page.request.get(origin + "/api/v1/widgets?limit=100")
+  const catalog = await page.request.get(origin + "/api/v1/widgets?limit=1000")
   const { items: definitions } = await catalog.json()
   const definitionId = definitions.find((item: { key: string }) => item.key === "haku.light").id
   const thermostat = { id: randomUUID(), definitionId, settings: { label: "Thermostat" }, bindings: {} }
@@ -690,7 +690,7 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
   const { items: spaces } = await send("GET", "/spaces", 200)
   const home = spaces.find((space: { name: string }) => space.name === "Home")
   expect(home).toBeDefined()
-  const { items: widgets } = await send("GET", "/widgets?limit=100", 200)
+  const { items: widgets } = await send("GET", "/widgets?limit=1000", 200)
   const light = widgets.find((widget: { key: string }) => widget.key === "haku.light")
   const display = await send("POST", `/spaces/${home.id}/displays`, 201, { name: "Control rehearsal", screen: { widthCssPx: 800, heightCssPx: 480 } })
   const displayPath = `/displays/${display.id}`

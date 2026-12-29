@@ -52,7 +52,7 @@ async function household(t, publish) {
   for (const id of Object.values(devices)) await call('PUT', `/integrations/${connection.id}/resources/${id}/enabled`, { enabled: true })
   const spaceId = (await call('GET', '/spaces')).items[0].id
   async function display(name, widgets) {
-    const definitions = new Map((await call('GET', '/widgets?limit=100')).items.map(item => [item.key.replace('example.buses.', ''), item.id]))
+    const definitions = new Map((await call('GET', '/widgets?limit=1000')).items.map(item => [item.key.replace('example.buses.', ''), item.id]))
     const { id } = await call('POST', `/spaces/${spaceId}/displays`, { screen: { widthCssPx: 800, heightCssPx: 480 }, name }, 201)
     const { configuration } = await call('GET', `/displays/${id}/draft`)
     const [page] = configuration.pages
@@ -184,7 +184,7 @@ test('a complication follows its extension: an update keeps it, and one that dro
   })
   await seedBuiltins(pool)
   const spaceId = (await call('GET', '/spaces')).items[0].id
-  const listed = (await call('GET', '/widgets?limit=100')).items
+  const listed = (await call('GET', '/widgets?limit=1000')).items
   const definition = key => listed.find(item => item.key === key)
   assert.equal(definition('example.buses.reading').extension.id, extension.id)
   const { id } = await call('POST', `/spaces/${spaceId}/displays`, { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Kitchen' }, 201)

@@ -15,6 +15,8 @@ const name = z.string().min(1).max(120)
 
 /** A connection can list 10,000 resources (HAK-561), so the server sends them and Studio reads them in larger pages than other lists. */
 export const v1LargestResourcePage = 1000
+/** The longest page of installed widgets: Haku and the extensions that come with it already bring over 100. */
+export const v1LargestWidgetPage = 1000
 
 function page<T>(item: z.ZodType<T>, largest = 100) {
   return z.object({ items: z.array(item).max(largest), nextCursor: z.string().min(1).max(512).nullable() })
@@ -75,7 +77,7 @@ export const v1InstalledWidgetPageSchema = page(z.object({
   id, key: z.string(), title: name, activeVersionId: id, retired: z.literal(false),
   // Older servers omit it; Studio treats a missing extension as built-in.
   extension: z.object({ id, title: name, version: z.string().min(1).max(64) }).nullable().default(null),
-}))
+}), v1LargestWidgetPage)
 /** Where this server serves the logo an extension ships (HAK-592). Its `icon` symbol stands in when it has none. */
 const iconUrl = z.string().startsWith('/api/v1/').max(500).nullable()
 /**
