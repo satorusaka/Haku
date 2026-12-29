@@ -18,9 +18,9 @@ const find = (node, test, out = []) => {
 const days = (item, options = {}) => ({ type: 'repeat', source: { ref: 'weather.daily' }, limit: 8, ahead: true, scale: { low: 'low', high: 'high' }, item, ...options })
 const bar = { type: 'span', from: { ref: '$item.low' }, to: { ref: '$item.high' }, min: { ref: '$list.low' }, max: { ref: '$list.high' } }
 
-test('the four weather widgets keep v2 footprints, now in ranges (doc 36), and validate (HAK-313)', () => {
-  const sizes = { weather: ['2x1..3x1', '2x2..3x3', '4x1..6x1', '4x2..6x2'], hourly: ['2x2', '2x4..3x7', '3x2..10x2', '4x3..10x4'],
-    daily: ['2x2', '2x4..3x7', '3x2..10x2', '4x3..10x4'], forecast: ['4x4..8x8'] }
+test('the four weather widgets come in their chosen sizes (HAK-814) and validate (HAK-313)', () => {
+  const sizes = { weather: ['2x1, 3x1', '2x2, 3x2', '4x1', '4x2'], hourly: ['2x2', '2x4, 2x5, 2x6', '3x2, 4x2, 5x2, 6x2'],
+    daily: ['2x2', '2x4, 2x5', '3x2, 4x2, 5x2, 6x2', '4x3, 5x3, 6x3, 7x3, 8x3'], forecast: ['4x4, 5x4, 6x4, 7x4, 8x4, 4x5, 5x5, 6x5, 7x5, 8x5, 4x6, 5x6, 6x6, 7x6, 8x6'] }
   for (const [name, manifest] of Object.entries({ weather, hourly, daily, forecast })) {
     assert.deepEqual(validateManifest(manifest), [], name)
     assert.deepEqual(manifest.layouts.map(layout => layout.footprint).sort(), sizes[name], name)

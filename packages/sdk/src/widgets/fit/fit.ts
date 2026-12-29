@@ -7,7 +7,7 @@
 // builds a widget. Nothing here runs when a household publishes: a display never refuses a widget for its fit.
 import { availableParallelism } from 'node:os'
 import {
-  widgetFootprintCorners, isFootprintRange,
+  widgetFootprintCorners, isFootprintGroup,
   widgetLayoutFor, widgetPageShapes, widgetPageSizes, widgetPagePresets, widgetTileGeometry, standardRegistry,
   type WidgetManifest, type WidgetPageSize, type WidgetRegistry,
 } from '@haku/contracts/widgets'
@@ -75,8 +75,8 @@ export function fitTargets(manifest: Pick<WidgetManifest, 'layouts'>, footprint:
     }
     return targets
   }
-  // Doc 36: a range is checked at its corners, each as the placed size it is.
-  if (isFootprintRange(footprint)) return widgetFootprintCorners(footprint).flatMap(corner => fitTargets(manifest, corner))
+  // Doc 36: a range is checked at its corners and a list at each of its sizes, as the placed sizes they are.
+  if (isFootprintGroup(footprint)) return widgetFootprintCorners(footprint).flatMap(corner => fitTargets(manifest, corner))
   const [cols, rows] = footprint.split('x').map(Number) as [number, number]
   for (const preset of widgetPagePresets) {
     for (const orientation of ['landscape', 'portrait'] as const) {

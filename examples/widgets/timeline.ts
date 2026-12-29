@@ -71,7 +71,7 @@ const hourRow = offered.map(period => when({ ...rows[period], modifiers: [{ op: 
 
 const base = widget('haku.timeline', '1.0.0', 'Timeline', [lanes], {
   // 4 wide and 2 to 4 tall, like Category bars.
-  '4x2..4x4': stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 6, fill: true },
+  '4x2, 4x3, 4x4': stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 6, fill: true },
     lane,
     ...hourRow,
   ),

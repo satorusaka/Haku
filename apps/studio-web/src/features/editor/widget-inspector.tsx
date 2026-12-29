@@ -152,11 +152,11 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
         <span id="editor-footprint-label" className={fieldLabel}>Size</span>
         <span aria-hidden className="font-mono text-xs text-haku-secondary">{width}×{height}</span>
       </div>
-      {/* Each size drawn to scale in cells, so wide and tall read at a glance; six fit on one row, fewer with range labels. A range (doc 36) is one
+      {/* Each size drawn to scale in cells, so wide and tall read at a glance; up to six on one row, fewer with range labels. A range (doc 36) is one
           segment, drawn at the size the tile has in it, with Columns and Rows steppers under it. */}
       {/* A Radio Group drawn as segments, like every single choice in Studio (ChoiceSegments), laid out as a grid. */}
       <RadioGroup aria-labelledby="editor-footprint-label" value={current?.key ?? ""} disabled={footprints.length < 2}
-        render={<SegmentedControl />} className="grid w-full gap-0"
+        render={<SegmentedControl />} className="grid w-full items-stretch gap-0"
         style={{ gridTemplateColumns: `repeat(${sizeColumns(choices)}, minmax(0, 1fr))` }}
         onValueChange={key => {
           const choice = choices.find(item => item.key === key)
@@ -314,7 +314,11 @@ function sizeChoiceLabel({ cols, rows }: SizeChoice) {
 
 /** Sizes on one row: labels with a range on both sides ("4–10×3–4") need a third of the panel, or half when four would leave one alone. */
 function sizeColumns(choices: readonly SizeChoice[]) {
-  if (!choices.some(isRange)) return Math.min(choices.length, 6)
+  if (!choices.some(isRange)) {
+    // Past one row, the count that leaves the last row fullest, so no size sits alone.
+    const left = (columns: number) => (columns - choices.length % columns) % columns / columns
+    return choices.length <= 6 ? choices.length : [6, 5, 4].reduce((best, columns) => left(columns) < left(best) ? columns : best)
+  }
   const wide = choices.some(choice => sizeChoiceLabel(choice).length > 6)
   return wide ? choices.length === 4 ? 2 : Math.min(choices.length, 3) : Math.min(choices.length, 4)
 }

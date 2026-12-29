@@ -1,9 +1,11 @@
 import { newId } from "@haku/browser"
+import { widgetFootprint, widgetFootprintWithin } from "@haku/contracts/widgets"
 import {
   displayZooms, generateGrid, referenceProfile, v1HouseholdFollows, type GridProfile, type Orientation, type V1Configuration, type V1ResolvedHouseholdDefaults,
 } from "@haku/contracts"
-import { footprintsFor, newWidget, type CatalogEntry, type WidgetCatalog } from "@/features/editor/catalog"
+import { newWidget, type CatalogEntry, type WidgetCatalog } from "@/features/editor/catalog"
 import type { DraftWidget } from "@/features/editor/model"
+import type { Footprint } from "@/features/editor/placement"
 import { changeScreen, firstScreen } from "@/features/editor/screen"
 import type { BindableLight } from "@/features/editor/widget-inspector"
 
@@ -159,15 +161,53 @@ const calendar: Template = {
 }
 const clock: Template = {
   landscape: [
-    { keys: ["haku.stacked"], at: [0, 0, 6, 4] },
-    { keys: ["haku.big-date"], at: [0, 4, 6, 2] },
-    { keys: ["haku.up-next"], at: [6, 0, 4, 6] },
+    { keys: ["haku.stacked"], at: [0, 0, 4, 4] },
+    { keys: ["haku.big-date"], at: [0, 4, 4, 2] },
+    { keys: ["haku.up-next"], at: [4, 0, 6, 6] },
   ],
   portrait: [
     { keys: ["haku.stacked"], at: [0, 0, 4, 4] },
-    { keys: ["haku.year"], at: [4, 0, 2, 4] },
+    { keys: ["haku.day-dial"], at: [4, 0, 2, 2] },
+    { keys: ["haku.year"], at: [4, 2, 2, 2] },
     { keys: ["haku.big-date"], at: [0, 4, 6, 2] },
     { keys: ["haku.up-next"], at: [0, 6, 6, 4] },
+  ],
+}
+
+/** Calendar and Clock for a screen with more room than their agenda can grow into, where another widget goes beside it. */
+const wideCalendar: Template = {
+  landscape: [
+    { keys: ["haku.big-date"], at: [0, 0, 4, 2] },
+    { keys: ["haku.month"], at: [0, 2, 4, 4] },
+    { keys: ["haku.up-next"], at: [4, 0, 4, 6] },
+    { keys: ["haku.hourly", "haku.year"], at: [8, 0, 2, 3] },
+    { keys: ["haku.daily", "haku.this-week"], at: [8, 3, 2, 3] },
+  ],
+  portrait: [
+    { keys: ["haku.big-date"], at: [0, 0, 4, 2] },
+    { keys: ["haku.day-dial"], at: [4, 0, 2, 2] },
+    { keys: ["haku.month"], at: [0, 2, 6, 4] },
+    { keys: ["haku.up-next"], at: [0, 6, 4, 4] },
+    { keys: ["haku.hourly", "haku.this-week"], at: [4, 6, 2, 2] },
+    { keys: ["haku.daily", "haku.year"], at: [4, 8, 2, 2] },
+  ],
+}
+const wideClock: Template = {
+  landscape: [
+    { keys: ["haku.stacked"], at: [0, 0, 4, 4] },
+    { keys: ["haku.big-date"], at: [0, 4, 4, 2] },
+    { keys: ["haku.up-next"], at: [4, 0, 3, 6] },
+    { keys: ["haku.month"], at: [7, 0, 3, 4] },
+    { keys: ["haku.this-week"], at: [7, 4, 3, 2] },
+  ],
+  portrait: [
+    { keys: ["haku.stacked"], at: [0, 0, 4, 4] },
+    { keys: ["haku.day-dial"], at: [4, 0, 2, 2] },
+    { keys: ["haku.year"], at: [4, 2, 2, 2] },
+    { keys: ["haku.big-date"], at: [0, 4, 4, 2] },
+    { keys: ["haku.this-week"], at: [4, 4, 2, 2] },
+    { keys: ["haku.up-next"], at: [0, 6, 3, 4] },
+    { keys: ["haku.month"], at: [3, 6, 3, 4] },
   ],
 }
 
@@ -226,11 +266,14 @@ export function plannedHome(orientation: Orientation, sources: Sources) {
 
 /** The starter's layouts this household can fill, best first. */
 export function starterLayouts(starter: Exclude<Starter, "blank">, orientation: Orientation, sources: Sources) {
-  const templates = starter === "home" ? [home, ...smallerHomes] : [starter === "calendar" ? calendar : clock]
+  const templates = starter === "home" ? [home, ...smallerHomes] : starter === "calendar" ? [calendar, wideCalendar] : [clock, wideClock]
   const fillAll = starter === "home" ? homeTiles : tilesOf
   return templates.map(template => fillAll(template[orientation], sources).flatMap(tile => tile.entry && tile.widget ? [{ ...tile, entry: tile.entry, widget: tile.widget }] : []))
     .filter((tiles, index) => tiles.length === templates[index]![orientation].length || index === templates.length - 1)
 }
+
+/** The share of a page a starter's widgets cover for it to look full. */
+const wellFilled = 0.9
 
 const orientationOf = (profile: GridProfile): Orientation => profile.widthCssPx >= profile.heightCssPx ? "landscape" : "portrait"
 
@@ -248,30 +291,52 @@ function* shares(length: number, extra: number): Generator<number[]> {
   if (length === 1) return void (yield [1 + extra])
   for (let here = 0; here <= extra; here++) for (const rest of shares(length - 1, extra - here)) yield [1 + here, ...rest]
 }
-const sum = (values: number[], from: number, to: number) => values.slice(from, to).reduce((total, value) => total + value, 0)
+
+/** Where each edge of a template lands when the room between its edges grows by `extra` in all, one way after another. */
+function* grown(edges: number[], extra: number): Generator<Map<number, number>> {
+  for (const share of shares(edges.length - 1, extra)) {
+    let added = 0
+    yield new Map(edges.map((edge, index) => [edge, edge + (added += index ? share[index - 1]! - 1 : 0)]))
+  }
+}
+
+type Stretched = { places: Tile["at"][]; covered: number }
 
 /**
- * The template on a grid with more room: columns and rows widen where every widget they cross offers the new size, so no
- * gap is left; null when they can't. */
-function stretched(tiles: (Tile & { entry: CatalogEntry })[], profile: GridProfile, orientation: Orientation): Tile["at"][] | null {
+ * The template on a grid with more room: the space between its edges widens, and each widget takes the largest size it
+ * offers inside its place. Of all the ways, the one that leaves the least of the page empty; null when there is none.
+ */
+function stretched(tiles: (Tile & { entry: CatalogEntry })[], profile: GridProfile, orientation: Orientation): Stretched | null {
   const [across, down] = orientation === "landscape" ? [10, 6] : [6, 10]
   const extraCols = profile.cols - across, extraRows = profile.rows - down
-  const plain = tiles.map(tile => tile.at)
   if (extraCols < 0 || extraRows < 0) return null
   // Past this a widget would grow beyond the sizes any of them offers.
   if (extraCols > 6 || extraRows > 6) return null
-  const offers = tiles.map(tile => {
-    const sizes = footprintsFor(tile.entry)
-    return { cols: new Set(sizes.map(size => size.cols)), rows: new Set(sizes.map(size => size.rows)), sizes: new Set(sizes.map(size => `${size.cols}x${size.rows}`)) }
+  const edges = (from: 0 | 1) => [...new Set(tiles.flatMap(({ at }) => [at[from], at[from] + at[from + 2]!]))].sort((a, b) => a - b)
+  const sizes = tiles.map(({ entry }) => {
+    const offered = entry.manifest.layouts.map(layout => layout.footprint), known = new Map<string, Footprint | undefined>()
+    return (cols: number, rows: number) => {
+      const key = widgetFootprint(cols, rows)
+      if (!known.has(key)) known.set(key, widgetFootprintWithin(offered, { cols, rows }))
+      return known.get(key)
+    }
   })
-  // Columns and rows are first narrowed on their own, which leaves few pairs to try together.
-  const widths = [...shares(across, extraCols)].filter(share => plain.every(([col, , cols], index) => offers[index]!.cols.has(sum(share, col, col + cols))))
-  const heights = [...shares(down, extraRows)].filter(share => plain.every(([, row, , rows], index) => offers[index]!.rows.has(sum(share, row, row + rows))))
-  for (const width of widths) for (const height of heights) {
-    const fits = plain.every(([col, row, cols, rows], index) => offers[index]!.sizes.has(`${sum(width, col, col + cols)}x${sum(height, row, row + rows)}`))
-    if (fits) return plain.map(([col, row, cols, rows]) => [sum(width, 0, col), sum(height, 0, row), sum(width, col, col + cols), sum(height, row, row + rows)])
+  let best: Stretched | null = null
+  const heights = [...grown(edges(1), extraRows)]
+  for (const x of grown(edges(0), extraCols)) for (const y of heights) {
+    const places: Tile["at"][] = []
+    let covered = 0
+    for (const [index, { at: [col, row, cols, rows] }] of tiles.entries()) {
+      const left = x.get(col)!, top = y.get(row)!
+      const size = sizes[index]!(x.get(col + cols)! - left, y.get(row + rows)! - top)
+      if (!size) break
+      places.push([left, top, size.cols, size.rows])
+      covered += size.cols * size.rows
+    }
+    if (places.length === tiles.length && covered > (best?.covered ?? 0)) best = { places, covered }
+    if (best?.covered === profile.cols * profile.rows) return best
   }
-  return null
+  return best
 }
 
 /** The display's draft with the starter as its only page. Blank keeps the screen's own zoom. */
@@ -294,11 +359,17 @@ export function starterConfiguration(configuration: V1Configuration, starter: St
   if (starter === "blank") return page(sized)
   const layouts = starterLayouts(starter, orientation, sources)
   const zoomed = starterZooms(profile).flatMap(zoom => changeScreen(sized, profile, zoom)?.configuration ?? [])
+  let best: { base: V1Configuration; tiles: (typeof layouts)[number]; places: Tile["at"][]; share: number } | undefined
   for (const tiles of layouts) for (const base of zoomed) {
-    const places = stretched(tiles, base.profiles[base.defaultOrientation]!, orientation)
-    if (places) return page(base, tiles, places)
+    const grid = base.profiles[base.defaultOrientation]!, found = stretched(tiles, grid, orientation)
+    if (!found) continue
+    const share = found.covered / (grid.cols * grid.rows)
+    // The first layout that all but fills the screen, else the one that comes closest.
+    if (share >= wellFilled) return page(base, tiles, found.places)
+    if (share > (best?.share ?? 0)) best = { base, tiles, places: found.places, share }
   }
-  // No layout fills this screen, such as a large monitor: the simplest stands in the middle at its own size.
+  if (best) return page(best.base, best.tiles, best.places)
+  // Too much room for any layout, such as a large monitor: the simplest stands in the middle at its own size.
   const base = zoomed[0] ?? sized, grid = base.profiles[base.defaultOrientation]!
   const [across, down] = orientation === "landscape" ? [10, 6] : [6, 10]
   const left = Math.max(0, Math.floor((grid.cols - across) / 2)), top = Math.max(0, Math.floor((grid.rows - down) / 2))

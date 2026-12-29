@@ -3,7 +3,7 @@ import "@haku/renderer-react/widgets.css"
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentProps } from "react"
 import { boundIds, calendarRangeFor, policiesFor, readAgainMs, readCalendarRange, readHistory, readsOnRequest, readsWithSettings, readWithSettings, serverAsset, settingsReportMs, slotTexts, spacePaths, unboundCalendar, withSettings, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/widget-runtime"
 import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1HouseholdBindingFor, v1HouseholdFollows, type GridProfile, type Orientation, type V1Configuration, type V1ResolvedHouseholdDefaults } from "@haku/contracts"
-import { alignListUnits, combineList, calendarRangeCapability, chosenPhotos, findPreset, presetManifest, civilDateOf, isListInput, listAvailability, listReport, widgetFootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, sunAt, type CalendarRangeReport, widgetGridScale, widgetPageSize, type ComplicationManifest, type WidgetManifest, type WidgetPackage, type WidgetPreset, type WidgetRegistry } from "@haku/contracts/widgets"
+import { alignListUnits, combineList, calendarRangeCapability, chosenPhotos, findPreset, presetManifest, civilDateOf, isListInput, listAvailability, listReport, widgetFootprint, widgetFootprintSizes, widgetFootprintSpans, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, sunAt, type CalendarRangeReport, widgetGridScale, widgetPageSize, type ComplicationManifest, type WidgetManifest, type WidgetPackage, type WidgetPreset, type WidgetRegistry } from "@haku/contracts/widgets"
 import { useSelectionPhoto } from "@/features/backgrounds/photo-data"
 import { DisplayGrid, displayFirstWeekday, useDisplayStyle, usePagePhoto } from "@haku/renderer-react"
 import { assetSource } from "@haku/browser/sample-pictures"
@@ -63,16 +63,13 @@ export function catalogOf(entries: (Omit<CatalogEntry, "manifest"> & { manifest:
 
 /**
  * The grid footprints a widget's layouts offer, in package order. A range (doc 36) offers every size it covers, row by
- * row, so a tile resizes freely inside it. A Full Page layout isn't one (see isFullPageWidget).
+ * row, so a tile resizes freely inside it, and a list (HAK-814) only the sizes it names. A Full Page layout isn't one (see isFullPageWidget).
  */
 export function footprintsFor(entry?: CatalogEntry): Footprint[] {
   if (!entry) return [lightFootprint]
   const sizes = new Map<string, Footprint>()
   for (const { footprint } of entry.manifest.layouts) {
-    const span = widgetFootprintSpan(footprint)
-    if (!span) continue
-    for (let rows = span.rows[0]; rows <= span.rows[1]; rows++)
-      for (let cols = span.cols[0]; cols <= span.cols[1]; cols++) sizes.set(`${cols}x${rows}`, { cols, rows })
+    for (const size of widgetFootprintSizes(footprint)) sizes.set(widgetFootprint(size.cols, size.rows), size)
   }
   return sizes.size ? [...sizes.values()] : [lightFootprint]
 }
@@ -80,12 +77,11 @@ export function footprintsFor(entry?: CatalogEntry): Footprint[] {
 /** A size choice in the inspector: one exact size, or a range the tile resizes freely inside (doc 36). */
 export type SizeChoice = { key: string; cols: [number, number]; rows: [number, number] }
 
-/** The size choices a widget's layouts offer, in package order. */
+/** The size choices a widget's layouts offer, in package order: one for each size or range a layout lists. */
 export function sizeChoicesFor(entry?: CatalogEntry): SizeChoice[] {
   if (!entry) return [{ key: "2x2", cols: [2, 2], rows: [2, 2] }]
   return entry.manifest.layouts.flatMap(({ footprint }) => {
-    const span = widgetFootprintSpan(footprint)
-    return span ? [{ key: footprint, ...span }] : []
+    return widgetFootprintSpans(footprint).map(span => ({ key: widgetFootprint(span.cols[0], span.rows[0]), ...span }))
   })
 }
 

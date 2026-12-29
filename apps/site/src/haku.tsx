@@ -14,7 +14,7 @@ import {
   type RefObject,
 } from 'react'
 import { gridPitch, type GridProfile } from '@haku/contracts'
-import { previewData, standardRegistry } from '@haku/contracts/widgets'
+import { previewData, standardRegistry, widgetFootprintSizes } from '@haku/contracts/widgets'
 import {
   DisplayBackground,
   DisplayGrid,
@@ -607,16 +607,12 @@ export function Bezel({ children, className = '' }: { children: ReactNode; class
 }
 export { calendar, pic }
 
-/** The sizes a widget comes in, smallest first, with its ranges (2x2..2x4) spelled out. */
+/** The sizes a widget comes in, smallest first, with its ranges (2x2..2x4) and lists (4x2, 6x3) spelled out. */
 export function sizesOf(w: string): (readonly [cols: number, rows: number])[] {
   const layouts = manifests[keyOf(w)].layouts as { footprint: string }[],
     sizes = new Set<string>()
-  for (const { footprint } of layouts) {
-    const [[c, r], [cc, rr] = [c, r]] = footprint.split('..').map(size => size.split('x').map(Number)) as [number[], number[]?]
-    for (let x = c!; x <= cc!; x++) for (let y = r!; y <= rr!; y++) sizes.add(x + 'x' + y)
-  }
+  for (const { footprint } of layouts) for (const { cols, rows } of widgetFootprintSizes(footprint)) sizes.add(cols + 'x' + rows)
   return [...sizes]
-    .filter(size => /^\d+x\d+$/.test(size))
     .map(size => size.split('x').map(Number) as [number, number])
     .sort((a, b) => a[0] * a[1] - b[0] * b[1] || a[0] - b[0])
 }

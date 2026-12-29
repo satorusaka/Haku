@@ -1,5 +1,5 @@
 import { assetSource } from "@haku/browser/sample-pictures"
-import { widgetFootprintCorners, type WidgetManifest, type WidgetRegistry } from "@haku/contracts/widgets"
+import { widgetFootprintCorners, widgetFootprintCovers, type WidgetManifest, type WidgetRegistry } from "@haku/contracts/widgets"
 import { WidgetPreview } from "@haku/renderer-react/widgets"
 
 /** Reference tile size in the lab: an 80 px pitch with an 8 px gutter (as `fixtureEnvironment`). */
@@ -11,8 +11,8 @@ export function tileSize(footprint: string, zoom = 100) {
 
 /** The size a catalog card shows: 2×2 where the widget has it, since it reads best small, else its first size. */
 export function catalogFootprint(manifest: WidgetManifest) {
-  // A range (doc 36) shows at its smallest size.
-  return manifest.layouts.find(layout => layout.footprint === "2x2")?.footprint ?? widgetFootprintCorners(manifest.layouts[0]!.footprint)[0]!
+  // A range or list (doc 36) shows at its first size.
+  return manifest.layouts.some(layout => widgetFootprintCovers(layout.footprint, "2x2")) ? "2x2" : widgetFootprintCorners(manifest.layouts[0]!.footprint)[0]!
 }
 
 /**
