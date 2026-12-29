@@ -53,8 +53,9 @@ test("the gear renames a complication and chooses its calendars", async ({ page 
   await expect(place(page, "third")).toContainText("Lounge")
   await page.keyboard.press("Escape")
   await page.getByRole("button", { name: "Options for Next event" }).click()
-  await page.getByRole("radio", { name: "Choose" }).click()
-  await expect(page.getByRole("dialog").getByText("Family")).toBeVisible()
+  await page.getByRole("combobox", { name: "Calendars Household" }).click()
+  await page.getByRole("option", { name: /^Household:/ }).press("Escape")
+  await expect(page.getByRole("dialog").getByRole("status").getByText("Family")).toBeVisible()
 })
 
 test("a home with hundreds of devices opens at once and shows them all by scrolling", async ({ page }) => {

@@ -82,7 +82,8 @@ export function ResourceList({ labelId, items, bound, entries, list, max, mixedU
   max?: number
   /** The entries carry units that can't share one scale. */
   mixedUnits?: boolean
-  placeholder: string
+  /** What its Add field says while empty. Leave it out where another picker adds (HouseholdPicker). */
+  placeholder?: string
   /** Resources a widget preset suits (HAK-491), listed first under Suggested. */
   suggested?: (item: BindableLight) => boolean
   onChange: (next: ResourceListChange) => void
@@ -173,7 +174,7 @@ export function ResourceList({ labelId, items, bound, entries, list, max, mixedU
         </ul>
       </SortableContext>
     </DndContext>}
-    <Combobox<BindableLight | null> items={addable} value={null} limit={pickerLimit} disabled={full}
+    {placeholder !== undefined && <Combobox<BindableLight | null> items={addable} value={null} limit={pickerLimit} disabled={full}
       itemToStringLabel={item => item?.label ?? ""} isItemEqualToValue={(item, value) => item?.id === value?.id}
       onValueChange={item => { if (item) add(item) }}>
       <ComboboxInput aria-labelledby={labelId} aria-label={rows.length ? "Add" : undefined} size="sm"
@@ -193,7 +194,7 @@ export function ResourceList({ labelId, items, bound, entries, list, max, mixedU
         </ComboboxList>
         {addableCount > pickerLimit && <ComboboxStatus>Showing up to {pickerLimit} of {addableCount}. Type to narrow the list.</ComboboxStatus>}
       </ComboboxPopup>
-    </Combobox>
+    </Combobox>}
     {mixedUnits && <p role="status" className="flex items-center gap-1.5 text-xs text-warning-foreground">
       <StudioIcon icon={Alert02Icon} className="size-3.5 shrink-0" aria-hidden />Units don’t match</p>}
     <p role="status" className="sr-only">{announcement}</p>

@@ -124,6 +124,9 @@ export default function EditorFixture() {
       sensor(20, "Phone", 80, "%"), sensor(21, "Car battery", 54, "%"), sensor(22, "Bike", 12, "%"), sensor(23, "Drill", 3, "%"),
       sensor(24, "Solar", 2.4, "kW"), sensor(25, "Indoor", 21.5, "°C"),
       calendar(30, "Family", "Home Assistant", "blue"), calendar(31, "Work", "Home Assistant", "red"), calendar(32, "School", "Google Calendar", "green"),
+      calendar(33, "Holidays in Singapore", "Google Calendar", "purple"),
+      ...["Home forecast", "Office"].map((label, index) => ({ id: id(40 + index), label, integrationName: "Open-Meteo", availability: "ready",
+        allowDeviceControl: false, capabilities: ["weather.forecast.v1"] })),
     ]
     const widgets: (DraftWidget & { at: { col: number; row: number; cols: number; rows: number } })[] = [
       { id: id(1), definitionId: id(81), bindings: { readings: [id(20), id(21), id(22), id(23)] }, settings: {},
@@ -131,6 +134,10 @@ export default function EditorFixture() {
       { id: id(2), definitionId: id(80), bindings: { lights: [id(10), id(11), id(12), id(13)] }, settings: {}, at: { col: 4, row: 0, cols: 4, rows: 2 } },
       { id: id(3), definitionId: id(82), bindings: { readings: [id(24), id(25)] }, settings: {}, at: { col: 0, row: 2, cols: 4, rows: 2 } },
       { id: id(4), definitionId: month.id, bindings: { calendar: [id(30), id(31), id(32)] }, settings: {}, at: { col: 4, row: 2, cols: 4, rows: 4 } },
+      // These two follow the household (HAK-816).
+      { id: id(5), definitionId: byKey("haku.up-next").id, bindings: { schedule: "household" }, settings: {}, at: { col: 8, row: 0, cols: 2, rows: 2 } },
+      { id: id(6), definitionId: byKey("haku.weather").id, bindings: Object.fromEntries(Object.keys(byKey("haku.weather").manifest.inputs).map(key => [key, "household"])),
+        settings: {}, at: { col: 8, row: 2, cols: 2, rows: 2 } },
     ]
     const home = initial.configuration.pages[0]!
     home.widgets = widgets.map(({ at: _at, ...widget }) => widget)

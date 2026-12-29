@@ -125,18 +125,54 @@ it("warns when the entries' units can't share a scale", () => {
   expect(screen.getByText("Units don’t match")).toBeInTheDocument()
 })
 
-it("keeps Household and Choose for an input that follows the household", async () => {
+const household = (resolved: Partial<V1HouseholdDefaultsDocument["resolved"]>) => queries.setQueryData<V1HouseholdDefaultsDocument>(["household", "defaults"], {
+  resolved: { calendars: [], holidayCalendar: null, weather: null, mediaPlayer: null, ...resolved },
+} as unknown as V1HouseholdDefaultsDocument)
+
+it("starts a widget's own calendars from the household's, and goes back to Household (HAK-816)", async () => {
   const calendar = (id: string, label: string): BindableLight => ({ id, label, availability: "ready", allowDeviceControl: false,
     capabilities: ["calendar.events.v1", "calendar.range.v1"] })
-  const calendars = [calendar("family", "Family"), calendar("work", "Work")]
-  queries.setQueryData<V1HouseholdDefaultsDocument>(["household", "defaults"], {
-    resolved: { calendars: ["work", "family"], holidayCalendar: null, weather: null, mediaPlayer: null },
-  } as unknown as V1HouseholdDefaultsDocument)
+  const calendars = [calendar("family", "Family"), calendar("work", "Work"), calendar("school", "School")]
+  household({ calendars: ["work", "family"] })
   const month: CatalogEntry = { id: "month", key: "haku.month", title: "Month", manifest: builtin("haku.month") }
-  const widget = { ...newWidget(month, "month"), bindings: { calendar: "household" } }
-  const { onEdit } = draw(widget, calendars, month)
+  const following = draw({ ...newWidget(month, "month"), bindings: { calendar: "household" } }, calendars, month)
   expect(screen.getByRole("status")).toHaveTextContent("Work, Family")
   expect(screen.queryByRole("button", { name: /^Remove / })).toBeNull()
-  fireEvent.click(screen.getByText("Choose"))
-  expect(onEdit.mock.lastCall?.[0].bindings.calendar).toEqual(["work", "family"])
+  fireEvent.click(screen.getByRole("combobox", { name: "Calendars Household" }))
+  // The household's calendars are ticked; picking Household again changes nothing.
+  expect(await screen.findByRole("option", { name: "Household: Work, Family" })).toHaveAttribute("aria-selected", "true")
+  expect(screen.getByRole("option", { name: "Work" })).toHaveAttribute("aria-selected", "true")
+  expect(screen.getByRole("option", { name: "School" })).toHaveAttribute("aria-selected", "false")
+  fireEvent.click(screen.getByRole("option", { name: "Household: Work, Family" }))
+  expect(following.onEdit).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole("option", { name: "School" }))
+  expect(following.onEdit.mock.lastCall?.[0].bindings.calendar).toEqual(["work", "family", "school"])
+  fireEvent.click(screen.getByRole("option", { name: "Work" }))
+  expect(following.onEdit.mock.lastCall?.[0].bindings.calendar).toEqual(["family"])
+  following.unmount()
+
+  const own = draw({ ...newWidget(month, "month"), bindings: { calendar: ["school"] } }, calendars, month)
+  expect(screen.getByRole("button", { name: "Remove School" })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole("combobox", { name: "Calendars 1 calendar" }))
+  fireEvent.click(await screen.findByRole("option", { name: "Household: Work, Family" }))
+  expect(own.onEdit.mock.lastCall?.[0].bindings.calendar).toBe("household")
+})
+
+it("picks one weather source or the household's from the same menu", async () => {
+  const weather = (id: string, label: string): BindableLight => ({ id, label, availability: "ready", allowDeviceControl: false, capabilities: ["weather.forecast.v1"] })
+  const sources = [weather("home", "Home forecast"), weather("office", "Office")]
+  household({ weather: "home" })
+  const manifest = builtin("haku.forecast")
+  const forecast: CatalogEntry = { id: "forecast", key: "haku.forecast", title: "Forecast", manifest }
+  const input = Object.keys(manifest.inputs)[0]!
+  const following = draw({ ...newWidget(forecast, "forecast"), bindings: { [input]: "household" } }, sources, forecast)
+  fireEvent.click(screen.getByRole("combobox", { name: "weather Household Home forecast" }))
+  fireEvent.click(await screen.findByRole("option", { name: "Office" }))
+  expect(following.onEdit.mock.lastCall?.[0].bindings[input]).toBe("office")
+  following.unmount()
+
+  const own = draw({ ...newWidget(forecast, "forecast"), bindings: { [input]: "office" } }, sources, forecast)
+  fireEvent.click(screen.getByRole("combobox", { name: "weather Office" }))
+  fireEvent.click(await screen.findByRole("option", { name: "Household: Home forecast" }))
+  expect(own.onEdit.mock.lastCall?.[0].bindings[input]).toBe("household")
 })

@@ -5,9 +5,7 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmente
 import { LockIcon } from "@hugeicons/core-free-icons"
 import { capabilityLabel } from "@/features/integrations/capability-label"
 import { StudioIcon } from "@/components/haku/icon"
-import { targetFloor, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1HouseholdBindingFor, v1HouseholdFollows, type GridProfile, type V1Binding } from "@haku/contracts"
-import { ChoiceSegments } from "@/components/haku/choice-segments"
-import { useHouseholdDefaults } from "@/api/queries"
+import { targetFloor, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdFollows, type GridProfile, type V1Binding } from "@haku/contracts"
 import { alignListUnits, chosenPhotos, findPreset, isListInput, listInputLimit, listReport, displayEventKinds } from "@haku/contracts/widgets"
 import { fieldLabel, isIconName, SettingField, type SettingContext } from "./settings/setting-field"
 import { InspectorSections } from "./inspector-sections"
@@ -17,6 +15,7 @@ import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
 import { controlInputs, defaultFootprint, footprintsFor, presentedInput, presetEntry, sizeChoicesFor, type CatalogEntry, type SizeChoice, type WidgetCatalog } from "./catalog"
 import { ComplicationPlaces, type OpenPlace } from "./full-page/complication-places"
+import { HouseholdPicker } from "./household-picker"
 import { NoResources } from "./no-resources"
 import { presetSuggests } from "./preset-suggestion"
 import { NumberField, NumberFieldDecrement, NumberFieldGroup, NumberFieldIncrement, NumberFieldInput } from "@/components/ui/number-field"
@@ -90,7 +89,6 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
   onEdit: (widget: DraftWidget) => void
   onMove: (target: Target) => void
 }) {
-  const household = useHouseholdDefaults().data?.resolved
   const footprints = footprintsFor(entry)
   // A widget added from a preset (HAK-491) treats the preset's settings as its defaults when a resource is bound, so its
   // name and icon follow the resource as a fresh widget's would.
@@ -208,28 +206,21 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
         <p className="text-xs text-haku-secondary" role="note">Shows the {capabilityLabel(capability) ?? "resource"} that {displayEventKinds[page.cover].title.toLowerCase()} came from.</p>
       </Field>
       const multiple = declaredInputs[key]?.multiple
-      // Calendars, weather and media can follow the household's defaults (P-HAK-17): Household, or resources chosen here.
-      const followable = v1HouseholdFollows(capability)
-      const follows = followable && v1FollowsHousehold(widget.bindings[key])
-      const source = followable && <ChoiceSegments aria-labelledby={labelId} size="sm" className="w-full *:flex-1"
-        value={follows ? "household" : "choose"}
-        options={[{ value: "household", label: "Household" }, { value: "choose", label: "Choose" }]}
-        onChange={next => {
-          // Choosing starts from what the household shows now, so the list is there to edit.
-          const chosen = household ? v1HouseholdBindingFor(capability, Boolean(multiple), household) : null
-          onEdit(withEntries(bindResource(widget, started, resources, key, next === "household" ? v1HouseholdBinding : chosen, iconSettings), key,
-            next === "household" ? {} : prunedEntries(widget.inputEntries?.[key] ?? {}, v1BoundResourceIds(chosen))))
-        }} />
-      if (follows) {
-        const ids = household ? v1BoundResourceIds(v1HouseholdBindingFor(capability, Boolean(multiple), household)) : []
-        const names = ids.map(id => resources.find(item => item.id === id)?.label).filter(Boolean).join(", ")
+      // Calendars, weather and media can follow the household's defaults (P-HAK-17).
+      if (v1HouseholdFollows(capability)) {
+        const count = v1BoundResourceIds(widget.bindings[key]).length
+        const name = multiple ? resourcesLabel(capability) : capabilityLabel(capability) ?? "Resource"
+        const max = multiple?.max
         return <Field key={key} className="items-stretch gap-1.5 wrap-anywhere">
-          <FieldLabel id={labelId} className={fieldLabel}>{multiple
-            ? (inputs.length > 1 ? `${resourcesLabel(capability)} · ${key}` : resourcesLabel(capability))
-            : (inputs.length > 1 ? `Resource · ${key}` : "Resource")}</FieldLabel>
-          {source}
-          {items.length ? <p className="text-sm" role="status">{names || "None yet"}</p>
-            : <NoResources capability={capability} extension={entry?.extension} />}
+          <div className="flex items-baseline justify-between gap-2">
+            <FieldLabel id={labelId} className={fieldLabel}>{inputs.length > 1 ? `${name} · ${key}` : name}</FieldLabel>
+            {max !== undefined && !v1FollowsHousehold(widget.bindings[key]) && <span aria-hidden className="font-mono text-xs text-haku-secondary">{count} of {max}</span>}
+          </div>
+          <HouseholdPicker labelId={labelId} capability={capability} multiple={Boolean(multiple)} max={max} optional={optional} items={items}
+            binding={widget.bindings[key] ?? null} suggested={presetSuggests(entry, widget, key, capability)}
+            onChange={binding => onEdit(withEntries(bindResource(widget, started, resources, key, binding, iconSettings), key,
+              prunedEntries(widget.inputEntries?.[key] ?? {}, v1FollowsHousehold(binding) ? [] : v1BoundResourceIds(binding))))} />
+          {!items.length && <NoResources capability={capability} extension={entry?.extension} />}
         </Field>
       }
       if (multiple) {
@@ -242,7 +233,6 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
               {optional && <span className="ms-1 font-normal text-haku-secondary">Optional</span>}</FieldLabel>
             <span aria-hidden className="font-mono text-xs text-haku-secondary">{max === undefined ? bound.length : `${bound.length} of ${max}`}</span>
           </div>
-          {source}
           <ResourceList labelId={labelId} items={items} bound={bound} list={list} max={max} entries={widget.inputEntries?.[key] ?? {}}
             mixedUnits={list && mixedUnitsOf(capability, bound, resources)}
             placeholder={`Add a ${capabilityLabel(capability) ?? "resource"}`} suggested={presetSuggests(entry, widget, key, capability)}
@@ -253,7 +243,6 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
       return <Field key={key} className="items-stretch gap-1 wrap-anywhere">
         <FieldLabel id={labelId} className={fieldLabel}>{inputs.length > 1 ? `Resource · ${key}` : "Resource"}
           {optional && <span className="ms-1 font-normal text-haku-secondary">Optional</span>}</FieldLabel>
-        {source}
         <ResourcePicker labelId={labelId} items={items} bound={typeof widget.bindings[key] === "string" ? widget.bindings[key] : null}
           suggested={presetSuggests(entry, widget, key, capability)}
           placeholder={optional ? "None" : `Choose a ${capabilityLabel(capability) ?? "resource"}`}
