@@ -132,9 +132,13 @@ test('extensions update on their own when it is safe, wait for the Owner when no
 
   const github = githubFixture()
   github.publish('1.0.0')
-  // Haku's clock: Sunday 20 December 2026, 10 AM in Singapore.
-  let clock = Date.parse('2026-12-20T10:00:00+08:00')
-  const at = text => { clock = Date.parse(text) }
+  // Haku's clock starts on a Sunday, 10 AM in Singapore. The dates below are moved on by whole weeks so that Sunday is
+  // never in the past: the tray reads the real clock and drops what is over a week old.
+  const start = Date.parse('2026-12-20T10:00:00+08:00'), week = 7 * 86_400_000
+  const moved = Math.max(0, Math.ceil((Date.now() - start) / week)) * week
+  let clock = start + moved
+  const at = text => { clock = Date.parse(text) + moved }
+  const iso = text => new Date(Date.parse(text) + moved).toISOString()
   let updates
   // What the connection's counters say (HAK-515); the real ones come from the integration lifecycle.
   let counters = { rejectedReports: 0, budgetHits: 0 }
@@ -185,7 +189,7 @@ test('extensions update on their own when it is safe, wait for the Owner when no
   await updates.tick()
   let found = (await state()).update
   assert.equal(found.checkedAt, new Date(clock).toISOString())
-  assert.deepEqual(found.candidate, { version: '1.0.1', seenAt: new Date(clock).toISOString(), waiting: null, appliesAfter: '2026-12-21T02:00:00.000Z' })
+  assert.deepEqual(found.candidate, { version: '1.0.1', seenAt: new Date(clock).toISOString(), waiting: null, appliesAfter: iso('2026-12-21T02:00:00Z') })
   assert.deepEqual(await tray(), [], 'An update that will apply on its own isn\'t news yet.')
   // The check already read what the Updates page shows (HAK-774), so opening it needs nothing from GitHub.
   github.state.reads = 0
@@ -208,7 +212,7 @@ test('extensions update on their own when it is safe, wait for the Owner when no
   found = await state()
   assert.equal(found.activeVersion, '1.0.1')
   assert.equal(found.update.candidate, null)
-  assert.equal(found.update.watchUntil, '2026-12-21T20:30:00.000Z')
+  assert.equal(found.update.watchUntil, iso('2026-12-21T20:30:00Z'))
   assert.deepEqual([found.update.lastEvent.kind, found.update.lastEvent.from, found.update.lastEvent.to], ['updated', '1.0.0', '1.0.1'])
   assert.deepEqual((await tray()).map(item => [item.kind, item.from, item.to, item.extension.label]), [['extensionUpdated', '1.0.0', '1.0.1', 'Buses']])
   const { rows: audit } = await pool.query("SELECT actor_type, result FROM haku_v1.audit_history WHERE action = 'extension.update'")
