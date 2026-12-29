@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1
+
+### Fixes
+
+- **First page in setup:** the preview no longer blinks or stays empty while your home’s values change.
+- **Location:** Studio no longer offers to find your location over plain HTTP, where browsers don’t allow it. Enter the coordinates instead.
+
 ## 0.3.0
 
 ### New or changed settings
