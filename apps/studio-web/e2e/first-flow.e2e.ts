@@ -746,7 +746,7 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
 
   // Home Assistant's device control sits on its Settings tab (HAK-390).
   await page.getByRole("tab", { name: "Settings" }).click()
-  await page.getByRole("switch", { name: "Device control" }).click()
+  await page.getByRole("tabpanel", { name: "Settings" }).getByRole("switch", { name: "Device control" }).click()
   const policy = page.getByRole("dialog", { name: `Allow device control for ${name}?` })
   await expect(policy.getByText("Control rehearsal", { exact: false })).toBeVisible()
   await expect(policy.getByText("Fixture front light")).toBeVisible()
