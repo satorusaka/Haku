@@ -290,7 +290,8 @@ export const v1IntegrationRuntimeSchema = z.union([
     calls: z.object({ catalog: count, refresh: count, invoke: count, message: count }),
     failedCalls: count, budgetHits: count, requests: count, refused: count,
     refusedBy: z.record(z.string().max(253), count), bytesIn: count, openConnections: count, droppedMessages: count,
-    usage: z.object({ rss: count, engineBytes: count, cpuPercent: z.number().nonnegative() }).nullable(),
+    /** `memoryBytes` is what only this connection's process uses, without the Node program every process shares. */
+    usage: z.object({ memoryBytes: count, engineBytes: count, cpuPercent: z.number().nonnegative() }).nullable(),
     logs: z.array(z.object({ at: date, level: z.string().max(16), message: z.string().max(600) })).max(50),
   }),
 ])

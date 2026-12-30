@@ -1,6 +1,7 @@
 // The whole Material Symbols Rounded catalog, read from the pinned Iconify package (Apache-2.0). Node only: the icon
 // generator, Studio's build (its picker loads the catalog as a chunk) and the server (it sends displays the drawings
 // they need) share it, so every one of them agrees on the names and the artwork (ADR-037, HAK-297).
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
 /** One glyph's SVG path data at both weights, in a 24 × 24 viewBox (the renderer's `IconData`). */
@@ -22,7 +23,9 @@ export type IconCatalog = {
   categories: Record<string, string[]>
 }
 
-const require = createRequire(import.meta.url)
+const { resolve } = createRequire(import.meta.url)
+// Not `require`, which would keep the package's whole 8 MB, mostly other styles, for as long as the server runs.
+const read = (path: string): unknown => JSON.parse(readFileSync(resolve(path), 'utf8'))
 
 // Iconify spells Google's names in kebab case. Haku uses Google's own spelling: `mode_fan`, `3d_rotation`.
 const iconify = (name: string) => name.replace(/_/g, '-')
@@ -33,9 +36,9 @@ let cached: IconCatalog | undefined
 /** Reads and indexes the catalog once (about 4 MB of path data). */
 export function readIconCatalog(): IconCatalog {
   if (cached) return cached
-  const { version } = require('@iconify-json/material-symbols/package.json') as { version: string }
-  const collection = require('@iconify-json/material-symbols/icons.json') as Collection
-  const metadata = require('@iconify-json/material-symbols/metadata.json') as Metadata
+  const { version } = read('@iconify-json/material-symbols/package.json') as { version: string }
+  const collection = read('@iconify-json/material-symbols/icons.json') as Collection
+  const metadata = read('@iconify-json/material-symbols/metadata.json') as Metadata
   const known = new Set([...Object.keys(collection.icons), ...Object.keys(collection.aliases ?? {})])
 
   function resolveIcon(name: string, seen = new Set<string>()): Icon {

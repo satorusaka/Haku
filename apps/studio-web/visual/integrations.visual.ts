@@ -50,7 +50,7 @@ async function mockIntegrations(page: Page) {
     untrustedCertificates: [{ origin: "https://192.168.1.40:5001", fingerprint: nasFingerprint, at: "2026-12-15T00:40:02Z" }], startedAt: "2026-12-15T00:05:12Z", lastRefreshAt: "2026-12-15T00:41:30Z",
     calls: { catalog: 1, refresh: 146, invoke: 0, message: 0 }, failedCalls: 2, budgetHits: 0, requests: 149, refused: 3,
     refusedBy: { "tracker.example.net": 3 }, bytesIn: 1_843_200, openConnections: 0, droppedMessages: 0,
-    usage: { rss: 61_865_984, engineBytes: 4_194_304, cpuPercent: 0.4 }, restarts: 2,
+    usage: { memoryBytes: 19_922_944, engineBytes: 4_194_304, cpuPercent: 0.4 }, restarts: 2,
     logs: [
       { at: "2026-12-15T00:05:13Z", level: "info", message: "Listed 20 stops near home" },
       { at: "2026-12-15T00:21:04Z", level: "warn", message: "Analytics beacon refused: tracker.example.net is not a declared host" },
@@ -421,7 +421,7 @@ test("a connection that runs extension code shows its status and recent log (HAK
   await expect(section.getByText("Running", { exact: true })).toBeVisible()
   await expect(section.getByText("2 failed calls", { exact: true })).toBeVisible()
   await expect(section.getByText("tracker.example.net (3)")).toBeVisible()
-  await expect(section.getByText("59 MB")).toBeVisible()
+  await expect(section.getByText("19 MB")).toBeVisible()
   await expect(section.getByRole("link", { name: "Download log" })).toHaveAttribute("href", `/api/v1/owner/logs?integrationId=${buses}`)
   await section.getByRole("button", { name: "Show log" }).click()
   const log = section.getByRole("list", { name: "Recent log, newest first" })

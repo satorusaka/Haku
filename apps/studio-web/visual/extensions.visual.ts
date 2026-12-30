@@ -907,16 +907,16 @@ test("an extension's page shows the memory and CPU its connections use (HAK-516)
   const connection = (id: string, name: string) => ({ ...integration, id, name, kind: "extension", extensionId: busInstalled.id })
   const home = connection(uuid("a1"), "Bus arrivals"), office = connection(uuid("a2"), "Office bus arrivals")
   await page.route("**/api/v1/integrations", route => route.fulfill({ json: { items: [integration, home, office], nextCursor: null } }))
-  const usage = (rss: number, cpuPercent: number) => ({ running: true, restarts: 0, location: { asked: "none", approximate: false },
+  const usage = (memoryBytes: number, cpuPercent: number) => ({ running: true, restarts: 0, location: { asked: "none", approximate: false },
     trustedCertificates: [], untrustedCertificates: [], module: "example.bus", startedAt: date, lastRefreshAt: date,
     calls: { catalog: 1, refresh: 9, invoke: 0, message: 0 }, failedCalls: 0, budgetHits: 0, requests: 9, refused: 0, refusedBy: {},
-    bytesIn: 0, openConnections: 0, droppedMessages: 0, usage: { rss, engineBytes: 1, cpuPercent }, logs: [] })
-  await page.route(`**/api/v1/integrations/${home.id}/runtime`, route => route.fulfill({ json: usage(61_865_984, 0.4) }))
-  await page.route(`**/api/v1/integrations/${office.id}/runtime`, route => route.fulfill({ json: usage(58_720_256, 0.2) }))
+    bytesIn: 0, openConnections: 0, droppedMessages: 0, usage: { memoryBytes, engineBytes: 1, cpuPercent }, logs: [] })
+  await page.route(`**/api/v1/integrations/${home.id}/runtime`, route => route.fulfill({ json: usage(19_922_944, 0.4) }))
+  await page.route(`**/api/v1/integrations/${office.id}/runtime`, route => route.fulfill({ json: usage(17_825_792, 0.2) }))
   await page.goto(`extensions/${busRepository}`)
   const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "Connections", exact: true }) })
-  await expect(section.getByText("59 MB RAM · 0.4% CPU")).toBeVisible()
-  await expect(section.getByText("115 MB RAM · 0.6% CPU")).toBeVisible()
+  await expect(section.getByText("19 MB RAM · 0.4% CPU")).toBeVisible()
+  await expect(section.getByText("36 MB RAM · 0.6% CPU")).toBeVisible()
   await expect(section.getByRole("link", { name: "Office bus arrivals" })).toBeVisible()
   await capture(page, info, "K30-extension-usage")
 })

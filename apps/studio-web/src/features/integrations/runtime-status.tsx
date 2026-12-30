@@ -59,7 +59,7 @@ function RuntimeFacts({ status, enabled }: { status: IntegrationRuntime; enabled
     {refused.length > 0 && <Fact label="Refused hosts" mono>
       {refused.slice(0, 6).map(([host, count]) => `${host} (${count})`).join(", ")}{refused.length > 6 ? `, ${refused.length - 6} more` : ""}
     </Fact>}
-    <Fact label="Memory">{status.usage ? bytes(status.usage.rss) : "Unavailable"}</Fact>
+    <Fact label="Memory">{status.usage ? bytes(status.usage.memoryBytes) : "Unavailable"}</Fact>
     <Fact label="CPU">{status.usage ? cpu(status.usage.cpuPercent) : "Unavailable"}</Fact>
     <RestartsFact count={status.restarts} />
   </Facts>

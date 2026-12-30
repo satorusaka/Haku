@@ -14,6 +14,7 @@
 - **Problem reports:** **Report a problem** on About opens GitHub's form with your Haku version, server details and browser filled in.
 - **Calendars page:** switch each calendar on or off, choose the one for public holidays and add a calendar, all in **Settings › Calendars**. New calendars always start on.
 - **Single sign-on only:** with `HAKU_OIDC_ONLY=true`, Studio goes straight to your provider and Haku refuses passwords. It takes effect once the Owner has linked OpenID Connect in **Account settings**.
+- **Less memory:** Haku itself uses about 120 MB less. Studio now counts only each integration’s own memory, so those numbers drop to about a third.
 - **Single sign-on:** Studio opens the page you asked for after you sign in, instead of always the Overview.
 
 ### Fixes

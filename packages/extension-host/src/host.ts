@@ -1,6 +1,7 @@
 // Starts and talks to one runner process per runtime module (ADR-041, HAK-205).
 import { fork } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -16,7 +17,7 @@ import type { RunnerHandler, RunnerLimits, RunnerReply, RunnerRequest } from './
 import type { RuntimeDeclaration } from './registry.ts'
 import { createEventGate } from './events.ts'
 import type { EventSink } from './events.ts'
-import { processFolder } from './process-folder.ts'
+import { sourceExtension } from './source-extension.ts'
 
 // The runner may read only its own code and the engine's packages.
 const packageRoot = (name: string) => {
@@ -26,10 +27,9 @@ const packageRoot = (name: string) => {
 }
 // The engine's own dependency, found from the engine, wherever a package manager puts it.
 const engineTypes = dirname(dirname(createRequire(import.meta.resolve('quickjs-emscripten-core')).resolve('@jitl/quickjs-ffi-types')))
-/** Where the processes start from: compiled in the image and in the `haku-sdk` package, the source otherwise. */
-const runners = processFolder()
-const readable = [runners.folder, packageRoot('quickjs-emscripten-core'), packageRoot('@jitl/quickjs-wasmfile-release-sync'), engineTypes]
-const runnerPath = `${runners.folder}/runner.${runners.extension}`
+const here = dirname(fileURLToPath(import.meta.url))
+const readable = [here, packageRoot('quickjs-emscripten-core'), packageRoot('@jitl/quickjs-wasmfile-release-sync'), engineTypes]
+const runnerPath = `${here}/runner.${sourceExtension}`
 const startDeadlineMs = 10_000
 /** How often Haku renews a sign-in nothing used. Home Assistant, for one, forgets one unused for 90 days. */
 const keepSignedInMs = 6 * 3600_000
@@ -221,7 +221,7 @@ export async function startRunner(options: {
       const reply = next('memory')
       send({ type: 'memory' })
       const message = await reply
-      return message.type === 'memory' ? { rss: message.rss, engineBytes: message.engineBytes, cpuPercent: message.cpuPercent } : undefined
+      return message.type === 'memory' ? { memoryBytes: await ownMemory(child.pid) ?? message.rss, engineBytes: message.engineBytes, cpuPercent: message.cpuPercent } : undefined
     },
     stop() {
       connections.closeAll()
@@ -229,6 +229,16 @@ export async function startRunner(options: {
       child.kill('SIGKILL')
     },
   }
+}
+
+/**
+ * The memory only this process uses. Its resident size also counts the Node program, about 45 MB that the server and
+ * every runner share. Only Linux tells the two apart.
+ */
+async function ownMemory(pid: number | undefined) {
+  const status = await readFile(`/proc/${pid}/status`, 'utf8').catch(() => '')
+  const kilobytes = /^RssAnon:\s+(\d+) kB$/m.exec(status)?.[1]
+  return kilobytes ? Number(kilobytes) * 1024 : undefined
 }
 
 /** The household location at the precision the Owner granted: coarse is rounded to about 1 km. */
