@@ -1,0 +1,44 @@
+# One pull request a month with every version update. Security updates come on their own, as soon as there is a fix.
+#
+# Not covered: PostgreSQL. Its version is in compose.yaml, the workflows and the scripts, which have to change together,
+# and a new major version needs a data migration.
+version: 2
+
+multi-ecosystem-groups:
+  monthly-updates:
+    schedule:
+      interval: monthly
+
+updates:
+  # The workspaces share the package-lock.json at the root.
+  - package-ecosystem: npm
+    directory: /
+    patterns: ['*']
+    multi-ecosystem-group: monthly-updates
+    # New major versions need work of their own, so they are done by hand.
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: npm
+    directory: /apps/docs
+    patterns: ['*']
+    multi-ecosystem-group: monthly-updates
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+
+  # The Node.js image in the Dockerfile.
+  - package-ecosystem: docker
+    directory: /
+    patterns: ['*']
+    multi-ecosystem-group: monthly-updates
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+
+  # Major versions too: the workflows name only the major version of an action.
+  - package-ecosystem: github-actions
+    directory: /
+    patterns: ['*']
+    multi-ecosystem-group: monthly-updates
