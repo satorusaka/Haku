@@ -13,31 +13,31 @@
     "typecheck": "npm run data && tsc --noEmit -p ."
   },
   "dependencies": {
-    "@base-ui/react": "1.9.0",
-    "@fontsource-variable/inter": "5.3.0",
+    "@base-ui/react": "1.10.0",
+    "@fontsource-variable/inter": "5.3.2",
     "@haku/browser": "*",
     "@haku/contracts": "*",
     "@haku/renderer-react": "*",
-    "@hugeicons/core-free-icons": "4.4.0",
-    "@hugeicons/react": "1.1.10",
-    "@paper-design/shaders-react": "0.0.82",
+    "@hugeicons/core-free-icons": "4.5.2",
+    "@hugeicons/react": "1.1.11",
+    "@paper-design/shaders-react": "0.0.84",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "haku-sdk": "*",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "tailwind-merge": "3.7.1"
+    "tailwind-merge": "3.7.3"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.66.1",
     "@tailwindcss/vite": "4.3.5",
-    "@types/node": "22.20.1",
-    "@types/react": "19.3.0",
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "6.3.0",
+    "@vitejs/plugin-react": "6.4.0",
     "sharp": "0.35.6",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
-    "vite": "8.3.8"
+    "vite": "8.4.6"
   }
 }

@@ -13,14 +13,14 @@
     "icons": "node scripts/build-icons.ts"
   },
   "dependencies": {
-    "@base-ui/react": "1.9.0",
+    "@base-ui/react": "1.10.0",
     "@fontsource-variable/fraunces": "5.3.2",
-    "@fontsource-variable/geist": "5.3.0",
-    "@fontsource-variable/geist-mono": "5.3.0",
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
     "@fontsource-variable/google-sans-code": "5.3.3",
     "@fontsource-variable/google-sans-flex": "5.3.5",
     "@haku/contracts": "*",
-    "@paper-design/shaders-react": "0.0.82"
+    "@paper-design/shaders-react": "0.0.84"
   },
   "peerDependencies": {
     "react": "^19.0.0",
