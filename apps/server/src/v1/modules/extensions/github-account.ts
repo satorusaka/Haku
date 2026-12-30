@@ -13,6 +13,9 @@ import { inV1Transaction } from '../../database.ts'
  * short code to enter at github.com/login/device, with no client secret and no scopes, since Haku reads only public
  * repositories. Its token raises Haku's GitHub API reads from 60 an hour for the whole network to the account's own
  * limit. It is sealed with the server's key, sent only to api.github.com, never logged and never returned to clients.
+ *
+ * GitHub's tokens last eight hours unless the app opted out, and come with a refresh token that renews them (HAK-826).
+ * A token from the device flow is renewed without a client secret.
  */
 
 /** The GitHub app `HAKU_GITHUB_CLIENT_ID` names: Haku's own when it's empty, and none when it's `off`. A client ID is public. */
@@ -26,15 +29,18 @@ const deviceCodeResponse = z.object({
   expires_in: z.int().positive().max(3600), interval: z.int().positive().max(60).optional(),
 })
 const tokenResponse = z.union([
-  z.object({ access_token: z.string().min(1).max(4096) }),
+  z.object({
+    access_token: z.string().min(1).max(4096), refresh_token: z.string().min(1).max(4096).optional(), expires_in: z.int().positive().optional(),
+  }),
   z.object({ error: z.string().max(64), interval: z.int().positive().max(120).optional() }),
 ])
 const userResponse = z.object({ login: z.string().min(1).max(39) })
 
-/** The three GitHub requests of a device sign-in. Tests pass a fake; the default talks to github.com. */
+/** The GitHub requests of a device sign-in and its renewal. Tests pass a fake; the default talks to github.com. */
 export type GitHubDeviceTransport = {
   requestCode(clientId: string, signal: AbortSignal): Promise<unknown>
   pollToken(clientId: string, deviceCode: string, signal: AbortSignal): Promise<unknown>
+  refresh(clientId: string, refreshToken: string, signal: AbortSignal): Promise<unknown>
   user(token: string, signal: AbortSignal): Promise<unknown>
 }
 
@@ -55,6 +61,9 @@ export const githubDevice: GitHubDeviceTransport = {
   pollToken: async (clientId, deviceCode, signal) => readJson(await fetch('https://github.com/login/oauth/access_token', {
     ...form({ client_id: clientId, device_code: deviceCode, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }), signal,
   })),
+  refresh: async (clientId, refreshToken, signal) => readJson(await fetch('https://github.com/login/oauth/access_token', {
+    ...form({ client_id: clientId, grant_type: 'refresh_token', refresh_token: refreshToken }), signal,
+  })),
   async user(token, signal) {
     const response = await fetch('https://api.github.com/user', {
       signal, headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Haku-Extensions', Authorization: 'Bearer ' + token },
@@ -67,6 +76,17 @@ export const githubDevice: GitHubDeviceTransport = {
 type Flow = { deviceCode: string; expiresAt: number; interval: number; nextPollAt: number }
 const maxFlows = 4
 
+/** An opened token. `sealedRefresh` is as stored, so a renewal can tell whether the account changed meanwhile. */
+type Token = { value: string; expiresAt?: number; sealedRefresh?: string }
+/** A token is renewed this long before it runs out. */
+const renewBefore = 5 * 60 * 1000
+/** After GitHub didn't answer a renewal, how long until the next try. */
+const renewRetryAfter = 60 * 1000
+/** GitHub refusing a token this new means something other than it having run out. */
+const newFor = 60 * 1000
+/** Answers to a renewal that won't change by asking again: the refresh token ran out or was revoked, or the app is another one. */
+const renewalRefused = new Set(['bad_refresh_token', 'incorrect_client_credentials', 'unauthorized_client'])
+
 const notConfigured = () => new V1Problem(409, 'GITHUB_SIGN_IN_UNAVAILABLE', 'Conflict')
 const unreachable = () => new V1Problem(503, 'GITHUB_UNREACHABLE', 'Service Unavailable')
 
@@ -74,23 +94,86 @@ export function createGitHubAccount(pool: Pool, primaryKey: Buffer, clientId?: s
   const cipher = githubTokenCipher(primaryKey)
   const flows = new Map<string, Flow>()
   // The opened token, read once and kept until this process changes it. Undefined: not read yet; null: none.
-  let cachedToken: string | null | undefined
+  let cached: Token | null | undefined
+  let receivedAt = 0
+  let renewing: Promise<void> | undefined
+  let nextRenewal = 0
 
-  async function token() {
-    if (cachedToken === undefined) {
-      const { rows: [row] } = await pool.query<{ github_token: string | null }>('SELECT github_token FROM haku_v1.household_settings WHERE singleton')
-      try { cachedToken = row?.github_token ? cipher.open(row.github_token) : null }
-      catch { cachedToken = null }
+  async function current() {
+    if (cached === undefined) {
+      const { rows: [row] } = await pool.query<{ github_token: string | null; github_refresh_token: string | null; github_token_expires_at: Date | null }>(
+        'SELECT github_token, github_refresh_token, github_token_expires_at FROM haku_v1.household_settings WHERE singleton')
+      try {
+        cached ??= row?.github_token
+          ? { value: cipher.open(row.github_token), expiresAt: row.github_token_expires_at?.getTime(), sealedRefresh: row.github_refresh_token ?? undefined }
+          : null
+      } catch { cached = null }
     }
-    return cachedToken ?? undefined
+    return cached
   }
 
-  /** GitHub refused the token: forget it, and remember that so Studio asks to reconnect. */
+  /** What GitHub issued, as it is kept and as it is stored. */
+  function received(issued: { access_token: string; refresh_token?: string; expires_in?: number }): Token {
+    return {
+      value: issued.access_token, expiresAt: issued.expires_in && Date.now() + issued.expires_in * 1000,
+      sealedRefresh: issued.refresh_token && cipher.seal(issued.refresh_token, 'refresh'),
+    }
+  }
+  const stored = (token: Token) => [cipher.seal(token.value), token.sealedRefresh ?? null, token.expiresAt ? new Date(token.expiresAt) : null]
+
+  /** Forget a token that can't be used or renewed any more, and remember that so Studio asks to reconnect. */
+  async function forget(token: Token) {
+    if (cached !== token) return
+    await pool.query(`UPDATE haku_v1.household_settings SET github_token = NULL, github_refresh_token = NULL, github_token_expires_at = NULL,
+      github_login = NULL, github_connected_at = NULL, github_token_rejected_at = statement_timestamp() WHERE singleton`)
+    cached = null
+  }
+
+  /**
+   * Swaps the refresh token for a new pair. The earlier pair stops working at once, so only one renewal runs at a time.
+   * When GitHub doesn't answer, everything stays as it was for a later try.
+   */
+  function renew(token: Token) {
+    if (!renewing && Date.now() < nextRenewal) return Promise.resolve()
+    return renewing ??= (async () => {
+      if (cached !== token || !token.sealedRefresh || !clientId) return
+      let refreshToken
+      try { refreshToken = cipher.open(token.sealedRefresh, 'refresh') }
+      catch { return forget(token) }
+      let answer
+      try { answer = tokenResponse.safeParse(await transport.refresh(clientId, refreshToken, AbortSignal.timeout(10000))) }
+      catch { /* GitHub didn't answer. */ }
+      if (answer?.success && 'error' in answer.data && renewalRefused.has(answer.data.error)) return forget(token)
+      if (!answer?.success || 'error' in answer.data) {
+        nextRenewal = Date.now() + renewRetryAfter
+        return
+      }
+      const renewed = received(answer.data)
+      // The Owner may have disconnected or connected another account meanwhile, which this must not undo.
+      const { rowCount } = await pool.query(`UPDATE haku_v1.household_settings SET github_token = $1, github_refresh_token = $2, github_token_expires_at = $3
+        WHERE singleton AND github_refresh_token = $4`, [...stored(renewed), token.sealedRefresh])
+      if (rowCount && cached === token) {
+        cached = renewed
+        receivedAt = Date.now()
+      }
+    })().finally(() => { renewing = undefined })
+  }
+
+  /** The token to read GitHub with, renewed first when it's about to run out. None when it ran out and can't be renewed now. */
+  async function token() {
+    const known = await current()
+    if (known?.expiresAt && Date.now() >= known.expiresAt - renewBefore && known.sealedRefresh) await renew(known)
+    return cached && (!cached.expiresAt || Date.now() < cached.expiresAt) ? cached.value : undefined
+  }
+
+  /** GitHub refused the token. Answers with the one that replaces it, if any; an account that can't be renewed is forgotten. */
   async function tokenRejected(rejected: string) {
-    if (cachedToken !== rejected) return
-    await pool.query(`UPDATE haku_v1.household_settings SET github_token = NULL, github_login = NULL, github_connected_at = NULL,
-      github_token_rejected_at = statement_timestamp() WHERE singleton`)
-    cachedToken = null
+    const known = cached
+    if (known?.value === rejected) {
+      if (known.sealedRefresh && clientId && Date.now() >= receivedAt + newFor) await renew(known)
+      else await forget(known)
+    }
+    return cached && cached.value !== rejected ? cached.value : undefined
   }
 
   async function account() {
@@ -162,20 +245,22 @@ export function createGitHubAccount(pool: Pool, primaryKey: Buffer, clientId?: s
         return { status: error === 'access_denied' ? 'denied' as const : 'expired' as const }
       }
       flows.delete(flowId)
-      const accessToken = answer.data.access_token
+      const issued = received(answer.data)
       let user
-      try { user = userResponse.safeParse(await transport.user(accessToken, AbortSignal.timeout(10000))) }
+      try { user = userResponse.safeParse(await transport.user(issued.value, AbortSignal.timeout(10000))) }
       catch { throw unreachable() }
       if (!user.success) throw unreachable()
       const login = user.data.login
       const connectedAt = await inV1Transaction(pool, async db => {
         const { rows: [row] } = await db.query<{ connected_at: Date }>(`
-          UPDATE haku_v1.household_settings SET github_token = $1, github_login = $2, github_connected_at = statement_timestamp(),
-            github_token_rejected_at = NULL WHERE singleton RETURNING github_connected_at AS connected_at`, [cipher.seal(accessToken), login])
+          UPDATE haku_v1.household_settings SET github_token = $1, github_refresh_token = $2, github_token_expires_at = $3, github_login = $4,
+            github_connected_at = statement_timestamp(), github_token_rejected_at = NULL WHERE singleton RETURNING github_connected_at AS connected_at`, [...stored(issued), login])
         await recordAudit(db, humanAudit(owner, request.id), 'extension.github.connect', [])
         return row.connected_at
       })
-      cachedToken = accessToken
+      cached = issued
+      receivedAt = Date.now()
+      nextRenewal = 0
       return { status: 'connected' as const, account: { login, connectedAt: connectedAt.toISOString() } }
     })
 
@@ -183,11 +268,11 @@ export function createGitHubAccount(pool: Pool, primaryKey: Buffer, clientId?: s
     app.delete(base, async (request, reply) => {
       const owner = await requireOwner(pool, request)
       await inV1Transaction(pool, async db => {
-        await db.query(`UPDATE haku_v1.household_settings SET github_token = NULL, github_login = NULL, github_connected_at = NULL,
-          github_token_rejected_at = NULL WHERE singleton`)
+        await db.query(`UPDATE haku_v1.household_settings SET github_token = NULL, github_refresh_token = NULL, github_token_expires_at = NULL,
+          github_login = NULL, github_connected_at = NULL, github_token_rejected_at = NULL WHERE singleton`)
         await recordAudit(db, humanAudit(owner, request.id), 'extension.github.disconnect', [])
       })
-      cachedToken = null
+      cached = null
       return reply.code(204).send()
     })
   }

@@ -122,7 +122,8 @@ expect_blocked() {
     exit 1
   fi
   verify_not_serving
-  compose logs --no-color "$service" | grep -q "$message"
+  # Not grep -q: it stops reading at the match, and docker compose then fails on its next line.
+  compose logs --no-color "$service" | grep "$message" >/dev/null
 }
 
 echo 'Install v1 from the Compose file alone, then verify incomplete or wrong secrets block serving.'
