@@ -55,7 +55,7 @@ for (const theme of ["light", "dark"] as const) {
     test.skip(info.project.name === "tablet-768", "Reviewed at desktop and phone widths.")
     await page.addInitScript(theme => localStorage.setItem("haku.studio.theme", theme), theme)
     const id = (n: number) => `00000000-0000-4000-8000-0000000006${n}`
-    await page.route("**/api/v1/household/defaults", route => route.fulfill({ json: { calendars: [id(30), id(31)], addNewCalendars: true, holidayCalendar: id(33), weather: null, mediaPlayer: null,
+    await page.route("**/api/v1/household/defaults", route => route.fulfill({ json: { calendars: [id(30), id(31)], holidayCalendar: id(33), weather: null, mediaPlayer: null,
       sources: { calendars: [], weather: [], mediaPlayer: [] }, resolved: { calendars: [id(30), id(31)], holidayCalendar: id(33), weather: id(40), mediaPlayer: null } } }))
     const phone = info.project.name === "phone-390"
     const inspector = page.getByRole("complementary", { name: "Widget inspector" })

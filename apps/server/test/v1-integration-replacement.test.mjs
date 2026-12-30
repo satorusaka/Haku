@@ -196,7 +196,7 @@ test('replacing a connection moves published widgets, drafts and defaults, and c
   const hallway = await addDisplay('Hallway')
   const kitchen = await addDisplay('Kitchen')
   const untouched = await addDisplay('Study')
-  await body('PUT', '/household/defaults', { calendars: [], addNewCalendars: true, holidayCalendar: null, weather: old.of('weather.home'), mediaPlayer: null })
+  await body('PUT', '/household/defaults', { calendars: [], holidayCalendar: null, weather: old.of('weather.home'), mediaPlayer: null })
   const readings = [old.of('sensor.kitchen'), old.of('sensor.hall')]
   const lamp = ['haku.lamp', { light: old.of('light.living') }, 2, 2]
   const columns = ['haku.columns', { readings }, 4, 2, { inputEntries: { readings: { [readings[0]]: { name: 'Stove' } } } }]
