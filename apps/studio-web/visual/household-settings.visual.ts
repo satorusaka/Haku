@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import calendarExtension from "../../../extensions/calendar-links/haku.config"
 
 // Settings (ADR-040): the Owner's household-wide location, time zone and formats, in grouped cards.
 
@@ -30,8 +31,7 @@ const calendarProvider = {
   id: "00000000-0000-4000-8000-0000000000f1", kind: "extension", extensionId: "00000000-0000-4000-8000-0000000000f1", title: "Calendar", description: null, icon: "calendar_month", iconUrl: null, builtIn: true, credit: null, guide: null,
   endpoint: "haku-runtime://haku.calendar-links", address: null, signsInAtAddress: false, token: null, apiKey: null, testableSettings: [], controls: true, household: false,
   capabilities: ["calendar.events.v1", "calendar.range.v1"], photos: false, connections: 0,
-  settings: [{ key: "calendars", label: "Calendars", help: "Haku only reads it.", type: "addresses", maxItems: 20, required: true, secret: false, maxLength: 256,
-    addresses: { item: "calendar", guides: [{ title: "Google", field: "Secret address", steps: ["Open the calendar’s settings.", "Copy its secret address."] }] } }],
+  settings: calendarExtension.settings!.map(setting => ({ required: true, secret: false, maxLength: 256, ...setting })),
 }
 
 async function mockStudio(page: Page, saved: unknown[], savedDefaults: unknown[] = []) {
