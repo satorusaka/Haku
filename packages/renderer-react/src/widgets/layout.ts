@@ -150,7 +150,7 @@ function inspect(root:HTMLElement) {
       !!child.querySelector('.hw-stepper button,.hw-control,.hw-modifier[data-op="bleed"],[data-trim],.hw-decoration[data-outside],.hw-scene')
     const over = start !== undefined && !containsHit && child.matches('.hw-row,.hw-column') && selected!.contains(child) ? start-r.left : 0
     const dx = Math.max(0,over,box.left-r.left,r.right-box.right,containsHit ? 0 : child.scrollWidth-child.clientWidth)
-    // Tight text's line box sits inside its face's ascent and descent; the .1em of ink room above and below hangs into
+    // Tight text's line box sits inside its face's ascent and descent; the ink room above and below hangs into
     // its neighbours and takes no layout space (HAK-459), so its scroll extent may pass the line box by that much. So
     // does one line of any text set closer than its face (Google Sans Code at the 1.1 an arranged style sets): its
     // glyphs' boxes reach past the line box without being clipped.

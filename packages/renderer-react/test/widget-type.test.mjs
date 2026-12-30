@@ -61,7 +61,7 @@ test('cap trim uses text-box with a measured fallback, and digits roll in a wind
   assert.match(css, /\[data-trim="cap"\]\s*\{\s*text-box: trim-both cap alphabetic;/)
   assert.match(css, /@supports not \(text-box: trim-both cap alphabetic\)/)
   // Ink past the cap box (round tops, overshoot) gets clip room that takes no layout space.
-  assert.match(css, /\[data-trim="cap"\] \{ padding-block: \.12em; margin-block: -\.12em; \}/)
+  assert.match(css, /\[data-trim="cap"\] \{ padding-block: \.12em \.25em; margin-block: -\.12em -\.25em; \}/)
   // The roll window is padding with a matching negative margin, so layout stays trimmed while the clip reaches past it.
   assert.match(css, /\[data-trim="cap"\] \.hw-roll \{ padding-block: \.06em; margin-block: -\.06em; \}/)
   assert.match(css, /\[data-trim="cap"\] \.hw-roll-out \{ inset: \.06em auto auto 0; \}/)
@@ -78,4 +78,11 @@ test('tracking steps, italic and case forms (HAK-289)', () => {
   assert.equal(typeAttributes({ italic: true })['data-italic'], true)
   assert.match(css, /\.hw-text\[data-italic="true"\] \{ padding-inline-end: \.2em; margin-inline-end: -\.2em; \}/)
   assert.equal(typeAttributes({ tracking: 'wider' })['data-tracking'], 'wider')
+})
+
+test('widget text keeps room for its tails whatever order the stylesheets load in (HAK-831)', () => {
+  const css = readFileSync(new URL('../src/widgets/composition.css', import.meta.url), 'utf8')
+  // Two classes beat the reset `.hw *` in style.css; inside :where() alone the rule tied with it and the later file won.
+  assert.match(css, /^\.hw \.hw-text:where\(:not\(\[data-trim\]\)\)[^{]*\{ padding-block:var\(--hw-ink-room,\.15em\); margin-block:calc\(-1 \* var\(--hw-ink-room,\.15em\)\); \}/m)
+  assert.match(css, /^\.hw \.hw-text\[data-lines\]:not\(\[data-lines="1"\]\) \{ --hw-ink-room:\.12em; \}/m)
 })

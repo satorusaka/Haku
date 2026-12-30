@@ -12,17 +12,20 @@
 .hw .hw-value[data-sized="true"] { line-height:1.25; }
 .hw :is(.hw-text,.hw-value)[data-sized][data-leading="tight"] { line-height:1.1; }
 /* Tight leading sets the line box inside the face's ascent and descent, and text clips its overflow, so a descender on
-   the last line ("Thursday" in Fraunces) or a tall accent on the first was cut. Like trimmed text, tight text keeps .1em
-   of padding above and below as room for that ink, and the matching negative margin keeps the layout on the line box.
-   .1em stays above the ascenders of a line that line clamping hides. The fit inspector takes the room away while it
+   the last line ("Thursday" in Fraunces) or a tall accent on the first was cut. Like trimmed text, tight text keeps
+   .15em of padding above and below as room for that ink, and the matching negative margin keeps the layout on the line
+   box. Text of several lines keeps .12em, which stays above the ascenders of a line that line clamping hides. The fit inspector takes the room away while it
    reads a tile (layout.ts), and clips the ink to the line box so it doesn't count as its containers' overflow; the text's
    own extent past its line box is allowed up to that room (HAK-459). */
-.hw :is(.hw-text,.hw-value)[data-sized][data-leading="tight"]:not([data-trim]) { padding-block:.1em; margin-block:-.1em; }
+.hw :is(.hw-text,.hw-value)[data-sized][data-leading="tight"]:not([data-trim]) { padding-block:var(--hw-ink-room,.15em); margin-block:calc(-1 * var(--hw-ink-room,.15em)); }
 .hw[data-inspecting] :is(.hw-text,.hw-value)[data-sized][data-leading="tight"]:not([data-trim]) { padding-block:0; margin-block:0; overflow-y:clip; }
-/* Text without a leading of its own takes the 1.1 of its arranged stack, so it needs the same room ("Reading lamp" lost
-   the tail of its g). Captions bring their own line height. */
-.hw :where([data-arranged] .hw-text:not([data-leading],[data-trim],[data-role="caption"])) { padding-block:.1em; margin-block:-.1em; }
-.hw[data-inspecting] :where([data-arranged] .hw-text:not([data-leading],[data-trim],[data-role="caption"])) { padding-block:0; margin-block:0; overflow-y:clip; }
+/* All other text clips its overflow too, so it needs the same room: at an arranged stack's 1.1 the tail of a g was cut, and
+   at 1.25 its edge. `.hw .hw-text` outranks the reset in style.css (`.hw *`), which loads after this file. */
+.hw .hw-text:where(:not([data-trim])), .hw .hw-value:where([data-words]:not([data-trim])) { padding-block:var(--hw-ink-room,.15em); margin-block:calc(-1 * var(--hw-ink-room,.15em)); }
+.hw .hw-text[data-lines]:not([data-lines="1"]) { --hw-ink-room:.12em; }
+.hw[data-inspecting] .hw-text:where(:not([data-trim])), .hw[data-inspecting] .hw-value:where([data-words]:not([data-trim])) { padding-block:0; margin-block:0; }
+/* Not captions: overflow-y:clip would stop one giving way in a short tile, as it does on screen. */
+.hw[data-inspecting] :where([data-arranged] .hw-text:not([data-leading],[data-trim],[data-role="caption"])) { overflow-y:clip; }
 /* One line of a value set closer than its face (Google Sans Code at an arranged style's 1.1) has glyph boxes past its line
    box that are never clipped; the inspector clips them while it reads so they don't count as its row's overflow. */
 .hw[data-inspecting] .hw-value:not([data-lines],[data-trim]) { overflow-y:clip; }

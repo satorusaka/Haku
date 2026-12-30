@@ -219,9 +219,9 @@ rounded, serif and mono designs. Widgets cannot bring their own fonts. Studio's 
   leading (`TYPE_TRIM`). Lowercase letters, descenders and accents draw past the trimmed box, so a literal with them gets
   `GUIDE_TRIM_INK`. Rolling digits in trimmed text still roll inside their full line height, so nothing is cut mid-roll.
   Text and value sizes go up to 200.
-- `leading: 'tight'` sets sized text on a 1.1 line height. Its box still keeps 0.1 em above and below for ink, so a
-  descender on the last line or an accent on the first is drawn whole; that room hangs into the neighbours and does not
-  take layout space.
+- `leading: 'tight'` sets sized text on a 1.1 line height. All text keeps room for its ink above and below its box
+  (0.15 em, or 0.12 em when it can take several lines), so a descender on the last line or an accent on the first is
+  drawn whole; that room hangs into the neighbours and does not take layout space.
 - `tracking` is `tight` (−0.02 em, for big numerals), `normal`, `wide` (0.04 em) or `wider` (0.12 em, for spaced
   capitals such as a month header).
 - `italic: true` draws Fraunces and Google Sans Code in their true italics and slants Google Sans Flex by 10° on its
