@@ -39,22 +39,23 @@ const githubPurpose = 'haku:v1:github-account-token'
 export function githubTokenCipher(primaryKey: Buffer) {
   if (primaryKey.length !== 32) throw new Error('The Haku encryption key must be 32 bytes.')
   const key = Buffer.from(hkdfSync('sha256', primaryKey, Buffer.alloc(0), githubPurpose, 32))
-  const associatedData = Buffer.from(githubPurpose + ':v1')
+  // The refresh token is sealed apart from the token, so one envelope can't stand in for the other.
+  const associatedData = (scope?: 'refresh') => Buffer.from(githubPurpose + (scope ? ':' + scope : '') + ':v1')
   return {
-    seal(token: string) {
+    seal(token: string, scope?: 'refresh') {
       if (!token || Buffer.byteLength(token) > credentialMaxBytes) throw new Error('Invalid GitHub token length.')
       const nonce = randomBytes(nonceBytes)
       const cipher = createCipheriv('aes-256-gcm', key, nonce)
-      cipher.setAAD(associatedData)
+      cipher.setAAD(associatedData(scope))
       const encrypted = Buffer.concat([cipher.update(token, 'utf8'), cipher.final()])
       return 'v1.' + Buffer.concat([nonce, cipher.getAuthTag(), encrypted]).toString('base64url')
     },
-    open(envelope: string) {
+    open(envelope: string, scope?: 'refresh') {
       if (envelope.length > 21900 || !/^v1\.[\w-]+$/.test(envelope)) throw new Error('Invalid GitHub token envelope.')
       const raw = Buffer.from(envelope.slice(3), 'base64url')
       if (raw.length <= nonceBytes + tagBytes) throw new Error('Invalid GitHub token envelope.')
       const cipher = createDecipheriv('aes-256-gcm', key, raw.subarray(0, nonceBytes))
-      cipher.setAAD(associatedData)
+      cipher.setAAD(associatedData(scope))
       cipher.setAuthTag(raw.subarray(nonceBytes, nonceBytes + tagBytes))
       return Buffer.concat([cipher.update(raw.subarray(nonceBytes + tagBytes)), cipher.final()]).toString('utf8')
     },
