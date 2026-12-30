@@ -288,7 +288,7 @@ Media additions (HAK-312, as v2's Media widget):
 - `marquee(text)` loops a single-line text that overflows instead of ellipsizing it, as iOS does: it pauses 2 s with its start showing, scrolls at 30 units a second past its end with a 40-unit gap until the start is back, then pauses again. The trailing edge fades while it moves and the leading edge only while it is under way. Every marquee line on one tile pauses and starts together. On a display it runs only on the page being shown, and starts from its pause each time that page comes up (HAK-721). It stays still, with an ellipsis, under reduced motion and Low power.
 - `image(source, fallback, label, 'square')` keeps a square artwork as wide as its column.
 - `range(..., {track: 'groove', ends: {low, high}})` draws a thin groove with icons at its ends, as v2's volume.
-- `range(..., {meter})`: while `meter` reads false the host draws no level fill or edge; the control still drags, taps and
+- `range(..., {meter})`: while `meter` reads false the host draws no level and no ruler, and a lit tile lights whole; the control still drags, taps and
   shows its style. Bind it to a toggle setting, as Light's "Show level meter" (ADR-024, HAK-354).
 - `outset: true` on a plain `button`, a `toggle` or `more({outset: true})` keeps its drawn glyph's own 24-unit box while its 44 px target reaches past it.
 - `padding({horizontal, vertical})` insets across and down differently; `padding(n)` still insets every side.

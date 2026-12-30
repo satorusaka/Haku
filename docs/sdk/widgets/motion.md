@@ -73,6 +73,19 @@ Text in a widget, its More drawer and its notices can't be selected, so a drag o
 A plain glyph that takes another's place, as pause does for play, fades in from 90% over 180 ms.
 `packages/renderer-react/visual/widget-press.mjs` checks each of these in a browser.
 
+## Slider levels (HAK-832)
+
+A tile that is one slider draws a ruler and a raised, lit piece up to its level. The host draws both; a widget declares nothing.
+
+| Change | Full | Reduced and Off |
+| --- | --- | --- |
+| The level passes ticks | The tick at the level stands tall at once; each one it leaves settles back over 260 ms, those passed first a little ahead | Instant |
+| The raised piece follows | From tick to tick over 90 ms; over the last stretch to an end, 320 ms | Instant |
+
+* The first and last tick are only for the lowest and highest level, where the piece clears or fills the tile. The tall tick stays.
+* The piece covers the words, so they are drawn again on it in its ink and cut at its edge. That copy is hidden from assistive technology and never measured; it drops the same optional content as the words under it.
+* `packages/renderer-react/visual/widget-level.mjs` checks this in Chromium, and in Safari's engine with `LEVEL_BROWSER=webkit`.
+
 ## On and off (HAK-783)
 
 A tile, chip, switch or segment that lights or goes out changes its surface, rim and glow together over 320 ms (`--hw-dur-state`) with `--hw-ease-state`, which is gentle at both ends. A strong ease-out covers most of the way from dark to pale in its first two frames, which reads as a jump. The ink goes the opposite way, so it turns within 100 ms (`--hw-dur-ink`), 60 ms in, around the moment the surface is mid-tone; slower ink would vanish into it.

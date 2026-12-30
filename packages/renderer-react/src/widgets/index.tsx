@@ -37,7 +37,7 @@ import { Choice } from './choice.tsx'
 import { useCommand } from './command.ts'
 import { HoldContext, nextHeld, overlayHeld, type Held } from './held.ts'
 import { choiceChips } from './choice-model.ts'
-import { Control } from './control.tsx'
+import { Control, raisesLevel } from './control.tsx'
 import { ListPages, Pager, PagesContext } from './paged-list.tsx'
 import { FittedList } from './fitted-list.tsx'
 import { DateGrid, DayColumns } from './calendar-views.tsx'
@@ -769,8 +769,12 @@ function WidgetBody(props: WidgetProps & { morph?: string }) {
   // A partly-on group is half lit even though it reports on.
   // v2's attention tone (HAK-310): amber while the widget's conditions hold, such as a garage door left open.
   const attention = !!layout.attention && !faded && !skeleton && conditionMatches(layout.attention,scope)
-  const lit = !layout.lit || faded || skeleton ? undefined : layout.lit.mixed && conditionMatches(layout.lit.mixed,scope) ? 'mixed' : conditionMatches(layout.lit.when,scope) ? 'on' : undefined
-  const tint = lit && layout.lit?.tint ? read(layout.lit.tint,scope) : undefined
+  const lights = !layout.lit || faded || skeleton ? undefined : layout.lit.mixed && conditionMatches(layout.lit.mixed,scope) ? 'mixed' : conditionMatches(layout.lit.when,scope) ? 'on' : undefined
+  // A slider's level is what lights, on a deep shade of the same colour (HAK-832).
+  // The level keeps the light's warmth while the tile is faded.
+  const raised = root.type === 'range' && raisesLevel(root,scope,resources[root.action.input])
+  const lit = lights === 'on' && raised ? 'level' : lights
+  const tint = (lit || raised) && layout.lit?.tint ? read(layout.lit.tint,scope) : undefined
   if (typeof tint === 'number') (style as Record<string,string>)['--hw-lit-key'] = warmthColor(tint)
   const art = artworkSurface(layout.artwork, scope, sampled, showsPhoto ? String : props.resolveAsset, pageBackground === 'page')
   // HAK-566: a tap anywhere on the photo shows the next one, unless it lands on a control.

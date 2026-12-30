@@ -23,8 +23,8 @@ export function dimmable(key: string, title: string, capability: 'light.power.v1
   const switchNode = (compact:boolean) => toggle(power,switchPower,{
     label:title,arg:'isOn',style:s => compact ? glyph(s.value) : switchFace(s.value),
   })
-  const level = (shown:WidgetRef,size:number,unit?:string) => value(shown,{
-    ...(unit ? {unit} : {}), words:{zero:'Off'}, typography:{size,weight:'thin'},
+  const level = (shown:WidgetRef,size:number,unit?:string,weight:'thin'|'light'='thin') => value(shown,{
+    ...(unit ? {unit} : {}), words:{zero:'Off'}, typography:{size,weight},
   })
   const adjust = (footprint:'1x2'|'2x2'|'4x1'|'4x2') => range(source.field('level'),source.action('setLevel'),{
     label:title,arg:'level',min:0,max:100,step:1,...meter,
@@ -42,7 +42,7 @@ export function dimmable(key: string, title: string, capability: 'light.power.v1
         stack({axis:'horizontal',align:'center',gap:12},glyph(power),labels(14)),level(s.value,24,'%'))
       return stack({axis:'vertical',align:footprint==='1x2' ? 'center' : 'start',justify:'between',fill:true},
         footprint==='1x2' ? glyph(power) : labels(16),
-        level(s.value,footprint==='1x2' ? 24 : 40,footprint==='1x2' ? undefined : '%'))
+        footprint==='1x2' ? level(s.value,18,undefined,'light') : level(s.value,40,'%'))
     },
   })
   // Controls on one row or one column are capsules (1x1 a circle); the widget declares it, per layout.

@@ -1,0 +1,134 @@
+/* The level of a tile-sized slider (HAK-832, Jimmy's picks from four rounds of mocks): Slider, Light, Fan, Warmth and any
+   range without a `track`. level.tsx draws it over the control's content.
+
+   The ruler stands the same distance from every edge it is near. On a capsule it spans only the straight part, which puts
+   its ends that far from the round ends too. */
+.hw-level {
+  --hw-ruler-side: calc(12 * var(--u)); --hw-ruler-end: calc(12 * var(--u));
+  --hw-tick-wide: 2.5; --hw-tick-tall: 2.2;
+  /* The raised piece ends a little past the tick at the level, which stands on it. */
+  --hw-level-edge: calc(var(--hw-ruler-end) + var(--hw-level-at) * (100% - 2 * var(--hw-ruler-end)) + 7 * var(--u));
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+}
+.hw[data-shape="capsule"] .hw-level { --hw-ruler-side: calc(8 * var(--u)); --hw-ruler-end: calc(32 * var(--u)); }
+.hw-control[data-axis="vertical"] > .hw-level { --hw-tick-wide: 2.2; --hw-tick-tall: 2.5; }
+.hw[data-shape="capsule"] .hw-control[data-axis="vertical"] > .hw-level { --hw-tick-wide: 1.9; }
+/* At the lowest level the piece clears the tile, and at the highest it fills it. */
+.hw-level[data-end="min"] { --hw-level-edge: 0%; }
+.hw-level[data-end="max"] { --hw-level-edge: 100%; }
+
+/* Ticks ahead of the level are dim and those behind it firmer; the start, middle and end are a little brighter. */
+.hw-ticks { position: absolute; z-index: 2; }
+.hw-ticks > i { position: absolute; border-radius: 2px; background: currentColor; opacity: .26; }
+.hw-ticks > [data-major] { opacity: .62; }
+.hw-ticks > [data-past] { opacity: .58; }
+.hw-ticks > [data-past][data-major] { opacity: .95; }
+.hw-ticks > [data-now] { opacity: 1; transform: scale(var(--hw-tick-wide), var(--hw-tick-tall)); }
+[data-axis="horizontal"] > .hw-level > .hw-ticks { inset: auto var(--hw-ruler-end) var(--hw-ruler-side); height: calc(5 * var(--u)); }
+[data-axis="horizontal"] > .hw-level > .hw-ticks > i {
+  inset-block: 0; inset-inline-start: calc(var(--hw-tick-at) * 100% - .5px); width: 1px; transform-origin: 50% 100%;
+}
+[data-axis="vertical"] > .hw-level > .hw-ticks { inset-block: var(--hw-ruler-end); inset-inline-end: var(--hw-ruler-side); width: calc(5 * var(--u)); }
+[data-axis="vertical"] > .hw-level > .hw-ticks > i {
+  inset-inline: 0; bottom: calc(var(--hw-tick-at) * 100% - .5px); height: 1px; transform-origin: 100% 50%;
+}
+.hw[dir="rtl"] [data-axis="vertical"] > .hw-level > .hw-ticks > i { transform-origin: 0 50%; }
+
+/* The raised piece: v2's lit surface, lying on the tile. */
+.hw-level-fill {
+  --hw-level-round: calc(9 * var(--u));
+  position: absolute; z-index: 0;
+  background: linear-gradient(var(--hw-lit-top), var(--hw-lit-bottom));
+  box-shadow: inset 0 1px #ffffffb3, inset 0 0 0 1px #ffffff40, 0 0 calc(5 * var(--u)) #0000008c,
+    0 0 calc(26 * var(--u)) color-mix(in srgb, var(--hw-lit-edge) 42%, transparent);
+}
+.hw[data-theme="light"] .hw-level-fill {
+  box-shadow: inset 0 1px #ffffffd9, inset 0 0 0 1px #ffffff73, 0 0 calc(5 * var(--u)) #00000040,
+    0 0 calc(18 * var(--u)) color-mix(in srgb, var(--hw-lit-edge) 45%, transparent);
+}
+.hw[data-quiet="true"] .hw-level-fill { box-shadow: inset 0 1px #ffffffb3, 0 0 calc(4 * var(--u)) #00000066; }
+.hw .hw-level[data-end="min"] > .hw-level-fill { box-shadow: none; }
+.hw-level[data-end="max"] > .hw-level-fill { --hw-level-round: 0px; }
+[data-axis="horizontal"] > .hw-level > .hw-level-fill {
+  inset-block: 0; inset-inline-start: 0; width: var(--hw-level-edge);
+  border-start-end-radius: var(--hw-level-round); border-end-end-radius: var(--hw-level-round);
+}
+[data-axis="vertical"] > .hw-level > .hw-level-fill {
+  inset: auto 0 0; height: var(--hw-level-edge); border-radius: var(--hw-level-round) var(--hw-level-round) 0 0;
+}
+/* A pressed tile's shade (HAK-783) lies under the piece, so it carries its own. */
+.hw-level-fill::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; background: #0000001a; opacity: 0;
+  transition: opacity var(--hw-dur-base) var(--hw-ease-out);
+}
+.hw > .hw-control:active:not([aria-disabled="true"]) > .hw-level > .hw-level-fill::after { opacity: 1; transition-duration: var(--hw-dur-press); }
+
+/* The words on the piece, in its ink, cut at its edge. */
+.hw-level-copy {
+  --hw-primary: var(--hw-lit-ink); --hw-secondary: color-mix(in srgb, var(--hw-lit-ink) 74%, transparent);
+  --hw-ink: var(--hw-lit-ink); --hw-glyph: var(--hw-lit-icon);
+  position: absolute; inset: 0; z-index: 1; color: var(--hw-primary); text-shadow: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.hw .hw-level-copy svg[fill="currentColor"]:not(.hw-disc *) { color: var(--hw-glyph); }
+[data-axis="horizontal"] > .hw-level > .hw-level-copy { clip-path: inset(0 calc(100% - var(--hw-level-edge)) 0 0); }
+.hw[dir="rtl"] [data-axis="horizontal"] > .hw-level > .hw-level-copy { clip-path: inset(0 0 0 calc(100% - var(--hw-level-edge))); }
+[data-axis="vertical"] > .hw-level > .hw-level-copy { clip-path: inset(calc(100% - var(--hw-level-edge)) 0 0); }
+.hw-level:not([data-end="min"]) > .hw-level-fill ~ .hw-ticks > :is([data-past], [data-now]) { background: var(--hw-lit-ink); }
+
+/* The piece follows from tick to tick, and takes a little longer over the last stretch to an end. */
+.hw[data-motion="full"] .hw-level > :is(.hw-level-fill, .hw-level-copy) {
+  transition: width var(--hw-dur-press) ease-out, height var(--hw-dur-press) ease-out, clip-path var(--hw-dur-press) ease-out;
+}
+.hw[data-motion="full"] .hw-level[data-end] > :is(.hw-level-fill, .hw-level-copy) {
+  transition-duration: var(--hw-dur-state); transition-timing-function: cubic-bezier(.2, .8, .2, 1);
+}
+
+/* A lit tile whose level is raised keeps a deep shade of the light's own colour and the theme's ink: the piece is what is
+   lit. With the level hidden (`meter`) the tile lights whole, as a switch does. */
+.hw[data-lit="level"] {
+  --hw-surface: var(--hw-satin);
+  --hw-shade-top: color-mix(in srgb, var(--hw-lit-key) 24%, black); --hw-shade-bottom: color-mix(in srgb, var(--hw-lit-key) 16%, black);
+  --hw-satin-top: var(--hw-shade-top); --hw-satin-bottom: var(--hw-shade-bottom);
+  --hw-glyph: color-mix(in srgb, var(--hw-lit-key) 45%, white);
+}
+.hw:where([data-theme="light"])[data-lit="level"] {
+  --hw-shade-top: color-mix(in srgb, var(--hw-lit-key) 14%, white); --hw-shade-bottom: color-mix(in srgb, var(--hw-lit-key) 22%, white);
+  --hw-glyph: var(--hw-lit-icon);
+}
+@supports (color: oklch(from red l c h)) {
+  .hw[data-lit="level"] {
+    --hw-shade-top: oklch(from var(--hw-lit-key) .36 min(c, .055) h); --hw-shade-bottom: oklch(from var(--hw-lit-key) .28 min(c, .05) h);
+    --hw-glyph: oklch(from var(--hw-lit-key) .86 min(c, .1) h);
+  }
+  .hw:where([data-theme="light"])[data-lit="level"] {
+    --hw-shade-top: oklch(from var(--hw-lit-key) .945 min(c, .03) h); --hw-shade-bottom: oklch(from var(--hw-lit-key) .9 min(c, .04) h);
+    --hw-glyph: var(--hw-lit-icon);
+  }
+}
+.hw:where([data-surface="glass"])[data-lit="level"] {
+  --hw-satin-top: color-mix(in srgb, var(--hw-shade-top) 85%, transparent); --hw-satin-bottom: color-mix(in srgb, var(--hw-shade-bottom) 85%, transparent);
+}
+
+/* Words keep clear of the ruler at the tallest its tick gets. */
+.hw:not([data-shape="capsule"]) > .hw-control[data-level][data-axis="horizontal"] > [data-arranged],
+.hw:not([data-shape="capsule"]) > .hw-control[data-level][data-axis="horizontal"] > .hw-level > .hw-level-copy > [data-arranged] {
+  margin-block-end: calc(28 * var(--u));
+}
+.hw:not([data-shape="capsule"]) > .hw-control[data-level][data-axis="vertical"] > [data-arranged],
+.hw:not([data-shape="capsule"]) > .hw-control[data-level][data-axis="vertical"] > .hw-level > .hw-level-copy > [data-arranged] {
+  margin-inline-end: calc(28 * var(--u));
+}
+
+/* Warmth's tile is the scale itself: no piece, only the ticks, lifted by a soft glow at the level. */
+.hw-control[data-gradient] .hw-ticks > [data-now] { filter: drop-shadow(0 0 2px #ffffff99); }
+
+/* A bare tile has no surface to cut the piece to its corners. */
+.hw[data-bare] .hw-level { border-radius: var(--hw-corner); corner-shape: var(--hw-corner-shape); overflow: hidden; }
+
+@media (forced-colors: active) {
+  .hw-ticks > i { forced-color-adjust: none; background: CanvasText; }
+  .hw-level-fill { forced-color-adjust: none; background: Highlight; box-shadow: none; }
+  .hw-level-copy { --hw-primary: HighlightText; --hw-secondary: HighlightText; --hw-glyph: HighlightText; }
+  .hw-level:not([data-end="min"]) > .hw-level-fill ~ .hw-ticks > :is([data-past], [data-now]) { background: HighlightText; }
+}

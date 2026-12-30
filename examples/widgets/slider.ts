@@ -1,5 +1,5 @@
 // Slider (HAK-292): v2's haku.slider (ADR-033), for control.level.v1: a dimmable light, a fan's speed, a blind's
-// position. The whole tile is the track with an edge-lit level; a drag follows the finger from where it lands, and a
+// position. The whole tile is the track with a raised, lit level; a drag follows the finger from where it lands, and a
 // tap switches power where the device switches. The level reads "Off" at 0. Bound to a group (ADR-033 amendment,
 // groups) the level is the group's, and a long press opens a drawer with each member as a switch.
 import { capsule, drawer, icon, iconSetting, input, range, setting, stack, text, textSetting, value, widget, preview } from 'haku-sdk/widgets'
@@ -18,13 +18,13 @@ const glyph = icon(setting(settings, 'icon'), undefined, 24, fields.field('isOn'
 const title = (size: number, lines: 1 | 2 = 2) => text(name, 'title', { size, weight: 'medium', lines })
 /** The name with a failed command under it while there is one, as v2's. */
 const nameOver = (size: number, lines: 1 | 2 = 2) => stack({ axis: 'vertical', align: 'start', gap: 2 }, title(size, lines), ...withFailure())
-/** The level as v2 sets it: thin numerals, "Off" at 0. */
-const level = (shown: WidgetRef, size: number, unit?: string): WidgetNode =>
-  value(shown, { ...(unit ? { unit } : {}), words: { zero: 'Off' }, typography: { size, weight: 'thin' } })
+/** The level as v2 sets it: thin numerals, "Off" at 0. On a tall capsule it is small enough to clear the ruler. */
+const level = (shown: WidgetRef, size: number, unit?: string, weight: 'thin' | 'light' = 'thin'): WidgetNode =>
+  value(shown, { ...(unit ? { unit } : {}), words: { zero: 'Off' }, typography: { size, weight } })
 
 type Face = '1x2' | '2x1' | '2x2' | '4x1' | '4x2'
 const faces: Record<Face, (shown: WidgetRef) => WidgetNode> = {
-  '1x2': shown => stack({ axis: 'vertical', align: 'center', justify: 'between', fill: true }, glyph, level(shown, 24)),
+  '1x2': shown => stack({ axis: 'vertical', align: 'center', justify: 'between', fill: true }, glyph, level(shown, 18, undefined, 'light')),
   '2x1': shown => stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, glyph,
     stack({ axis: 'vertical', align: 'start', gap: 2 }, title(14), ...withFailure(value(shown, { unit: '%', words: { zero: 'Off' }, level: 'secondary', typography: { size: 13, weight: 'regular' } })))),
   '2x2': shown => stack({ axis: 'vertical', align: 'start', justify: 'between', fill: true }, nameOver(16), level(shown, 40, '%')),

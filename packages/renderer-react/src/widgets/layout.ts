@@ -66,7 +66,24 @@ export function snapEdges(sizes:number[],gap:number,dpr:number) {
 }
 
 const visible = (el:HTMLElement) => el.getClientRects().length > 0
-const tileElements = (root:Element, selector:string) => Array.from(root.querySelectorAll<HTMLElement>(selector))
+/** A tile's elements. A slider draws its words a second time over its level (level.tsx): that copy is never measured. */
+const tileElements = (root:Element, selector:string) =>
+  Array.from(root.querySelectorAll<HTMLElement>(selector)).filter(el => !el.closest('.hw-level-copy'))
+
+/** The words over a slider's level drop what the words under it dropped, so the two always line up. */
+function matchCopies(root:HTMLElement) {
+  for (const copy of Array.from(root.querySelectorAll('.hw-level-copy'))) {
+    const fitted = '[data-choice],[data-priority]'
+    const originals = tileElements(copy.closest('.hw-control')!,fitted)
+    copy.querySelectorAll<HTMLElement>(fitted).forEach((el,i) => {
+      const original = originals[i]
+      if (!original) return
+      el.hidden = original.hidden
+      if (original.dataset.fitRemoved) el.dataset.fitRemoved = 'true'
+      else delete el.dataset.fitRemoved
+    })
+  }
+}
 
 /** A control is checked by the box it draws, as any node: its 44 px tap area is drawn over its neighbours and takes no
  * room, so tap areas that overlap or reach past the tile are not overflow. A control is unreachable only when something
@@ -178,6 +195,11 @@ export function collapsedContent(root:HTMLElement, {names = true}:{names?:boolea
 
 /** Keep one ordered fit group per fitting context. Never search subsets. */
 export function fitContents(root:HTMLElement, budget:number) {
+  fitOnce(root,budget)
+  matchCopies(root)
+}
+
+function fitOnce(root:HTMLElement, budget:number) {
   const choices = tileElements(root,'[data-choice]')
   const removable = tileElements(root,'[data-priority]')
     .filter(e => !e.closest('.hw-list')).reverse()

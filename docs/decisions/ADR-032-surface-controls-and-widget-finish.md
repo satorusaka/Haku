@@ -233,3 +233,11 @@ Proposed on 6 December 2026 and accepted by the project owner on 7 December 2026
 - **Shade.** `backdropTone` still reads the background's lightness. A light one is `shaded`: the host draws a 25% black layer over it (`BackgroundShade`). Only a page that shows such text gets the layer (`showsTextOnBackground`); a page of ordinary tiles keeps its background as it is. A Full Page widget that brings its own background is unchanged.
 - **Colour.** On a shaded background the key colour is a pale tint of its hue (`paleKey`), and secondary text is nearly white. Tertiary text is firmer on every bare tile.
 - **Flat colours.** A solid colour takes the text that reads best on it, dark on a light one and white on a dark one, and is never shaded. The plain canvas without a background follows the appearance. Dark text has no halo.
+
+## Amendment · Raised slider levels
+
+**Status** · Chosen by the project owner on 31 December 2026 after four rounds of mocks drawn by the real renderer (HAK-832). It replaces the edge-lit level in the table above.
+
+- **Ruler.** Its gap is the same from every edge it is near. The tick at the level stands tall and stays shown at the lowest and highest level, where the level clears or fills the tile. The start, middle and end ticks are brighter.
+- **Level.** A raised, lit piece lies on the tile. A lit tile keeps a deep shade of its own colour, so the level is what looks lit. Words are drawn in the ink of whichever they are on.
+- **Warmth** keeps its gradient tile, with the same ruler.

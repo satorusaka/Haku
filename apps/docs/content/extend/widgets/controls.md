@@ -85,6 +85,8 @@ export default widget('demo.dimmer', '1.0.0', 'Dimmer', [lamp], {
 })
 ```
 
+A slider that is a layout’s root takes the whole tile. Haku draws a ruler and a raised, lit level over it, so keep `style` to a few words and an icon. They are drawn again on the level in dark ink. With `lit`, the tile takes a deep shade of the light’s colour and the level lights. `track: 'groove'` draws a thin slider inside a layout instead.
+
 ```ts example="stepper" sizes="4x1 4x2"
 import { bleed, choice, icon, input, modify, stack, stepper, value, widget } from 'haku-sdk/widgets'
 
