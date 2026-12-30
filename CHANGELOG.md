@@ -20,6 +20,7 @@
 
 - **GitHub account:** stays connected instead of signing out after some hours. If you connected one before this version, reconnect it once.
 - **Update all:** when GitHub’s limit is reached, the window says so once and links to **Connect GitHub**.
+- **Sensor graph:** the line is no longer cut flat at its highest and lowest points.
 
 ## 0.3.2
 

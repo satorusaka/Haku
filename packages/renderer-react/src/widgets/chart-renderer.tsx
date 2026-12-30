@@ -3,7 +3,7 @@
 import { AngularGradient } from './angular-gradient.tsx'
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { chartWithSettings, checkHistory, historyCapabilityKind, historyFresh, historyKinds, historyTime, summarizeHistory, type HistoryReport, type WidgetChart, type WidgetDrawnChart } from '@haku/contracts/widgets'
-import { arcPath, barTrackPaint, chartGeometry, mutedPaint, roundedRect, timeDomain, type ChartGeometry, type ChartSourceData } from './chart-geometry.ts'
+import { arcPath, barTrackPaint, chartGeometry, inkReach, mutedPaint, roundedRect, timeDomain, type ChartGeometry, type ChartSourceData } from './chart-geometry.ts'
 import { chooseBucketLabels, chooseCategoryLabels, chooseTimeTicks, clockText, chooseValueTicks, describeChart, formatNumber, periodText, ruleText, type Measure, type TextEnv, type TickLabel } from './chart-text.ts'
 import type { WidgetResource } from './model.ts'
 import { defaultPaints, resolvedPaint, stopOpacity, useLayoutSize } from './scene-renderer.tsx'
@@ -273,6 +273,7 @@ export function ChartRenderer({ chart: declared, settings, resources: bound, now
     const start = plot.left + label.at - (label.anchor === 'start' ? 0 : label.anchor === 'end' ? w : w / 2)
     return start + w <= staleSpan.span[0] || start >= staleSpan.span[1]
   })
+  const ink = inkReach(geometry.shapes)
   return wrap(<svg {...svg} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none"
     data-empty={geometry.empty || undefined} data-clipped={geometry.clipped || undefined}
     data-domain={geometry.y ? geometry.y.domain.join(' ') : undefined} data-plot={[plot.left, plot.top, plot.width, plot.height].map(Math.round).join(' ')}>
@@ -286,13 +287,13 @@ export function ChartRenderer({ chart: declared, settings, resources: bound, now
           ? <linearGradient key={name} id={gradientIds[name]} gradientUnits="userSpaceOnUse" x1={gradient.from[0] * plot.width} y1={gradient.from[1] * plot.height} x2={gradient.to[0] * plot.width} y2={gradient.to[1] * plot.height}>{stops}</linearGradient>
           : <radialGradient key={name} id={gradientIds[name]} gradientUnits="userSpaceOnUse" cx={gradient.center[0] * plot.width} cy={gradient.center[1] * plot.height} r={gradient.radius * Math.max(plot.width, plot.height)}>{stops}</radialGradient>
       })}
-      <clipPath id={`${id}-plot`}><rect width={plot.width} height={plot.height}/></clipPath>
+      <clipPath id={`${id}-plot`}><rect y={-ink} width={plot.width} height={plot.height + ink * 2}/></clipPath>
       {/* A cut across a track and its bar (HAK-488) is a true gap: the tile shows through it. */}
       {cuts.length > 0 && <mask id={`${id}-cut`} maskUnits="userSpaceOnUse" x={-1} y={-1} width={plot.width + 2} height={plot.height + 2}>
         <rect x={-1} y={-1} width={plot.width + 2} height={plot.height + 2} fill="#fff"/>
         {cuts.map((cut, i) => <rect key={i} x={cut.x - 0.5} y={cut.y - 0.75} width={cut.width + 1} height={1.5} fill="#000"/>)}
       </mask>}
-      {motion.sweep && <clipPath id={`${id}-sweep`}><rect className="hw-chart-sweep" width={plot.width} height={plot.height}/></clipPath>}
+      {motion.sweep && <clipPath id={`${id}-sweep`}><rect className="hw-chart-sweep" y={-ink} width={plot.width} height={plot.height + ink * 2}/></clipPath>}
       <pattern id={`${id}-unknown`} patternUnits="userSpaceOnUse" width={6} height={6} patternTransform="rotate(45)">
         <line x1={0} y1={0} x2={0} y2={6} stroke={paint('track')} strokeWidth={2}/>
       </pattern>

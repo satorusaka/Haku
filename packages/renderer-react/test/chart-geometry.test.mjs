@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { checkHistory } from '@haku/contracts/widgets'
-import { arcPath, bandEdge, chartGeometry, linearDomain, linearScale, mutedPaint, niceStep, rescale, roundedRect, timeScale } from '../src/widgets/chart-geometry.ts'
+import { arcPath, bandEdge, chartGeometry, inkReach, linearDomain, linearScale, mutedPaint, niceStep, rescale, roundedRect, timeScale } from '../src/widgets/chart-geometry.ts'
 
 const iso = minutes => new Date(Date.parse('2026-12-13T00:00:00Z') + minutes * 60_000).toISOString().replace('.000Z', 'Z')
 const report = (kind, list, items, minutes, extra = {}) => checkHistory({
@@ -392,4 +392,12 @@ test('a donut\'s total takes the parts\' shared unit when it names none (HAK-490
   const total = items => chartGeometry(partsChart({ shape: 'ring', center: { total: true } }), { m: { items } }, { width: 100, height: 100 }, now).shapes.find(s => s.kind === 'total')
   assert.equal(total(meters.map(item => ({ ...item, unit: 'kW' }))).unit, 'kW')
   assert.equal(total(meters.map((item, i) => ({ ...item, unit: i ? 'kW' : 'W' }))).unit, undefined)
+})
+
+test('the plot clip opens by a line\'s half stroke or a dot\'s radius, and stays shut for bars and areas', () => {
+  const path = { kind: 'path', mark: 0, d: 'M0 0L10 0', paint: 'accent' }
+  assert.equal(inkReach([{ ...path, fill: false, stroke: 3 }]), 2.5)
+  assert.equal(inkReach([{ ...path, fill: false, stroke: 2 }, { kind: 'dot', mark: 1, at: [0, 0], radius: 4, paint: 'accent' }]), 5)
+  assert.equal(inkReach([{ ...path, fill: true }, { kind: 'rect', mark: 1, x: 0, y: 0, width: 4, height: 9, paint: 'accent' }]), 0)
+  assert.equal(inkReach([]), 0)
 })

@@ -600,3 +600,14 @@ export function arcPath([cx, cy]: [number, number], r: number, start: number, en
   const [x0, y0] = at(start), [x1, y1] = at(end)
   return `M${f(x0)} ${f(y0)}A${f(r)} ${f(r)} 0 ${end - start > 180 ? 1 : 0} 1 ${f(x1)} ${f(y1)}`
 }
+
+/**
+ * How far line and dot ink reaches past its points. A line at the plot's highest or lowest value is centred on the plot
+ * edge, so the plot clip opens by this much above and below to keep its full stroke. One pixel more covers a clip the
+ * browser snaps to whole pixels at a fractional zoom.
+ */
+export function inkReach(shapes: ChartShape[]): number {
+  const reach = Math.max(0, ...shapes.map(shape => shape.kind === 'path' && !shape.fill ? (shape.stroke ?? 2) / 2
+    : shape.kind === 'dot' ? shape.radius : shape.kind === 'label' ? 2.5 : shape.kind === 'rule' ? 0.5 : 0))
+  return reach && reach + 1
+}

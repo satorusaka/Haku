@@ -235,6 +235,7 @@ The chart fills its box and draws once the box is measured (`packages/renderer-r
   gap. Only the last bucket, when it is partial, contains now or reaches the end of a window that ends now, is current.
 - Intervals keep their true widths. An open last interval ends at `min(asOf, now, window end)`.
 - Band cells share snapped edges. Color bins use inclusive lower edges.
+- A line or dot at the plot's highest or lowest value keeps its full ink: the clip opens above and below by its reach.
 - A fixed domain clips values and counts them (`data-clipped`). A rule outside it sits on the edge with an off-scale cue.
 - A malformed history report, or one whose unit differs from the y scale's, fails the chart's tile only. An unavailable
   source draws an Unavailable chart; an empty complete window draws an empty plot.
