@@ -253,6 +253,7 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
     {node.meter !== undefined && read(node.meter,scope) === false ? null : <>
       {node.track === undefined && <span className="hw-ruler" aria-hidden />}
       {node.track === undefined && <Ticks at={typeof drawn==='number' ? (Math.min(max,Math.max(min,drawn))-min)/(max-min) : 0} vertical={vertical} />}
+      {node.track === undefined && vertical && <Ticks mirror at={typeof drawn==='number' ? (Math.min(max,Math.max(min,drawn))-min)/(max-min) : 0} vertical />}
       <span className="hw-fill" aria-hidden data-positive={typeof value==='number' && value>min && (node.drag!=='relative' || !!node.gradient || value<max)}
         style={{[vertical ? 'height' : 'width']: (typeof drawn==='number' ? (Math.min(max,Math.max(min,drawn))-min)/(max-min)*100 : 0)+'%'}} />
     </>}
@@ -262,7 +263,7 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
 
 /** Mock: a ruler of real ticks. The one at the level stands tall; the ones it leaves settle behind it, as in iOS Photos.
     The first and last tick are only for the lowest and highest level, where the wash clears or fills the tile. */
-function Ticks({at,vertical}:{at:number;vertical:boolean}) {
+function Ticks({at,vertical,mirror}:{at:number;vertical:boolean;mirror?:boolean}) {
   const { level } = useMotionHost()
   const track = useRef<HTMLSpanElement>(null)
   const last = useRef<number | undefined>(undefined)
@@ -284,7 +285,7 @@ function Ticks({at,vertical}:{at:number;vertical:boolean}) {
     const from = last.current
     last.current = index
     const el = track.current
-    if (!el) return
+    if (!el || getComputedStyle(el).display === 'none') return
     el.parentElement!.style.setProperty('--ia',String(index/count))
     el.parentElement!.dataset.end = index === 0 ? 'min' : index === count ? 'max' : ''
     if (from === undefined || from === index || level !== 'full') return
@@ -297,7 +298,7 @@ function Ticks({at,vertical}:{at:number;vertical:boolean}) {
       wake.currentTime = Math.min(200,(Math.abs(index-i)-1)*28)
     }
   },[index,count,level])
-  return <span ref={track} className="hw-ticks" aria-hidden>{Array.from({length:count+1},(_,i) =>
+  return <span ref={track} className={mirror ? "hw-ticks hw-ticks-mirror" : "hw-ticks"} aria-hidden>{Array.from({length:count+1},(_,i) =>
     <i key={i} data-now={i===index || undefined} data-past={i<index || undefined} data-major={i%(count/2)===0 || undefined} style={{'--i':i/count} as CSSProperties} />)}</span>
 }
 

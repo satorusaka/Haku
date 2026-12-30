@@ -11,26 +11,30 @@ import manifests from 'virtual:press-manifests'
 registerIcons(catalog.icons)
 
 const options = [
-  ['today', 'Today', 'The marker disappears at the top and the bottom, and the ticks run into the corners.'],
-  ['d', 'D. First round', 'The inset ruler with ticks that always rise around the level.'],
-  ['e', 'D. Second round', 'Ticks rise as the level passes and settle behind it. The last tick fills the tile, the first clears it. Start, middle and end are brighter.'],
+  ['today', 'Today', 'Centred, but the ticks touch the number at 100.'],
+  ['e', 'D, last round', 'The icon and number shift left to clear the ticks.'],
+  ['v1', 'D1. Smaller number', 'Everything is centred. The number is smaller, so the ticks at the edge clear it.', '1'],
+  ['v2', 'D2. Ticks on both sides', 'The same smaller number, with matching ticks on both edges.', '2'],
+  ['v3', 'D3. Ticks in the middle', 'One centred line of ticks between the icon and a full size number.', '3'],
 ]
 const S = (footprint, at, label, icon) => ['haku.slider', footprint, at, { label, icon }]
-const rows = [
+const tall = [...[0, .08, .5, 1].map(at => S('1x2', at, 'Fan', 'mode_fan')), ...[.01, .3, .75, 1].map(at => S('1x3', at, 'Fan', 'mode_fan'))]
+const rest = [
   S('4x1', 0, 'Ceiling fan', 'mode_fan'), S('4x1', 1, 'Ceiling fan', 'mode_fan'),
-  S('2x2', 0, 'Desk fan', 'mode_fan'), S('2x2', 1, 'Desk fan', 'mode_fan'),
-  ...[0, .08, .5, 1].map(at => S('1x2', at, 'Fan', 'mode_fan')),
+  S('2x2', 0, 'Desk fan', 'mode_fan'), S('2x2', .6, 'Desk fan', 'mode_fan'),
   ['haku.lamp', '4x1', .01, { label: 'Reading lamp' }], ['haku.lamp', '4x1', 1, { label: 'Reading lamp' }],
   ['haku.lamp', '2x2', .01, { label: 'Hallway' }], ['haku.lamp', '2x2', 1, { label: 'Hallway' }],
   ['haku.lamp', '4x2', .5, { label: 'Kitchen' }],
   ['haku.warmth', '2x1', 0, { label: 'Warmth' }], ['haku.warmth', '2x1', 1, { label: 'Warmth' }],
 ]
+// The vertical layout's number, one size down.
+const smaller = manifests.map(m => m.key !== 'haku.slider' ? m : { ...m, layouts: m.layouts.map(l => l.footprint.startsWith('1x') ? JSON.parse(JSON.stringify(l).replaceAll('"size":24,"weight":"thin"', '"size":18,"weight":"light"')) : l) })
 const fieldFor = { 'haku.slider': 'level', 'haku.lamp': 'level', 'haku.warmth': 'kelvin' }
 const policies = ['confirmed', 'optimistic'].flatMap(feedback => ['release', 'continuous'].map(send => ({ send, feedback })))
 const levelled = (report, id, at) => id === 'haku.warmth' ? { ...report, isOn: true, kelvin: Math.round(report.min + at * (report.max - report.min)) }
   : { ...report, isOn: true, [fieldFor[id]]: Math.round(id === 'haku.lamp' ? Math.max(1, at * 100) : at * 100) }
-function Tile({ id, footprint, at, settings, look, level }) {
-  const manifest = manifests.find(item => item.key === id)
+function Tile({ small, id, footprint, at, settings, look, level }) {
+  const manifest = (small ? smaller : manifests).find(item => item.key === id)
   const data = previewData(manifest, footprint, standardRegistry)
   const [resources, setResources] = useState(() => Object.fromEntries(Object.entries(previewResources(manifest, data)).map(([key, item]) =>
     [key, { ...item, minIntervalMs: 0, report: levelled(item.report, id, at), policies: Object.fromEntries(item.actions.map(name => [name, policies])) }])))
@@ -58,7 +62,7 @@ function App() {
     h('header', null, h('h1', null, 'Slider widget options'), h('p', null, 'Drag any tile, or set every tile to the same level.'),
       h('div', { className: 'opts' }, [['Mixed'], ['Lowest', 0], ['Middle', .5], ['Highest', 1]].map(([name, at]) => h(Chip, { key: name, on: level.at === at, onClick: set(at) }, name)),
         h(Chip, { on: false, onClick: sweep }, 'Sweep'), h('i'), h(Chip, { on: light, onClick: () => setLight(!light) }, 'Light tiles'), h(Chip, { on: glass, onClick: () => setGlass(!glass) }, 'Glass'))),
-    h('div', { className: 'scroll' }, h('main', null, options.map(([key, title, note]) => h('section', { key, 'data-opt': key, id: key }, h('h2', null, title), h('p', null, note),
-      h('div', { className: 'grid' }, rows.map(([id, footprint, at, settings], i) => h(Tile, { key: i, id, footprint, at, settings, look, level }))))))))
+    h('div', { className: 'scroll' }, h('main', null, options.map(([key, title, note, v]) => h('section', { key, 'data-opt': key, 'data-v': v, id: key }, h('h2', null, title), h('p', null, note),
+      h('div', { className: 'grid' }, [...tall, ...(v ? [] : rest)].map(([id, footprint, at, settings], i) => h(Tile, { key: i, small: v === '1' || v === '2', id, footprint, at, settings, look, level }))))))))
 }
 createRoot(document.getElementById('root')).render(h(App))
