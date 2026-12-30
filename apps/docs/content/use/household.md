@@ -19,8 +19,7 @@ Widgets set to **Household** follow these, so you change them once for every dis
 
 | Setting | What it sets |
 | --- | --- |
-| Calendars | Which calendars show, and in which order. **Add new calendars** includes the ones you connect later. |
-| Holidays | The calendar that marks holidays |
+| Calendars | Which calendars show, and which one marks public holidays. New calendars start on. |
 | Weather | Which place's weather shows |
 | Media player | Which player Media and Now playing show |
 

@@ -64,7 +64,7 @@ const answers: Record<string, unknown> = {
     notes: [{ kind: "item", text: "Shows the next three departures" }, { kind: "item", text: "Clearer message when a stop has no service" }] })) },
   "/household": { version: 4, location: { label: "Home", latitude: 1.35, longitude: 103.82, timeZone: "Asia/Singapore" }, timeZone: "Asia/Singapore", timeZoneSet: true,
     formats: { locale: "en-SG", hourCycle: "h23", units: "metric", weekStart: "monday" }, pinSet: false },
-  "/household/defaults": { calendars: calendars.map(item => item.id), addNewCalendars: true, holidayCalendar: null, weather: null, mediaPlayer: null,
+  "/household/defaults": { calendars: calendars.map(item => item.id), holidayCalendar: null, weather: null, mediaPlayer: null,
     resolved: { calendars: calendars.map(item => item.id), holidayCalendar: null, weather: null, mediaPlayer: null }, sources: { calendars, weather: [], mediaPlayer: [] } },
   "/auth/sessions": [{ id: id(97), current: true, createdAt: ago(9_000), expiresAt: ago(-9_000) }, { id: id(98), current: false, createdAt: ago(12_000), expiresAt: ago(-7_000) }],
   "/about": { version: "v0.2.0", server: { address: "haku.home.arpa", startedAt: ago(4_000), commit: "f9ebfb8c0ffee", builtAt: ago(9_000), database: "PostgreSQL 18.7 · schema 112", platform: "Linux · x86_64" } },

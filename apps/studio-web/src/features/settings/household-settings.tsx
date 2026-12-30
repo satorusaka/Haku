@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Calendar01Icon, Calendar03Icon, Clock01Icon, Globe02Icon, Location01Icon, LockPasswordIcon, MusicNote01Icon, PartyIcon, Rocket01Icon, RulerIcon, SunCloud01Icon, TranslateIcon } from "@hugeicons/core-free-icons"
+import { Calendar01Icon, Calendar03Icon, Clock01Icon, Globe02Icon, Location01Icon, LockPasswordIcon, MusicNote01Icon, Rocket01Icon, RulerIcon, SunCloud01Icon, TranslateIcon } from "@hugeicons/core-free-icons"
 import { useNavigate } from "react-router"
 import type { V1Household, V1HouseholdDefaultsDocument, V1HouseholdFormats, V1HouseholdSource } from "@haku/contracts"
 import { householdFormats } from "@haku/renderer-react"
@@ -112,10 +112,8 @@ export function SettingsForm({ household, onLocation }: { household: V1Household
   </div>
 }
 
-const none = "none"
-
 /** A source's name in a picker, marked when it's switched off. */
-const sourceLabel = (source: V1HouseholdSource) => source.enabled ? source.label : `${source.label} (off)`
+export const sourceLabel = (source: V1HouseholdSource) => source.enabled ? source.label : `${source.label} (off)`
 
 /** Defaults (P-HAK-17): what widgets that follow the household show. */
 function DefaultsSection() {
@@ -141,9 +139,6 @@ function DefaultsSection() {
     <SettingsSection title="Defaults">
       <SettingsLinkRow icon={Calendar01Icon} label="Calendars" value={count ? `${count} ${count === 1 ? "calendar" : "calendars"}` : "None"}
         onClick={() => navigate("/settings/calendars")} />
-      <SettingsSelectRow icon={PartyIcon} label="Holidays" value={current.holidayCalendar ?? none}
-        items={[{ value: none, label: "None" }, ...sources.calendars.map(item => ({ value: item.id, label: sourceLabel(item) }))]}
-        onChange={value => change({ holidayCalendar: value === none ? null : value, calendars: current.calendars.filter(id => id !== value) })} />
       <SettingsSelectRow icon={SunCloud01Icon} label="Weather" value={current.weather ?? automatic}
         items={[automaticItem(sources.weather, current.weather ? null : resolved.weather), ...sources.weather.map(item => ({ value: item.id, label: sourceLabel(item) }))]}
         onChange={value => change({ weather: value === automatic ? null : value })} />
