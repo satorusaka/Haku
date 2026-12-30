@@ -93,6 +93,7 @@ export default widget('demo.batteries', '1.0.0', 'Batteries', [batteries], {
 | `plot.rect` | A heatmap, with `hourOfDay` and `weekday` as its scales |
 | `plot.parts` | Parts of a whole, as one bar or a donut |
 | `plot.rule` | A line at a value, or at `plot.mean`, `plot.min` or `plot.max` |
+| `plot.now` | An upright line at the time now |
 | `plot.label` | The highest, lowest or latest value, written on the chart |
 
 | Scale | For |

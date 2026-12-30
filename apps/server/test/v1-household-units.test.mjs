@@ -15,11 +15,11 @@ test('Automatic and same-unit reports pass through unchanged', () => {
 test('a forecast converts every temperature', () => {
   const report = {
     unit: '°C', temperature: 24, high: 31, low: 25.5, humidity: 80, condition: 'sunny',
-    hourly: [{ time: 't', temperature: 0, precipitation: 20 }], daily: [{ time: 't', high: 30, low: null }],
+    hourly: [{ time: 't', temperature: 0, precipitation: 20 }], today: [{ time: 't', temperature: 10 }], daily: [{ time: 't', high: 30, low: null }],
   }
   assert.deepEqual(convertReport('weather.forecast.v1', report, 'imperial'), {
     unit: '°F', temperature: 75.2, high: 87.8, low: 77.9, humidity: 80, condition: 'sunny',
-    hourly: [{ time: 't', temperature: 32, precipitation: 20 }], daily: [{ time: 't', high: 86, low: null }],
+    hourly: [{ time: 't', temperature: 32, precipitation: 20 }], today: [{ time: 't', temperature: 50 }], daily: [{ time: 't', high: 86, low: null }],
   })
   assert.equal(convertReport('weather.forecast.v1', { unit: '°F', temperature: 212, hourly: [] }, 'metric').temperature, 100)
   // Feels-like is a temperature too (HAK-457).

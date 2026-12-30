@@ -4,6 +4,7 @@
 .hw .hw-decoration { position: absolute; pointer-events: none; display: flex; }
 /* A drawing over the whole node, or over one line of its text (`over`). */
 .hw .hw-decoration[data-over] > .hw-scene { flex:1 1 0; align-self:stretch; min-width:0; overflow:visible; }
+.hw .hw-decoration[data-over] > :is(.hw-column, .hw-row) { flex:1 1 0; align-self:stretch; min-width:0; }
 /* Behind the node, inside the wrapper's own layer, so it never slips under the tile. */
 .hw .hw-modifier:has(> .hw-decoration[data-behind]) { isolation:isolate; }
 .hw .hw-decoration[data-behind] { z-index:-1; }

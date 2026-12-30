@@ -1,172 +1,152 @@
-// The pieces Weather, Hourly, Daily and Forecast share (ADR-033 amendment, HAK-313): v2's weather templates rebuilt on
-// SDK. Every tile takes the colour of the condition now (the host's map, a slate without one) and draws white text and
-// bars, the condition glyphs filled: 24 in headers, 18 in lists. Day lists show the days ahead, never today; numbers are
-// tabular and one-digit ones padded, so columns line up on the last digit. Horizontal lists run flush with the content
-// edges. v2's spacing unit was 4 px, so its gap 1.5 is 6 here.
-import { alternatives, columns, frame, icon, input, layoutPriority, modify, paint, repeatList, rule, setting, span, stack, text, textSetting, value, weatherCondition, weatherTint } from 'haku-sdk/widgets'
+// The pieces Now, Today, Hourly, Daily and Forecast share (ADR-033 amendment, HAK-837). Every tile takes the colour of the
+// condition now and opens with the same heading: the condition and the temperature, and at the end the place over the
+// condition in words, or the high over the low on narrow tiles. Every text is trimmed to its capitals, so a gap here is
+// the space you see, and the space along each edge of a tile is the same.
+import { bleed, chart, fit, frame, icon, input, itemsTime, layoutPriority, level, modify, over, padding, paint, plot, repeatList, rule, setting, span, stack, text, textSetting, value, verticalFade, weatherCondition, weatherTint } from 'haku-sdk/widgets'
 import type { WidgetNode, WidgetPredicate, WidgetRef } from 'haku-sdk/widgets'
 
 export const weather = input('weather', 'weather.forecast.v1')
 export const settings = (name: string) => ({ label: textSetting('Name', name) })
 type Field = Parameters<typeof weather.field>[0]
 const field = (name: Field) => weather.field(name)
+type Item = Record<string, WidgetRef>
+type ValueOptions = Omit<NonNullable<Parameters<typeof value>[1]>, 'typography'>
+type StackOptions = Omit<Parameters<typeof stack>[0], 'axis' | 'gap'> & { gap?: number }
 
 /** What each condition is called on the tile. */
 const weatherWords = [
   ['sunny', 'Sunny'], ['clear-night', 'Clear'], ['partly-cloudy', 'Partly cloudy'], ['cloudy', 'Cloudy'], ['fog', 'Fog'], ['rainy', 'Rain'],
-  ['pouring', 'Pouring'], ['lightning', 'Lightning'], ['lightning-rainy', 'Thunderstorm'], ['snowy', 'Snow'], ['snowy-rainy', 'Sleet'],
-  ['hail', 'Hail'], ['windy', 'Windy'], ['exceptional', 'Unusual weather'],
+  ['pouring', 'Pouring'], ['lightning', 'Lightning'], ['lightning-rainy', 'Storm'], ['snowy', 'Snow'], ['snowy-rainy', 'Sleet'],
+  ['hail', 'Hail'], ['windy', 'Windy'], ['exceptional', 'Severe'],
 ] as const
 
 const present = (ref: WidgetRef, is = true): WidgetPredicate => ({ field: ref, present: is })
 const shown = (node: WidgetNode, ...when: WidgetPredicate[]): WidgetNode => ({ ...node, when: [...(node.when ?? []), ...when] })
-const column = (gap: number, align: 'start' | 'center' | 'end' | 'stretch', ...children: WidgetNode[]) => stack({ axis: 'vertical', gap, align }, ...children)
-const line = (gap: number, ...children: WidgetNode[]) => stack({ axis: 'horizontal', gap, align: 'center', justify: 'start' }, ...children)
+const row = (options: StackOptions, ...children: WidgetNode[]) => stack({ axis: 'horizontal', gap: 0, align: 'center', ...options }, ...children)
+const column = (options: StackOptions, ...children: WidgetNode[]) => stack({ axis: 'vertical', gap: 0, ...options }, ...children)
 
-/** v2's Label: 13, secondary, one line. */
-const label = (words: string): WidgetNode => ({ ...text(words, 'label', { size: 13, lines: 1, leading: 'normal' }), level: 'secondary' }) as WidgetNode
-/** A number in the label type, tabular. */
-const number = (ref: WidgetRef, options: Omit<Parameters<typeof value>[1] & object, 'typography'> = {}): WidgetNode =>
-  value(ref, { level: 'secondary', fallback: '', typography: { size: 13 }, transition: 'none', ...options })
-const degrees = (ref: WidgetRef, pad?: 2) => number(ref, { unit: '°', digits: 0, ...(pad ? { pad } : {}) })
-/** v2's Caption: mono 11, secondary. */
-const caption = (ref: WidgetRef, options: Omit<Parameters<typeof value>[1] & object, 'typography'> = {}, uppercase = false): WidgetNode =>
-  value(ref, { level: 'secondary', fallback: '', typography: { family: 'mono', size: 11, ...(uppercase ? { transform: 'uppercase' as const } : {}) }, transition: 'none', ...options })
-const glyph = (condition: WidgetRef, size: 18 | 24) => icon(weatherCondition(condition), undefined, size, true)
+const words = (content: string) => level(text(content, 'body', { size: 13, lines: 1, trim: 'cap' }), 'secondary')
+const number = (ref: WidgetRef, options: ValueOptions = {}) =>
+  value(ref, { ...(options.format ? {} : { digits: 0 }), fallback: '', level: 'secondary', transition: 'none', typography: { size: 13, trim: 'cap' }, ...options })
+const degrees = (ref: WidgetRef, options: ValueOptions = {}) => number(ref, { unit: '°', ...options })
+/** A small number in the mono face, such as an hour. */
+const caption = (ref: WidgetRef, options: ValueOptions = {}, uppercase = false) =>
+  value(ref, { ...(options.format ? {} : { digits: 0 }), fallback: '', level: 'secondary', transition: 'none', typography: { family: 'mono', size: 11, trim: 'cap', ...(uppercase ? { transform: 'uppercase' as const } : {}) }, ...options })
+const time = (ref: WidgetRef, format: 'hour' | 'hourOfDay' | 'weekday'): Parameters<typeof number> => [ref, { format }]
+const glyph = (condition: WidgetRef, size = 18) => icon(weatherCondition(condition), undefined, size, true)
 
-/** The tile, painted by the condition now. */
-export const tinted = (root: WidgetNode) => weatherTint(root, field('condition'))
+/** Items spread from one edge of the content to the other. */
+const across = (source: WidgetRef, limit: number, empty: string, gap: number, item: (item: Item) => WidgetNode[], ahead = false) => repeatList(source, {
+  limit, axis: 'horizontal', gap: 0, justify: 'between', empty: words(empty), ...(ahead ? { ahead } : {}),
+  item: each => modify(column({ gap, align: 'center' }, ...item(each)), frame({ width: 22 })),
+})
+const rowHeight = 18
+/**
+ * Rows from the top of the room that is left to its foot. `room` is about how tall that is; the rows move together a
+ * little on a flatter tile, and the last one goes only when they would touch.
+ */
+const down = (source: WidgetRef, limit: number, room: number, empty: string, options: { ahead?: true; scale?: { low: string; high: string } }, item: Parameters<typeof repeatList>[1]['item']) =>
+  repeatList(source, { limit, fit: true, justify: 'between', gap: Math.floor((room - rowHeight * limit) / (limit - 1) * 0.6), empty: words(empty), ...options, item })
+/** A cell of a row, at a set width so the cells line up down the list. */
+const cell = (width: number, ...children: WidgetNode[]) => modify(row({ gap: 6, justify: 'start' }, ...children), frame({ width, height: rowHeight }))
 
 /** The pieces for one widget; `name` is the Owner's name, shown when the forecast has no location. */
 export function parts(name: WidgetRef) {
-  const hourly = field('hourly'), daily = field('daily')
-  const rainAt = field('rainAt')
-  const placeName = (lines: 1 | 2, ...when: WidgetPredicate[]): WidgetNode[] => [
-    shown(text(field('location'), 'caption', { lines }), present(field('location')), ...when),
-    shown(text(name, 'caption', { lines }), present(field('location'), false), ...when),
+  const hourly = field('hourly'), daily = field('daily'), today = field('today')
+  const small = (content: WidgetRef | string) => text(content, 'caption', { size: 11, lines: 1, trim: 'cap' })
+  // Beside the place, the service its licence asks to credit, such as Open-Meteo. It shortens before the place does.
+  const place = [row({ gap: 5, justify: 'end' },
+    shown(small(field('location')), present(field('location'))), shown(small(name), present(field('location'), false)),
+    shown(small('·'), present(field('credit'))), shown(modify(small(field('credit')), layoutPriority(-1)), present(field('credit'))))]
+  const condition = weatherWords.map(([id, content]) => shown(words(content), { field: field('condition'), equals: id }))
+  // The one number on a tile without tabular figures: it stands alone, so its digits sit as they do in words.
+  const reading = value(field('temperature'), { unit: '°', digits: 0, fallback: '—', transition: 'none', typography: { size: 24, weight: 'medium', numerals: 'proportional', trim: 'cap' } })
+  const heading = (...end: WidgetNode[]) => modify(row({ gap: 7, justify: 'start' }, glyph(field('condition'), 28), reading, ...end), frame({ height: 28 }))
+  const trailing = (...lines: WidgetNode[]) => row({ fill: true, justify: 'end' }, column({ align: 'end', gap: 8 }, ...lines))
+  const narrow = heading(trailing(degrees(field('high')), degrees(field('low'), { level: 'tertiary' })))
+  const wide = heading(trailing(column({ align: 'end' }, ...place), column({ align: 'end' }, ...condition)))
+  /** The heading for a tile this many cells wide. */
+  const head = (columns: number) => columns > 2 ? wide : narrow
+
+  const tinted = (inset: number | { vertical: number; start: number; end: number }, root: WidgetNode) => weatherTint({ padding: inset, root }, field('condition'))
+  /** A tile of one row: the heading alone. Round ends need more room, and the glyph brings a little of its own. */
+  const single = (columns: number) => tinted(columns > 2 ? { vertical: 14, start: 18, end: 20 } : { vertical: 14, start: 16, end: 18 },
+    column({ align: 'stretch', justify: 'center', fill: true }, head(columns)))
+  /** The heading at the top, and the rest down to the foot. */
+  const tile = (columns: number, gap: number, ...content: WidgetNode[]) =>
+    tinted(14, column({ gap, align: 'stretch', justify: 'between', fill: true }, head(columns), ...content))
+
+  const rain = shown(row({ gap: 4, justify: 'start' }, words('Rain at'), number(...time(field('rainAt'), 'hourOfDay'))), present(field('rainAt')))
+  /** The condition in words, over when rain is next likely. */
+  const outlook = column({ gap: 8, align: 'start' }, column({ align: 'start' }, ...condition), rain)
+  const detail = (label: string, name: Field, unit: string) => column({ gap: 7, align: 'start' }, words(label),
+    value(field(name), { unit, digits: 0, fallback: '—', transition: 'none', typography: { size: 16, weight: 'medium', trim: 'cap' } }))
+  const details = (withWind: boolean) => row({ align: 'end', justify: 'between' }, detail('Feels like', 'feelsLike', '°'), detail('Humidity', 'humidity', '%'),
+    ...(withWind ? [column({ gap: 7, align: 'start' }, words('Wind'), row({ gap: 3, align: 'end', justify: 'start' },
+      value(field('windSpeed'), { digits: 0, fallback: '—', transition: 'none', typography: { size: 16, weight: 'medium', trim: 'cap' } }), shown(text(field('windUnit'), 'body', { size: 16, weight: 'medium', lines: 1, trim: 'cap' }), present(field('windSpeed')))))] : []),
+    detail('UV', 'uvIndex', ''))
+
+  // The chance of rain: white from 30%, dim below.
+  const chance = (item: Item) => [
+    shown(paint(caption(item.precipitation!, { unit: '%' }), 'accent'), { field: item.precipitation!, below: 30, not: true }),
+    shown(caption(item.precipitation!, { unit: '%', level: 'tertiary' }), { field: item.precipitation!, below: 30 }),
   ]
-  const credited = present(field('credit')), uncredited = present(field('credit'), false)
-  const credit = text(field('credit'), 'caption', { lines: 1 })
-  /** The place, with the forecast's credit beside it (the credit shortens first), or under it (`under`) where the tile is narrow. */
-  const place = (lines: 1 | 2, under = lines === 2): WidgetNode[] => [...placeName(lines, uncredited),
-    shown(under ? column(0, 'start', ...placeName(1), credit) : line(4, ...placeName(1), text('·', 'caption', { lines: 1 }), modify(credit, layoutPriority(-1))), credited)]
-  const placeColumn = (lines: 1 | 2) => stack({ axis: 'vertical', gap: 0, align: 'stretch', fill: true }, ...place(lines, true))
-  const glyphNow = glyph(field('condition'), 24)
-  const condition = (): WidgetNode[] => weatherWords.map(([id, words]) => shown(label(words), { field: field('condition'), equals: id }))
-  const conditionLine = stack({ axis: 'vertical', gap: 0, align: 'start' }, ...condition())
-  const big = shown(value(field('temperature'), { unit: '°', digits: 0, typography: { size: 40, weight: 'thin', leading: 'tight' } }), present(field('temperature')))
-  // Lists that fit as many rows as the tile holds measure with the big temperature at normal leading: tight leading reads
-  // as overflow (HAK-459) and would make every fit choose the shortest list.
-  const bigFit = shown(value(field('temperature'), { unit: '°', digits: 0, typography: { size: 40, weight: 'thin', leading: 'normal' } }), present(field('temperature')))
-  const title = shown(value(field('temperature'), { unit: '°', digits: 0, typography: { size: 16, weight: 'medium' } }), present(field('temperature')))
-  const small = shown(value(field('temperature'), { unit: '°', digits: 0, typography: { size: 14, weight: 'medium' } }), present(field('temperature')))
-  const highLow = shown(line(7, line(3.5, label('H'), degrees(field('high'))), line(3.5, label('L'), degrees(field('low')))), present(field('high')))
-  // "Rain at 13:00" (1 PM on a 12-hour clock) when rain is next likely, else the other line.
-  const rainLine = shown(line(4, label('Rain at'), number(rainAt, { format: 'hourOfDay' })), present(rainAt))
-  const rainElse = (other: WidgetNode, align: 'start' | 'end' = 'start') =>
-    stack({ axis: 'vertical', gap: 0, align }, rainLine, shown(other, present(rainAt, false)))
+  const noHours = 'No hourly forecast', noDays = 'No daily forecast'
+  /** Hours side by side, with the chance of rain when there is room for it. */
+  const hours = (limit: number, withChance = false) => across(hourly, limit, noHours, withChance ? 7 : 8, item =>
+    [caption(...time(item.time!, 'hour')), glyph(item.condition!), ...(withChance ? chance(item) : []), degrees(item.temperature!)])
+  /** Days side by side, from tomorrow. */
+  const days = (limit: number) => across(daily, limit, noDays, 7, item =>
+    [caption(...time(item.time!, 'weekday'), true), glyph(item.condition!), degrees(item.high!), degrees(item.low!, { level: 'tertiary' })], true)
+  const hourRows = (limit: number, room: number) => down(hourly, limit, room, noHours, {}, item => row({},
+    cell(52, number(...time(item.time!, 'hourOfDay'))), glyph(item.condition!), row({ fill: true, justify: 'end' }, degrees(item.temperature!, { level: 'primary' }))))
+  const dayRows = (limit: number, room: number) => down(daily, limit, room, noDays, { ahead: true }, item => row({},
+    cell(44, number(...time(item.time!, 'weekday'))), glyph(item.condition!),
+    row({ fill: true, justify: 'end', gap: 8 }, degrees(item.low!, { level: 'tertiary' }), degrees(item.high!, { level: 'primary' }))))
+  /** Day rows with the chance of rain and a bar from the low to the high, on the scale of the days shown. */
+  const rangeRows = (limit: number, room: number) => down(daily, limit, room, noDays, { ahead: true, scale: { low: 'low', high: 'high' } }, (item, list) => row({ gap: 10 },
+    cell(34, number(...time(item.time!, 'weekday'))), cell(50, glyph(item.condition!), ...chance(item)),
+    degrees(item.low!, { level: 'tertiary' }), row({ fill: true }, span(item.low!, item.high!, list.low, list.high)), degrees(item.high!, { level: 'primary' })))
 
-  /** Place and glyph, the big temperature, the condition and the rain hint or high and low (2×4). */
-  const nowTall = column(2, 'stretch', line(4, placeColumn(1), glyphNow), big, conditionLine, rainElse(highLow))
-  const nowTallFit = column(2, 'stretch', line(4, placeColumn(1), glyphNow), bigFit, conditionLine, rainElse(highLow))
-  /** Place and big temperature left; glyph, condition and the rain hint or high and low right (6×3, 4×4, 4×6). */
-  const headerOf = (temperature: WidgetNode) => stack({ axis: 'horizontal', gap: 8, align: 'start', justify: 'between' },
-    column(2, 'start', ...place(1), temperature),
-    column(2, 'end', line(4, glyphNow, ...condition()), rainElse(highLow, 'end')))
-  const header = headerOf(big), headerFit = headerOf(bigFit)
-  /** 4×2: one summary line under the glyph (rain hint, else condition), so the hours fit beneath. */
-  const header42 = stack({ axis: 'horizontal', gap: 8, align: 'start', justify: 'between' },
-    column(0, 'start', ...place(1), big),
-    column(2, 'end', glyphNow, rainElse(conditionLine, 'end')))
-  /** 2×2 lists: the temperature as a title with the glyph trailing. */
-  const titleRow = stack({ axis: 'horizontal', gap: 4, align: 'center', justify: 'between' }, title, glyphNow)
-  /** Daily 4×2: the place, then the temperature and condition, on one line. */
-  const nowLine = stack({ axis: 'horizontal', gap: 8, align: 'center', justify: 'between' }, placeColumn(1),
-    line(4, shown(degrees(field('temperature')), present(field('temperature'))), shown(label('·'), present(field('temperature')), present(field('condition'))), ...condition()))
-
-  // The chance of rain: the key colour (white here) from 30%, else blank or secondary.
-  const chance = (item: Record<string, WidgetRef>, always: boolean): WidgetNode[] => [
-    shown(paint(caption(item.precipitation!, { unit: '%', digits: 0 }), 'accent'), { field: item.precipitation!, below: 30, not: true }),
-    shown(always ? caption(item.precipitation!, { unit: '%', digits: 0 }) : text('\u00a0', 'caption', { lines: 1 }), { field: item.precipitation!, below: 30 }),
-  ]
-
-  // Hours.
-  const noHours = label('No hourly forecast')
-  /** A vertical hour row: 08:00 (or 8 AM) in its slot, the glyph beside it, the temperature at the end. */
-  const hourList = (limit: number, gap: number, leading?: WidgetNode) => repeatList(hourly, {
-    limit, gap, empty: noHours, ...(leading ? { leading } : {}),
-    item: item => stack({ axis: 'horizontal', gap: 10, align: 'center', justify: 'start' },
-      number(item.time!, { format: 'hourOfDay', pad: 2 }), glyph(item.condition!, 18),
-      stack({ axis: 'horizontal', gap: 0, justify: 'end', fill: true }, degrees(item.temperature!, 2))),
-  })
-  /** A horizontal hour column: the bare hour (08), glyph, the chance of rain (Forecast), temperature. */
-  const hours = (withChance: boolean, leading?: WidgetNode) => hoursOf(6, withChance, leading)
-  const hoursOf = (limit: number, withChance: boolean, leading?: WidgetNode) => repeatList(hourly, {
-    limit, axis: 'horizontal', gap: 0, justify: 'between', empty: noHours, ...(leading ? { leading } : {}),
-    item: item => column(withChance ? 4 : 2, 'center', caption(item.time!, { format: 'hour' }), glyph(item.condition!, 18),
-      ...(withChance ? chance(item, false) : []), degrees(item.temperature!)),
-  })
-
-  /** Hour columns, as many as fit at 40 wide up to `most` (doc 36: wider tiles show more hours, never bigger ones). */
-  const hourColumns = (withChance: boolean, leading?: WidgetNode, most = 10): WidgetNode => {
-    const strip = columns(hourly, { limit: most, minWidth: 40, item: item => column(withChance ? 4 : 2, 'center',
-      caption(item.time!, { format: 'hour' }), glyph(item.condition!, 18), ...(withChance ? chance(item, false) : []), degrees(item.temperature!)) })
-    return leading ? stack({ axis: 'vertical', gap: 6, align: 'stretch' }, leading, strip) : strip
+  /**
+   * The temperature as a curve that runs out to the tile's sides and foot, over one lighter tone. What has passed is
+   * faint, an upright line and a dot are now, and the high and low are written at their points. The hours stand on the
+   * lighter tone, each under its own moment. A service that only looks ahead gives no `today`: the curve is then the
+   * hours ahead.
+   */
+  const curve = (columns: number) => {
+    // The hours' own width: two mono digits, or the condition over them.
+    const small = columns === 2, width = columns * 80 - 8
+    const draw = (source: 'today' | 'hourly', hours: number[], steps: number) => {
+      const at = (hour: number): WidgetNode => {
+        const read = (name: string) => field(`${source}.${hour}.${name}` as Field)
+        return column({ gap: 7, align: 'center' }, ...(small ? [] : [glyph(read('condition'), 16)]), caption(...time(read('time'), 'hour')))
+      }
+      return modify(chart({
+        sources: { day: field(source) }, summary: 'extrema',
+        scales: { x: itemsTime(), y: fit('°', { padding: 'none', minSpan: 3, room: small ? { top: 18, bottom: 34 } : { top: 20, bottom: 50 } }) },
+        paints: { tone: verticalFade('primary', 0.16, 0.16) },
+      },
+      plot.area('day', 'time', 'temperature', { paint: 'tone', baseline: 'plotMin', gaps: 'break', curve: 'monotone' }),
+      plot.now('primary'),
+      plot.line('day', 'time', 'temperature', { paint: 'primary', gaps: 'break', curve: 'monotone', past: 'faint', nowDot: true }),
+      plot.label('day', 'max', 'temperature', 'primary', { unit: '°', digits: 0 }),
+      plot.label('day', 'min', 'temperature', 'primary', { unit: '°', digits: 0 })),
+      // The columns are as far apart as their hours on the curve. The box is 14 taller than they are, which keeps them
+      // clear of the tile's foot.
+      over(column({ align: 'center', justify: 'end', fill: true }, modify(
+        row({ gap: Math.round((width * (hours[1]! - hours[0]!) / steps - (small ? 13 : 16)) * 2) / 2, align: 'start' }, ...hours.map(at)), frame({ height: small ? 22 : 45 })))),
+      bleed('horizontal'), bleed('bottom'))
+    }
+    return [shown(draw('today', small ? [6, 12, 18] : [3, 6, 9, 12, 15, 18, 21], 24), present(today)),
+      shown(draw('hourly', small ? [3, 8] : [1, 4, 7, 10], 11), present(today, false))]
   }
+  /** Today on a 2×2: the curve says the high and low, so the heading doesn't. */
+  const plain = heading()
+  const curveTile = (columns: number) => tinted(14, column({ gap: 4, align: 'stretch', fill: true }, columns > 2 ? wide : plain, ...curve(columns)))
 
-  // Days.
-  const noDays = label('No daily forecast')
-  /** Day name, then the glyph centred in its own column, so the glyphs line up down the list. */
-  const dayLeft = (item: Record<string, WidgetRef>, withChance: boolean) => stack({ axis: 'horizontal', gap: 0, align: 'center', fill: true },
-    stack({ axis: 'vertical', gap: 0, align: 'start', fill: true }, number(item.time!, { format: 'weekday' })),
-    stack({ axis: 'vertical', gap: 0, align: 'center', fill: true }, line(4, glyph(item.condition!, 18), ...(withChance ? chance(item, true) : []))))
-  /** A day list row (Daily 2×2, 2×4): day, glyph, the low dim without a degree sign, the high. */
-  const dayList = (limit: number, gap: number, leading?: WidgetNode) => repeatList(daily, {
-    limit, gap, ahead: true, empty: noDays, ...(leading ? { leading } : {}),
-    item: item => stack({ axis: 'horizontal', gap: 4, align: 'center' }, dayLeft(item, false),
-      stack({ axis: 'horizontal', gap: 8, justify: 'end', align: 'center', fill: true },
-        number(item.low!, { digits: 0, pad: 2 }), degrees(item.high!, 2))),
-  })
-  /** A Forecast day row: day, glyph and chance of rain, low, a bar from low to high on the scale of the days shown, high. */
-  const dayRows = (limit: number, spread: boolean, leading?: WidgetNode) => repeatList(daily, {
-    limit, gap: 6, ahead: true, scale: { low: 'low', high: 'high' }, empty: noDays, ...(leading ? { leading } : {}),
-    ...(spread ? { fill: true, justify: 'between' as const } : {}),
-    // Fixed day and glyph columns, so glyphs line up and the bar takes the rest at any width.
-    item: (item, list) => stack({ axis: 'horizontal', gap: 8, align: 'center' },
-      modify(stack({ axis: 'horizontal', gap: 0, align: 'center' }, number(item.time!, { format: 'weekday' })), frame({ width: 40 })),
-      modify(line(4, glyph(item.condition!, 18), ...chance(item, true)), frame({ width: 56 })),
-      degrees(item.low!, 2),
-      stack({ axis: 'horizontal', gap: 0, align: 'center', fill: true }, span(item.low!, item.high!, list.low, list.high)),
-      degrees(item.high!, 2)),
-  })
-  /** A day column (Daily 4×2, 6×3): day, glyph, the chance of rain (6×3), high, low. */
-  const dayColumns = (limit: number, withChance: boolean, leading?: WidgetNode) => repeatList(daily, {
-    limit, axis: 'horizontal', gap: 0, justify: 'between', ahead: true, empty: noDays, ...(leading ? { leading } : {}),
-    item: item => column(4, 'center', caption(item.time!, { format: 'weekday' }, true),
-      glyph(item.condition!, 18), ...(withChance ? chance(item, false) : []), degrees(item.high!), caption(item.low!, { unit: '°', digits: 0 })),
-  })
-
-  /** Day columns, as many as fit at 40 wide up to `most`: wider tiles show more days (doc 36). */
-  const dayColumnsFit = (withChance: boolean, leading?: WidgetNode, most = 10): WidgetNode => {
-    const strip = columns(daily, { limit: most, minWidth: 40, ahead: true, item: item => column(4, 'center', caption(item.time!, { format: 'weekday' }, true),
-      glyph(item.condition!, 18), ...(withChance ? chance(item, false) : []), degrees(item.high!), caption(item.low!, { unit: '°', digits: 0 })) })
-    return leading ? stack({ axis: 'vertical', gap: 6, align: 'stretch' }, leading, strip) : strip
-  }
-  /** Day rows, as many as fit from `most` down to `least`; `spread` spaces the rows down the tile. */
-  const dayRowsFit = (spread: boolean, leading?: WidgetNode, most = 10, least = 4) => ruled(leading, alternatives(
-    ...[10, 9, 8, 7, 6, 5, 4, 3].filter(limit => limit <= most && limit >= least).map(limit => dayRows(limit, spread))))
-  /** Day list rows (Daily tall tiles), as many as fit. */
-  const dayListFit = (gap: number, leading?: WidgetNode, most = 10, least = 4) => ruled(leading, alternatives(
-    ...[10, 9, 8, 7, 6, 5, 4].filter(limit => limit <= most && limit >= least).map(limit => dayList(limit, gap))))
-  /** Hour list rows (Hourly tall tiles), as many as fit. */
-  const hourListFit = (gap: number, leading?: WidgetNode, most = 12, least = 4) => ruled(leading, alternatives(
-    ...[12, 11, 10, 9, 8, 7, 6, 5, 4].filter(limit => limit <= most && limit >= least).map(limit => hourList(limit, gap))))
-  /** A rule above a row list, clear of the first row's glyph (the list gap alone left it touching). */
-  const ruled = (leading: WidgetNode | undefined, list: WidgetNode) =>
-    leading ? stack({ axis: 'vertical', gap: 10, align: 'stretch', justify: 'end', fill: true }, leading, list) : list
-
-  return { nowTallFit, headerFit, hourColumns, dayColumnsFit, dayRowsFit, dayListFit, hourListFit, place, placeColumn, glyphNow, condition, conditionLine, big, title, small, highLow, rainElse, nowTall, header, header42, titleRow,
-    nowLine, hourList, hours, dayList, dayRows, dayColumns, rule: () => rule() }
+  return { single, tile, curveTile, outlook, details, hours, days, hourRows, dayRows, rangeRows, rule: () => rule(),
+    spaced: (node: WidgetNode) => modify(column({ align: 'stretch' }, node), padding({ horizontal: 0, vertical: 4 })) }
 }
 
 export const nameSetting = (settings: { label: unknown }) => setting(settings as never, 'label')

@@ -7,7 +7,7 @@ export default defineExtension({
   icon: 'partly_cloudy_day',
   credit: { label: 'Open-Meteo', url: 'https://open-meteo.com/' },
   repository: 'satorusaka/haku',
-  version: '1.1.0',
+  version: '1.2.0',
   haku: '0.2.0',
   settings: [{ key: 'places', label: 'Other places', type: 'choices', maxItems: 10, placeholder: 'Add a city', required: false }],
   runtime: {

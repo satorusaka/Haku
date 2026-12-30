@@ -101,7 +101,8 @@ test('a condition may read a list\'s item by position, within the list\'s bound 
   const withWhen = when => ({ ...segmented, layouts: segmented.layouts.map(layout => ({ ...layout, root: { ...layout.root, when } })) })
   assert.deepEqual(validateManifest(withWhen([{ field: { ref: 'control.modes.0' }, present: true }])), [])
   assert.deepEqual(validateManifest(withWhen([{ field: { ref: 'control.modes.1' }, equals: 'low' }])), [])
-  // Positions are single digits, and a position into a field that isn't a list names nothing.
-  assert.ok(validateManifest(withWhen([{ field: { ref: 'control.modes.10' }, present: true }])).length > 0)
+  assert.deepEqual(validateManifest(withWhen([{ field: { ref: 'control.modes.10' }, present: true }])), [])
+  // Past the list's bound, and into a field that isn't a list, a position names nothing.
+  for (const past of ['control.modes.99', 'control.modes.100']) assert.ok(validateManifest(withWhen([{ field: { ref: past }, present: true }])).length > 0, past)
   assert.ok(codes(validateManifest(withWhen([{ field: { ref: 'control.mode.0' }, present: true }]))).includes('FIELD_MISSING'))
 })

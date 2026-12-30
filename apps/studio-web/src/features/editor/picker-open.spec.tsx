@@ -65,7 +65,7 @@ it("lists connected integrations in the sidebar and shows one's widgets by categ
   const integrations = await screen.findByRole("group", { name: "Integrations" })
   await within(integrations).findByRole("button", { name: /^Immich/ })
   expect(within(integrations).getAllByRole("button").map(button => button.textContent)).toEqual(
-    ["Home Assistant12", "Immich1", "Sample temperature readout1", "Weather4"])
+    ["Home Assistant13", "Immich1", "Sample temperature readout1", "Weather5"])
   expect(within(screen.getByRole("group", { name: "Built in" })).getByRole("button", { name: /^Time & date/ })).toBeInTheDocument()
   fireEvent.click(within(integrations).getByRole("button", { name: /^Immich/ }))
   await waitFor(() => expect([...sections()].map(section => section.getAttribute("aria-label"))).toEqual(["Media"]))
@@ -102,4 +102,14 @@ it("lists an extension's Full Page widgets in a section of their own", async () 
   fireEvent.click(within(extension).getByRole("radio"))
   fireEvent.click(await screen.findByRole("button", { name: "Add page" }))
   await waitFor(() => expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ type: "full", entry: expect.objectContaining({ key: "fixture.weather-station" }) })))
+})
+
+it("finds a category's widgets by the category's name", async () => {
+  vi.spyOn(studioApi, "widgetIntegrations").mockResolvedValue([])
+  const keys = ["haku.weather", "haku.weather-today", "haku.hourly", "haku.daily", "haku.forecast", "haku.lamp", "haku.photos"]
+  show(<WidgetPicker open onOpenChange={() => {}} catalog={new Map([...sampleCatalog].filter(([, entry]) => keys.includes(entry.key)))} onAdd={() => {}} />)
+  await waitFor(() => expect(sections()).toHaveLength(3))
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search widgets" }), { target: { value: "weather" } })
+  await waitFor(() => expect([...sections()].map(section => section.getAttribute("aria-label"))).toEqual(["Weather"]))
+  expect([...sections()[0]!.querySelectorAll('[role="group"]')].map(group => group.getAttribute("aria-label"))).toHaveLength(5)
 })

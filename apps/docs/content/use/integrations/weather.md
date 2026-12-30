@@ -3,7 +3,7 @@ title: Weather
 description: Show the forecast for your home and other cities.
 ---
 
-![Forecast, Hourly forecast and Weather](pictures/weather-dark.webp)
+![Forecast, Today, Now and Daily forecast](pictures/weather-dark.webp)
 
 Weather comes with Haku. It uses [Open-Meteo](https://open-meteo.com/), with no account or key.
 
@@ -18,13 +18,14 @@ To show other cities, open Weather in Integrations and add up to 10 under **Sett
 
 | Widget | Shows |
 | --- | --- |
-| Weather | The weather now |
+| Now | The weather now |
+| Today | The whole day's temperature as a curve |
 | Hourly forecast, Daily forecast | The hours or days ahead |
 | Forecast | Now, the hours and the days together |
 | Weather 1, 2 and 3 | Full pages |
 | Outside temperature | A small reading for a full page, such as beside a clock |
 
-Weather from [Home Assistant](home-assistant.md) works in the same widgets.
+Weather from [Home Assistant](home-assistant.md) works in the same widgets. It only looks ahead, so Today shows the next 12 hours.
 
 ## Good to know
 
