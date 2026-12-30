@@ -806,7 +806,6 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
   await expect(retire).toContainText("1 widget will be removed from Control rehearsal.")
   await expect(retire).toHaveCSS("opacity", "1")
   await capture(page, info, "I9-retirement-phone")
-  await retire.getByLabel("Connection name").fill(name)
   await retire.getByRole("button", { name: "Retire connection" }).click()
   await expect(page.getByRole("heading", { name: "Connected", level: 1 })).toBeVisible()
   await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0)

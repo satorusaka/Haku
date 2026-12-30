@@ -1101,7 +1101,6 @@ test("retiring a connection in use says what leaves the displays, then takes it 
   const unused = await open()
   await expect(unused).toContainText("No displays")
   await expect(unused).not.toContainText("will be removed")
-  await unused.getByLabel("Connection name").fill("Home Assistant · Home")
   await unused.getByRole("button", { name: "Retire connection" }).click()
   await expect(page).toHaveURL(/integrations$/)
   expect(retired).toEqual(["?allowRemoval=true"])

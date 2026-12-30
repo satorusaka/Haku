@@ -12,7 +12,7 @@ import { StudioIcon } from "@/components/haku/icon"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
+import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { MenuItem } from "@/components/ui/menu"
 import { integrationKeys, refreshIntegrations, useProvider, type useReconnectIntegration } from "./data"
@@ -142,7 +142,7 @@ function ActionDialog({ action, integration, phone, open, onOpenChange, onDone, 
     refetchOnMount: "always",
   })
   const blocked = isRetire && (!impact.isSuccess || impact.isFetching)
-  const valid = isRetire ? value === integration.name : !isRotate || Boolean(value.trim()) && !/[\p{Cc}\p{Cs}]/u.test(value)
+  const valid = !isRotate || Boolean(value.trim()) && !/[\p{Cc}\p{Cs}]/u.test(value)
   const { label, description } = actions[action]
   const change = useMutation({
     gcTime: 0,
@@ -196,7 +196,7 @@ function ActionDialog({ action, integration, phone, open, onOpenChange, onDone, 
     footer={<>
       <Button ref={cancel} variant="ghost" disabled={change.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
       <Button type="submit" form={formId} loading={change.isPending} disabled={blocked}
-        variant={isRetire || action === "disable" ? "destructive-outline" : "jade"}>{label}</Button>
+        variant={isRetire ? "destructive" : action === "disable" ? "destructive-outline" : "jade"}>{label}</Button>
     </>}>
     <form id={formId} className="grid gap-4" onSubmit={event => void submit(event)} noValidate>
       {isRetire && (impact.isPending ? <p role="status">Checking retirement impact…</p> :
@@ -204,13 +204,12 @@ function ActionDialog({ action, integration, phone, open, onOpenChange, onDone, 
           <p>{problemMessage(impact.error)}</p>
           <Button variant="outline" onClick={() => void impact.refetch()}><StudioIcon icon={ReloadIcon} />Retry impact check</Button>
         </Alert> : <RetirementImpact impact={impact.data} />)}
-      {(isRotate || (isRetire && !blocked)) && <Field invalid={submitted && !valid}>
-        <FieldLabel>{isRotate ? "New token" : "Connection name"}</FieldLabel>
-        <Input ref={input} type={isRotate ? "password" : "text"} value={value}
+      {isRotate && <Field invalid={submitted && !valid}>
+        <FieldLabel>New token</FieldLabel>
+        <Input ref={input} type="password" value={value}
           onChange={event => { setValue(event.target.value); change.reset() }}
-          maxLength={isRotate ? 4096 : 120} autoComplete="off" disabled={change.isPending} required />
-        {isRetire && <FieldDescription>Type {integration.name} to confirm retirement.</FieldDescription>}
-        {submitted && !valid && <FieldError match>{isRotate ? "Enter a valid token." : "Enter the exact connection name."}</FieldError>}
+          maxLength={4096} autoComplete="off" disabled={change.isPending} required />
+        {submitted && !valid && <FieldError match>Enter a valid token.</FieldError>}
       </Field>}
       {change.isError && <Alert variant="error">{problemMessage(change.error)}</Alert>}
     </form>
