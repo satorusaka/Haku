@@ -1,13 +1,16 @@
-import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
+import { AlertCircleIcon, CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { useRef, useState } from "react"
-import { problemMessage } from "@/api/errors"
+import { Link } from "react-router"
+import { gitHubLimit, problemMessage } from "@/api/errors"
 import { StudioIcon } from "@/components/haku/icon"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { useMediaQuery } from "@/shell/use-media-query"
-import { useUpdateAll, useUpdateAllChecks, type InstalledExtension, type UpdateAllCheck } from "./data"
+import { useGitHubAccount, useUpdateAll, useUpdateAllChecks, type InstalledExtension, type UpdateAllCheck } from "./data"
 import { ExtensionIcon } from "./extension-icon"
+import { gitHubAccountLink } from "./github-account"
 
 type Result = "updating" | "updated" | { error: unknown }
 
@@ -61,6 +64,8 @@ function UpdateAllDialog({ waiting, open, onOpenChange, finalFocus, onDismissed,
     return check && "preview" in check ? [{ extension, preview: check.preview }] : []
   })
 
+  const limit = waiting.map(item => gitHubLimit(errorOf(checkOf(item), results[item.id]))).find(Boolean)
+
   function confirm() {
     all.mutate({ updates: ready, onResult: (id, result) => setResults(now => ({ ...now, [id]: result })) }, {
       // A failure stays on screen with its reason.
@@ -75,6 +80,7 @@ function UpdateAllDialog({ waiting, open, onOpenChange, finalFocus, onDismissed,
       <Button variant="ghost" disabled={all.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
       <Button variant="jade" loading={checking || all.isPending} disabled={!ready.length} onClick={confirm}>Update {extensions(ready.length)}</Button>
     </>}>
+    {limit && <GitHubLimit {...limit} busy={all.isPending} />}
     <ul className="divide-y divide-haku-divider-subtle border-y border-haku-divider-subtle">
       {waiting.map(item => <li key={item.id} className="flex min-h-14 items-center gap-3 py-2">
         <ExtensionIcon manifest={item.manifest} size={28} />
@@ -88,12 +94,28 @@ function UpdateAllDialog({ waiting, open, onOpenChange, finalFocus, onDismissed,
   </ResponsiveOverlay>
 }
 
+const errorOf = (check: UpdateAllCheck | undefined, result: Result | undefined) =>
+  typeof result === "object" ? result.error : check && "error" in check ? check.error : undefined
+
+/** GitHub's limit stops every update left, so it's said once, with the way to raise it when no account is connected. */
+function GitHubLimit({ time, connected, busy }: { time?: string; connected: boolean; busy: boolean }) {
+  const github = useGitHubAccount()
+  return <Alert variant="warning" className="mb-4"><StudioIcon icon={AlertCircleIcon} aria-hidden />
+    <AlertTitle>GitHub’s limit is reached</AlertTitle>
+    <AlertDescription>Try again {time ? `after ${time}` : "later"}.</AlertDescription>
+    {!connected && !busy && github.data?.configured && !github.data.account && <AlertAction>
+      <Button size="sm" variant="outline" render={<Link to={gitHubAccountLink} />}>Connect GitHub</Button>
+    </AlertAction>}
+  </Alert>
+}
+
 /** Where one extension stands: checking, left for the Owner, updating, updated or failed. Nothing when it's ready. */
 function State({ left, check, result }: { left: string | null; check: UpdateAllCheck | undefined; result: Result | undefined }) {
   if (result === "updating" || (!left && !check)) return <Spinner aria-label={result ? "Updating" : "Checking"} className="size-4 text-haku-secondary" />
   if (result === "updated") return <StudioIcon icon={CheckmarkCircle02Icon} aria-label="Updated" className="size-5 text-haku-positive" />
-  const error = result ?? (check && "error" in check ? check : undefined)
-  if (error) return <span role="alert" className="max-w-[55%] text-end text-xs text-destructive-foreground">{problemMessage(error.error as Error)}</span>
+  const error = errorOf(check, result)
+  if (gitHubLimit(error)) return <span className="text-end text-xs text-destructive-foreground">Not updated</span>
+  if (error) return <span role="alert" className="max-w-[55%] text-end text-xs text-destructive-foreground">{problemMessage(error as Error)}</span>
   const note = left ?? (check && "left" in check ? leftNotes[check.left] : null)
   return note && <span className="max-w-[55%] text-end text-xs text-haku-secondary">Skipped: {note.charAt(0).toLowerCase() + note.slice(1)}</span>
 }
