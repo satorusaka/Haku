@@ -324,7 +324,8 @@ test("React Display renders a published Light and reports device state without r
       return (await snapshot.json()).widgets[0]?.inputs.device.value?.isOn
     }).toBe(true)
     // Turned on, the dimmable light shows its brightness (ADR-024): 164 of 255 is 64%.
-    await expect(tile.locator(".hw-value")).toHaveText("64%")
+    // A lit slider draws its words twice, once in the ink of each side of its level: the first is the content itself.
+    await expect(tile.locator(".hw-value").first()).toHaveText("64%")
     await capture(display, info, "react-display-light")
     await send("PUT", provider + "/write-policy", 200, { allowDeviceControl: false })
     await expect(control).toHaveAttribute("aria-disabled", "true")

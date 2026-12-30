@@ -111,7 +111,8 @@ test("takes a new Owner from an empty server to a page on a screen", async ({ pa
     const light = kiosk.locator("article.hw").filter({ hasText: "Fixture front light" })
     await expect(light.getByRole("slider")).toHaveAttribute("aria-disabled", "false")
     await light.getByRole("slider").click()
-    await expect(light.getByText("64%")).toBeVisible()
+    // A lit slider draws its words twice, once in the ink of each side of its level: the first is the content itself.
+    await expect(light.getByText("64%").first()).toBeVisible()
   }
   await page.getByRole("button", { name: "Go to Overview" }).click()
   await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible()
