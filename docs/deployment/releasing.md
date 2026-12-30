@@ -45,7 +45,7 @@ If only one of the last two steps fails, Haku is out. Run its failed job again, 
 
 Then put the version's documentation online: add the tag, and the SDK's if it has a new version, to [versions.json](../../apps/docs/versions.json) in a pull request, as [the site's README](../../apps/docs/README.md#versions) says. Leave out candidates.
 
-Nothing is published if a step before the fourth fails. Fix the cause on main and use a new version or candidate number. Never move a tag that was released.
+Nothing is published if a step before the fourth fails. Fix the cause on main and use a new version or candidate number, with its notes under that version. The repository doesn’t let anyone move or delete a `v*` tag, so the failed one stays, and the next release ignores it.
 
 ## Make a patch
 
