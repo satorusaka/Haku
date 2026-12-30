@@ -52,4 +52,4 @@ A problem shows at the top of the integration's page with a button that fixes it
 
 ## Remove one
 
-In the **…** menu, **Disable connection** stops it and keeps its settings. **Retire connection** removes it. Take its widgets off your displays first, or replace it.
+In the **…** menu, **Disable connection** stops it and keeps its settings. **Retire connection** removes it, along with the widgets that need it. To keep those widgets, replace it instead.

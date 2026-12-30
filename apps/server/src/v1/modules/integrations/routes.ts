@@ -3,6 +3,7 @@ import type { Pool } from 'pg'
 import { z } from 'zod'
 import { providerMaxResources, shownAddressAccounts, shownAddresses } from '@haku/contracts'
 import { originOf } from '../../address.ts'
+import { inV1Transaction } from '../../database.ts'
 import { createPaging, validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
 import { requireOwner } from '../identity/http.ts'
@@ -68,6 +69,8 @@ const signInAgainInput = z.strictObject({
   endpoint: z.string().min(1).max(2048).optional(),
   name: integrationConfigurationFields.shape.name.optional(),
 })
+// Set once the Owner saw what leaves their displays with the connection.
+const retireQuery = z.strictObject({ allowRemoval: z.literal('true').optional() })
 // Replacing a connection (HAK-518): which resource of the new connection takes the place of which old one.
 const replacementQuery = z.strictObject({ with: z.uuid().toLowerCase().optional() })
 const replacementInput = z.strictObject({
@@ -321,7 +324,7 @@ export function registerIntegrationRoutes(
   app.get('/api/v1/integrations/:integrationId/impact', async request => {
     await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
-    return readIntegrationImpact(pool, integrationId)
+    return inV1Transaction(pool, db => readIntegrationImpact(db, integrationId))
   })
 
   app.get('/api/v1/integrations/:integrationId/replacement', async request => {
@@ -346,8 +349,10 @@ export function registerIntegrationRoutes(
   app.delete('/api/v1/integrations/:integrationId', async (request, reply) => {
     const owner = await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
-    await lifecycle.retire(integrationId, humanAudit(owner, request.id))
+    const { allowRemoval } = validate(retireQuery, request.query)
+    const displayIds = await lifecycle.retire(integrationId, humanAudit(owner, request.id), allowRemoval === 'true')
     replacements.forget(integrationId)
+    for (const id of displayIds) changes.emit('display', id)
     return reply.code(204).send()
   })
 

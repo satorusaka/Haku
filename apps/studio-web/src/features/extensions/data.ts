@@ -5,6 +5,7 @@ import type {
 } from "@haku/contracts"
 import { queryOptions, skipToken, useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { widgetFootprint, widgetFootprintCovers, widgetFootprintEntries, widgetFootprintLabel, widgetFootprintSizes, type WidgetManifest } from "@haku/contracts/widgets"
+import { counted } from "@/components/haku/display-losses"
 import { studioApi } from "@/api/client"
 
 export type ExtensionPreview = V1ExtensionPreview
@@ -142,8 +143,6 @@ export function useInstall() {
 /** Short digest for display: sha256:9f2c…41ab. */
 export const shortDigest = (digest: string) => `sha256:${digest.slice(0, 4)}…${digest.slice(-4)}`
 
-/** "3 widgets", or false for none. */
-export const counted = (count: number, one: string) => count > 0 && `${count} ${one}${count === 1 ? "" : "s"}`
 export function contentsLabel({ runtime, widgets, complications = [] }: Pick<V1ExtensionManifest, "runtime" | "widgets" | "complications">) {
   const parts = [runtime && "1 integration", counted(widgets.length, "widget"), counted(complications.length, "complication")].filter(Boolean)
   return parts.join(" · ") || "Nothing"

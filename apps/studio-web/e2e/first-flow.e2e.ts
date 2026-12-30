@@ -746,7 +746,7 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
 
   // Home Assistant's device control sits on its Settings tab (HAK-390).
   await page.getByRole("tab", { name: "Settings" }).click()
-  await page.getByRole("switch", { name: "Device control" }).click()
+  await page.getByRole("tabpanel", { name: "Settings" }).getByRole("switch", { name: "Device control" }).click()
   const policy = page.getByRole("dialog", { name: `Allow device control for ${name}?` })
   await expect(policy.getByText("Control rehearsal", { exact: false })).toBeVisible()
   await expect(policy.getByText("Fixture front light")).toBeVisible()
@@ -802,23 +802,17 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
 
   await choose("Retire connection")
   const retire = page.getByRole("dialog", { name: `Retire connection for ${name}?` })
-  await expect(retire.getByRole("link", { name: "Control rehearsal" })).toBeVisible()
-  await expect(retire.getByRole("button", { name: "Retire connection" })).toBeDisabled()
+  // Its widget goes from the display with it, without anyone taking it off first.
+  await expect(retire).toContainText("1 widget will be removed from Control rehearsal.")
   await expect(retire).toHaveCSS("opacity", "1")
-  await capture(page, info, "I9-retirement-blocked-phone")
-  await retire.getByRole("button", { name: "Cancel" }).click()
-  await expect(retire).toBeHidden()
-  homePage.widgets = []
-  homePage.layouts.landscape.placements = []
-  const unbound = await send("PUT", displayPath + "/draft", 200, { expectedVersion: saved.version, configuration: draft.configuration })
-  await send("POST", displayPath + "/publications", 201, { expectedVersion: unbound.version, expectedRevisionId: revision.id })
-  await choose("Retire connection")
-  await retire.getByLabel("Connection name").fill(name)
+  await capture(page, info, "I9-retirement-phone")
   await retire.getByRole("button", { name: "Retire connection" }).click()
   await expect(page.getByRole("heading", { name: "Connected", level: 1 })).toBeVisible()
   await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0)
   if (!existing) await expect(page.getByRole("heading", { name: "No integrations yet" })).toBeVisible()
   await send("GET", provider, 404)
+  expect((await send("GET", displayPath, 200)).activeRevisionId).not.toBe(revision.id)
+  expect((await send("GET", displayPath + "/draft", 200)).configuration.pages[0].widgets).toEqual([])
   expect((await send("GET", `/spaces/${home.id}/resources`, 200)).items.filter((item: { integrationId: string }) => item.integrationId === id))
     .toHaveLength(0)
 })

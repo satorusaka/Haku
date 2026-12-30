@@ -1,5 +1,7 @@
+import { displayLosses, planRemoval } from '../displays/extension-removal.ts'
 import { refreshHouseholdFollowersLater } from '../displays/household-followers.ts'
 import { randomUUID } from 'node:crypto'
+import type { V1IntegrationImpact } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { displaysShowingPhotosSql } from '../photos/playlists.ts'
@@ -142,29 +144,37 @@ export async function resetIntegrations(pool: Pool) {
   return rows.map(row => row.id)
 }
 
-export async function readIntegrationImpact(db: Pool | PoolClient, id: string) {
-  const { rows: [impact] } = await db.query<{ displayIds: string[]; resourceCount: number }>(`
-    SELECT ARRAY(
-      SELECT display.id FROM haku_v1.display_revision_bindings AS binding
-      JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id
-      JOIN haku_v1.displays AS display ON display.id = binding.display_id AND display.active_revision_id = binding.revision_id
-      WHERE resource.integration_id = integration.id AND NOT display.archived
-      UNION ${displaysShowingPhotosSql('ARRAY[integration.id]')} ORDER BY id LIMIT 500
-    ) AS "displayIds", (
+/** What retiring a connection takes with it: its resources, and what each display loses, published or in its draft. */
+export async function readIntegrationImpact(db: PoolClient, id: string): Promise<V1IntegrationImpact> {
+  const { rows: [found] } = await db.query<{ resourceCount: number }>(`
+    SELECT (
       SELECT count(*)::int FROM haku_v1.resources AS resource
       WHERE resource.integration_id = integration.id AND resource.retired_at IS NULL
     ) AS "resourceCount"
     FROM haku_v1.integrations AS integration WHERE integration.id = $1 AND integration.retired_at IS NULL AND ${managedIntegrationSql('integration')}
   `, [id])
-  if (!impact) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
-  return impact
+  if (!found) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+  return { resourceCount: found.resourceCount, displays: displayLosses(await planRemoval(db, null, [id])) }
 }
 
+/** The displays that show something of a connection now. */
+async function displaysUsing(db: PoolClient, id: string) {
+  const { rows } = await db.query<{ id: string }>(`
+    SELECT display.id FROM haku_v1.display_revision_bindings AS binding
+    JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id
+    JOIN haku_v1.displays AS display ON display.id = binding.display_id AND display.active_revision_id = binding.revision_id
+    WHERE resource.integration_id = $1 AND NOT display.archived
+    UNION ${displaysShowingPhotosSql('ARRAY[$1::uuid]')} ORDER BY id LIMIT 500
+  `, [id])
+  return rows.map(row => row.id)
+}
+
+/** Refuses while a display shows something of it. What removes it from displays first is `clearFromDisplays`. */
 export async function retireIntegration(db: PoolClient, id: string) {
   // Publication locks these same provider rows before validating bindings.
   const { rowCount } = await db.query(`SELECT 1 FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL AND ${managed} FOR UPDATE`, [id])
   if (!rowCount) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
-  const { displayIds } = await readIntegrationImpact(db, id)
+  const displayIds = await displaysUsing(db, id)
   if (displayIds.length) {
     throw new V1Problem(409, 'INTEGRATION_IN_USE', 'Conflict', undefined, { affectedDisplayIds: displayIds })
   }
