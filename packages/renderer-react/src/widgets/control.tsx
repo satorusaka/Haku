@@ -1,10 +1,11 @@
 import { useConfirm } from './confirm.ts'
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { Level, drawsLevel } from './level.tsx'
 import { conditionMatches, rangeLimits, stepDomain, type WidgetNode } from '@haku/contracts/widgets'
 import { read, type Scope, type WidgetIntent, type WidgetResource } from './model.ts'
 import { IntentStream, confirms, resolvePolicy, settleMs } from './stream.ts'
 import { useThumbDrag } from './thumb-drag.ts'
-import { warmthGradient } from './warmth.ts'
+import { warmthColor, warmthGradient } from './warmth.ts'
 import { useNumberGlide } from './control-glide.ts'
 import { readout } from './glide-math.ts'
 import { AppearContext, CountingContext } from './motion.tsx'
@@ -34,11 +35,19 @@ function buttonArgs(node: Extract<ControlNode,{type:'button'}>, scope: Scope): W
   return args.every(([,value]) => ['string','number','boolean'].includes(typeof value)) ? Object.fromEntries(args) as WidgetIntent['args'] : undefined
 }
 
+/** Whether a range is drawn as one: without a value or a way to set it, a range with a `tap` is a switch. */
+const isRange = (node: WidgetNode, value: unknown, resource?: WidgetResource) =>
+  node.type === 'range' && (!node.tap || typeof value === 'number' || !!resource?.actions.includes(node.action.name))
+
+/** Whether a tile's root is a slider with a raised level (level.tsx), so the level is what lights rather than the tile. */
+export const raisesLevel = (node: WidgetNode, scope: Scope, resource?: WidgetResource) =>
+  node.type === 'range' && !node.gradient && isRange(node, read(node.value, scope), resource) && drawsLevel(node, scope)
+
 export function Control(props: Props) {
   const { node, resource, scope, onIntent } = props
   const policy = resolvePolicy(node.policy, resource?.policies?.[node.action.name])
   const value = read(node.value, scope)
-  const range = node.type === 'range' && (!node.tap || typeof value === 'number' || !!resource?.actions.includes(node.action.name))
+  const range = isRange(node, value, resource)
   const limits = node.type==='range' ? rangeLimits(node,scope) : undefined
   const action = node.type==='range' && !range ? node.tap : node
   const actual = read(action?.value, scope)
@@ -183,6 +192,8 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
   const { min,max,step } = rangeLimits(node,scope) ?? node
   const relative = node.drag==='relative'
   const vertical = node.axis==='vertical'
+  /** Where the level is drawn, from 0 to 1; undefined with nothing to mark (a light's warmth while it shows a colour). */
+  const position = typeof drawn==='number' ? (Math.min(max,Math.max(min,drawn))-min)/(max-min) : node.gradient ? undefined : 0
   const coordinate = (event:PointerEvent<HTMLDivElement>) => vertical ? event.clientY : event.clientX
   const clamp = (x:number) => Math.min(max,Math.max(min,min + Math.round((x-min)/step)*step))
   function pointerValue(event:PointerEvent<HTMLDivElement>, gesture:NonNullable<typeof drag.current>) {
@@ -211,8 +222,8 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
     if (tap && typeof power === 'boolean') send(!power,tap)
   }
   return <div className="hw-control" data-input={node.action.input} data-action={node.action.name} data-blocked={!ready || undefined} data-track={node.track} data-pending={target !== undefined} tabIndex={ready ? 0 : -1} role="slider" aria-label={node.label} aria-orientation={vertical ? 'vertical' : 'horizontal'}
-    data-axis={vertical ? 'vertical' : 'horizontal'} data-drag-mode={node.drag ?? 'absolute'} data-gradient={node.gradient} data-active={draft !== undefined || undefined}
-    style={node.gradient === 'warmth' ? {'--hw-range-gradient':warmthGradient(min,max,vertical ? 'to top' : 'to right')} as CSSProperties : undefined}
+    data-axis={vertical ? 'vertical' : 'horizontal'} data-drag-mode={node.drag ?? 'absolute'} data-gradient={node.gradient} data-level={drawsLevel(node,scope) || undefined} data-active={draft !== undefined || undefined}
+    style={node.gradient === 'warmth' ? {'--hw-range-gradient':warmthGradient(min,max,vertical ? 'to top' : 'var(--hw-range-to, to right)')} as CSSProperties : undefined}
     aria-disabled={!ready} aria-valuemin={min} aria-valuemax={max} aria-valuenow={typeof value === "number" && rangeLimits(node,scope) ? Math.min(max,Math.max(min,value)) : undefined}
     onKeyDown={e => {
       if (!ready) return
@@ -247,14 +258,12 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
       }
     }}
     onPointerCancel={cancel} onLostPointerCapture={cancel}>
-    {/* The tick ruler of a tile-sized slider (HAK-360) and the level wash; both go when the level meter is off (HAK-354).
-        A relative fill at its top has no edge to show, but a warmth gradient's edge marks the value, at the cool end too (v2). */}
-    {node.meter !== undefined && read(node.meter,scope) === false ? null : <>
-      {node.track === undefined && <span className="hw-ruler" aria-hidden />}
-      <span className="hw-fill" aria-hidden data-positive={typeof value==='number' && value>min && (node.drag!=='relative' || !!node.gradient || value<max)}
-        style={{[vertical ? 'height' : 'width']: (typeof drawn==='number' ? (Math.min(max,Math.max(min,drawn))-min)/(max-min)*100 : 0)+'%'}} />
-    </>}
     {content}
+    {drawsLevel(node,scope)
+      ? <Level at={position} vertical={vertical} raised={!node.gradient} mark={node.gradient && typeof drawn==='number' ? warmthColor(drawn) : undefined}>{content}</Level>
+      : node.track !== undefined && !(node.meter !== undefined && read(node.meter,scope) === false) &&
+        <span className="hw-fill" aria-hidden data-positive={typeof value==='number' && value>min && (!relative || !!node.gradient || value<max)}
+          style={{[vertical ? 'height' : 'width']:(position ?? 0)*100+'%'}} />}
   </div>
 }
 

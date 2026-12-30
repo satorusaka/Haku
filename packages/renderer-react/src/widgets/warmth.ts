@@ -16,8 +16,10 @@ export function warmthColor(kelvin: number) {
   return `oklch(${mix(l0, l1)} ${mix(c0, c1)} ${mix(h0, h1)})`
 }
 
-/** A groove painted from `min` to `max` kelvin. */
+/** A groove painted from `min` to `max` kelvin, over the length of the ruler where there is one (level.css), so each tick
+    stands on its own colour. The stops are the ramp's own, so the scale matches `warmthColor` all along. */
 export function warmthGradient(min: number, max: number, direction = 'to right') {
-  const parts = [0, 0.25, 0.5, 0.75, 1].map(t => `${warmthColor(min + (max - min) * t)} ${t * 100}%`)
+  const parts = [min, ...stops.map(([kelvin]) => kelvin).filter(kelvin => kelvin > min && kelvin < max), max].map(kelvin =>
+    `${warmthColor(kelvin)} calc(var(--hw-ruler-end, 0px) + ${Math.round((kelvin - min) / (max - min) * 10000) / 10000} * (100% - 2 * var(--hw-ruler-end, 0px)))`)
   return `linear-gradient(${direction}, ${parts.join(', ')})`
 }

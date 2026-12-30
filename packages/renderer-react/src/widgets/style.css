@@ -11,6 +11,7 @@
 @import "./calendar-views.css";
 @import "./timeline.css";
 @import "./composition.css";
+@import "./level.css";
 @import "./drawer.css";
 @import "./media.css";
 @import "./repeat.css";
@@ -462,7 +463,7 @@
 .hw[data-skeleton] svg.hw-redact-block path { opacity: 0; }
 .hw[data-skeleton] .hw-redact-hide { visibility: hidden; }
 /* A control's level and any colour it paints come from the input too: no fill, no warmth gradient, no lit colour. */
-.hw[data-skeleton] .hw-fill { visibility: hidden; }
+.hw[data-skeleton] :is(.hw-fill, .hw-level) { visibility: hidden; }
 .hw[data-skeleton] .hw-control[data-gradient] { background: var(--hw-skeleton); color: inherit; --hw-primary: inherit; --hw-secondary: inherit; --hw-ink: inherit; }
 .hw[data-skeleton]:is([data-motion="off"], [data-motion="reduced"]) :is(.hw-bar, .hw-redact-block),
 .hw[data-skeleton]:is([data-motion="off"], [data-motion="reduced"]) :is(.hw-bar, .hw-line-bar)::before { animation: none; }

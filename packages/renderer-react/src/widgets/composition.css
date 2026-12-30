@@ -59,18 +59,22 @@
 
 /* An arranged style receives the standard tile inset. The outer control still
    owns its full gesture surface. Data and targets remain independent. */
-.hw > .hw-control > [data-arranged] {
+.hw > .hw-control > [data-arranged],
+.hw > .hw-control > .hw-level > .hw-level-copy > [data-arranged] {
   margin: calc(14 * var(--u));
   pointer-events: none;
 }
-.hw[data-shape="capsule"] > .hw-control > [data-arranged] {
+.hw[data-shape="capsule"] > .hw-control > [data-arranged],
+.hw[data-shape="capsule"] > .hw-control > .hw-level > .hw-level-copy > [data-arranged] {
   margin: calc(16 * var(--u));
 }
 /* A layout's own `{vertical, start, end}` inset reaches the style too. */
-.hw[data-inset="split"] > .hw-control > [data-arranged] {
+.hw[data-inset="split"] > .hw-control > [data-arranged],
+.hw[data-inset="split"] > .hw-control > .hw-level > .hw-level-copy > [data-arranged] {
   margin-block: var(--hw-inset-block); margin-inline: var(--hw-inset) var(--hw-inset-end);
 }
-.hw[data-shape="capsule"] > .hw-control > [data-arranged]:has(> .hw-disc) {
+.hw[data-shape="capsule"] > .hw-control > [data-arranged]:has(> .hw-disc),
+.hw[data-shape="capsule"] > .hw-control > .hw-level > .hw-level-copy > [data-arranged]:has(> .hw-disc) {
   margin-block:0;
   margin-inline-start:calc(15 * var(--u));
 }

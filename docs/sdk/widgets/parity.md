@@ -14,8 +14,8 @@
 | switch | 1×1, 2×1, 2×2 | Built (HAK-291): v2's lit tile declared with `lit`, the Owner's icon as an icon setting, a group half lit with its count and its members in the drawer. |
 | icon-switch | 1×1, 2×1, 2×2 | Built (HAK-291): the surface stays, the icon chip is lit (`disc(content, lit)`); groups as Switch. |
 | lamp | 1×1, 2×1, 2×2, 4×1, 4×2 | Built (HAK-291): lit in the light's warmth (`lit` with `tint`), brightness slider with tap for power at 2×2, 4×1 and 4×2, the v2 drawer (power, brightness, warmth, effect, a group's lights). |
-| slider | 1×2, 2×1, 2×2, 4×1, 4×2 | Built (HAK-292): the whole tile is a relative range on control.level.v1 with an edge-lit level, a tap switches power, 0 reads Off, and a group's members are in the drawer. Compared side by side with v2 in `visual/widget-tile-parity.mjs`. |
-| warmth | 4×1, 2×1 | Built (HAK-292): a range with `gradient: 'warmth'` paints the tile warm to cool across the light's own limits, with v2's glowing white edge; it reads the kelvin, Colour or Off. |
+| slider | 1×2, 2×1, 2×2, 4×1, 4×2 | Built (HAK-292): the whole tile is a relative range on control.level.v1 with a raised, lit level (HAK-832), a tap switches power, 0 reads Off, and a group's members are in the drawer. Compared side by side with v2 in `visual/widget-tile-parity.mjs`. |
+| warmth | 4×1, 2×1 | Built (HAK-292): a range with `gradient: 'warmth'` paints the tile warm to cool across the light's own limits, with a dot in the selected colour at its value; it reads the kelvin, Colour or Off. |
 | stepper | 2×1, 2×2 | Built (HAK-293): a `plain` stepper bled to the tile is v2's surface stepper: − value + across the 2×1 pill; at 2×2 + over − on the trailing side, split by a hairline, keeping to the number's own range and step. |
 | button | 1×1, 2×1, 2×2 | Built (HAK-293): a plain button on control.press.v1 with the Owner's name and icon; 1×1 and 2×1 are capsules. |
 | cover | 2×2, 4×1 | Reuse trusted boolean and numeric controls, chip shapes, labels and action arguments. Verify each grant and value domain before migration. Specialised warmth colour ramps and full drawer parity remain separate. |
