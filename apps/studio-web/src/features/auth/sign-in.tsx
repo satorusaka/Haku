@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import {
   AlertCircleIcon as CircleAlertIcon,
   ArrowRight02Icon,
@@ -24,6 +24,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Brand } from "@/shell/app-shell"
 import { usePageTitle } from "@/hooks/use-page-title"
 import { AuthMessage, AuthWait } from "./auth-gate"
+import { keepReturnPath, returnPath } from "./return-path"
 
 export function SignInPage() {
   usePageTitle("Sign in")
@@ -39,8 +40,10 @@ export function SignInPage() {
   const usernameRef = useRef<HTMLInputElement>(null)
   const passwordRef = useRef<HTMLInputElement>(null)
 
-  const { from, accountNotice } = (location.state as { from?: string; accountNotice?: string } | null) ?? {}
-  const destination = from && /^\/(?:overview|displays|integrations|spaces|people|account|activity|extensions|setup)(?:[/?]|$)/.test(from) ? from : "/overview"
+  const { from, accountNotice, signedOut } = (location.state as { from?: string; accountNotice?: string; signedOut?: boolean } | null) ?? {}
+  const destination = returnPath(from)
+  const ended = params.get("ended") === "1"
+  const oidcFailed = params.get("oidc") === "failed"
 
   const signIn = useMutation({
     // The state read after signing in also says whether guided setup is still open.
@@ -60,8 +63,25 @@ export function SignInPage() {
   })
   const oidc = useMutation({
     mutationFn: studioApi.startOidc,
-    onSuccess: ({ redirectUrl }) => window.location.assign(redirectUrl),
+    onSuccess: ({ redirectUrl }) => { keepReturnPath(destination); window.location.assign(redirectUrl) },
   })
+  const { mutate: startOidc, reset: resetOidc } = oidc
+
+  // With passwords off, go straight to the provider. Not after signing out, a session that ended or a failed attempt:
+  // the provider often still knows the person, so that would sign them straight back in, or loop.
+  const automatic = auth.data?.oidcOnly === true && !auth.data.account && !signedOut && !accountNotice && !ended && !oidcFailed
+  const started = useRef(false)
+  useEffect(() => {
+    if (!automatic || started.current) return
+    started.current = true
+    startOidc()
+  }, [automatic, startOidc])
+  // Coming back from the provider with the browser's Back button can show this page as it was left, still busy.
+  useEffect(() => {
+    const shown = (event: PageTransitionEvent) => { if (event.persisted) resetOidc() }
+    window.addEventListener("pageshow", shown)
+    return () => window.removeEventListener("pageshow", shown)
+  }, [resetOidc])
 
   if (auth.data?.account) return <Navigate to={destination} replace />
   if (auth.isPending) return <AuthWait />
@@ -70,13 +90,13 @@ export function SignInPage() {
     <Button variant="outline" onClick={() => void auth.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>
   </AuthMessage>
   if (auth.data.bootstrapRequired) return <Navigate to="/setup" replace />
+  if (automatic && !oidc.isError && (!started.current || oidc.isPending || oidc.isSuccess)) return <AuthWait />
 
   const usernameError = !username.trim() && (submitted || touched.username)
   const passwordError = !password && (submitted || touched.password)
   const pending = signIn.isPending || oidc.isPending || oidc.isSuccess
   const failure = signIn.error ?? oidc.error
-  const ended = params.get("ended") === "1"
-  const oidcFailed = params.get("oidc") === "failed"
+  const { oidcOnly } = auth.data
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -101,10 +121,10 @@ export function SignInPage() {
             <Alert variant={failure || oidcFailed ? "error" : "info"} className="mb-5" role={failure || oidcFailed ? "alert" : "status"}>
               {failure || oidcFailed ? <StudioIcon icon={CircleAlertIcon} aria-hidden /> : <StudioIcon icon={InfoIcon} aria-hidden />}
               <AlertTitle>{failure ? problemMessage(failure, "sign-in") : oidcFailed ? "Sign-in with your identity provider didn’t finish." : "Your session ended."}</AlertTitle>
-              {!failure && <AlertDescription>{oidcFailed ? "Try again, or use your Haku username and password." : "Sign in again to continue."}</AlertDescription>}
+              {!failure && <AlertDescription>{oidcFailed ? oidcOnly ? "Try again. Your Haku account must be linked to the provider." : "Try again, or use your Haku username and password." : "Sign in again to continue."}</AlertDescription>}
             </Alert>
           )}
-          <form className="grid gap-5" onSubmit={submit} noValidate>
+          {!oidcOnly && <form className="grid gap-5" onSubmit={submit} noValidate>
             <Field invalid={usernameError}>
               <FieldLabel>Username</FieldLabel>
               <Input ref={usernameRef} name="username" autoComplete="username" autoCapitalize="off" spellCheck={false}
@@ -129,10 +149,10 @@ export function SignInPage() {
               {passwordError && <FieldError match>Enter your password.</FieldError>}
             </Field>
             <Button variant="jade" type="submit" loading={signIn.isPending} disabled={pending}>Sign in</Button>
-          </form>
-          {auth.data.oidcAvailable && <div className="mt-5 border-t pt-5">
-            <Button variant="outline" className="w-full" loading={oidc.isPending || oidc.isSuccess} disabled={pending}
-              onClick={() => { signIn.reset(); oidc.mutate() }}>Continue with OpenID Connect<StudioIcon icon={ArrowRight02Icon} /></Button>
+          </form>}
+          {auth.data.oidcAvailable && <div className={cn(!oidcOnly && "mt-5 border-t pt-5")}>
+            <Button variant={oidcOnly ? "jade" : "outline"} className="w-full" loading={oidc.isPending || oidc.isSuccess} disabled={pending}
+              onClick={() => { signIn.reset(); startOidc() }}>Continue with OpenID Connect<StudioIcon icon={ArrowRight02Icon} /></Button>
           </div>}
         </CardPanel>
       </Card>

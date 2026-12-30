@@ -40,11 +40,24 @@ export type OidcOptions = {
   pool: Pool
   provider?: ProviderSettings
   providerFetch?: client.CustomFetch
+  /** Whether HAKU_OIDC_ONLY is in effect. */
+  onlyOidc: () => Promise<boolean>
   sessionCookie: string
   returnToStudio?: boolean
   passwordLimits: ReturnType<typeof createAuthLimits>
   setSession: (reply: FastifyReply, token: string) => void
   clearSession: (reply: FastifyReply) => void
+}
+
+/** Whether the Owner can sign in with the provider. HAKU_OIDC_ONLY waits for this, so it can't lock the household out. */
+export async function ownerLinked(db: Pool | PoolClient) {
+  const { rows: [row] } = await db.query<{ linked: boolean }>(`
+    SELECT EXISTS (
+      SELECT FROM haku_v1.installation AS installation
+      JOIN haku_v1.oidc_identities AS identity ON identity.account_id = installation.owner_user_id
+    ) AS linked
+  `)
+  return row.linked
 }
 
 function unavailable() {
@@ -222,6 +235,8 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcOptions) {
     const input = unlinkInput.safeParse(request.body)
     if (!input.success) throw new V1Problem(400, 'INVALID_INPUT', 'Bad Request')
     const { actor, hash } = await reauthenticate(request, input.data.password)
+    // Without the link this account could no longer sign in, or the Owner's would turn passwords back on for everyone.
+    if (await options.onlyOidc()) throw new V1Problem(409, 'OIDC_REQUIRED', 'Conflict')
     await inV1Transaction(pool, async db => {
       await lockAccount(db, actor.id)
       const current = await currentSession(db, readCookie(request, sessionCookie))

@@ -88,7 +88,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
   const authCookie = response => response.headers['set-cookie'].split(';')[0]
   const bootstrapPayload = { username: 'HomeOwner', password, code: setupCode }
   try {
-    assert.deepEqual((await request('GET', '/auth/state')).json(), { bootstrapRequired: true, setupOpen: false, oidcAvailable: false, encrypted: true, account: null })
+    assert.deepEqual((await request('GET', '/auth/state')).json(), { bootstrapRequired: true, setupOpen: false, oidcAvailable: false, oidcOnly: false, encrypted: true, account: null })
     assert.equal((await request('POST', '/auth/bootstrap', { payload: bootstrapPayload, requestOrigin: 'https://wrong.test' })).statusCode, 403)
     assert.equal((await request('POST', '/auth/bootstrap', { payload: bootstrapPayload, server: expiredApp })).statusCode, 403)
     // A code that still works stays as it is; an expired one is replaced, in the server's log only (HAK-531).
@@ -1829,8 +1829,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
 
     await t.test('OIDC links existing accounts, validates the callback, and leaves local fallback available', async () => {
       const issuer = fakeOidcIssuer()
-      const makeServer = (serveStudio = false) => createV1App(() => true, false, {
-        pool, origin, cursorKey, oidc: issuer.settings, oidcFetch: issuer.providerFetch, serveStudio,
+      const makeServer = (serveStudio = false, oidcOnly = false) => createV1App(() => true, false, {
+        pool, origin, cursorKey, oidc: issuer.settings, oidcOnly, oidcFetch: issuer.providerFetch, serveStudio,
       })
       let server = makeServer()
       const call = (method, path, options = {}) => request(method, path, { ...options, server })
@@ -1898,6 +1898,28 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         assert.equal(signInStudio.statusCode, 303)
         assert.equal(signInStudio.headers.location, '/studio/')
         assert.ok(cookieNamed(signInStudio, 'haku_session'))
+
+        // Single sign-on only: passwords stop working once the Owner is linked, and nobody can unlink.
+        await server.close()
+        server = makeServer(true, true)
+        const refused = await local()
+        assert.equal(refused.statusCode, 403)
+        assert.equal(refused.json().code, 'OIDC_REQUIRED')
+        const state = (await call('GET', '/auth/state')).json()
+        assert.equal(state.oidcOnly, true)
+        const onlyLogin = (await complete('sign-in', {}, true, '192.0.2.11')).response
+        const onlyCookie = cookieNamed(onlyLogin, 'haku_session')
+        assert.ok(onlyCookie)
+        const unlink = () => call('POST', '/auth/oidc/unlink', { session: onlyCookie, payload: { password: currentOwnerPassword } })
+        const kept = await unlink()
+        assert.equal(kept.statusCode, 409)
+        assert.equal(kept.json().code, 'OIDC_REQUIRED')
+        assert.equal((await call('GET', '/auth/state', { session: onlyCookie })).json().account.oidcLinked, true)
+
+        // Until the Owner is linked, the setting waits and passwords work.
+        await setupDb.query('DELETE FROM haku_v1.oidc_identities')
+        assert.equal((await call('GET', '/auth/state')).json().oidcOnly, false)
+        assert.equal((await local()).statusCode, 200)
       } finally { await server.close() }
     })
 

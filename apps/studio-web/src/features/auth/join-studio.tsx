@@ -36,10 +36,10 @@ export default function JoinStudio() {
   if (auth.data.bootstrapRequired) return <Navigate to="/setup" replace />
 
   return <JoinForm key={hash} initialCode={invitationCode ?? ""}
-    oidcAvailable={auth.data.oidcAvailable} encrypted={auth.data.encrypted} />
+    oidcAvailable={auth.data.oidcAvailable} oidcOnly={auth.data.oidcOnly} encrypted={auth.data.encrypted} />
 }
 
-function JoinForm({ initialCode, oidcAvailable, encrypted }: { initialCode: string; oidcAvailable: boolean; encrypted: boolean }) {
+function JoinForm({ initialCode, oidcAvailable, oidcOnly, encrypted }: { initialCode: string; oidcAvailable: boolean; oidcOnly: boolean; encrypted: boolean }) {
   usePageTitle("Join")
   const client = useQueryClient()
   const navigate = useNavigate()
@@ -61,9 +61,13 @@ function JoinForm({ initialCode, oidcAvailable, encrypted }: { initialCode: stri
     gcTime: 0,
     mutationFn: () => studioApi.redeemInvitation(code.trim(), username.trim(), password),
     onSuccess: async account => {
+      // Without the link this account can't sign in again, so link it while the password is at hand. If the provider is
+      // away, Account settings can still do it during this session.
+      const link = oidcOnly ? await studioApi.linkOidc(password).catch(() => null) : null
+      if (link) return window.location.assign(link.redirectUrl)
       await client.cancelQueries()
       client.clear()
-      client.setQueryData(keys.auth, { bootstrapRequired: false, setupOpen: false, oidcAvailable, encrypted, account })
+      client.setQueryData(keys.auth, { bootstrapRequired: false, setupOpen: false, oidcAvailable, oidcOnly, encrypted, account })
       navigate("/spaces", { replace: true })
     },
     onSettled: () => { pending.current = false },

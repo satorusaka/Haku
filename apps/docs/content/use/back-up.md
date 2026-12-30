@@ -70,3 +70,5 @@ docker compose up -d --wait haku
 ```
 
 This also signs you out everywhere. Delete the file afterwards.
+
+If you [turned passwords off](single-sign-on.md#turn-off-passwords), turn them on again to use it.
