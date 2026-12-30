@@ -65,6 +65,48 @@ css='\n'.join(out)+'''
 /* 1. One ruler at the edge, a smaller number. */
 [data-v="1"] .hw .hw-control[role=slider][data-axis=vertical],[data-v="2"] .hw .hw-control[role=slider][data-axis=vertical]{--side:calc(8*var(--u))!important}
 #root#root :is([data-v="1"],[data-v="2"]) .hw [data-axis=vertical]>.hw-ticks{--wx:1.9}
+/* Raised fills: the tile goes dark, and the level is a lit piece lying on it. It covers the words, and a copy of them in
+   the fill's own ink is clipped to it, so they read on both sides of its edge. */
+.hw-over{display:none}
+#root [data-r] .hw .hw-control[role=slider]:not([data-gradient]){--edge2:calc(var(--end) + var(--ia,0)*(100% - 2*var(--end)) + 7*var(--u))}
+#root [data-r] .hw .hw-control[role=slider][data-end=max]:not([data-gradient]){--edge2:100%}
+#root [data-r] .hw .hw-control[role=slider][data-end=min]:not([data-gradient]){--edge2:0%}
+#root#root#root [data-r] .hw .hw-control:not([data-gradient])>.hw-fill{z-index:1}
+#root#root#root [data-r] .hw .hw-control:not([data-gradient])>.hw-ticks{z-index:3}
+#root#root#root [data-r] .hw .hw-control[data-axis=horizontal]:not([data-gradient])>.hw-fill::before{width:var(--edge2);border-radius:0 calc(9*var(--u)) calc(9*var(--u)) 0;background:var(--lift);box-shadow:var(--lift-shadow)}
+#root#root#root [data-r] .hw .hw-control[data-axis=vertical]:not([data-gradient])>.hw-fill::before{height:var(--edge2);border-radius:calc(9*var(--u)) calc(9*var(--u)) 0 0;background:var(--lift);box-shadow:var(--lift-shadow)}
+#root#root#root [data-r] .hw .hw-control[data-end]:not([data-gradient])>.hw-fill::before{opacity:1}
+#root#root#root [data-r] .hw .hw-control[data-end=min]:not([data-gradient])>.hw-fill::before{box-shadow:none}
+#root#root [data-r] .hw .hw-control:not([data-gradient])>.hw-over{display:flex;flex-direction:column;align-items:center;justify-content:center;position:absolute;inset:0;z-index:2;pointer-events:none;color:var(--hw-primary);
+  --hw-primary:var(--on);--hw-secondary:color-mix(in srgb,var(--on) 74%,transparent);--hw-ink:var(--on);--hw-glyph:var(--on-icon);transition:clip-path .08s ease-out}
+#root#root [data-r] .hw .hw-control[data-axis=horizontal]>.hw-over{clip-path:inset(0 calc(100% - var(--edge2)) 0 0)}
+#root#root [data-r] .hw .hw-control[data-axis=vertical]>.hw-over{clip-path:inset(calc(100% - var(--edge2)) 0 0 0)}
+#root#root [data-r] .hw .hw-control:is([data-end=min],[data-end=max])>.hw-over{transition:clip-path .32s cubic-bezier(.2,.8,.2,1)}
+#root#root [data-r] .hw .hw-control>.hw-over svg{color:var(--on-icon)}
+[data-r] .hw .hw-over>[data-arranged]{margin:calc(14*var(--u));pointer-events:none}
+[data-r] .hw[data-shape=capsule] .hw-over>[data-arranged]{margin:calc(16*var(--u))}
+[data-r] .hw:not([data-shape=capsule]) .hw-control[data-axis=horizontal]>.hw-over>[data-arranged]{margin-bottom:calc(28*var(--u))}
+#root#root#root [data-r] .hw .hw-control:not([data-gradient]):not([data-end=min])>.hw-ticks>:is([data-past],[data-now]){background:var(--on)}
+[data-r] .hw{--on:var(--hw-lit-ink);--on-icon:var(--hw-lit-icon);--lift:linear-gradient(var(--hw-lit-top),var(--hw-lit-bottom));
+  --lift-shadow:inset 0 1px #ffffffb3,inset 0 0 0 1px #ffffff40,0 0 calc(5*var(--u)) #0000008c,0 0 calc(26*var(--u)) color-mix(in srgb,var(--hw-lit-edge) 42%,transparent)}
+[data-r] .hw[data-theme=light]{--lift-shadow:inset 0 1px #ffffffd9,inset 0 0 0 1px #ffffff73,0 0 calc(5*var(--u)) #00000040,0 0 calc(18*var(--u)) color-mix(in srgb,var(--hw-lit-edge) 45%,transparent)}
+/* The tile under the fill goes back to the theme's own finish and ink while lit. */
+#root [data-r] .hw[data-lit=on]:has(>.hw-control[role=slider]){--hw-primary:#fafafc;--hw-secondary:#bac0c9;--hw-ink:white;--hw-glyph:oklch(from var(--hw-lit-key) .86 min(c,.1) h);--hw-highlight:#ffffff1f;
+  --hw-satin-top:var(--back-top,#242529);--hw-satin-bottom:var(--back-bottom,#18191c);--hw-rim-start:#ffffff2e;--hw-rim-mid:#ffffff08;--hw-rim-end:#ffffff14;color-scheme:dark;
+  box-shadow:inset 0 1px var(--hw-highlight),inset 0 0 0 1.5px transparent,var(--hw-shadow)}
+#root [data-r] .hw[data-lit=on][data-surface=glass]:has(>.hw-control[role=slider]){--hw-satin-top:color-mix(in srgb,var(--back-top,#141518) 85%,transparent);--hw-satin-bottom:color-mix(in srgb,var(--back-bottom,#141518) 85%,transparent)}
+#root#root [data-r] .hw[data-lit=on][data-theme=light]:has(>.hw-control[role=slider]){--hw-primary:#101214;--hw-secondary:#44464e;--hw-ink:black;--hw-glyph:var(--hw-lit-icon);--hw-highlight:#ffffffe6;
+  --hw-satin-top:var(--back-top,#f3f3f1);--hw-satin-bottom:var(--back-bottom,#e2e2df);--hw-rim-start:white;--hw-rim-mid:#ffffff40;--hw-rim-end:#ffffffb3;color-scheme:light}
+/* 2. The tile keeps a deep shade of the light's own colour. */
+[data-r="2"] .hw{--back-top:oklch(from var(--hw-lit-key) .36 min(c,.055) h);--back-bottom:oklch(from var(--hw-lit-key) .28 min(c,.05) h)}
+[data-r="2"] .hw[data-theme=light]{--back-top:oklch(from var(--hw-lit-key) .945 min(c,.03) h);--back-bottom:oklch(from var(--hw-lit-key) .9 min(c,.04) h)}
+/* 3. The tile is the lit colour turned down, so one dark ink reads across both. Others get a deeper raised tone. */
+[data-r="3"] .hw{--back-top:oklch(from var(--hw-lit-key) .7 min(c,.075) h);--back-bottom:oklch(from var(--hw-lit-key) .62 min(c,.075) h)}
+[data-r="3"] .hw[data-theme=light]{--back-top:oklch(from var(--hw-lit-key) .82 min(c,.06) h);--back-bottom:oklch(from var(--hw-lit-key) .77 min(c,.065) h)}
+#root#root#root [data-r="3"] .hw[data-lit=on]:has(>.hw-control[role=slider]){--hw-primary:var(--hw-lit-ink);--hw-secondary:color-mix(in srgb,var(--hw-lit-ink) 80%,transparent);--hw-ink:var(--hw-lit-ink);--hw-glyph:var(--hw-lit-ink)}
+[data-r="3"] .hw[data-lit=on]{--lift:linear-gradient(oklch(from var(--hw-lit-key) .95 min(c,.045) h),oklch(from var(--hw-lit-key) .885 min(c,.07) h))}
+[data-r="3"] .hw[data-theme=dark]:not([data-lit=on]){--lift:linear-gradient(oklch(from var(--hw-lit-key) .5 min(c,.075) h),oklch(from var(--hw-lit-key) .4 min(c,.065) h));--on:#fafafc;--on-icon:#fafafc;
+  --lift-shadow:inset 0 1px #ffffff52,inset 0 0 0 1px #ffffff1a,0 0 calc(8*var(--u)) #000000b3}
 /* 2. A ruler on both edges. */
 #root#root [data-v="2"] .hw [data-axis=vertical]>.hw-ticks-mirror{display:block;right:auto;left:var(--side)}
 #root#root [data-v="2"] .hw [data-axis=vertical]>.hw-ticks-mirror>i{right:auto;left:0;transform-origin:0 50%}

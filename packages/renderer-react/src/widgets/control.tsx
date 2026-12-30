@@ -258,6 +258,7 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
         style={{[vertical ? 'height' : 'width']: (typeof drawn==='number' ? (Math.min(max,Math.max(min,drawn))-min)/(max-min)*100 : 0)+'%'}} />
     </>}
     {content}
+    {node.track === undefined && <div className="hw-over" aria-hidden>{content}</div>}
   </div>
 }
 
