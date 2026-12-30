@@ -22,6 +22,7 @@ jobs:
       latest: ${{ steps.plan.outputs.latest }}
       prerelease: ${{ steps.plan.outputs.prerelease }}
       tags: ${{ steps.plan.outputs.tags }}
+      branch: ${{ steps.branch.outputs.branch }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -29,10 +30,20 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - name: Check the tag is on main
-        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
-      - id: plan
+      - name: Check the tag is on main, or a patch on its release branch
+        id: branch
         run: |
+          mapfile -t branches < <(git branch --remotes --contains "$GITHUB_SHA" --format='%(refname:lstrip=3)')
+          node deploy/release.mjs branch "${GITHUB_REF_NAME#v}" "${branches[@]}" > "$RUNNER_TEMP/branch"
+          cat "$RUNNER_TEMP/branch"
+          cat "$RUNNER_TEMP/branch" >> "$GITHUB_OUTPUT"
+      # A tag stays when its release fails, so the published releases say which versions are out.
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          HAKU_PUBLISHED_RELEASES=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName')
+          export HAKU_PUBLISHED_RELEASES
           node deploy/release.mjs check "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/plan"
           cat "$RUNNER_TEMP/plan"
           cat "$RUNNER_TEMP/plan" >> "$GITHUB_OUTPUT"
@@ -95,10 +106,11 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --title "Haku $VERSION" --notes-file "$assets/notes.md" \
             --verify-tag --draft --prerelease="$PRERELEASE"
           gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest="$LATEST"
+  # The website only goes forward on main, so a patch from a release branch leaves it alone.
   site:
     name: Website
     needs: [check, release]
-    if: needs.check.outputs.latest == 'true'
+    if: needs.check.outputs.latest == 'true' && needs.check.outputs.branch == 'main'
     uses: ./.github/workflows/release-site.yml
     permissions:
       contents: write

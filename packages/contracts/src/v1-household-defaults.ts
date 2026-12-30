@@ -15,10 +15,8 @@ export const householdDefaultCapabilities = {
 
 /** What the Owner chose. */
 export const v1HouseholdDefaultsSchema = z.strictObject({
-  /** The household's calendars, in order. No limit. */
+  /** The household's calendars that are on. A new calendar joins them. No limit. */
   calendars: z.array(id).max(1000).refine(ids => new Set(ids).size === ids.length, 'List each calendar once.'),
-  /** Whether a calendar a connection adds later joins the end of the list. */
-  addNewCalendars: z.boolean(),
   /** The public holidays calendar, or none. Its days show as holidays; it is never also in the list. */
   holidayCalendar: id.nullable(),
   /** The weather source, or null for Automatic: the first usable one. */

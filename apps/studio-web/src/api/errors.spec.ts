@@ -1,7 +1,7 @@
 import { RequestError } from "@haku/browser"
 import { describe, expect, it } from "vitest"
 
-import { fieldIssues, isUnauthorized, problemMessage } from "@/api/errors"
+import { fieldIssues, gitHubLimit, isUnauthorized, problemMessage } from "@/api/errors"
 import { describeConfiguration } from "@/lib/display-profile"
 
 const problem = (status: number, code: string, extra = {}) => new RequestError(status, { code, message: "Conflict", ...extra })
@@ -24,6 +24,14 @@ describe("problemMessage", () => {
     )
     expect(problemMessage(problem(429, "GITHUB_RATE_LIMITED"))).toMatch(/try again later\.$/)
     expect(problemMessage(problem(429, "GITHUB_RATE_LIMITED", { githubConnected: false }))).toMatch(/Connecting a GitHub account under Sources raises the limit\.$/)
+  })
+
+  it("picks out GitHub's limit with its time and whether an account was used", () => {
+    const retryAt = new Date(2026, 11, 17, 10, 23).toISOString()
+    const time = new Date(retryAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+    expect(gitHubLimit(problem(429, "GITHUB_RATE_LIMITED", { retryAt, githubConnected: false }))).toEqual({ time, connected: false })
+    expect(gitHubLimit(problem(429, "GITHUB_RATE_LIMITED", { githubConnected: true }))).toEqual({ time: undefined, connected: true })
+    expect(gitHubLimit(problem(503, "EXTENSION_CATALOG_UNAVAILABLE"))).toBeUndefined()
   })
 
   it("explains a display too large to publish", () => {

@@ -7,6 +7,18 @@
 - **Sizes that look right:** the widgets that came in a range of sizes, such as Year, Stacked clock and Weather, no longer offer the awkward ones. One on a display at a size that went shrinks to the largest that fits in its place, so check your pages after the update.
 - **Starter pages:** guided setup fills larger screens with more widgets instead of stretching a few.
 - **Problem reports:** **Report a problem** on About opens GitHub's form with your Haku version, server details and browser filled in.
+- **Calendars page:** switch each calendar on or off, choose the one for public holidays and add a calendar, all in **Settings › Calendars**. New calendars always start on.
+
+### Fixes
+
+- **Update all:** when GitHub’s limit is reached, the window says so once and links to **Connect GitHub**.
+
+## 0.3.2
+
+### Fixes
+
+- **First page in setup:** the preview no longer blinks or stays empty while your home’s values change.
+- **Location:** Studio no longer offers to find your location over plain HTTP, where browsers don’t allow it. Enter the coordinates instead.
 
 ## 0.3.0
 
