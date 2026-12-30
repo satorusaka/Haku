@@ -10,10 +10,10 @@ import type { DavItem } from './calendar-dav.ts'
 import type { CalendarFile, CalendarQuery } from './calendar-file.ts'
 import type { CalendarAnswer, CalendarJob } from './calendar-worker.ts'
 import type { FileTask, TaskMark, TaskMarked } from './calendar-tasks.ts'
-import { processFolder } from './process-folder.ts'
+import { sourceExtension } from './source-extension.ts'
 
-const { folder: here, extension } = processFolder()
-const workerPath = `${here}/calendar-worker.${extension}`
+const here = dirname(fileURLToPath(import.meta.url))
+const workerPath = `${here}/calendar-worker.${sourceExtension}`
 const xml = import.meta.resolve('saxes')
 const libraries = [new URL('..', import.meta.resolve('ical.js')), new URL('.', xml)].map(url => fileURLToPath(url))
   // The XML reader's own dependency, wherever a package manager puts it.

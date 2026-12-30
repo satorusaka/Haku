@@ -22,6 +22,11 @@ export async function readV1Migrations(directory = migrationsDirectory): Promise
   }))
 }
 
+/** What a schema check needs. The server keeps it while it runs, so it leaves out the SQL. */
+export async function readV1History(directory = migrationsDirectory): Promise<AppliedMigration[]> {
+  return (await readV1Migrations(directory)).map(({ name, checksum }) => ({ name, checksum }))
+}
+
 async function readApplied(client: Client) {
   const { rows: [marker] } = await client.query<{ generation: number }>(
     'SELECT generation FROM haku_v1.schema_identity WHERE singleton = true',
@@ -31,20 +36,20 @@ async function readApplied(client: Client) {
   return rows
 }
 
-function verifyHistory(applied: AppliedMigration[], migrations: Migration[]) {
+function verifyHistory(applied: AppliedMigration[], migrations: AppliedMigration[]) {
   if (applied.some(({ name, checksum }, index) => migrations[index]?.name !== name || migrations[index]?.checksum !== checksum)) {
     throw new V1StartupError('The Haku v1 schema migration history does not match this image.')
   }
 }
 
-export async function checkV1Schema(client: Client, migrations: Migration[]) {
+export async function checkV1Schema(client: Client, migrations: AppliedMigration[]) {
   const applied = await readApplied(client)
   verifyHistory(applied, migrations)
   if (applied.length !== migrations.length) throw new V1StartupError('Run the Haku v1 migrations before serving.')
 }
 
 /** Whether the database already has exactly these migrations. Reads only, so it needs no ownership of the database. */
-export async function v1SchemaIsCurrent(connection: string | PoolConfig, migrations: Migration[]) {
+export async function v1SchemaIsCurrent(connection: string | PoolConfig, migrations: AppliedMigration[]) {
   const client = new pg.Client({
     ...(typeof connection === 'string' ? { connectionString: connection } : connection), connectionTimeoutMillis: 5000, query_timeout: 5000,
   })

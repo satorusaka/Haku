@@ -4,6 +4,7 @@
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
+import { sourceExtension } from './source-extension.ts'
 
 export const answerLimits = {
   /** The most an answer may weigh, for a connection opened with `answerBytes`. */
@@ -96,8 +97,7 @@ export function readAnswer(text: string, waiting: ReadonlyMap<number, AnswerWant
 }
 
 const here = dirname(fileURLToPath(import.meta.url))
-// Source here, compiled in the `haku-sdk` package.
-const workerPath = `${here}/answer-worker.${import.meta.url.endsWith('.ts') ? 'ts' : 'js'}`
+const workerPath = `${here}/answer-worker.${sourceExtension}`
 export type AnswerJob = { bytes: Uint8Array; waiting: ReadonlyMap<number, AnswerWanted> }
 let queue: Promise<unknown> = Promise.resolve()
 

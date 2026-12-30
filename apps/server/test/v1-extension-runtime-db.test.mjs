@@ -239,7 +239,7 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   // Haku's own log has them too, with when the connection came up (HAK-757).
   const about = logged.filter(line => line.integrationId === created.id).map(line => [line.level, line.message, line.module])
   for (const expected of [['info', 'listed 1 stop'], ['info', 'Integration connected']]) assert.ok(about.some(line => line[0] === expected[0] && line[1] === expected[1] && line[2]), JSON.stringify(about))
-  assert.ok(status.usage === null || status.usage.rss > 0)
+  assert.ok(status.usage === null || status.usage.memoryBytes > 0)
 
   // The Owner can give a module that asks for a precise location an approximate one; it restarts with it.
   assert.deepEqual(status.location, { asked: 'precise', approximate: false })

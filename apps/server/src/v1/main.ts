@@ -5,7 +5,7 @@ import { databaseConnection, secretValue, serverOptions } from '../config.ts'
 import { acquireV1Database, V1DatabaseBusyError, V1StartupError, verifyV1Lock } from './database.ts'
 import { createOpenedAddresses } from './address.ts'
 import type { OpenedAddresses } from './address.ts'
-import { checkV1Schema, checkV1ServingPrivileges, migrateV1Schema, readV1Migrations, v1SchemaIsCurrent } from './schema.ts'
+import { checkV1Schema, checkV1ServingPrivileges, migrateV1Schema, readV1History, readV1Migrations, v1SchemaIsCurrent } from './schema.ts'
 import { catalogRepository, communityRepository } from './modules/extensions/github.ts'
 import { gitHubClientId } from './modules/extensions/github-account.ts'
 import { syncBundledExtensions } from './modules/extensions/bundled.ts'
@@ -40,12 +40,12 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
       : 'The secrets folder is complete.')
     return
   }
-  const migrations = await readV1Migrations()
+  const history = await readV1History()
   const connection = databaseConnection(env)
   if (command === 'invalidate-restored-access-v1') {
     const lock = await acquireV1Database(connection, 'migrate', () => undefined)
     try {
-      await checkV1Schema(lock.client, migrations)
+      await checkV1Schema(lock.client, history)
       await invalidateV1RestoredAccess(lock.client)
       console.info('Restored Haku v1 access invalidated. Re-pair displays, replace integration credentials, and review rules and controls.')
     } finally {
@@ -58,7 +58,7 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
     const password = await recoveryPasswordFromStdin(process.stdin)
     const lock = await acquireV1Database(connection, 'migrate', () => undefined)
     try {
-      await checkV1Schema(lock.client, migrations)
+      await checkV1Schema(lock.client, history)
       await checkV1ServingPrivileges(lock.client)
       await recoverOwnerPassword(lock.client, await hashPassword(password))
       console.info('Haku v1 Owner password reset. All Owner sessions are revoked.')
@@ -80,7 +80,7 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
     }
     const lock = await acquireV1Database(connection, 'migrate', () => undefined).catch(async error => {
       // `docker compose up` runs this job again beside a Haku that is already serving, which is fine with nothing to do.
-      if (error instanceof V1DatabaseBusyError && await v1SchemaIsCurrent(connection, migrations)) return
+      if (error instanceof V1DatabaseBusyError && await v1SchemaIsCurrent(connection, history)) return
       throw error
     })
     if (!lock) {
@@ -88,7 +88,7 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
       return
     }
     try {
-      await migrateV1Schema(lock.client, migrations, servingRole)
+      await migrateV1Schema(lock.client, await readV1Migrations(), servingRole)
       console.info('Haku v1 database migrations applied.')
     } finally {
       await lock.close()
@@ -157,7 +157,7 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
   async function probe() {
     try {
       await verifyV1Lock(lock.client)
-      await checkV1Schema(lock.client, migrations)
+      await checkV1Schema(lock.client, history)
       if (pool && ready && performance.now() >= maintenanceAt) {
         maintenanceAt = performance.now() + 60000
         void pool.query('SELECT haku_v1.prune_history()').catch((error: unknown) => log.warn({ err: error }, 'Haku v1 could not prune expired history'))
@@ -174,7 +174,7 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
   process.once('SIGINT', shutdown)
   process.once('SIGTERM', shutdown)
   try {
-    await checkV1Schema(lock.client, migrations)
+    await checkV1Schema(lock.client, history)
     await checkV1ServingPrivileges(lock.client)
     const code = await bootstrapRequired(lock.client) ? opaqueToken() : undefined
     const announceSetupCode = (value: string) =>

@@ -116,7 +116,7 @@ export type RuntimeStatus = {
   /** Device certificates refused because the Owner hasn't trusted them, newest per origin. */
   untrustedCertificates: { origin: string; fingerprint: string; at: string }[]
   /** Its process's memory, the engine's share of it, and recent CPU as a percentage of one core (HAK-516). */
-  usage: { rss: number; engineBytes: number; cpuPercent: number } | null
+  usage: { memoryBytes: number; engineBytes: number; cpuPercent: number } | null
   /** The OAuth sign-in, when the module declares one (HAK-212). */
   oauth: { signedIn: boolean; signedInAt: string | null; problem: string | null } | null
   logs: { at: string; level: string; message: string }[]
