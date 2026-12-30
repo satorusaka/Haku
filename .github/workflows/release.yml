@@ -37,8 +37,13 @@ jobs:
           node deploy/release.mjs branch "${GITHUB_REF_NAME#v}" "${branches[@]}" > "$RUNNER_TEMP/branch"
           cat "$RUNNER_TEMP/branch"
           cat "$RUNNER_TEMP/branch" >> "$GITHUB_OUTPUT"
+      # A tag stays when its release fails, so the published releases say which versions are out.
       - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          HAKU_PUBLISHED_RELEASES=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName')
+          export HAKU_PUBLISHED_RELEASES
           node deploy/release.mjs check "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/plan"
           cat "$RUNNER_TEMP/plan"
           cat "$RUNNER_TEMP/plan" >> "$GITHUB_OUTPUT"

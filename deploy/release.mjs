@@ -39,6 +39,12 @@ export function releasePlan(version, released) {
   }
 }
 
+/** The versions of the tags. Given the tags of the published releases, one to a line, it leaves out a tag whose release failed. */
+export function publishedVersions(tags, published) {
+  const names = published?.split('\n')
+  return tags.filter(tag => !names || names.includes(tag)).flatMap(tag => parseVersion(tag.slice(1)) ?? [])
+}
+
 /** The branch a version's commit is released from, of those that have it. A patch can also come from its own release branch. */
 export function releaseBranch(version, branches) {
   const own = version.patch ? [`release/${version.major}.${version.minor}`] : []
@@ -94,7 +100,7 @@ export function releasedCompose(compose, version) {
 }
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
-const releasedVersions = () => git('tag', '--list', 'v*').split('\n').flatMap(tag => parseVersion(tag.slice(1)) ?? [])
+const releasedVersions = () => publishedVersions(git('tag', '--list', 'v*').split('\n'), process.env.HAKU_PUBLISHED_RELEASES)
 
 function changesSince(previous) {
   if (!previous) return { settings: [], migrations: [] }
