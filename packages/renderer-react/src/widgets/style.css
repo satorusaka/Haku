@@ -172,8 +172,9 @@
    .158/.139, measured in Chromium). */
 .hw [data-trim="cap"] { text-box: trim-both cap alphabetic; }
 /* Round tops, overshoot and descending punctuation ink past the cap box, and text clips its overflow. Trimmed text keeps
-   .12em of padding above and below as room for that ink; the matching negative margin keeps the layout on the cap box. */
-.hw [data-trim="cap"] { padding-block: .12em; margin-block: -.12em; }
+   .12em of padding above and .25em below, for the tail of a g ("Aug"), as room for that ink; the matching negative margin
+   keeps the layout on the cap box. */
+.hw [data-trim="cap"] { padding-block: .12em .25em; margin-block: -.12em -.25em; }
 /* A rolling digit in trimmed text rolls in a cap-height window that reaches .06em past the cap top and baseline, so the
    still digit and its overshoot are never cut, and the old digit leaves and fades inside its own line, not over its
    neighbours. Padding makes the window; the matching negative margin keeps the layout trimmed. The window stands on the baseline:
@@ -183,7 +184,7 @@
 .hw [data-trim="cap"] .hw-roll-out { inset: .06em auto auto 0; }
 .hw [data-trim="cap"] .hw-rolling-layer > .hw-roll { vertical-align: baseline; }
 @supports not (text-box: trim-both cap alphabetic) {
-  .hw [data-trim="cap"] { line-height: 1 !important; margin-block: calc((var(--hw-cap-over) + .12) * -1em) calc((var(--hw-cap-under) + .12) * -1em);
+  .hw [data-trim="cap"] { line-height: 1 !important; margin-block: calc((var(--hw-cap-over) + .12) * -1em) calc((var(--hw-cap-under) + .25) * -1em);
     --hw-cap-over: .121; --hw-cap-under: .160; }
   .hw [data-trim="cap"][data-family="serif"] { --hw-cap-over: .158; --hw-cap-under: .139; }
 }
