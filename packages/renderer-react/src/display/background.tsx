@@ -4,6 +4,7 @@ import { backdropTone, coverSize, type ImageSize, keyRamp, paintedWidth, shaderA
 import type { Backdrop, DisplayStyle } from './style.ts'
 import { useImageColor } from './image-color.ts'
 import { useDisplayStyle } from './surface.tsx'
+import ImageFilterCanvas, { filterInk, type ImageFilter } from './image-filter.tsx'
 
 /**
  * Where the host loads an image from, for a screen of `size` device pixels: the runtime route on a display, the Studio
@@ -130,13 +131,13 @@ function ImageBackground({ background, screenCssPx, imageUrl, blurInBrowser }: {
   const { lowPower } = useDisplayStyle()
   const { blur } = background
   const size = coverSize(screenCssPx, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, lowPower)
-  return <Picture kind="image" src={imageUrl?.(background.imageId, size, blurInBrowser ? 0 : blur)} fit={background.fit} focus={background.focus}
+  return <Picture kind="image" src={imageUrl?.(background.imageId, size, blurInBrowser ? 0 : blur)} fit={background.fit} focus={background.focus} filter={background.filter}
     dim={background.dim} blur={blurInBrowser ? blur : 0} screenCssPx={screenCssPx} />
 }
 
 /** An image over the whole screen, with a CSS blur when `blur` is above 0. */
-function Picture({ kind, src, fit, focus, dim, blur, screenCssPx }: {
-  kind: 'image' | 'photos'; src: string | undefined; fit: 'fill' | 'fit'; focus: { x: number; y: number }; dim: number; blur: number; screenCssPx: ImageSize
+function Picture({ filter, kind, src, fit, focus, dim, blur, screenCssPx }: {
+  filter?: ImageFilter; kind: 'image' | 'photos'; src: string | undefined; fit: 'fill' | 'fit'; focus: { x: number; y: number }; dim: number; blur: number; screenCssPx: ImageSize
 }) {
   const [failed, setFailed] = useState<string | null>(null)
   const [natural, setNatural] = useState<ImageSize | null>(null)
@@ -153,8 +154,14 @@ function Picture({ kind, src, fit, focus, dim, blur, screenCssPx }: {
     {src && failed !== src && <img alt="" src={src} decoding="async" draggable={false} onError={() => setFailed(src)}
       onLoad={event => setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
       style={{ ...placed, position: 'relative', filter: sigma > 0 ? `blur(${sigma}px)` : undefined }} />}
+    {src && filter && supportsWebGl2() && <Filtered src={src} filter={filter} fit={fit} focus={focus} />}
     {dim > 0 && <div className="hd-background-dim" style={{ opacity: dim / 100 }} />}
   </div>
+}
+
+function Filtered({ src, filter, fit, focus }: { src: string; filter: ImageFilter; fit: 'fill' | 'fit'; focus: { x: number; y: number } }) {
+  const { keyColor, appearance, lowPower } = useDisplayStyle()
+  return <Suspense fallback={null}><ImageFilterCanvas src={src} filter={filter} fit={fit} focus={focus} {...filterInk(keyColor, appearance)} dark={appearance === 'dark'} lowPower={lowPower} /></Suspense>
 }
 
 let webGl2: boolean | undefined

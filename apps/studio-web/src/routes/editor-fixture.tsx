@@ -166,6 +166,22 @@ export default function EditorFixture() {
     home.layouts.portrait!.placements = []
     return <EditorWorkspace name="Kitchen panel" initial={initial} catalog={sampleCatalog} resources={sampleResources} />
   }
+  if (params.has("filters")) {
+    // SPIKE
+    const id = (n: number) => `00000000-0000-4000-8000-0000000005${String(n).padStart(2, "0")}`
+    const byKey = (key: string) => [...sampleCatalog.values()].find(entry => entry.key === key)!
+    const widgets = ([
+      ["haku.stacked", { col: 0, row: 0, cols: 4, rows: 4 }, { background: false }], ["haku.media", { col: 0, row: 4, cols: 4, rows: 2 }, {}],
+      ["haku.climate", { col: 6, row: 0, cols: 4, rows: 2 }, { label: "Living room" }], ["haku.lamp", { col: 6, row: 2, cols: 2, rows: 4 }, { label: "Sofa lamp" }],
+      ["haku.weather", { col: 8, row: 2, cols: 2, rows: 2 }, {}], ["haku.icon-switch", { col: 8, row: 4, cols: 2, rows: 2 }, { label: "Coffee", icon: "coffee_maker" }],
+    ] as const).map(([key, at, settings], index) => ({ id: id(index), definitionId: byKey(key).id, bindings: {}, settings: { ...settings }, at }))
+    const home = initial.configuration.pages[0]!
+    home.widgets = widgets.map(({ at: _at, ...widget }) => widget)
+    home.layouts.landscape!.placements = widgets.map(({ id, at }) => ({ instanceId: id, ...at }))
+    home.layouts.portrait!.placements = []
+    home.background = JSON.parse(params.get("filters")!)
+    return <EditorWorkspace name="Kitchen panel" initial={initial} catalog={sampleCatalog} resources={sampleResources} />
+  }
   if (params.has("cover")) {
     // A cover page (HAK-326): Now playing shows over the pages while media plays, its player filled by the event.
     const nowPlaying = [...sampleCatalog.values()].find(entry => entry.key === "haku.now-playing")!

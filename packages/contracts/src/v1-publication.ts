@@ -48,6 +48,8 @@ export const v1BackgroundSchema = z.discriminatedUnion('type', [
     dim: z.int().min(0).max(80).multipleOf(5),
     /** A Gaussian blur from 0 to 100; see `v1ImageBlurSigma`. Missing means none. */
     blur: z.int().min(0).max(100).multipleOf(5).default(0),
+    /** SPIKE: a Paper Shaders image filter. */
+    filter: z.strictObject({ preset: z.enum(['paper', 'glass', 'print', 'halftone', 'dither', 'water', 'prism']), amount: z.int().min(0).max(100).multipleOf(5), colors: z.enum(['image', 'key']) }).optional(),
   }),
   z.strictObject({
     type: z.literal('shader'),

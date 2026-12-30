@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, type CSSProperties, type ReactNode } from 'react'
 import { gridPitch, gridRect } from '@haku/contracts'
+export { default as ImageFilterCanvas, filterInk, type ImageFilter } from './display/image-filter.tsx'
 import { BackgroundShade, DisplayBackground, useBackdropTone, type BackgroundImageUrl, type BackgroundPhoto } from './display/background.tsx'
 import { WidgetBackgroundLayer, type WidgetBackground } from './widgets/page-background.tsx'
 import { StyleContext, StyledSurface, useDisplayStyle } from './display/surface.tsx'
