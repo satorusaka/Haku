@@ -16,6 +16,7 @@ import {
   useLiveComputer, useSkipVersion, useUpdatePolicy, type InstalledExtension, type UpdatePolicy, type UpdateState,
 } from "./data"
 import { ExtensionIcon } from "./extension-icon"
+import { gitHubAccountLink } from "./github-account"
 import { UpdateNowButton } from "./lifecycle"
 import { UpdateAllButton } from "./update-all"
 import { VersionsBetween } from "./release-notes"
@@ -127,7 +128,7 @@ export function UpdatesPage({ query }: { query: ReturnType<typeof useInstalledEx
       </Button>
       <UpdateAllButton waiting={updatable} onDone={setNotice} />
     </>}>
-      {limited && <p className="mt-2 text-sm text-haku-secondary"><Link className="text-foreground underline underline-offset-2" to="/extensions/sources">Connect GitHub</Link> to check on time</p>}
+      {limited && <p className="mt-2 text-sm text-haku-secondary"><Link className="text-foreground underline underline-offset-2" to={gitHubAccountLink}>Connect GitHub</Link> to check on time</p>}
       {notice && <p role="status" className="mt-2 text-sm text-haku-secondary">{notice}</p>}
     </PageHeader>
     {query.isPending ? <UpdateBlocksSkeleton />

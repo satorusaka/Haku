@@ -2,6 +2,17 @@ import { RequestError } from "@haku/browser"
 
 export type ProblemContext = "sign-in" | "load" | "create-display" | "pairing-link" | "revoke-pairing" | "current-password" | "edit-connection"
 
+function retryTime({ problem }: RequestError) {
+  const at = problem.retryAt ? new Date(problem.retryAt) : undefined
+  return at && !Number.isNaN(at.getTime()) ? at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : undefined
+}
+
+/** When GitHub's request limit caused this: when it takes requests again, and whether a connected account was used. */
+export function gitHubLimit(error: unknown) {
+  if (!(error instanceof RequestError) || error.problem.code !== "GITHUB_RATE_LIMITED") return undefined
+  return { time: retryTime(error), connected: error.problem.githubConnected === true }
+}
+
 /**
  * Studio copy for Server v1 Problem codes: what happened and how to fix it. The server's detail
  * text is generic ("Conflict"), so machine codes drive the message, never the text.
@@ -83,8 +94,7 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       if (context === "edit-connection") return "This address or token reaches a different account or server. Use the original one, or add a new connection."
       return "This token identifies a different provider. Use a token for the original connection."
     case "GITHUB_RATE_LIMITED": {
-      const at = error.problem.retryAt ? new Date(error.problem.retryAt) : undefined
-      const time = at && !Number.isNaN(at.getTime()) ? at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : undefined
+      const time = retryTime(error)
       const wait = time
         ? `GitHub has had too many requests from your network. Installed extensions keep working; try again after ${time}.`
         : "GitHub has had too many requests from your network. Installed extensions keep working; try again later."
