@@ -3,14 +3,14 @@
 
    The ruler stands the same distance from every edge it is near. On a capsule it spans only the straight part, which puts
    its ends that far from the round ends too. */
+.hw-control[data-level] { --hw-ruler-side: calc(12 * var(--u)); --hw-ruler-end: calc(12 * var(--u)); }
+.hw[data-shape="capsule"] .hw-control[data-level] { --hw-ruler-side: calc(8 * var(--u)); --hw-ruler-end: calc(32 * var(--u)); }
 .hw-level {
-  --hw-ruler-side: calc(12 * var(--u)); --hw-ruler-end: calc(12 * var(--u));
   --hw-tick-wide: 2.5; --hw-tick-tall: 2.2;
   /* The raised piece ends a little past the tick at the level, which stands on it. */
   --hw-level-edge: calc(var(--hw-ruler-end) + var(--hw-level-at) * (100% - 2 * var(--hw-ruler-end)) + 7 * var(--u));
   position: absolute; inset: 0; z-index: 1; pointer-events: none;
 }
-.hw[data-shape="capsule"] .hw-level { --hw-ruler-side: calc(8 * var(--u)); --hw-ruler-end: calc(32 * var(--u)); }
 .hw-control[data-axis="vertical"] > .hw-level { --hw-tick-wide: 2.2; --hw-tick-tall: 2.5; }
 .hw[data-shape="capsule"] .hw-control[data-axis="vertical"] > .hw-level { --hw-tick-wide: 1.9; }
 /* At the lowest level the piece clears the tile, and at the highest it fills it. */
@@ -120,14 +120,33 @@
   margin-inline-end: calc(28 * var(--u));
 }
 
-/* Warmth's tile is the scale itself: no piece, only the ticks, lifted by a soft glow at the level. */
-.hw-control[data-gradient] .hw-ticks > [data-now] { filter: drop-shadow(0 0 2px #ffffff99); }
+/* Warmth's tile is the scale itself: no piece, and a dot in the colour at the level in place of its tall tick. The tile
+   is muted under a dark wash, so the dot is where the colour shows as it is. While the level is dragged the dot grows to
+   the middle of the tile, over the words, and it settles back on the ruler when let go. */
+.hw-control[data-gradient] .hw-ticks > [data-now] { opacity: 0; }
+.hw-level-mark {
+  --hw-mark: calc(14 * var(--u)); --hw-mark-across: calc(var(--hw-ruler-side) + 2.5 * var(--u)); --hw-mark-room: calc(var(--hw-mark) / 2 + 4 * var(--u));
+  --hw-mark-along: clamp(var(--hw-mark-room), var(--hw-ruler-end) + var(--hw-level-at) * (100% - 2 * var(--hw-ruler-end)), 100% - var(--hw-mark-room));
+  position: absolute; z-index: 3; box-sizing: border-box; width: var(--hw-mark); height: var(--hw-mark);
+  border: calc(2 * var(--u)) solid #ffffff; border-radius: 50%; box-shadow: 0 1px calc(4 * var(--u)) #0000008c;
+}
+.hw-control[data-active] > .hw-level > .hw-level-mark { --hw-mark: calc(48 * var(--u)); --hw-mark-across: 50%; }
+[data-axis="horizontal"] > .hw-level > .hw-level-mark { inset-inline-start: var(--hw-mark-along); bottom: var(--hw-mark-across); margin-inline-start: calc(var(--hw-mark) / -2); margin-block-end: calc(var(--hw-mark) / -2); }
+[data-axis="vertical"] > .hw-level > .hw-level-mark { bottom: var(--hw-mark-along); inset-inline-end: var(--hw-mark-across); margin-block-end: calc(var(--hw-mark) / -2); margin-inline-end: calc(var(--hw-mark) / -2); }
+/* It follows from tick to tick at the piece's pace, and grows and settles a little slower. */
+.hw[data-motion="full"] .hw-level-mark { --hw-grow: 240ms cubic-bezier(.3, 1.3, .5, 1); --hw-follow: var(--hw-dur-press) ease-out;
+  transition: width var(--hw-grow), height var(--hw-grow), margin var(--hw-grow), inset-inline-start var(--hw-follow), inset-inline-end var(--hw-grow), bottom var(--hw-grow);
+}
+.hw[data-motion="full"] [data-axis="vertical"] > .hw-level > .hw-level-mark { transition: width var(--hw-grow), height var(--hw-grow), margin var(--hw-grow), inset-inline-end var(--hw-grow), bottom var(--hw-follow); }
+.hw[data-quiet="true"] .hw-level-mark { box-shadow: none; }
+.hw[dir="rtl"] .hw-control[data-gradient][data-axis="horizontal"] { --hw-range-to: to left; }
 
 /* A bare tile has no surface to cut the piece to its corners. */
 .hw[data-bare] .hw-level { border-radius: var(--hw-corner); corner-shape: var(--hw-corner-shape); overflow: hidden; }
 
 @media (forced-colors: active) {
   .hw-ticks > i { forced-color-adjust: none; background: CanvasText; }
+  .hw-level-mark { forced-color-adjust: none; border-color: CanvasText; }
   .hw-level-fill { forced-color-adjust: none; background: Highlight; box-shadow: none; }
   .hw-level-copy { --hw-primary: HighlightText; --hw-secondary: HighlightText; --hw-glyph: HighlightText; }
   .hw-level:not([data-end="min"]) > .hw-level-fill ~ .hw-ticks > :is([data-past], [data-now]) { background: HighlightText; }

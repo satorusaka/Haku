@@ -81,9 +81,11 @@ A tile that is one slider draws a ruler and a raised, lit piece up to its level.
 | --- | --- | --- |
 | The level passes ticks | The tick at the level stands tall at once; each one it leaves settles back over 260 ms, those passed first a little ahead | Instant |
 | The raised piece follows | From tick to tick over 90 ms; over the last stretch to an end, 320 ms | Instant |
+| Warmth's dot is dragged | It grows from the ruler to the middle of the tile over 240 ms, and settles back when let go | Instant |
 
 * The first and last tick are only for the lowest and highest level, where the piece clears or fills the tile. The tall tick stays.
 * The piece covers the words, so they are drawn again on it in its ink and cut at its edge. That copy is hidden from assistive technology and never measured; it drops the same optional content as the words under it.
+* Warmth has no raised piece, as its tile is the scale. A dot in the level's own colour takes the tall tick's place. While dragged it covers the words it passes. The colours run the length of the ruler, so each tick stands on its own.
 * `packages/renderer-react/visual/widget-level.mjs` checks this in Chromium, and in Safari's engine with `LEVEL_BROWSER=webkit`.
 
 ## On and off (HAK-783)

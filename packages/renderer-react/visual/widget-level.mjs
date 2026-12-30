@@ -53,6 +53,17 @@ const read = figure => figure.evaluate(node => {
     apart: copy ? (() => { const over = words(copy), under = words(control).filter(element => !level.contains(element))
       return over.length !== under.length ? Infinity : Math.max(...over.map((element, i) => Math.hypot(box(element).x - box(under[i]).x, box(element).y - box(under[i]).y))) })() : 0 }
 })
+const still = figure => figure.evaluate(node => Promise.allSettled(node.querySelector('.hw-level').getAnimations({ subtree: true }).filter(animation => animation.effect.getTiming().iterations !== Infinity).map(animation => animation.finished)))
+/** Warmth's dot: its size, how far it is from the tile's middle and from the tick at the level, and its colour. */
+const dot = figure => figure.evaluate(node => {
+  const box = element => { const { x, y, width, height } = element.getBoundingClientRect(); return { x, y, width, height, cx: x + width / 2, cy: y + height / 2 } }
+  const mark = node.querySelector('.hw-level-mark'), [at, tile, tick] = [mark, node.querySelector('.hw-control'), node.querySelector('[data-now]')].map(box), ruler = box(node.querySelector('.hw-ticks'))
+  const paint = document.createElement('canvas').getContext('2d')
+  paint.fillStyle = getComputedStyle(mark).backgroundColor
+  paint.fillRect(0, 0, 1, 1)
+  return { size: at.width, middle: at.cy - tile.cy, off: Math.hypot(at.cx - tick.cx, at.cy - ruler.cy), color: [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3),
+    inside: at.x >= tile.x && at.y >= tile.y && at.x + at.width <= tile.x + tile.width && at.y + at.height <= tile.y + tile.height }
+})
 try {
   await Promise.all([['full', {}], ['full light', { theme: 'light' }], ['full rtl', { direction: 'rtl' }], ['reduced', { reducedMotion: true }], ['off', { lowPower: true }]].map(async ([name, env]) => {
     const page = await browser.newPage({ viewport: { width: 760, height: 1100 }, deviceScaleFactor: 2 })
@@ -88,11 +99,23 @@ try {
         await page.mouse.up()
         await drag(way)
         const settled = await page.evaluate(() => window.settled)
+        if (what === 'Warmth') {
+          await page.waitForTimeout(100)
+          await still(figure)
+          const held = await dot(figure)
+          expect(Math.abs(held.size - 48) < .5 && Math.abs(held.middle) < .5 && held.inside, `${at}, held at ${end}: the dot is ${JSON.stringify(held)}`)
+          if (process.env.LEVEL_SHOTS) await figure.screenshot({ path: `${process.env.LEVEL_SHOTS}/${name}-${what}-held-${end}.png`.replaceAll(' ', '-') })
+        }
         expect(name.startsWith('full') ? settled > 0 : settled === 0, `${at}, to ${end}: ${settled} settling ticks`)
         await page.mouse.up()
         await page.waitForTimeout(100)
-        await figure.evaluate(node => Promise.allSettled(node.querySelector('.hw-level').getAnimations({ subtree: true }).filter(animation => animation.effect.getTiming().iterations !== Infinity).map(animation => animation.finished)))
+        await still(figure)
         const now = await read(figure)
+        if (what === 'Warmth') {
+          const rests = await dot(figure)
+          expect(Math.abs(rests.size - 14) < .5 && rests.off < .75 && rests.inside, `${at}, at ${end}: the dot is ${JSON.stringify(rests)}`)
+          expect(end === 'max' ? rests.color[2] > rests.color[0] : rests.color[0] > rests.color[2], `${at}, at ${end}: the dot is ${rests.color}`)
+        }
         expect(now.end === end && now.now === 1 && now.grown > 1.8, `${at}, at ${end}: ${JSON.stringify(now)}`)
         if (now.filled !== undefined && now.filled !== null) expect(Math.abs(now.filled - (end === 'max' ? 1 : 0)) < .01, `${at}, at ${end}: fills ${now.filled}`)
         expect(now.apart < .5, `${at}, at ${end}: words are ${now.apart} px apart`)

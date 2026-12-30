@@ -59,7 +59,7 @@ test('the warmth groove runs warm to cool across its kelvin range', () => {
   assert.equal(warmthColor(1000),warmthColor(2000))
   assert.equal(warmthColor(2000),'oklch(0.74 0.16 58)')
   assert.equal(warmthColor(6500),'oklch(0.8 0.08 248)')
-  assert.match(warmthGradient(2700,6500),/^linear-gradient\(to right, oklch\(0\.8 0\.14 70\) 0%, .* 100%\)$/)
+  assert.match(warmthGradient(2700,6500),/^linear-gradient\(to right, oklch\(0\.8 0\.14 70\) calc\(var\(--hw-ruler-end, 0px\) \+ 0 \* .*oklch\(0\.8 0\.08 248\) calc\(var\(--hw-ruler-end, 0px\) \+ 1 \* /)
 })
 
 test('every glyph the drawer draws is in the bundled icon set', async () => {

@@ -240,4 +240,4 @@ Proposed on 6 December 2026 and accepted by the project owner on 7 December 2026
 
 - **Ruler.** Its gap is the same from every edge it is near. The tick at the level stands tall and stays shown at the lowest and highest level, where the level clears or fills the tile. The start, middle and end ticks are brighter.
 - **Level.** A raised, lit piece lies on the tile. A lit tile keeps a deep shade of its own colour, so the level is what looks lit. Words are drawn in the ink of whichever they are on.
-- **Warmth** keeps its gradient tile, with the same ruler.
+- **Warmth** keeps its gradient tile, with the same ruler. A dot in the selected colour marks the level, and grows to the middle of the tile while it is dragged. The gradient runs the length of the ruler, so each tick stands on its own colour.

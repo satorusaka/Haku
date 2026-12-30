@@ -16,9 +16,10 @@ const tickCount = (length: number) => Math.max(8, Math.round(length / (length < 
 /**
  * The level of a tile-sized slider (HAK-832; level.css): a ruler whose tick at the level stands tall, and a raised, lit
  * piece up to it. The first and last tick are only for the lowest and highest level, where the piece clears or fills the
- * tile. The piece covers the words, so they are drawn again on it in its own ink, cut at its edge.
+ * tile. The piece covers the words, so they are drawn again on it in its own ink, cut at its edge. A colour scale
+ * has a dot in the level's own colour, `mark`, in place of the tall tick and the piece; it grows while the level is dragged.
  */
-export function Level({ at, vertical, raised, children }: { at?: number; vertical: boolean; raised: boolean; children: ReactNode }) {
+export function Level({ at, vertical, raised, mark, children }: { at?: number; vertical: boolean; raised: boolean; mark?: string; children: ReactNode }) {
   const { level } = useMotionHost()
   const ruler = useRef<HTMLSpanElement>(null)
   const last = useRef<number | undefined>(undefined)
@@ -56,5 +57,6 @@ export function Level({ at, vertical, raised, children }: { at?: number; vertica
     <span className="hw-ticks" ref={ruler}>{Array.from({ length:count+1 },(_,i) =>
       <i key={i} data-now={i === index || undefined} data-past={index !== undefined && i < index || undefined}
         data-major={i % (count/2) === 0 || undefined} style={{ '--hw-tick-at':i/count } as CSSProperties} />)}</span>
+    {mark && index !== undefined && <span className="hw-level-mark" style={{ background:mark }} />}
   </div>
 }

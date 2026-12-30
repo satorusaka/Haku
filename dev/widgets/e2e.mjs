@@ -237,7 +237,7 @@ try {
   await check('warmth','light','Living room','4 × 1',/3,000\s*K/)
   const warmthTrack = widget(display).getByRole('slider',{name:'Warmth'})
   assert.equal(await warmthTrack.getAttribute('data-gradient'),'warmth')
-  assert.match(await warmthTrack.evaluate(el=>el.style.getPropertyValue('--hw-range-gradient')),/^linear-gradient\(to right, oklch/)
+  assert.match(await warmthTrack.evaluate(el=>el.style.getPropertyValue('--hw-range-gradient')),/^linear-gradient\(var\(--hw-range-to, to right\), oklch/)
   sentBefore = intents.length
   await Promise.all([display.waitForResponse(r=>r.url().endsWith('/intents') && r.ok()),warmthTrack.press('ArrowRight')])
   // Steps count from the light's own minimum (2202 K), as in v2: 3000 K + 50 snaps to 3052 K.

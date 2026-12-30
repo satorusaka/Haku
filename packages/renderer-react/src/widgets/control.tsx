@@ -5,7 +5,7 @@ import { conditionMatches, rangeLimits, stepDomain, type WidgetNode } from '@hak
 import { read, type Scope, type WidgetIntent, type WidgetResource } from './model.ts'
 import { IntentStream, confirms, resolvePolicy, settleMs } from './stream.ts'
 import { useThumbDrag } from './thumb-drag.ts'
-import { warmthGradient } from './warmth.ts'
+import { warmthColor, warmthGradient } from './warmth.ts'
 import { useNumberGlide } from './control-glide.ts'
 import { readout } from './glide-math.ts'
 import { AppearContext, CountingContext } from './motion.tsx'
@@ -223,7 +223,7 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
   }
   return <div className="hw-control" data-input={node.action.input} data-action={node.action.name} data-blocked={!ready || undefined} data-track={node.track} data-pending={target !== undefined} tabIndex={ready ? 0 : -1} role="slider" aria-label={node.label} aria-orientation={vertical ? 'vertical' : 'horizontal'}
     data-axis={vertical ? 'vertical' : 'horizontal'} data-drag-mode={node.drag ?? 'absolute'} data-gradient={node.gradient} data-level={drawsLevel(node,scope) || undefined} data-active={draft !== undefined || undefined}
-    style={node.gradient === 'warmth' ? {'--hw-range-gradient':warmthGradient(min,max,vertical ? 'to top' : 'to right')} as CSSProperties : undefined}
+    style={node.gradient === 'warmth' ? {'--hw-range-gradient':warmthGradient(min,max,vertical ? 'to top' : 'var(--hw-range-to, to right)')} as CSSProperties : undefined}
     aria-disabled={!ready} aria-valuemin={min} aria-valuemax={max} aria-valuenow={typeof value === "number" && rangeLimits(node,scope) ? Math.min(max,Math.max(min,value)) : undefined}
     onKeyDown={e => {
       if (!ready) return
@@ -260,7 +260,7 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
     onPointerCancel={cancel} onLostPointerCapture={cancel}>
     {content}
     {drawsLevel(node,scope)
-      ? <Level at={position} vertical={vertical} raised={!node.gradient}>{content}</Level>
+      ? <Level at={position} vertical={vertical} raised={!node.gradient} mark={node.gradient && typeof drawn==='number' ? warmthColor(drawn) : undefined}>{content}</Level>
       : node.track !== undefined && !(node.meter !== undefined && read(node.meter,scope) === false) &&
         <span className="hw-fill" aria-hidden data-positive={typeof value==='number' && value>min && (!relative || !!node.gradient || value<max)}
           style={{[vertical ? 'height' : 'width']:(position ?? 0)*100+'%'}} />}
