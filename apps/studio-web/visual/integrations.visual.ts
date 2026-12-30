@@ -1076,6 +1076,37 @@ test("one connection replaces another across displays, and can be undone (HAK-51
   expect(retired).toBe(1)
 })
 
+test("retiring a connection in use says what leaves the displays, then takes it along", async ({ page }, info) => {
+  await mockIntegrations(page)
+  const loss = (index: number, name: string, widgetCount: number, photoBackground = false) => ({ id: `b4ffb968-75ff-40f1-ad0f-6219840000a${index}`, name, widgetCount, complicationCount: 0, photoBackground })
+  let displays = [loss(1, "Kitchen", 2), loss(2, "Hallway", 1)]
+  const retired: string[] = []
+  await page.route(`**/api/v1/integrations/${incumbent}/impact`, route => route.fulfill({ json: { resourceCount: 12, displays } }))
+  await page.route(`**/api/v1/integrations/${incumbent}?*`, route => {
+    if (route.request().method() !== "DELETE") return route.fallback()
+    retired.push(new URL(route.request().url()).search)
+    return route.fulfill({ status: 204 })
+  })
+  const open = async () => {
+    await page.goto(`integrations/${incumbent}`)
+    await page.getByRole("button", { name: "Integration actions" }).click()
+    await page.getByRole("menuitem", { name: "Retire connection" }).click()
+    return page.getByRole("dialog", { name: "Retire connection for Home Assistant · Home?" })
+  }
+  const dialog = await open()
+  await expect(dialog).toContainText("3 widgets will be removed from 2 displays.")
+  await expect(dialog.getByRole("listitem")).toHaveText([/Kitchen\s+· 2 widgets/, /Hallway\s+· 1 widget/])
+  await capture(page, info, "I9-retire-in-use")
+  displays = []
+  const unused = await open()
+  await expect(unused).toContainText("No displays")
+  await expect(unused).not.toContainText("will be removed")
+  await unused.getByLabel("Connection name").fill("Home Assistant · Home")
+  await unused.getByRole("button", { name: "Retire connection" }).click()
+  await expect(page).toHaveURL(/integrations$/)
+  expect(retired).toEqual(["?allowRemoval=true"])
+})
+
 test("a connection nothing uses has nothing to replace", async ({ page }) => {
   await mockIntegrations(page)
   await page.goto(`integrations/${weather}/replace`)

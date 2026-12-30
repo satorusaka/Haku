@@ -97,9 +97,19 @@ export const v1IntegrationWriteImpactPageSchema = page(z.object({
   id, displayName: name, spaceName: name,
   controls: z.array(z.object({ instanceId: id, inputKey: z.string(), resourceId: id, resourceLabel: name, action: v2ActionNameSchema })),
 }))
-export const v1IntegrationImpactSchema = z.object({
-  displayIds: z.array(id).max(500), resourceCount: z.int().nonnegative(),
+/** What a display loses, published or in its draft, when an extension or a connection goes (HAK-643). */
+export const v1DisplayLossSchema = z.object({
+  id, name: z.string(),
+  widgetCount: z.int().nonnegative(),
+  /** Complications that leave a page which stays. */
+  complicationCount: z.int().nonnegative(),
+  /** Its background, or a page's, shows photos from one of the connections. */
+  photoBackground: z.boolean(),
 })
+export type V1DisplayLoss = z.infer<typeof v1DisplayLossSchema>
+/** What retiring a connection takes with it. */
+export const v1IntegrationImpactSchema = z.object({ resourceCount: z.int().nonnegative(), displays: z.array(v1DisplayLossSchema) })
+export type V1IntegrationImpact = z.infer<typeof v1IntegrationImpactSchema>
 export const v1IntegrationSchema = z.object({
   id, name, kind: z.literal('extension'), enabled: z.boolean(), allowDeviceControl: z.boolean(), lastGoodAt: date.nullable(),
   status: z.enum(['connecting', 'ready', 'offline', 'invalidCredentials', 'incompatible', 'disabled']),

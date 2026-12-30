@@ -5,6 +5,7 @@ import {
 } from './v1-extensions.ts'
 import { v2CapabilityDefinitionSchema } from './v2-capabilities.ts'
 import { v1StoredPackageSchema } from './v1-runtime.ts'
+import { v1DisplayLossSchema } from './v1-studio.ts'
 
 const repository = extensionRepositorySchema
 const version = extensionVersionSchema
@@ -203,14 +204,7 @@ export const v1ExtensionImpactSchema = z.object({
 /** What removing an extension takes with it (HAK-643): its connections, and what each display loses, published or in its draft. */
 export const v1ExtensionRemovalSchema = z.object({
   connections: z.array(z.object({ id: z.uuid(), name: extensionLabelSchema })).max(16),
-  displays: z.array(z.object({
-    id: z.uuid(), name: z.string(),
-    widgetCount: z.int().nonnegative(),
-    /** Complications that leave a page which stays. */
-    complicationCount: z.int().nonnegative(),
-    /** Its background, or a page's, shows photos from one of the connections. */
-    photoBackground: z.boolean(),
-  })),
+  displays: z.array(v1DisplayLossSchema),
 })
 export type V1ExtensionRemoval = z.infer<typeof v1ExtensionRemovalSchema>
 

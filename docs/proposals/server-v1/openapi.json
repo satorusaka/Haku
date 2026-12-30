@@ -2930,7 +2930,7 @@
       },
       "delete": {
         "operationId": "retireIntegration",
-        "summary": "Retire an integration after references are resolved",
+        "summary": "Retire an integration, with the widgets that need it when agreed",
         "tags": [
           "integrations"
         ],
@@ -2943,6 +2943,15 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/PathIntegrationId"
+          },
+          {
+            "name": "allowRemoval",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "const": "true"
+            },
+            "description": "Removes what uses the connection from displays and drafts. Without it, a connection in use is refused (409 INTEGRATION_IN_USE)."
           }
         ],
         "responses": {
@@ -3471,7 +3480,7 @@
     "/api/v1/integrations/{integrationId}/impact": {
       "get": {
         "operationId": "getIntegrationImpact",
-        "summary": "List dependency impact before retirement",
+        "summary": "List what each display loses when the integration is retired",
         "tags": [
           "integrations"
         ],
@@ -14747,26 +14756,51 @@
       "IntegrationImpact": {
         "type": "object",
         "additionalProperties": false,
+        "required": [
+          "resourceCount",
+          "displays"
+        ],
         "properties": {
-          "displayIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "minItems": 0,
-            "maxItems": 500
-          },
           "resourceCount": {
             "type": "integer",
             "minimum": 0,
             "maximum": 2147483647
+          },
+          "displays": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "name",
+                "widgetCount",
+                "complicationCount",
+                "photoBackground"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "widgetCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "photoBackground": {
+                  "type": "boolean"
+                },
+                "complicationCount": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
           }
-        },
-        "required": [
-          "displayIds",
-          "resourceCount"
-        ]
+        }
       },
       "IntegrationEnabled": {
         "type": "object",
@@ -17256,6 +17290,7 @@
                 "id",
                 "name",
                 "widgetCount",
+                "complicationCount",
                 "photoBackground"
               ],
               "properties": {
@@ -17272,6 +17307,10 @@
                 },
                 "photoBackground": {
                   "type": "boolean"
+                },
+                "complicationCount": {
+                  "type": "integer",
+                  "minimum": 0
                 }
               }
             }

@@ -48,7 +48,7 @@ export {
   v1BackgroundImagePageSchema, v1BackgroundImageSchema, v1BackgroundImageUsageSchema,
   v1AboutSchema, v1AboutReleasesSchema, v1OwnerAuditPageSchema, v1SpaceResourcePageSchema, v1ResourceEnablementSchema, v1ResourceColorSchema, v1OwnerOverviewSchema, v1OwnerDisplayLiveSchema,
 } from './v1-studio.ts'
-export type { V1About, V1AboutReleases, V1OwnerOverview, V1IntegrationProvider, V1WidgetIntegration, V1IntegrationReplacement, V1IntegrationReplacementPlan, V1IntegrationAddressTest, V1IntegrationAddressAccount, V1IntegrationAddressCheck, V1IntegrationAccess, V1IntegrationDeviceSignIn, V1IntegrationSignIn, V1IntegrationSettingOption } from './v1-studio.ts'
+export type { V1About, V1AboutReleases, V1OwnerOverview, V1IntegrationProvider, V1WidgetIntegration, V1DisplayLoss, V1IntegrationImpact, V1IntegrationReplacement, V1IntegrationReplacementPlan, V1IntegrationAddressTest, V1IntegrationAddressAccount, V1IntegrationAddressCheck, V1IntegrationAccess, V1IntegrationDeviceSignIn, V1IntegrationSignIn, V1IntegrationSettingOption } from './v1-studio.ts'
 
 export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8, zoom: 100 as const }
 

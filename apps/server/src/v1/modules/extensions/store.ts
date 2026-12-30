@@ -11,7 +11,7 @@ import { displaysLosingPhotos, displaysShowingPhotosSql } from '../photos/playli
 import { applyGrants, connectionsBeforeTestBuilds, readGrants, refuseRedefinedSecrets, restorePublishedGrants, savePublishedGrants } from './grants.ts'
 import { changedCapabilities, checkWidgetCapabilities, dropTestCapabilities, readCapabilityRegistry, registerCapabilities, requireCapabilitiesUnused, requireReadableCapabilities } from './capabilities.ts'
 import type { StagedExtension } from './github.ts'
-import { clearExtensionFromDisplays, planExtensionRemoval } from '../displays/extension-removal.ts'
+import { clearFromDisplays, displayLosses, planRemoval } from '../displays/extension-removal.ts'
 import { lockSpaces } from '../displays/replacement.ts'
 import { refreshHouseholdFollowersLater } from '../displays/household-followers.ts'
 import { retireIntegration } from '../integrations/lifecycle-store.ts'
@@ -522,11 +522,10 @@ export async function updateLosses(db: PoolClient, id: string, expectedVersion: 
 export async function extensionRemoval(db: PoolClient, id: string): Promise<V1ExtensionRemoval> {
   const extension = await getInstalledExtension(db, id)
   const attached = await connections(db, id)
-  const plans = await planExtensionRemoval(db, extension.id, attached.map(connection => connection.id))
+  const plans = await planRemoval(db, extension.id, attached.map(connection => connection.id))
   return {
     connections: attached.map(({ id, name }) => ({ id, name })),
-    displays: plans.filter(plan => plan.widgetCount || plan.complicationCount || plan.photoBackground)
-      .map(({ display, widgetCount, complicationCount, photoBackground }) => ({ id: display.id, name: display.name, widgetCount, complicationCount, photoBackground })),
+    displays: displayLosses(plans),
   }
 }
 
@@ -539,7 +538,7 @@ export async function removeExtension(db: PoolClient, id: string, audit: AuditAc
   const extension = await getInstalledExtension(db, id)
   await lockExtensionWidgets(db, id)
   const integrationIds = (await connections(db, id)).map(connection => connection.id)
-  const displayIds = await clearExtensionFromDisplays(db, id, integrationIds, audit)
+  const displayIds = await clearFromDisplays(db, id, integrationIds, audit)
   for (const integrationId of integrationIds) {
     await retireIntegration(db, integrationId)
     await recordAudit(db, audit, 'integration.retire', [integrationId])

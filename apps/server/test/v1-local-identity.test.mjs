@@ -1502,7 +1502,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal(await usage(), 1)
       assert.equal((await provider('GET', '/impact', editorCookie)).statusCode, 403)
       assert.equal((await provider('DELETE', '', editorCookie)).statusCode, 403)
-      assert.deepEqual((await provider('GET', '/impact')).json(), { displayIds: [displayId], resourceCount: 2 })
+      const inUse = (await provider('GET', '/impact')).json()
+      assert.deepEqual([inUse.resourceCount, inUse.displays.map(item => [item.id, item.widgetCount])], [2, [[displayId, 1]]])
       const referenced = await provider('DELETE')
       assert.equal(referenced.statusCode, 409, referenced.body)
       assert.deepEqual(referenced.json().affectedDisplayIds, [displayId])
@@ -1597,7 +1598,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         return result.json().id
       }
       const staticRevision = await publishStatic(activeRevision)
-      assert.deepEqual((await provider('GET', '/impact')).json(), { displayIds: [], resourceCount: 1 })
+      assert.deepEqual((await provider('GET', '/impact')).json(), { resourceCount: 1, displays: [] })
       const newLight = { ...light, key: 'replacement', label: 'Replacement fixture light' }
       assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 7, {
         upserts: [newLight], retiredKeys: [],
