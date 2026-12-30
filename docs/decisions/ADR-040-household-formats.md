@@ -32,6 +32,8 @@ Added 20 December 2026 (HAK-472; plan: doc 00 in the Household Defaults Linear p
 
 A widget input of one of these capabilities binds `"household"` (HAK-473): new widgets start that way, and the inspector offers **Household** or **Choose**. Publish keeps the marker in the revision and binds what the defaults stand for then (calendars, then the holidays calendar; an input that takes one resource gets the first). When the defaults or the resources behind them change, displays whose widgets follow the household publish again. Calendar inputs have no limit any more; `multiple.max` is optional. Studio edits the defaults in Settings › Defaults, with the calendar list on its own page (HAK-474), and the household extension update rule moved from Extensions › Updates to Settings › Extensions.
 
+Changed 30 December 2026 (HAK-824, migration 0144). **Add new calendars** is gone: every new calendar starts on. The Owner switches each calendar on or off in Settings › Calendars, and one switched off stays off when it goes away and comes back (`household_calendars_off`). The list has no order to set any more, as widgets sort events by time; a calendar switched on joins the end. The holidays calendar is chosen on the same page, which also connects calendars.
+
 Every other input of a new widget starts with the resource its extension marks as the default (`default: true` in the module's catalog, for capabilities the extension defines; migration 0136), else the only one that matches, else nothing (HAK-665). Studio saves it as an ordinary binding when the widget is added, so a resource that appears later changes no placed widget. Two marked resources, such as two connections to one service, leave the choice open.
 
 ### Units

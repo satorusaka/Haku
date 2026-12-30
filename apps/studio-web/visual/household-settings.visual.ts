@@ -16,7 +16,7 @@ const ids = {
 }
 const source = (id: string, label: string, integrationName: string, color?: string, enabled = true) => ({ id, label, integrationName, enabled, ...color ? { color } : {} })
 const initialDefaults = {
-  calendars: [ids.family, ids.work], addNewCalendars: true, holidayCalendar: ids.holidays, weather: null, mediaPlayer: null,
+  calendars: [ids.family, ids.work], holidayCalendar: ids.holidays, weather: null, mediaPlayer: null,
   resolved: { calendars: [ids.family, ids.work], holidayCalendar: ids.holidays, weather: ids.home, mediaPlayer: ids.lounge },
   sources: {
     calendars: [source(ids.family, "Family", "Google", "blue"), source(ids.work, "Work", "Google", "red"),
@@ -24,6 +24,14 @@ const initialDefaults = {
     weather: [source(ids.home, "Home", "Home Assistant"), source(ids.office, "Office", "Home Assistant")],
     mediaPlayer: [source(ids.lounge, "Lounge", "Home Assistant")],
   },
+}
+
+const calendarProvider = {
+  id: "00000000-0000-4000-8000-0000000000f1", kind: "extension", extensionId: "00000000-0000-4000-8000-0000000000f1", title: "Calendar", description: null, icon: "calendar_month", iconUrl: null, builtIn: true, credit: null, guide: null,
+  endpoint: "haku-runtime://haku.calendar-links", address: null, signsInAtAddress: false, token: null, apiKey: null, testableSettings: [], controls: true, household: false,
+  capabilities: ["calendar.events.v1", "calendar.range.v1"], photos: false, connections: 0,
+  settings: [{ key: "calendars", label: "Calendars", help: "Haku only reads it.", type: "addresses", maxItems: 20, required: true, secret: false, maxLength: 256,
+    addresses: { item: "calendar", guides: [{ title: "Google", field: "Secret address", steps: ["Open the calendar’s settings.", "Copy its secret address."] }] } }],
 }
 
 async function mockStudio(page: Page, saved: unknown[], savedDefaults: unknown[] = []) {
@@ -37,6 +45,7 @@ async function mockStudio(page: Page, saved: unknown[], savedDefaults: unknown[]
     if (path === "/auth/state") return ok({ bootstrapRequired: false, setupOpen: false, encrypted: true, account: owner, oidcAvailable: false })
     if (path === "/spaces" || path === "/integrations" || path === "/widgets") return ok(list([]))
     if (path === "/accounts") return ok(list([owner]))
+    if (path === "/integration-providers") return ok({ items: [calendarProvider] })
     if (path === "/household") return ok(current)
     if (path === "/extensions/update-policy") return ok({ policy: "automatic" })
     if (path === "/household/defaults" && route.request().method() === "PUT") {
@@ -114,7 +123,7 @@ for (const theme of ["dark", "light"] as const) {
     await page.goto("settings")
     const defaults = page.getByRole("region", { name: "Defaults" })
     await expect(defaults.getByRole("combobox", { name: "Weather" })).toHaveText(/Automatic \(Home\)/)
-    await expect(defaults.getByRole("combobox", { name: "Holidays" })).toHaveText(/Public holidays/)
+    await expect(defaults.getByText("Holidays")).toHaveCount(0)
     await expect(page.getByRole("region", { name: "Extensions" })).toContainText("Automatically")
     await capture(page, `settings-defaults-${theme}`)
     await defaults.getByRole("combobox", { name: "Weather" }).click()
@@ -124,22 +133,31 @@ for (const theme of ["dark", "light"] as const) {
 
     await defaults.getByRole("button", { name: /Calendars/ }).click()
     await expect(page).toHaveURL(/settings\/calendars$/)
-    const list = page.getByRole("list", { name: "Household calendars" })
-    await expect(list.getByRole("listitem")).toHaveCount(2)
+    const list = page.getByRole("list", { name: "Your calendars" })
+    // Every calendar but the holidays one, by name, on or off.
+    await expect(list.getByRole("listitem")).toHaveText([/^Family/, /^School/, /^Work/])
+    await expect(list.getByRole("switch", { name: "Show Work" })).toBeChecked()
+    await expect(list.getByRole("switch", { name: "Show School" })).not.toBeChecked()
     await capture(page, `settings-calendars-${theme}`)
-    await page.getByRole("button", { name: "Add" }).click()
-    // The holidays calendar isn't offered: it's never also in the list.
-    await expect(page.getByRole("menuitem")).toHaveCount(1)
-    await capture(page, `settings-calendars-add-${theme}`)
-    await page.getByRole("menuitem", { name: /School/ }).click()
+    await list.getByRole("switch", { name: "Show School" }).click()
     await expect.poll(() => savedDefaults.at(-1)).toMatchObject({ calendars: [ids.family, ids.work, ids.school] })
-    await list.getByRole("button", { name: "Reorder School" }).focus()
-    await page.keyboard.press("ArrowUp")
-    await expect.poll(() => savedDefaults.at(-1)).toMatchObject({ calendars: [ids.family, ids.school, ids.work] })
-    await list.getByRole("button", { name: "Remove Family" }).click()
-    await expect.poll(() => savedDefaults.at(-1)).toMatchObject({ calendars: [ids.school, ids.work] })
-    await page.getByRole("switch", { name: "Add new calendars" }).click()
-    await expect.poll(() => savedDefaults.at(-1)).toMatchObject({ addNewCalendars: false })
+    await list.getByRole("switch", { name: "Show Family" }).click()
+    await expect.poll(() => savedDefaults.at(-1)).toMatchObject({ calendars: [ids.work, ids.school] })
+    const holidays = page.getByRole("combobox", { name: "Public holidays" })
+    await expect(holidays).toHaveText(/Public holidays/)
+    await holidays.click()
+    await capture(page, `settings-calendars-holidays-${theme}`)
+    await page.getByRole("option", { name: "School" }).click()
+    await expect.poll(() => savedDefaults.at(-1)).toMatchObject({ calendars: [ids.work], holidayCalendar: ids.school })
+    await expect(list.getByRole("listitem")).toHaveText([/^Family/, /^Public holidays/, /^Work/])
+    await page.getByRole("button", { name: "Add calendar" }).click()
+    await expect(page.getByRole("menuitem", { name: "Another integration" })).toHaveAttribute("href", /integrations\/new$/)
+    await capture(page, `settings-calendars-add-${theme}`)
+    await page.getByRole("menuitem", { name: /Google/ }).click()
+    await expect(page.getByRole("dialog", { name: "Add a calendar" })).toBeVisible()
+    await capture(page, `settings-calendars-dialog-${theme}`)
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("dialog")).toHaveCount(0)
     await capture(page, `settings-calendars-after-${theme}`)
   })
 }

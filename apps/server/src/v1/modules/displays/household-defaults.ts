@@ -6,7 +6,8 @@ import { V1Problem } from '../../problem.ts'
 import { calendarColor } from '../spaces/resources.ts'
 
 // Household defaults (HAK-472, doc 00 in P-HAK-17). Migration 0110 keeps them current as connections add and retire
-// resources: a new calendar joins the list while Add new calendars is on, and a retired resource leaves every default.
+// resources: a new calendar joins the list, one the Owner switched off stays out (0144), and a retired resource leaves
+// every default.
 
 type Queryable = Pick<PoolClient, 'query'>
 
@@ -34,9 +35,9 @@ export async function readHouseholdDefaultsDocument(db: Queryable): Promise<V1Ho
 
 export async function readHouseholdDefaults(db: Queryable): Promise<ChosenAndResolved> {
   const { rows: [row] } = await db.query<{
-    addNewCalendars: boolean; holidayCalendar: string | null; weather: string | null; mediaPlayer: string | null
+    holidayCalendar: string | null; weather: string | null; mediaPlayer: string | null
   }>(`
-    SELECT add_new_calendars AS "addNewCalendars", holiday_calendar_id AS "holidayCalendar",
+    SELECT holiday_calendar_id AS "holidayCalendar",
       weather_resource_id AS weather, media_player_resource_id AS "mediaPlayer"
     FROM haku_v1.household_settings WHERE singleton
   `)
@@ -44,7 +45,6 @@ export async function readHouseholdDefaults(db: Queryable): Promise<ChosenAndRes
     'SELECT resource_id AS id FROM haku_v1.household_calendars ORDER BY position, resource_id')
   const chosen: V1HouseholdDefaults = {
     calendars: calendars.map(calendar => calendar.id),
-    addNewCalendars: row?.addNewCalendars ?? true,
     holidayCalendar: row?.holidayCalendar ?? null,
     weather: row?.weather ?? null,
     mediaPlayer: row?.mediaPlayer ?? null,
@@ -112,11 +112,21 @@ export async function saveHouseholdDefaults(db: PoolClient, defaults: V1Househol
       SELECT id, (position - 1)::integer FROM unnest($1::uuid[]) WITH ORDINALITY AS item(id, position)
     `, [calendars])
   }
+  // Every other calendar connected now is switched off, and stays so if it goes away and comes back.
   await db.query(`
-    UPDATE haku_v1.household_settings SET add_new_calendars = $1, holiday_calendar_id = $2, weather_resource_id = $3,
-      media_player_resource_id = $4
+    DELETE FROM haku_v1.household_calendars_off AS off USING haku_v1.resources AS resource
+    WHERE resource.id = off.resource_id AND resource.retired_at IS NULL
+  `)
+  await db.query(`
+    INSERT INTO haku_v1.household_calendars_off (resource_id)
+    SELECT id FROM haku_v1.resources
+    WHERE retired_at IS NULL AND $1 = ANY(capabilities) AND NOT id = ANY($2::uuid[]) AND id IS DISTINCT FROM $3::uuid
+    ON CONFLICT (resource_id) DO NOTHING
+  `, [householdDefaultCapabilities.calendars, calendars, defaults.holidayCalendar])
+  await db.query(`
+    UPDATE haku_v1.household_settings SET holiday_calendar_id = $1, weather_resource_id = $2, media_player_resource_id = $3
     WHERE singleton
-  `, [defaults.addNewCalendars, defaults.holidayCalendar, defaults.weather, defaults.mediaPlayer])
+  `, [defaults.holidayCalendar, defaults.weather, defaults.mediaPlayer])
   return readHouseholdDefaultsDocument(db)
 }
 

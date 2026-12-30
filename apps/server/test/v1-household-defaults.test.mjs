@@ -21,7 +21,7 @@ const database = process.env.HAKU_V1_TEST_DATABASE_URL
 const origin = 'https://haku.test'
 const password = 'test-household-defaults-password'
 
-async function setup(t) {
+async function setup(t, before0144 = '') {
   const suffix = randomBytes(8).toString('hex')
   const name = `haku_defaults_${suffix}`
   const role = `haku_defaults_serve_${suffix}`
@@ -71,6 +71,12 @@ async function setup(t) {
     { key: 'media.lounge', label: 'Lounge', capabilities: ['media.playback.v1'] },
     { key: 'light.hall', label: 'Hall', capabilities: ['light.power.v1'] },
   ]))
+  if (before0144) {
+    await migrate(migrations.filter(item => item.name < '0144'))
+    const db = new pg.Client({ connectionString: url.href })
+    await db.connect()
+    try { await db.query(before0144) } finally { await db.end() }
+  }
   await migrate(migrations)
   await seedBuiltins(pool)
   const ids = async () => new Map((await inV1Transaction(pool, db => activeCatalogIdentities(db, source.id))).map(item => [item.key, item.id]))
@@ -102,7 +108,7 @@ test('household defaults start from connected calendars, follow new ones and dro
   const initial = v1HouseholdDefaultsDocumentSchema.parse(await body('GET', '/household/defaults', undefined, 200, editor))
   const { sources, ...chosen } = initial
   assert.deepEqual(chosen, {
-    calendars: [family, work], addNewCalendars: true, holidayCalendar: null, weather: null, mediaPlayer: null,
+    calendars: [family, work], holidayCalendar: null, weather: null, mediaPlayer: null,
     resolved: { calendars: [family, work], holidayCalendar: null, weather: home, mediaPlayer: lounge },
   })
   // Settings picks from every current resource of each kind, with a calendar's colour.
@@ -110,7 +116,7 @@ test('household defaults start from connected calendars, follow new ones and dro
   assert.deepEqual([sources.weather.map(item => item.id), sources.mediaPlayer.map(item => item.id)], [[home, office], [lounge]])
 
   // Only the Owner changes them, and only to current resources of the right kind.
-  const choice = { calendars: [work, family], addNewCalendars: true, holidayCalendar: null, weather: office, mediaPlayer: null }
+  const choice = { calendars: [work, family], holidayCalendar: null, weather: office, mediaPlayer: null }
   await call('PUT', '/household/defaults', choice, 403, editor)
   const refused = await body('PUT', '/household/defaults', { ...choice, calendars: [work, hall], weather: lounge }, 422)
   assert.deepEqual(refused.issues.map(issue => [issue.path, issue.code]), [['/calendars/1', 'INCOMPATIBLE_RESOURCE'], ['/weather', 'INCOMPATIBLE_RESOURCE']])
@@ -130,9 +136,11 @@ test('household defaults start from connected calendars, follow new ones and dro
   const holidays = await body('PUT', '/household/defaults', { ...choice, calendars: [work, family, school], holidayCalendar: school })
   assert.deepEqual([holidays.calendars, holidays.holidayCalendar, holidays.resolved.holidayCalendar], [[work, family], school, school])
 
-  // With Add new calendars off, a new calendar stays out.
-  await body('PUT', '/household/defaults', { ...choice, addNewCalendars: false, holidayCalendar: school })
+  // One the Owner switches off stays out of the list, while a new one joins.
   await change([{ key: 'calendar.gym', label: 'Gym', capabilities: ['calendar.range.v1'] }])
+  const gym = (await ids()).get('calendar.gym')
+  assert.deepEqual((await body('GET', '/household/defaults')).calendars, [work, family, gym])
+  await body('PUT', '/household/defaults', { ...choice, holidayCalendar: school })
   assert.deepEqual((await body('GET', '/household/defaults')).calendars, [work, family])
 
   // A disabled calendar stays in the list but isn't used until it is enabled again.
@@ -148,22 +156,42 @@ test('household defaults start from connected calendars, follow new ones and dro
   current = rest
   assert.deepEqual(after.calendars.map(item => item.id), [family, (await ids()).get('calendar.gym')])
   assert.deepEqual(current, {
-    calendars: [family], addNewCalendars: false, holidayCalendar: null, weather: null, mediaPlayer: null,
+    calendars: [family], holidayCalendar: null, weather: null, mediaPlayer: null,
     resolved: { calendars: [family], holidayCalendar: null, weather: home, mediaPlayer: lounge },
   })
 
-  // One that comes back joins like a new calendar: not while Add new calendars is off, at the end while it is on.
+  // One that comes back is on again, unless the Owner had switched it off.
   const workCalendar = { key: 'calendar.work', label: 'Work', capabilities: ['calendar.range.v1'] }
   await change([workCalendar])
   assert.equal((await ids()).get('calendar.work'), work)
-  assert.deepEqual((await body('GET', '/household/defaults')).calendars, [family])
-  await change([], ['calendar.work'])
-  await body('PUT', '/household/defaults', { ...choice, calendars: [family], weather: null })
-  await change([workCalendar])
   assert.deepEqual((await body('GET', '/household/defaults')).calendars, [family, work])
+  await change([], ['calendar.gym'])
+  await change([{ key: 'calendar.gym', label: 'Gym', capabilities: ['calendar.range.v1'] }])
+  assert.equal((await ids()).get('calendar.gym'), gym)
+  assert.deepEqual((await body('GET', '/household/defaults')).calendars, [family, work])
+  // Switched on again, it is.
+  await body('PUT', '/household/defaults', { ...choice, calendars: [family, work, gym], weather: null })
+  await change([], ['calendar.gym'])
+  await change([{ key: 'calendar.gym', label: 'Gym', capabilities: ['calendar.range.v1'] }])
+  assert.deepEqual((await body('GET', '/household/defaults')).calendars, [family, work, gym])
 
   const activity = await body('GET', '/owner/audit?limit=20')
   assert.ok(activity.items.some(item => item.action === 'household.defaults.set'))
+})
+
+test('calendars left out before every new one started on stay off', { skip: !database }, async t => {
+  // Work was left out of the list, and new calendars were kept out.
+  const { pool, body, source, connection, family, work } = await setup(t, `
+    DELETE FROM haku_v1.household_calendars WHERE resource_id = (SELECT id FROM haku_v1.resources WHERE label = 'Work');
+    UPDATE haku_v1.household_settings SET add_new_calendars = false`)
+  const listed = async () => (await body('GET', '/household/defaults')).calendars
+  assert.deepEqual(await listed(), [family])
+  const workCalendar = { key: 'calendar.work', label: 'Work', capabilities: ['calendar.range.v1'] }
+  const change = (sequence, upserts, retiredKeys) => inV1Transaction(pool, db => applyResourceChanges(db, source.id, connection.generation, sequence, { upserts, retiredKeys }))
+  await change(2, [], ['calendar.work'])
+  await change(3, [workCalendar], [])
+  assert.deepEqual(await listed(), [family])
+  assert.ok((await body('GET', '/household/defaults')).sources.calendars.some(item => item.id === work))
 })
 
 const until = async (check, what) => {
@@ -210,13 +238,13 @@ test('widgets that follow the household publish its defaults and publish again w
   assert.equal(revision.document.pages[0].widgets[0].bindings.calendar, 'household')
 
   // Changing the defaults publishes again: calendars in the new order, the holidays calendar last, the chosen weather.
-  await body('PUT', '/household/defaults', { calendars: [work], addNewCalendars: true, holidayCalendar: family, weather: office, mediaPlayer: null })
+  await body('PUT', '/household/defaults', { calendars: [work], holidayCalendar: family, weather: office, mediaPlayer: null })
   const second = await bound()
   assert.notEqual(second.activeRevisionId, first.activeRevisionId)
   assert.deepEqual(second.rows, [['month', work], ['month', family], ['weather', office]])
 
   // Saving the same defaults publishes nothing.
-  await body('PUT', '/household/defaults', { calendars: [work], addNewCalendars: true, holidayCalendar: family, weather: office, mediaPlayer: null })
+  await body('PUT', '/household/defaults', { calendars: [work], holidayCalendar: family, weather: office, mediaPlayer: null })
   assert.equal((await bound()).activeRevisionId, second.activeRevisionId)
 
   // A calendar a connection adds joins, and the display publishes again on its own.
