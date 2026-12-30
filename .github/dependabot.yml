@@ -19,6 +19,8 @@ updates:
     ignore:
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
+      # A new release needs `npm run icons --workspace @haku/renderer-react`, which Dependabot can't run.
+      - dependency-name: '@iconify-json/material-symbols'
 
   - package-ecosystem: npm
     directory: /apps/docs
