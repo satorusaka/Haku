@@ -1,5 +1,4 @@
 import { expect, test, type Page } from "@playwright/test"
-import calendarExtension from "../../../extensions/calendar-links/haku.config"
 
 // Settings (ADR-040): the Owner's household-wide location, time zone and formats, in grouped cards.
 
@@ -31,7 +30,35 @@ const calendarProvider = {
   id: "00000000-0000-4000-8000-0000000000f1", kind: "extension", extensionId: "00000000-0000-4000-8000-0000000000f1", title: "Calendar", description: null, icon: "calendar_month", iconUrl: null, builtIn: true, credit: null, guide: null,
   endpoint: "haku-runtime://haku.calendar-links", address: null, signsInAtAddress: false, token: null, apiKey: null, testableSettings: [], controls: true, household: false,
   capabilities: ["calendar.events.v1", "calendar.range.v1"], photos: false, connections: 0,
-  settings: calendarExtension.settings!.map(setting => ({ required: true, secret: false, maxLength: 256, ...setting })),
+  // The guides are the Calendar extension's own (extensions/calendar-links), so review screenshots show the real steps.
+  settings: [{ key: "calendars", label: "Calendars", help: "Haku never changes your calendars.", type: "addresses", maxItems: 20, required: true, secret: false, maxLength: 256,
+    addresses: { item: "calendar", guides: [
+      { title: "Google", field: "Secret address", steps: [
+        "Open [Google Calendar settings](https://calendar.google.com/calendar/r/settings) on a computer",
+        "Pick your calendar on the left",
+        "Copy **Secret address in iCal format**",
+      ] },
+      { title: "Apple", steps: [
+        "Open [Apple Account](https://account.apple.com)",
+        "Go to **Sign-In and Security**, **App-Specific Passwords**",
+        "Generate one called Haku and copy it",
+      ], account: {
+        server: "https://caldav.icloud.com", title: "iCloud", username: "Apple Account email", password: "App-specific password",
+        note: "Apple lets this password open your mail and contacts too. Haku only reads calendars.",
+        refused: "Apple didn’t accept this. Use an app-specific password, not your Apple Account password.",
+      }, link: { label: "Use a public link instead", field: "Calendar link", note: "Anyone with this link can see the calendar.", steps: [
+        "Open [iCloud Calendar](https://www.icloud.com/calendar/)",
+        "Click the person icon next to your calendar",
+        "Turn on **Public Calendar** and copy the link",
+      ] } },
+      { title: "Outlook", field: "ICS link", note: "Anyone with this link can see the calendar.", steps: [
+        "Open [Outlook Calendar](https://outlook.live.com/calendar/)",
+        "Go to **Settings**, **Calendar**, **Shared calendars**",
+        "Publish your calendar with **Can view all details** and copy the **ICS** link",
+      ] },
+      { title: "Other", field: "Calendar link or server address", note: "Works with iCal links, Nextcloud, Fastmail and other CalDAV servers.",
+        account: { note: "Use an app password if your server offers one.", tasks: true } },
+    ] } }],
 }
 
 async function mockStudio(page: Page, saved: unknown[], savedDefaults: unknown[] = []) {
