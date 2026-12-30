@@ -29,6 +29,7 @@ export default widget('demo.watch', '1.0.0', 'Watch', [], { '2x2..4x4': face })
 | `circle(center, radius, fill)` | A disc |
 | `arc(center, radius, start, sweep, paint, stroke)` | Part of a circle, in degrees clockwise from three o'clock |
 | `path(commands, options)` | Any shape |
+| `dots(at, pattern, spacing, fill, options)` | [Dots on a grid](#dots-on-a-grid) |
 | `sceneText(at, text, size, paint, options)` | Text or a number |
 | `group(marks, options)` | Several marks, turned, moved, clipped or faded together |
 | `repeat(count, i => mark)` | The same mark up to 400 times |
@@ -66,6 +67,37 @@ export default widget('demo.battery-ring', '1.0.0', 'Battery ring', [battery], {
 ```
 
 The points, the radius and the angles take references and calculations like any number of a mark, so a gradient can follow a value or `sceneSize`. Beyond a shorter `sweep`, the end colours carry on, so a round line end keeps its colour. A [chart's](charts.md) gradients take plain numbers, as shares of the plot.
+
+## Dots on a grid
+
+`dots` turns rows of text into evenly spaced dots, for maps, pixel art and heat maps. `a` is a dot in the first fill, `b` in the second and so on up to `i`. A `.` is an empty place. `at` is the top left of the grid, and `spacing` the distance from one dot to the next.
+
+```ts example="scene-dots" sizes="2x2"
+import { dots, scene, widget } from 'haku-sdk/widgets'
+
+const invader = scene([110, 110], [
+  dots([0, 15], [
+    '..a.....a..',
+    '...a...a...',
+    '..aaaaaaa..',
+    '.aabaaabaa.',
+    'aaaaaaaaaaa',
+    'a.aaaaaaa.a',
+    'a.a.....a.a',
+    '...aa.aa...',
+  ], 10, ['accent', 'secondary'], { shape: 'square', size: 10 }),
+], { equivalent: 'Invader' })
+
+export default widget('demo.invader', '1.0.0', 'Invader', [], { '2x2': invader })
+```
+
+Dots are round and two thirds of `spacing` wide, unless you give a `shape` or `size`.
+
+The pattern can be a text field of your report, with a line break between rows. It holds up to 4,096 characters and 128 places each way. A number repeats what follows it, so `12.3a` is twelve empty places and three dots:
+
+```ts
+const pattern = rows.map(row => row.replace(/(.)\1{2,}/g, run => run.length + run[0])).join('\n')
+```
 
 ## Numbers from data
 

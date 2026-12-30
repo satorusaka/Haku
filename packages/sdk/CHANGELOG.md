@@ -7,6 +7,7 @@ Widgets that use these need Haku 0.4.0.
 ### What’s new
 
 - **A layout for chosen sizes:** list the sizes a layout is for, such as `'4x2, 6x3, 8x3'`, and people can place the widget only at those. The layout is stored once, and `haku verify` checks each size.
+- **Dots on a grid:** `dots` draws rows of text as evenly spaced dots or squares, in up to nine colours, for maps, pixel art and heat maps. The text can come from data.
 
 ## 0.8.0
 

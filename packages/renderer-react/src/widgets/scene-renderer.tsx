@@ -1,6 +1,6 @@
 import { createContext, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { fontWeight, sceneSystemPaints, sceneWithinBudget, type WidgetScene, type WidgetSceneClip, type WidgetSceneMark, type WidgetScenePaint, type WidgetSceneStopOpacity, type WidgetSceneText, type WidgetSceneTransform, type WidgetSceneNumber } from '@haku/contracts/widgets'
-import { indexed, trimStroke, arcPath, dashArray, pathData, point, repeatCount, sceneNumber, sceneViewport, transformMatrix, type SceneResolver } from './scene-geometry.ts'
+import { fontWeight, sceneSystemPaints, sceneWithinBudget, type WidgetScene, type WidgetSceneClip, type WidgetSceneDots, type WidgetSceneMark, type WidgetScenePaint, type WidgetSceneStopOpacity, type WidgetSceneText, type WidgetSceneTransform, type WidgetSceneNumber } from '@haku/contracts/widgets'
+import { indexed, trimStroke, arcPath, dotPaths, dashArray, pathData, point, repeatCount, sceneNumber, sceneViewport, transformMatrix, type SceneResolver } from './scene-geometry.ts'
 export { sceneViewport } from './scene-geometry.ts'
 export { deriveSceneClock, deriveSweepAngles, sweepPeriods, type SweepAngles } from './scene-time.ts'
 import { sweepPeriods, type SweepAngles } from './scene-time.ts'
@@ -159,6 +159,18 @@ export function sceneText(mark: WidgetSceneText, resolve: SceneResolver): string
   return text === undefined || text === '' ? undefined : [...text].slice(0, 32).join('')
 }
 
+/** Worked out again only when the pattern or its place changes, not on every frame of a glide around it. */
+function SceneDotsView({mark,resolve,paint}:{mark:WidgetSceneDots;resolve:SceneResolver;paint:(name:string)=>string}) {
+  const pattern=typeof mark.pattern==='string' ? mark.pattern : resolve(mark.pattern.ref)
+  const [x,y]=point(mark.at,resolve) ?? [],spacing=sceneNumber(mark.spacing,resolve)
+  const size=mark.size===undefined ? spacing===undefined ? undefined : spacing*2/3 : sceneNumber(mark.size,resolve)
+  const fills=Array.isArray(mark.fill) ? mark.fill : [mark.fill]
+  const drawn=typeof pattern==='string'&&x!==undefined&&y!==undefined&&spacing!==undefined&&spacing>0
+  const paths=useMemo(()=>drawn ? dotPaths(pattern,x,y,spacing,fills.length) : [],[drawn,pattern,x,y,spacing,fills.length])
+  if (size===undefined||size<=0) return null
+  return paths.map((d,index)=>d&&<path key={index} d={d} fill="none" stroke={paint(fills[index]!)} strokeWidth={size} strokeLinecap={mark.shape==='square' ? 'square' : 'round'}/>)
+}
+
 type MarkProps = {mark:WidgetSceneMark;resolve:SceneResolver;paints:Record<string,string>;clipIds:Record<string,string>;path:string;sweep?:SweepMode;gliding?:boolean}
 
 /**
@@ -200,7 +212,7 @@ function GlidingMark(props:MarkProps) {
 
 function SceneMarkView(props:MarkProps):ReactNode {
   const {mark,resolve,paints,clipIds,path,sweep,gliding}=props
-  if (mark.type!=='repeat'&&(mark.transition==='move'||mark.transition==='draw')&&!gliding) return <GlidingMark {...props}/>
+  if (mark.type!=='repeat'&&mark.type!=='dots'&&(mark.transition==='move'||mark.transition==='draw')&&!gliding) return <GlidingMark {...props}/>
   const paint=(name:string)=>resolvedPaint(name,paints)
   if (mark.type==='repeat') {
     const count=repeatCount(mark,resolve)
@@ -237,6 +249,7 @@ function SceneMarkView(props:MarkProps):ReactNode {
     return shadow(<Sweep unit={mark.sweep} angle={angles[mark.sweep]} cx={cx} cy={cy}>{body}</Sweep>)
   }
   if (mark.type==='text') return <SceneTextView mark={mark} resolve={resolve} fill={paint(mark.paint)}/>
+  if (mark.type==='dots') return <SceneDotsView mark={mark} resolve={resolve} paint={paint}/>
   if (mark.type==='line') {
     const stroke=sceneNumber(mark.stroke,resolve)
     const from=point(mark.from,resolve),to=point(mark.to,resolve),trim=trimStroke(mark.trim,resolve)

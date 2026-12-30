@@ -56,7 +56,7 @@ export const widgetPages = {
   'reference/drawing.md': {
     title: 'Drawing reference', description: 'Scenes, their marks, and arithmetic on data.',
     sections: [
-      section('Scenes', 'scene sceneSize sceneLine'), section('Marks', 'line rect circle arc path sceneText hand'),
+      section('Scenes', 'scene sceneSize sceneLine'), section('Marks', 'line rect circle arc path dots sceneText hand'),
       section('Groups', 'group rotate repeat index glide pen transform rotation scale'),
       section('Numbers', 'add sub mul div min max clamp mapClamp sinDeg cosDeg coalesce select compare'),
     ],
@@ -255,7 +255,7 @@ export const optionDocs = {
   'sceneSize.width': 'How wide it is', 'sceneSize.height': 'How tall it is',
   join: 'How corners meet', fill: 'Fills it with a paint', cap: 'How a line ends', stroke: 'How thick its line is', dash: 'The lengths of dashes and gaps, in turn', 'path.fillRule': '`evenodd` leaves holes where the path crosses itself', 'path.transition': '`move` glides to new values, and `draw` is slower, for a `trim`', 'group.transition': '`move` glides to new values, and `draw` is slower',
   family: 'Its typeface', weight: 'A name, or a number from 1 to 1,000', width: 'A name, or a percentage from 25 to 151', roundness: 'A name, or a number from 0 to 100', numerals: '`tabular` digits are equally wide', italic: 'Slanted', caseForms: 'Centres a colon or a dash on the digits',
-  'sceneText.anchor': 'Which part of the text is at the point', 'sceneText.digits': 'How many decimals', 'sceneText.suffix': 'Drawn after a number, such as °', 'sceneText.grouping': '`false` writes 2026, not 2,026', 'sceneText.case': 'Draws capitals', 'sceneText.maxWidth': 'Draws longer text smaller',
+  'dots.size': 'How wide a dot is. Two thirds of `spacing` if left out', 'dots.shape': 'Dots are round if left out', 'sceneText.anchor': 'Which part of the text is at the point', 'sceneText.digits': 'How many decimals', 'sceneText.suffix': 'Drawn after a number, such as °', 'sceneText.grouping': '`false` writes 2026, not 2,026', 'sceneText.case': 'Draws capitals', 'sceneText.maxWidth': 'Draws longer text smaller',
   'hand.sweep': 'Turns smoothly, as this hand', 'group.sweep': 'Turns smoothly, as this hand. `rotate` must use the same angle of `clock`',
   'group.shadow': 'A soft shadow under it', 'group.blur': 'How much to blur it, at most 12. Draw lit marks again in a blurred group for a glow',
   'group.opacity': '0 to 1', 'group.clip': "The name of a clip, or `tile` for the tile's shape", 'group.transforms': 'Moves, turns or resizes it', 'group.rotate': 'An angle, and the point it turns around',

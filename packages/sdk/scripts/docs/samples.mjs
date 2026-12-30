@@ -51,6 +51,7 @@ export const samples = {
   ].map(([name, value], index) => entry(index, name, 'amber', number(value, '%'))) } }),
   gauges: sample({ sensor: number(58, '%') }),
   scene: sample({}),
+  'scene-dots': sample({}),
   'scene-data': sample({ tank: number(68, '%') }),
   'scene-gradient': sample({ battery: number(72, '%') }),
   clock: sample({}),

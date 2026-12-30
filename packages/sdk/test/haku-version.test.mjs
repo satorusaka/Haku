@@ -70,6 +70,7 @@ test('what came after the oldest Haku is found in a release that uses it', () =>
   assert.match(drawn({ type: 'fitList', linger: 2, row: { type: 'toggle', args: { item: 'a' } } }).join(), /switch with arguments[^]*linger or wrap/)
   assert.match(drawn({ type: 'text', when: [{ field: { ref: 'a.due' }, days: 1 }] }).join(), /condition on the next few days needs Haku 0\.3\.0/)
   assert.match(drawn({ type: 'text', text: { ref: '$clock.today' } }).join(), /clock\.today needs Haku 0\.3\.0/)
+  assert.match(drawn({ type: 'scene', marks: [{ type: 'dots', pattern: 'a.a' }] }).join(), /grid of dots needs Haku 0\.4\.0/)
   assert.match(problems({}, [widget({ capability: 'tasks.list.v1' })]).join(), /to-do list.*needs Haku 0\.3\.0/)
   assert.match(problems({ capabilities: Array(9).fill({}) }).join(), /More than 8 widgets or capabilities needs Haku 0\.3\.0/)
   assert.match(problems({ connection: { settings: [{ key: 'token', maxLength: 4096 }] } }).join(), /longer than 512 characters needs Haku 0\.3\.0/)

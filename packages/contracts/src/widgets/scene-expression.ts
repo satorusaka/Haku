@@ -6,6 +6,8 @@ export const sceneCoordinateLimit = 65535
 export const sceneBlurLimit = 12
 /** Slices a renderer draws an angular gradient's sweep in: about one for each step of an 8-bit colour, so none shows. */
 export const angularSlices = 240
+/** A dot pattern: characters of text, places in a row or a column, fills, and the segments one from data is charged as. */
+export const sceneDotLimits = { text: 4096, side: 128, fills: 9, dotsPerSegment: 8 } as const
 export const sceneSystemPaints = ['primary','secondary','accent','accentSecondary','track','surface','accentWash','level','levelStrong','levelFaint'] as const
 
 // Parser and renderer work guardrails for the isolated development path. Kiosk
