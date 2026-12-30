@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { gridProfileSchema } from './display.ts'
 import { v2ActionNameSchema } from './v2-capabilities.ts'
 import { providerCapabilityNameSchema, providerMaxResources } from './v1-provider.ts'
-import { apiKeyCreateSchema, connectionSettingsMax, extensionCreditSchema, v1ExtensionConnectionSettingSchema } from './v1-extensions.ts'
+import { apiKeyCreateSchema, choiceCodeMax, connectionSettingsMax, extensionCreditSchema, v1ExtensionConnectionSettingSchema } from './v1-extensions.ts'
 import { iconNameSchema } from './icons.ts'
 import { calendarColors } from './widgets/calendar-range.ts'
 import { v1ConfigurationSchema, v1DraftParkingSchema } from './v1-publication.ts'
@@ -211,7 +211,7 @@ export const v1IntegrationConnectionSchema = z.object({
 /** A runtime module's search results for a list setting (doc 12): at most 50, with an optional group heading. */
 export const v1IntegrationSettingOptionsSchema = z.object({ options: z.array(z.object({
   value: z.string().max(64), label: z.string().max(120), detail: z.string().max(120).optional(),
-  meta: z.string().max(32).optional(), group: z.string().max(40).optional(),
+  meta: z.string().max(32).optional(), group: z.string().max(40).optional(), code: z.string().max(choiceCodeMax).optional(),
 })).max(50) })
 export type V1IntegrationSettingOption = z.infer<typeof v1IntegrationSettingOptionsSchema>['options'][number]
 /** Owner-only diagnostics for a connection that runs an extension's code on the Haku server (HAK-207). */

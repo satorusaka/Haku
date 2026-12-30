@@ -47,6 +47,7 @@ Keys marked * are needed. [Settings and secrets](../modules/settings.md) and [Re
 | `unit` | `string` | For a number, such as `min` |
 | `placeholder` | `string` | For an address or `choices`: an example, or what to search for |
 | `maxItems` | `number` | Needed for `choices`, up to 50, and `addresses`, up to 20 |
+| `sorted` | `boolean` | For `choices`: Studio keeps the list in the order of its values, such as dates |
 | `allowNone` | `boolean` | For a location: whether None is a choice. True unless you say |
 | `addresses` | [object](#links) | For `addresses`: what a link is and where to find it |
 

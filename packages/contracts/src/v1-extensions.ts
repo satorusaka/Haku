@@ -91,6 +91,8 @@ export function v1ExtensionConnectionSettingSchema() {
     visibleWhen: z.strictObject({ key: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/), equals: z.union([z.string().max(64), z.boolean()]) }).optional(),
     /** For `choices` and `addresses`: the most items the Owner may add, 1 to 50, or 20 addresses. */
     maxItems: z.int().min(1).max(choicesMaxItems).optional(),
+    /** For `choices`: Studio keeps the list in the order of its values, such as dates, instead of the Owner's own. */
+    sorted: z.boolean().optional(),
     /** For `choices`: the search box's placeholder, such as "Add a bus stop by name or code". For `address`: an example. */
     placeholder: extensionLabelSchema.max(64).optional(),
     /** For `addresses`: what one is, and how to find it. */
@@ -113,6 +115,7 @@ export function v1ExtensionConnectionSettingSchema() {
     const type = setting.type
     if (setting.secret && type !== 'text') issue('secret', 'Only a text setting can be secret.')
     if (setting.maxItems !== undefined && type !== 'choices' && type !== 'addresses') issue('maxItems', 'Only a choices or addresses setting has maxItems.')
+    if (setting.sorted !== undefined && type !== 'choices') issue('sorted', 'Only a choices setting is sorted.')
     if (setting.placeholder !== undefined && type !== 'choices' && type !== 'address') issue('placeholder', 'Only a choices or address setting has a placeholder.')
     if ((setting.addresses !== undefined) !== (type === 'addresses')) issue('addresses', type === 'addresses' ? 'Say what one address is and where to find it.' : 'Only an addresses setting has addresses.')
     if (type === 'addresses' && (setting.maxItems ?? 0) > addressesMaxItems) issue('maxItems', `At most ${addressesMaxItems} addresses.`)
@@ -238,8 +241,12 @@ export function parseConnectionSettingValue(setting: { type?: V1ExtensionConnect
 export const choicesMaxItems = 50
 const choicesValueBytes = 16_384
 const choiceText = (max: number) => z.string().min(1).max(max).refine(text => !/[\p{Cc}\p{Cs}]/u.test(text) && text.trim() === text)
-/** One item of a `choices` setting: the value the module gets, and the label and detail Studio shows. */
-export const settingChoiceSchema = z.strictObject({ value: choiceText(64), label: choiceText(120), detail: choiceText(120).optional() })
+/** The longest short code of a `choices` item. */
+export const choiceCodeMax = 12
+/** One item of a `choices` setting: the value the module gets, and the label, detail and short code Studio shows. */
+export const settingChoiceSchema = z.strictObject({
+  value: choiceText(64), label: choiceText(120), detail: choiceText(120).optional(), code: choiceText(choiceCodeMax).optional(),
+})
 export type V1SettingChoice = z.infer<typeof settingChoiceSchema>
 /** A `choices` value, a JSON list of items with distinct values, or undefined when it isn't one. */
 export function readChoices(value: string): V1SettingChoice[] | undefined {

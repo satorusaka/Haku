@@ -171,7 +171,7 @@ export type RuntimeConnectionEvent = {
   data?: string | Uint8Array
 }
 /** One item of a `choices` setting, as the Owner saved it. */
-export type RuntimeSettingChoice = { value: string; label: string; detail?: string }
+export type RuntimeSettingChoice = { value: string; label: string; detail?: string; code?: string }
 /** One link of an `addresses` setting: `ctx.address(key, id)` asks for it. The link itself stays with Haku. */
 export type RuntimeSettingAddress = {
   id: string; label: string; host: string
@@ -191,8 +191,11 @@ export type RuntimeSettingValue = string | number | boolean | null | readonly Ru
 /** What `check` found at a link. Both are optional, up to 120 characters. */
 export type RuntimeAddressCheck = { label?: string | null; detail?: string | null }
 
-/** One search result for a `choices` setting. `group` heads a run of results, such as "Nearest first". At most 50. */
-export type RuntimeSettingOption = { value: string; label: string; detail?: string; meta?: string; group?: string }
+/**
+ * One search result for a `choices` setting. `group` heads a run of results, such as "Nearest first". `code` is what
+ * Studio shows before the label, up to 12 characters; without one it shows the value. At most 50.
+ */
+export type RuntimeSettingOption = { value: string; label: string; detail?: string; meta?: string; group?: string; code?: string }
 
 export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> = Record<string, RuntimeSettingValue>> = {
   /** Requests a declared host or local device. A redirect comes back as the answer. */
