@@ -99,7 +99,8 @@ try {
     const tile = document.querySelector('.hw').getBoundingClientRect()
     const box = e => { const r = e.getBoundingClientRect(); return [r.left-tile.left,r.top-tile.top,tile.right-r.right,tile.bottom-r.bottom].map(Math.round) }
     return {backdrop:box(document.querySelector('.hw-backdrop svg')),bled:box(document.querySelector('.hw-column svg')),
-      title:box(document.querySelector('.hw-text'))}
+      // Text pads its box as clip room for ink (composition.css); the line itself stays at the inset.
+      title:box(document.querySelector('.hw-text')).map((edge,i)=>i%2 ? Math.round(edge+parseFloat(getComputedStyle(document.querySelector('.hw-text')).paddingTop)) : edge)}
   })
   assert.deepEqual(edges.backdrop,[0,0,0,0])
   assert.deepEqual([edges.bled[0],edges.bled[2],edges.bled[3]],[0,0,0])

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { checkHistory } from '@haku/contracts/widgets'
-import { arcPath, bandEdge, chartGeometry, inkReach, linearDomain, linearScale, mutedPaint, niceStep, rescale, roundedRect, timeScale } from '../src/widgets/chart-geometry.ts'
+import { arcPath, bandEdge, chartGeometry, dotReach, inkReach, linearDomain, linearScale, mutedPaint, niceStep, rescale, roundedRect, timeScale } from '../src/widgets/chart-geometry.ts'
 
 const iso = minutes => new Date(Date.parse('2026-12-13T00:00:00Z') + minutes * 60_000).toISOString().replace('.000Z', 'Z')
 const report = (kind, list, items, minutes, extra = {}) => checkHistory({
@@ -400,4 +400,6 @@ test('the plot clip opens by a line\'s half stroke or a dot\'s radius, and stays
   assert.equal(inkReach([{ ...path, fill: false, stroke: 2 }, { kind: 'dot', mark: 1, at: [0, 0], radius: 4, paint: 'accent' }]), 5)
   assert.equal(inkReach([{ ...path, fill: true }, { kind: 'rect', mark: 1, x: 0, y: 0, width: 4, height: 9, paint: 'accent' }]), 0)
   assert.equal(inkReach([]), 0)
+  assert.equal(dotReach([{ kind: 'dot', mark: 1, at: [0, 0], radius: 4, paint: 'accent' }]), 5, 'a dot keeps its sides too')
+  assert.equal(dotReach([{ ...path, fill: false, stroke: 3 }]), 0, 'a line starts flush with the plot')
 })

@@ -611,3 +611,9 @@ export function inkReach(shapes: ChartShape[]): number {
     : shape.kind === 'dot' ? shape.radius : shape.kind === 'label' ? 2.5 : shape.kind === 'rule' ? 0.5 : 0))
   return reach && reach + 1
 }
+
+/** How far a dot at the plot's first or last moment reaches past its side. A line starts flush with the plot instead. */
+export function dotReach(shapes: ChartShape[]): number {
+  const reach = Math.max(0, ...shapes.map(shape => shape.kind === 'dot' ? shape.radius : shape.kind === 'label' ? 2.5 : 0))
+  return reach && reach + 1
+}
