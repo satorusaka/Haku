@@ -20,7 +20,7 @@ export interface WidgetEnvironment {
   sceneNow?: number
   theme: 'light' | 'dark'
   /**
-   * What is behind the tiles, for the text of bare ones; default `theme`. `shaded` is a light page background the host
+   * What is behind the tiles, for the text of bare ones; default `theme`. `shaded` is a light shader or image the host
    * darkens: text on it is white with a soft shadow, and the key colour a pale tint.
    */
   backdrop?: 'light' | 'dark' | 'shaded'

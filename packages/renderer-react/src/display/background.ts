@@ -62,20 +62,21 @@ function luminance(hex: string) {
   }
   return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5)
 }
-// Above this luminance white text needs the page shaded behind it (where black would have more contrast than white).
+// Above this luminance a background is light: black would have more contrast on it than white.
 const lightAbove = 0.179
 
 /**
- * What a bare tile's content sits on (HAK-827). On a page background its text is always white: `dark` where the
- * background is dark enough for it, `shaded` where it is light, so the host shades it (BackgroundShade) and the text
- * takes a soft shadow. A solid colour is read by its luminance, a shader by the average of its colours, and an image by
+ * What a bare tile's content sits on (HAK-827). A flat colour takes the text that reads best on it: `light` has dark
+ * text, `dark` white. On a shader or an image the text is always white: `dark` where that is dark enough for it,
+ * `shaded` where it is light, so the host shades it (BackgroundShade) and the text takes a soft shadow. A solid colour
+ * is read by its luminance, a shader by the average of its colours, and an image by
  * its average colour (`sampled`, once read) under the page's dim. An image not yet read counts as dark under a dim of
  * 40% or more, else it follows the appearance. Without a background the canvas follows the appearance.
  */
 export function backdropTone(background: V1Background | null | undefined, appearance: Appearance, keyHex: string, sampled?: string): Backdrop {
   if (!background) return appearance
   const tone = (light: boolean): Backdrop => light ? 'shaded' : 'dark'
-  if (background.type === 'solid') return tone(luminance(background.color) > lightAbove)
+  if (background.type === 'solid') return luminance(background.color) > lightAbove ? 'light' : 'dark'
   if (background.type === 'shader') {
     const colors = shaderColors(background, keyHex, appearance)
     return tone(colors.reduce((sum, color) => sum + luminance(color), 0) / colors.length > lightAbove)

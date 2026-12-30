@@ -225,11 +225,11 @@ Proposed on 6 December 2026 and accepted by the project owner on 7 December 2026
 - **Studio.** A bare tile is still its whole cell area for selection, drag and resize. While it is neither hovered nor selected its ring shows as a faint dashed line, so a tile with no surface can still be found.
 - **First widgets.** Clock 3.2.0 and Date 3.2.0 (migration 0086). Their background starts on, so placed widgets don't change.
 
-## Amendment, 30 December 2026: white text on page backgrounds
+## Amendment, 30 December 2026: text on page backgrounds
 
 **Status** · Chosen by the project owner on 30 December 2026 from mocks (HAK-827). Replaces **Legibility** in the bare tiles amendment.
 
-- **What.** Dark text with a white halo looked outlined. Text right on a page background, in a bare tile or a Full Page, is now always white over a soft shadow.
+- **What.** Dark text with a white halo looked outlined. Text right on a shader or an image, in a bare tile or a Full Page, is now always white over a soft shadow.
 - **Shade.** `backdropTone` still reads the background's lightness. A light one is `shaded`: the host draws a 25% black layer over it (`BackgroundShade`). Only a page that shows such text gets the layer (`showsTextOnBackground`); a page of ordinary tiles keeps its background as it is. A Full Page widget that brings its own background is unchanged.
 - **Colour.** On a shaded background the key colour is a pale tint of its hue (`paleKey`), and secondary text is nearly white. Tertiary text is firmer on every bare tile.
-- **No background.** The plain canvas follows the appearance, so light mode keeps dark text there, with no halo.
+- **Flat colours.** A solid colour takes the text that reads best on it, dark on a light one and white on a dark one, and is never shaded. The plain canvas without a background follows the appearance. Dark text has no halo.

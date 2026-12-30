@@ -381,7 +381,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
     const shown = config?.pages.find(item => item.id === view)
     if (!shown?.layouts[orientation]) return null
     const own = ownBackground(shown)
-    // Text right on a light background needs it shaded: here for all but a solid colour, whose shade slides in its pane.
+    // Text right on a light shader or image needs it shaded. A solid colour never does.
     const shade = !own && shown.background?.type !== 'solid' && textOnBackground(shown)
       && <BackgroundShade background={pageBackground(settings, shown)} imageUrl={displayV1.imageUrl} photo={pagePhoto(shown)} />
     if (!own && !blends(shown.background)) return shade ? <DisplaySurface style={paneStyle(shown)}>{shade}</DisplaySurface> : null
@@ -418,7 +418,6 @@ function ReactDisplay({ displayId, onUnpaired }: {
     const solid = !own && shown.background?.type === 'solid' ? shown.background : null
     return <>
       {solid && <DisplayBackground background={solid} screenCssPx={bounds} />}
-      {solid && textOnBackground(shown) && <BackgroundShade background={solid} />}
       <Viewport profile={profileFor(shown)} bounds={bounds}>
         <DisplayGrid page={shown} layout={shownLayout} profile={profileFor(shown)} background={null} backdrop={pageBackground(settings, shown)}
           widgetBackground={own} transparent imageUrl={displayV1.imageUrl} photo={pagePhoto(shown)} renderWidget={(widget, rows, cols) => {

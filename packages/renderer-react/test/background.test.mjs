@@ -46,12 +46,12 @@ test('animated shaders advance in 30 fps steps at the background speed', () => {
   assert.equal(shaderFrame(background, 1010, true), shaderFrame(background, 1000, true))
 })
 
-test('a bare tile takes white text on any page background, shaded where it is light', async () => {
+test('a bare tile takes white text on a shader or image, shaded where it is light, and dark text on a light colour', async () => {
   const { backdropTone } = await import('../src/display/background.ts')
   const image = dim => ({ type: 'image', imageId: '00000000-0000-4000-8000-000000000000', fit: 'fill', focus: { x: 0.5, y: 0.5 }, dim })
   assert.equal(backdropTone(null, 'dark', '#54d8f4'), 'dark')
   assert.equal(backdropTone(undefined, 'light', '#54d8f4'), 'light')
-  assert.equal(backdropTone({ type: 'solid', color: '#f4f4f2' }, 'dark', '#54d8f4'), 'shaded')
+  assert.equal(backdropTone({ type: 'solid', color: '#f4f4f2' }, 'dark', '#54d8f4'), 'light')
   assert.equal(backdropTone({ type: 'solid', color: '#1a1b1e' }, 'light', '#54d8f4'), 'dark')
   assert.equal(backdropTone({ type: 'shader', preset: 'meshGradient', colors: null, speed: 1 }, 'dark', '#54d8f4'), 'dark')
   assert.equal(backdropTone({ type: 'shader', preset: 'meshGradient', colors: null, speed: 1 }, 'light', '#54d8f4'), 'shaded')

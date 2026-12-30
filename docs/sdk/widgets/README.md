@@ -83,8 +83,9 @@ It is a soft guideline: nothing here blocks validation or publishing.
   format, `h23` or `h12` sets this widget's clock. See [Clock fields](graphics.md#clock-fields).
 - A package may declare one `background` setting (SDK: `background: backgroundSetting()`, default on). With it off the
   tile is bare: no fill, rim, blur, shadow or capsule clip, and no `backdrop`; the content keeps its inset, its text is
-  white over a soft shadow on a page background, and follows the theme without one (`env.backdrop`). The host shades a
-  light background behind it and draws the key colour as a pale tint (HAK-827). Read `$surface.bare` (SDK: `surface('bare')`) to
+  white over a soft shadow on a shader or an image, dark on a light solid colour, and follows the theme without a page
+  background (`env.backdrop`). The host shades a light shader or image behind it and draws the key colour as a pale
+  tint (HAK-827). Read `$surface.bare` (SDK: `surface('bare')`) to
   adjust the face. A brand surface or backdrop on such a package gets the hint `GUIDE_BARE_HIDDEN`; a second background
   setting fails with `BACKGROUND_SETTING`.
 - A package may declare one `color` setting (SDK `colorSetting('Colour', 'teal')`, P-HAK-18): the Owner's colour for the
