@@ -3,7 +3,8 @@
 import { knownZone, local } from './chart-text.ts'
 import { historyTime, isChartStat, type HistoryReport, type WidgetDrawnChart, type WidgetChartLinear as Linear, type WidgetDrawnMark } from '@haku/contracts/widgets'
 
-export type Plot = { width: number; height: number }
+/** `foot`: room kept under the scale's minimum, for a line on a plot whose foot is the tile's own edge. */
+export type Plot = { width: number; height: number; foot?: number }
 /** `label`: the legend's name for a source drawn per list entry (HAK-481), its entry's name. */
 export type ChartSourceData = { items: Record<string, unknown>[]; report?: HistoryReport; label?: string }
 export type Point = [number, number]
@@ -246,7 +247,7 @@ function statOf(items: Record<string, unknown>[], field: string, stat: 'min' | '
  * min(asOf, now, window end), and the current bar is the partial bucket or the one containing now.
  */
 export function chartGeometry(chart: WidgetDrawnChart, sources: Record<string, ChartSourceData>, plot: Plot, now: number): ChartGeometry {
-  const { width: W, height: H } = plot
+  const { width: W, height: H, foot = 0 } = plot
   const shapes: ChartShape[] = []
   let clipped = 0
 
@@ -275,7 +276,7 @@ export function chartGeometry(chart: WidgetDrawnChart, sources: Record<string, C
       if (mark.type === 'rule' && typeof mark.value === 'number' && !Array.isArray(chart.scales.y.domain)) values.push(mark.value)
     }
     yInfo = linearDomain(chart.scales.y, values)
-    yScale = linearScale(yInfo.domain, H)
+    yScale = linearScale(yInfo.domain, H - foot)
   }
   const [low, high] = yInfo?.domain ?? [0, 1]
   const inDomain = (v: number) => {
@@ -323,7 +324,7 @@ export function chartGeometry(chart: WidgetDrawnChart, sources: Record<string, C
           const trace = mark.curve === 'monotone' ? monotonePath(drawn) : pathOf(drawn)
           if (mark.type === 'line') shapes.push({ kind: 'path', mark: index, d: trace, paint: mark.paint, fill: false, stroke: mark.stroke ?? 2, pattern: mark.pattern ?? 'solid' })
           else {
-            const base = mark.baseline === undefined || mark.baseline === 'plotMin' ? H : y(mark.baseline)
+            const base = mark.baseline === undefined || mark.baseline === 'plotMin' || mark.baseline <= low ? H : y(mark.baseline)
             const close = ' L' + fixed(drawn.at(-1)![0]) + ' ' + fixed(base) + ' L' + fixed(drawn[0]![0]) + ' ' + fixed(base) + ' Z'
             shapes.push({ kind: 'path', mark: index, d: trace + close, paint: mark.paint, fill: true })
           }
@@ -616,4 +617,16 @@ export function inkReach(shapes: ChartShape[]): number {
 export function dotReach(shapes: ChartShape[]): number {
   const reach = Math.max(0, ...shapes.map(shape => shape.kind === 'dot' ? shape.radius : shape.kind === 'label' ? 2.5 : 0))
   return reach && reach + 1
+}
+
+/**
+ * Room under the minimum when the plot's foot is the tile's bottom edge (HAK-831). A fitted scale leaves its own, but a
+ * line resting on a fixed, zero or unpadded minimum would be cut by the tile. Bars still stand on the edge.
+ */
+export function footRoom(chart: WidgetDrawnChart, halo: number): number {
+  const y = chart.scales.y, lines = chart.marks.filter(mark => mark.type === 'line' || mark.type === 'point')
+  if (y?.kind !== 'linear' || !lines.length || chart.marks.some(mark => mark.type === 'bar')) return 0
+  if (y.domain === 'fit' && y.padding !== 'none') return 0
+  // Two pixels more than the ink reaches, so it also clears the tile's rim.
+  return 2 + Math.max(...lines.map(mark => mark.type === 'point' ? mark.radius ?? 2 : mark.endDot ? halo : (mark.stroke ?? 2) / 2))
 }

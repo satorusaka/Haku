@@ -20,7 +20,7 @@
 
 - **GitHub account:** stays connected instead of signing out after some hours. If you connected one before this version, reconnect it once.
 - **Update all:** when GitHub’s limit is reached, the window says so once and links to **Connect GitHub**.
-- **Sensor graph:** the line is no longer cut flat at its highest and lowest points.
+- **Sensor graph:** the line is no longer cut flat at its highest and lowest points, and with **Fixed scale** on it stays above the tile’s edge.
 - **Letters:** the tails of g, p and y are drawn whole in every widget, including Big date’s “Aug”.
 
 ## 0.3.2

@@ -3,7 +3,7 @@
 import { AngularGradient } from './angular-gradient.tsx'
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { chartWithSettings, checkHistory, historyCapabilityKind, historyFresh, historyKinds, historyTime, summarizeHistory, type HistoryReport, type WidgetChart, type WidgetDrawnChart } from '@haku/contracts/widgets'
-import { arcPath, barTrackPaint, chartGeometry, dotReach, inkReach, mutedPaint, roundedRect, timeDomain, type ChartGeometry, type ChartSourceData } from './chart-geometry.ts'
+import { arcPath, barTrackPaint, chartGeometry, dotReach, footRoom, inkReach, mutedPaint, roundedRect, timeDomain, type ChartGeometry, type ChartSourceData } from './chart-geometry.ts'
 import { chooseBucketLabels, chooseCategoryLabels, chooseTimeTicks, clockText, chooseValueTicks, describeChart, formatNumber, periodText, ruleText, type Measure, type TextEnv, type TickLabel } from './chart-text.ts'
 import type { WidgetResource } from './model.ts'
 import { defaultPaints, resolvedPaint, stopOpacity, useLayoutSize } from './scene-renderer.tsx'
@@ -78,6 +78,8 @@ function measurer(element: Element | null, fontSize: number): Measure {
 }
 
 type Chrome = {
+  /** Room kept under the scale's minimum (footRoom). */
+  foot: number
   plot: { left: number; top: number; width: number; height: number }
   geometry: ChartGeometry
   xLabels: TickLabel[]; yTicks: { y: number; text: string }[]
@@ -143,11 +145,13 @@ function layoutChart(chart: WidgetDrawnChart, sources: Record<string, ChartSourc
   const valueAxis = axes.has('y') && chart.scales.y?.kind === 'linear'
   const half = valueAxis ? Math.ceil(lineHeight / 2) : 0
   const plotHeight = Math.max(0, height - legendHeight - xHeight - half - (xHeight ? 0 : half))
+  // Without an axis under it, a plot bled to the bottom ends at the tile's own edge.
+  const foot = edges.bottom && !xHeight ? Math.min(footRoom(chart, endHalo), plotHeight / 3) : 0
   // The y domain depends only on values and rules, so a provisional pass finds it before the plot width is known.
   const provisional = chartGeometry(chart, sources, { width: Math.max(1, width), height: Math.max(1, plotHeight) }, now)
   const linear = chart.scales.y?.kind === 'linear' ? chart.scales.y : undefined
   const yTicks = axes.has('y') && linear && provisional.y
-    ? chooseValueTicks(provisional.y.domain, provisional.y.step, plotHeight, lineHeight, linear.unit, env) : []
+    ? chooseValueTicks(provisional.y.domain, provisional.y.step, plotHeight - foot, lineHeight, linear.unit, env) : []
   const rowNames = foldY ? foldNames(foldY, env) : []
   const yWidth = yTicks.length ? Math.ceil(Math.max(...yTicks.map(t => measure(t.text)))) + gap + edges.left
     : rowNames.length ? Math.ceil(Math.max(...rowNames.map(measure))) + gap + edges.left : 0
@@ -157,7 +161,7 @@ function layoutChart(chart: WidgetDrawnChart, sources: Record<string, ChartSourc
   // A lane of spans (P-HAK-18 timeline) still reads as a thin strip; other marks need a plot at least 8 px tall.
   const lanes = chart.marks.every(mark => mark.type === 'interval')
   if (plot.width < 16 || plot.height < (lanes ? 4 : 8)) overflow = true
-  const geometry = chartGeometry(chart, sources, { width: Math.max(1, plot.width), height: Math.max(1, plot.height) }, now)
+  const geometry = chartGeometry(chart, sources, { width: Math.max(1, plot.width), height: Math.max(1, plot.height), foot }, now)
   const domain = timeDomain(chart, sources)
   // Day bars name each bar; other time axes take the tick ladder; a category axis names its bands.
   const days = timeAxis && geometry.buckets ? chooseBucketLabels(geometry.buckets, plot.width, measure, env, gap, now) : undefined
@@ -184,7 +188,7 @@ function layoutChart(chart: WidgetDrawnChart, sources: Record<string, ChartSourc
   }
   // A threshold is never hidden silently: its label must fit across the plot.
   for (const shape of geometry.shapes) if (shape.kind === 'rule' && shape.label && measure(ruleText(shape.label, shape.value, env)) > plot.width) overflow = true
-  return { plot, geometry, xLabels, yTicks, rowLabels, legend, overflow, lineHeight, measure, edges, ...(pill ? { pill } : {}) }
+  return { plot, foot, geometry, xLabels, yTicks, rowLabels, legend, overflow, lineHeight, measure, edges, ...(pill ? { pill } : {}) }
 }
 
 export function ChartRenderer({ chart: declared, settings, resources: bound, now, env, paints: given = {}, path, limits: allowed, redacted }: Props) {
@@ -229,7 +233,7 @@ export function ChartRenderer({ chart: declared, settings, resources: bound, now
   chrome?.legend.forEach((item, i) => { motionTexts['legend' + i] = item.text })
   chrome?.geometry.shapes.forEach((shape, i) => { if (shape.kind === 'label') motionTexts['label' + i] = String(shape.text) })
   const motion = useChartMotion(chrome?.geometry.shapes, motionTexts, chrome ? `${Math.round(chrome.plot.width)}x${Math.round(chrome.plot.height)}` : '', chart.reveal,
-    chrome ? { width: chrome.plot.width, height: chrome.plot.height, x: chrome.geometry.x?.domain, y: chrome.geometry.y?.domain } : undefined)
+    chrome ? { width: chrome.plot.width, height: chrome.plot.height - chrome.foot, x: chrome.geometry.x?.domain, y: chrome.geometry.y?.domain } : undefined)
   if (resolved.failed) return <span data-render-failed="true" data-reason={resolved.failed} data-path={path} hidden/>
   const svg = { ref, width: '100%', height: '100%', 'data-chart': 'true', 'data-fit': 'fill', 'aria-hidden': true }
   const wrap = (content: ReactNode, extra: Record<string, unknown> = {}) =>
