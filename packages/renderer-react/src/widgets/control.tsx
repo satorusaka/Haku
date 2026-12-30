@@ -3,6 +3,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSPrope
 import { conditionMatches, rangeLimits, stepDomain, type WidgetNode } from '@haku/contracts/widgets'
 import { read, type Scope, type WidgetIntent, type WidgetResource } from './model.ts'
 import { IntentStream, confirms, resolvePolicy, settleMs } from './stream.ts'
+import { useMotionHost } from './motion.tsx'
 import { useThumbDrag } from './thumb-drag.ts'
 import { warmthGradient } from './warmth.ts'
 import { useNumberGlide } from './control-glide.ts'
@@ -212,7 +213,7 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
   }
   return <div className="hw-control" data-input={node.action.input} data-action={node.action.name} data-blocked={!ready || undefined} data-track={node.track} data-pending={target !== undefined} tabIndex={ready ? 0 : -1} role="slider" aria-label={node.label} aria-orientation={vertical ? 'vertical' : 'horizontal'}
     data-axis={vertical ? 'vertical' : 'horizontal'} data-drag-mode={node.drag ?? 'absolute'} data-gradient={node.gradient} data-active={draft !== undefined || undefined}
-    style={node.gradient === 'warmth' ? {'--hw-range-gradient':warmthGradient(min,max,vertical ? 'to top' : 'to right')} as CSSProperties : undefined}
+    style={{'--at':typeof drawn==='number' ? (Math.min(max,Math.max(min,drawn))-min)/(max-min) : 0,...(node.gradient === 'warmth' ? {'--hw-range-gradient':warmthGradient(min,max,vertical ? 'to top' : 'to right')} : {})} as CSSProperties}
     aria-disabled={!ready} aria-valuemin={min} aria-valuemax={max} aria-valuenow={typeof value === "number" && rangeLimits(node,scope) ? Math.min(max,Math.max(min,value)) : undefined}
     onKeyDown={e => {
       if (!ready) return
@@ -251,11 +252,53 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
         A relative fill at its top has no edge to show, but a warmth gradient's edge marks the value, at the cool end too (v2). */}
     {node.meter !== undefined && read(node.meter,scope) === false ? null : <>
       {node.track === undefined && <span className="hw-ruler" aria-hidden />}
+      {node.track === undefined && <Ticks at={typeof drawn==='number' ? (Math.min(max,Math.max(min,drawn))-min)/(max-min) : 0} vertical={vertical} />}
       <span className="hw-fill" aria-hidden data-positive={typeof value==='number' && value>min && (node.drag!=='relative' || !!node.gradient || value<max)}
         style={{[vertical ? 'height' : 'width']: (typeof drawn==='number' ? (Math.min(max,Math.max(min,drawn))-min)/(max-min)*100 : 0)+'%'}} />
     </>}
     {content}
   </div>
+}
+
+/** Mock: a ruler of real ticks. The one at the level stands tall; the ones it leaves settle behind it, as in iOS Photos.
+    The first and last tick are only for the lowest and highest level, where the wash clears or fills the tile. */
+function Ticks({at,vertical}:{at:number;vertical:boolean}) {
+  const { level } = useMotionHost()
+  const track = useRef<HTMLSpanElement>(null)
+  const last = useRef<number | undefined>(undefined)
+  const [count,setCount] = useState(24)
+  useLayoutEffect(() => {
+    const el = track.current
+    if (!el) return
+    const measure = () => {
+      const length = vertical ? el.clientHeight : el.clientWidth
+      if (length) setCount(Math.max(8,Math.round(length/(length < 110 ? 5 : 7)/4)*4))
+    }
+    measure()
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    return () => watch.disconnect()
+  },[vertical])
+  const index = at <= 0 ? 0 : at >= 1 ? count : Math.min(count-1,Math.max(1,Math.round(at*count)))
+  useLayoutEffect(() => {
+    const from = last.current
+    last.current = index
+    const el = track.current
+    if (!el) return
+    el.parentElement!.style.setProperty('--ia',String(index/count))
+    el.parentElement!.dataset.end = index === 0 ? 'min' : index === count ? 'max' : ''
+    if (from === undefined || from === index || level !== 'full') return
+    const step = from < index ? 1 : -1
+    for (let i = from; i !== index; i += step) {
+      const tick = el.children[i] as HTMLElement | undefined
+      if (!tick) continue
+      const wake = tick.animate([{transform:'scale(var(--wx),var(--wy))',opacity:1},{transform:'none',opacity:getComputedStyle(tick).opacity}],{duration:260,easing:'cubic-bezier(.3,.1,.5,1)'})
+      // Ticks passed within one frame were left at different moments, so they are at different heights.
+      wake.currentTime = Math.min(200,(Math.abs(index-i)-1)*28)
+    }
+  },[index,count,level])
+  return <span ref={track} className="hw-ticks" aria-hidden>{Array.from({length:count+1},(_,i) =>
+    <i key={i} data-now={i===index || undefined} data-past={i<index || undefined} data-major={i%(count/2)===0 || undefined} style={{'--i':i/count} as CSSProperties} />)}</span>
 }
 
 function Stepper({node,domain,state,send,delivery,visuals,children}:{
