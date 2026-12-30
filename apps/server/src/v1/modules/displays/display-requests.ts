@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import {
-  displayRequestCodeAlphabet, displayRequestCodeLength,
+  describeBrowser, displayRequestCodeAlphabet, displayRequestCodeLength,
   type V1DisplayRequest, type V1DisplayRequestApprove, type V1DisplayRequestCheckIn, type V1ScreenClient, type V1ScreenReport, type V1Configuration,
 } from '@haku/contracts'
 import { noticeStudio } from '../studio/changes.ts'
@@ -47,26 +47,9 @@ export function newCode() {
   return code
 }
 
-/** The tray's and overview's short reading of a browser: "Chrome 131" on "Android 14", and where it asked from. */
+/** The tray's and overview's short reading of a browser, and where it asked from. */
 export function describeClient(userAgent: string | undefined, address: string): V1ScreenClient {
-  const agent = userAgent ?? ''
-  const version = (pattern: RegExp) => agent.match(pattern)?.[1]?.split('.')[0]
-  const browser = /Edg\//.test(agent) ? `Edge ${version(/Edg\/([\d.]+)/)}`
-    : /Firefox\//.test(agent) ? `Firefox ${version(/Firefox\/([\d.]+)/)}`
-      : /SamsungBrowser\//.test(agent) ? `Samsung Internet ${version(/SamsungBrowser\/([\d.]+)/)}`
-        : /(?:Chrome|CriOS)\//.test(agent) ? `${/Chromium\//.test(agent) ? 'Chromium' : 'Chrome'} ${version(/(?:Chrome|CriOS)\/([\d.]+)/)}`
-          : /Safari\//.test(agent) && /Version\//.test(agent) ? `Safari ${version(/Version\/([\d.]+)/)}`
-            : 'Browser'
-  const os = /iPad/.test(agent) ? 'iPadOS'
-    : /iPhone/.test(agent) ? 'iOS'
-      : /Android/.test(agent) ? `Android${agent.match(/Android ([\d]+)/) ? ' ' + agent.match(/Android ([\d]+)/)![1] : ''}`
-        : /CrOS/.test(agent) ? 'ChromeOS'
-          : /Windows/.test(agent) ? 'Windows'
-            // iPadOS asks for desktop pages as a Mac; a touch screen is the only tell, and the server can't see it.
-            : /Mac OS X|Macintosh/.test(agent) ? 'macOS'
-              : /Linux|X11/.test(agent) ? 'Linux'
-                : 'Unknown'
-  return { browser: browser.replace(/ undefined$/, ''), os, address: address.slice(0, 64) || 'unknown' }
+  return { ...describeBrowser(userAgent), address: address.slice(0, 64) || 'unknown' }
 }
 
 /** Ends requests whose screen went away, and approvals nobody collected. */

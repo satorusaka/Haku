@@ -73,6 +73,8 @@ export const v1AuthStateSchema = z.object({
   bootstrapRequired: z.boolean(),
   /** The signed-in Owner hasn't finished the guided first-time setup. */
   setupOpen: z.boolean(), oidcAvailable: z.boolean(),
+  /** Password sign-in is off: HAKU_OIDC_ONLY is set and the Owner has linked the provider. */
+  oidcOnly: z.boolean(),
   /** False in home network mode (ADR-043): plain HTTP, and displays that can't reopen their pages without Haku. */
   encrypted: z.boolean(), account: v1AccountSchema.nullable(),
 })

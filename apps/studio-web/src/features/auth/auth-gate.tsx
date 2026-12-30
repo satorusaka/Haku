@@ -66,7 +66,7 @@ export function AuthGate() {
     onSuccess: () => {
       rememberAccount(null)
       queryClient.clear()
-      navigate("/sign-in", { replace: true })
+      navigate("/sign-in", { replace: true, state: { signedOut: true } })
     },
   })
 

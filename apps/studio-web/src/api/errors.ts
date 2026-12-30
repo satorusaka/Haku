@@ -36,7 +36,9 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
     case "ORIGIN_DENIED":
       return "Haku refused this request because Studio isn’t on Haku’s configured address. Open Studio from that address."
     case "OIDC_UNAVAILABLE":
-      return "Your identity provider isn’t available. Sign in with your Haku username and password."
+      return "Haku can’t reach your identity provider. Try again in a moment."
+    case "OIDC_REQUIRED":
+      return "This household signs in with OpenID Connect only."
     case "INCOMPATIBLE_SERVER":
     case "UNSUPPORTED_PROTOCOL":
       return "This version of Studio doesn’t match the server. Reload the page to update it."

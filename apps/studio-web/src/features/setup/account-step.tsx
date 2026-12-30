@@ -71,7 +71,7 @@ export function AccountStep({ oidcAvailable, encrypted }: { oidcAvailable: boole
     onSuccess: async account => {
       await client.cancelQueries()
       client.clear()
-      client.setQueryData(keys.auth, { bootstrapRequired: false, setupOpen: true, oidcAvailable, encrypted, account })
+      client.setQueryData(keys.auth, { bootstrapRequired: false, setupOpen: true, oidcAvailable, oidcOnly: false, encrypted, account })
       navigate("/setup/household", { replace: true })
     },
     onError: error => {

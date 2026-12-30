@@ -30,6 +30,7 @@ body:
         - Something else
     validations:
       required: true
+  # Studio's About page fills in version, server and device by these ids (apps/studio-web/src/features/about/about.tsx).
   - type: input
     id: version
     attributes:
@@ -37,6 +38,12 @@ body:
       description: It is on the About page in Studio.
     validations:
       required: true
+  - type: textarea
+    id: server
+    attributes:
+      label: Server
+      description: From **Copy details** on the About page in Studio.
+      render: text
   - type: input
     id: device
     attributes:
@@ -46,5 +53,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: From `docker compose logs haku`. Remove setup links, addresses and keys first.
+      description: From **Download logs** on the About page in Studio, or `docker compose logs haku`. Remove setup links, addresses and keys first.
       render: text

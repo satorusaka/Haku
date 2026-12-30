@@ -62,7 +62,7 @@ test("an Editor's frame leaves out what only the Owner has", async ({ page }) =>
 })
 
 test("a browser nobody signed in on doesn't show the frame before sign-in", async ({ page }) => {
-  await page.route("**/api/v1/**", route => route.fulfill({ json: { bootstrapRequired: false, setupOpen: false, encrypted: true, account: null, oidcAvailable: false } }))
+  await page.route("**/api/v1/**", route => route.fulfill({ json: { bootstrapRequired: false, setupOpen: false, encrypted: true, account: null, oidcAvailable: false, oidcOnly: false } }))
   const held = await holdOpening(page)
   await page.goto("people", { waitUntil: "commit" })
   await expect(page.locator("#root")).toBeAttached()
@@ -75,7 +75,7 @@ test("a browser nobody signed in on doesn't show the frame before sign-in", asyn
 })
 
 test("signing out, or a session that ended, forgets who was signed in", async ({ page }) => {
-  await page.route("**/api/v1/**", route => route.fulfill({ json: { bootstrapRequired: false, setupOpen: false, encrypted: true, account: null, oidcAvailable: false } }))
+  await page.route("**/api/v1/**", route => route.fulfill({ json: { bootstrapRequired: false, setupOpen: false, encrypted: true, account: null, oidcAvailable: false, oidcOnly: false } }))
   await page.goto("sign-in")
   await page.evaluate(() => localStorage.setItem("haku.studio.account", JSON.stringify({ id: "1", username: "kai", role: "owner" })))
   await page.goto("people")

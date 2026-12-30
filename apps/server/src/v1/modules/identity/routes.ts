@@ -45,7 +45,7 @@ import { requireOwner, requireSession, sessionCookie } from './http.ts'
 import { finishSetup, initializeHousehold, newSetupCode, normalizeUsername, setupFinished } from './bootstrap.ts'
 import { createEditorInvitation, listEditorInvitations, redeemEditorInvitation, revokeEditorInvitation } from './invitations.ts'
 import { createAuthLimits } from './limits.ts'
-import { registerOidcRoutes } from './oidc.ts'
+import { ownerLinked, registerOidcRoutes } from './oidc.ts'
 import type { OidcOptions } from './oidc.ts'
 import { hashPassword, verifyPassword } from './password.ts'
 import { accountPassword, changePassword } from './recovery.ts'
@@ -83,6 +83,8 @@ export type LocalIdentityOptions = {
   /** Prints a new setup code where only someone who runs this server can read it. */
   announceSetupCode?: (code: string) => void
   oidc?: OidcOptions['provider']
+  /** Turns off password sign-in once the Owner has linked the provider. */
+  oidcOnly?: boolean
   oidcFetch?: OidcOptions['providerFetch']
   integrations?: ReturnType<typeof createIntegrationLifecycle>
   commands?: ReturnType<typeof createRuntimeCommands>
@@ -163,16 +165,18 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   })
 
   const { readPage, pageOf } = createPaging(cursorKey)
+  const onlyOidc = async () => Boolean(options.oidc && options.oidcOnly) && await ownerLinked(pool)
 
   app.get('/api/v1/auth/state', async request => {
-    const [needed, signedIn, finished] = await Promise.all([
+    const [needed, signedIn, finished, oidcOnly] = await Promise.all([
       bootstrapRequired(pool),
       currentSession(pool, readCookie(request, sessionCookie)),
       setupFinished(pool),
+      onlyOidc(),
     ])
     let account: Account | null = null
     if (signedIn) account = presentAccount(signedIn.id, signedIn.username, signedIn.role, signedIn.oidcLinked)
-    return { bootstrapRequired: needed, setupOpen: account?.role === 'owner' && !finished, oidcAvailable: Boolean(options.oidc), encrypted: options.origin !== null, account }
+    return { bootstrapRequired: needed, setupOpen: account?.role === 'owner' && !finished, oidcAvailable: Boolean(options.oidc), oidcOnly, encrypted: options.origin !== null, account }
   })
 
   // Someone on the network can ask for a code but never sees it: it only goes to the server's log. A code that still
@@ -229,6 +233,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
 
   app.post('/api/v1/auth/session', { bodyLimit: 4096 }, async (request, reply) => {
     const data = validate(credentials, request.body)
+    if (await onlyOidc()) throw new V1Problem(403, 'OIDC_REQUIRED', 'Forbidden')
     const key = normalizeUsername(data.username)
     if (!limits.allow(`login-client:${request.ip}`, 30) || !limits.allow(`login-account:${key}`, 8)) throw throttle()
     const release = limits.reserve()
@@ -435,7 +440,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   if (options.integrations) registerIntegrationRoutes(app, pool, cursorKey, options.integrations, changes)
 
   registerOidcRoutes(app, {
-    pool, provider: options.oidc, providerFetch: options.oidcFetch, sessionCookie,
+    pool, provider: options.oidc, providerFetch: options.oidcFetch, onlyOidc, sessionCookie,
     returnToStudio: options.serveStudio,
     passwordLimits: limits,
     setSession: setCookie,

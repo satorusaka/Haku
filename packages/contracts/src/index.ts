@@ -120,7 +120,7 @@ export {
   v1DisplayPresenceReportSchema, v1DisplayRequestApproveSchema, v1DisplayRequestApprovedSchema, v1DisplayRequestCheckInSchema,
   v1DisplayRequestCreateSchema, v1DisplayRequestCreatedSchema, v1DisplayRequestListSchema, v1DisplayRequestSchema,
   v1DisplayScreenSchema, v1NotificationFeedSchema, v1NotificationKinds, v1NotificationReadSchema, v1NotificationSchema,
-  v1ScreenClientSchema, v1ScreenReportSchema,
+  describeBrowser, v1ScreenClientSchema, v1ScreenReportSchema,
   v1DisplayActivityPageSchema, v1DisplayActivitySchema, v1DisplayReloadSchema, v1DisplayUpdateSchema,
 } from './v1-display-requests.ts'
 export type {
