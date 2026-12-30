@@ -19,8 +19,11 @@ export interface WidgetEnvironment {
   /** Optional host-scheduled scene time. `now` stays pinned for ordinary display formatting. */
   sceneNow?: number
   theme: 'light' | 'dark'
-  /** Whether the page behind the tiles is light or dark. Bare tiles take this tone for their text; default `theme`. */
-  backdrop?: 'light' | 'dark'
+  /**
+   * What is behind the tiles, for the text of bare ones; default `theme`. `shaded` is a light page background the host
+   * darkens: text on it is white with a soft shadow, and the key colour a pale tint.
+   */
+  backdrop?: 'light' | 'dark' | 'shaded'
   tinted: boolean
   keyColor: string
   font: 'sans' | 'mono'
@@ -202,6 +205,20 @@ export function scenePaletteColors(palette:WidgetManifest['palette'],theme:'ligh
   return Object.fromEntries(Object.entries(palette??{})
     .filter(([name])=>!system.has(name))
     .map(([name,colors])=>[name,tinted&&colors.tinted==='key'?keyColor:colors[theme]]))
+}
+
+/**
+ * Whether a page shows text right on its background: a Full Page, or a placed widget with its background off. A Full
+ * Page widget that brings its own background isn't asked: the host draws that instead (widgetBackground).
+ */
+export function showsTextOnBackground(page: { fullPage?: unknown; widgets: readonly { id: string; definitionId: string; settings?: Record<string, unknown> }[] },
+  placements: readonly { instanceId: string }[] | undefined, manifestOf: (definitionId: string) => Pick<WidgetManifest,'settings'> | undefined): boolean {
+  if (page.fullPage) return true
+  const placed = new Set(placements?.map(placement => placement.instanceId))
+  return page.widgets.some(widget => {
+    const manifest = placed.has(widget.id) ? manifestOf(widget.definitionId) : undefined
+    return !!manifest && !showsBackground(manifest, widget.settings)
+  })
 }
 
 /** Whether the tile draws its surface: true unless the package declares a background setting that is off. */

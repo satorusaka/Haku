@@ -46,21 +46,33 @@ test('animated shaders advance in 30 fps steps at the background speed', () => {
   assert.equal(shaderFrame(background, 1010, true), shaderFrame(background, 1000, true))
 })
 
-test('a bare tile reads the page behind it as light or dark (ADR-032 amendment, bare tiles)', async () => {
+test('a bare tile takes white text on any page background, shaded where it is light', async () => {
   const { backdropTone } = await import('../src/display/background.ts')
   const image = dim => ({ type: 'image', imageId: '00000000-0000-4000-8000-000000000000', fit: 'fill', focus: { x: 0.5, y: 0.5 }, dim })
   assert.equal(backdropTone(null, 'dark', '#54d8f4'), 'dark')
   assert.equal(backdropTone(undefined, 'light', '#54d8f4'), 'light')
-  assert.equal(backdropTone({ type: 'solid', color: '#f4f4f2' }, 'dark', '#54d8f4'), 'light')
+  assert.equal(backdropTone({ type: 'solid', color: '#f4f4f2' }, 'dark', '#54d8f4'), 'shaded')
   assert.equal(backdropTone({ type: 'solid', color: '#1a1b1e' }, 'light', '#54d8f4'), 'dark')
   assert.equal(backdropTone({ type: 'shader', preset: 'meshGradient', colors: null, speed: 1 }, 'dark', '#54d8f4'), 'dark')
-  assert.equal(backdropTone({ type: 'shader', preset: 'meshGradient', colors: null, speed: 1 }, 'light', '#54d8f4'), 'light')
-  assert.equal(backdropTone({ type: 'shader', preset: 'warp', colors: ['#ffffff', '#eeeeee'], speed: 1 }, 'dark', '#54d8f4'), 'light')
-  // A bright photo reads light with no dim and dark under a 60% dim; one not yet read follows the dim, then the appearance.
-  assert.equal(backdropTone(image(0), 'dark', '#54d8f4', '#d8d4c8'), 'light')
+  assert.equal(backdropTone({ type: 'shader', preset: 'meshGradient', colors: null, speed: 1 }, 'light', '#54d8f4'), 'shaded')
+  assert.equal(backdropTone({ type: 'shader', preset: 'warp', colors: ['#ffffff', '#eeeeee'], speed: 1 }, 'dark', '#54d8f4'), 'shaded')
+  // A bright photo is shaded with no dim and dark under a 60% dim; one not yet read follows the dim, then the appearance.
+  assert.equal(backdropTone(image(0), 'dark', '#54d8f4', '#d8d4c8'), 'shaded')
   assert.equal(backdropTone(image(60), 'light', '#54d8f4', '#d8d4c8'), 'dark')
   assert.equal(backdropTone(image(60), 'light', '#54d8f4'), 'dark')
-  assert.equal(backdropTone(image(0), 'light', '#54d8f4'), 'light')
+  assert.equal(backdropTone(image(0), 'light', '#54d8f4'), 'shaded')
+})
+
+test('a page shows text on its background with a Full Page or a placed bare widget', async () => {
+  const { showsTextOnBackground } = await import('../src/widgets/model.ts')
+  const manifest = { settings: { background: { kind: 'background', label: 'Background', default: true } } }
+  const page = (background, more) => ({ widgets: [{ id: 'a', definitionId: 'clock', settings: { background } }], ...more })
+  const placed = [{ instanceId: 'a' }]
+  assert.equal(showsTextOnBackground(page(true), placed, () => manifest), false)
+  assert.equal(showsTextOnBackground(page(false), placed, () => manifest), true)
+  assert.equal(showsTextOnBackground(page(false), [], () => manifest), false, 'an unplaced widget is not on the page')
+  assert.equal(showsTextOnBackground(page(false), placed, () => undefined), false)
+  assert.equal(showsTextOnBackground(page(true, { fullPage: { instanceId: 'a' } }), undefined, () => manifest), true)
 })
 
 test('an image is drawn as wide as it fills or fits its box', () => {

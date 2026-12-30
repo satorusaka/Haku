@@ -1,7 +1,7 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { v1ImageBlurSigma, type V1Background } from '@haku/contracts'
 import { backdropTone, coverSize, type ImageSize, keyRamp, paintedWidth, shaderAnimates, shaderColors, shaderFallback, type ShaderBackground } from './background.ts'
-import type { Appearance, DisplayStyle } from './style.ts'
+import type { Backdrop, DisplayStyle } from './style.ts'
 import { useImageColor } from './image-color.ts'
 import { useDisplayStyle } from './surface.tsx'
 
@@ -103,14 +103,25 @@ function KeyColorBackground({ dim }: { dim: number }) {
 }
 
 /**
- * Whether a page background is light or dark behind bare tiles (ADR-032 amendment, bare tiles). An image is read at the
+ * What a page background is behind bare tiles (ADR-032 amendment, bare tiles). An image is read at the
  * smallest rendition for its average colour (the same sampler as album artwork).
  */
 export function useBackdropTone(background: V1Background | null | undefined, imageUrl: BackgroundImageUrl | undefined,
-  style: Pick<DisplayStyle, 'appearance' | 'keyColor'>, photo?: BackgroundPhoto): Appearance {
+  style: Pick<DisplayStyle, 'appearance' | 'keyColor'>, photo?: BackgroundPhoto): Backdrop {
   const src = background?.type === 'image' ? imageUrl?.(background.imageId, { width: 640, height: 0 }) : background?.type === 'photos' ? photo?.src : undefined
   const sampled = useImageColor(src || undefined)
   return backdropTone(background, style.appearance, style.keyColor, sampled)
+}
+
+/**
+ * Darkens a light page background by a quarter, for the white text of bare tiles and Full Pages on it (HAK-827). The
+ * host draws it over the background of a page that shows such text (`showsTextOnBackground`), and only there.
+ */
+export function BackgroundShade({ background, imageUrl, photo }: {
+  background: V1Background | null | undefined; imageUrl?: BackgroundImageUrl; photo?: BackgroundPhoto
+}) {
+  const shaded = useBackdropTone(background, imageUrl, useDisplayStyle(), photo) === 'shaded'
+  return <div className="hd-background-shade" data-shaded={shaded || undefined} />
 }
 
 function ImageBackground({ background, screenCssPx, imageUrl, blurInBrowser }: {

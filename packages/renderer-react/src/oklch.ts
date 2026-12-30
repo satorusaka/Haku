@@ -59,3 +59,10 @@ export function themedKey(keyHex: string, theme: 'light' | 'dark') {
   return key.l <= LIGHT_KEY_LIGHTNESS ? keyHex : oklchToHex({ ...key, l: LIGHT_KEY_LIGHTNESS })
 }
 export const LIGHT_KEY_LIGHTNESS = 0.48
+
+/** The key colour beside white text on a shaded page background: a pale tint of its hue, which reads where the key itself would sink in. */
+export function paleKey(keyHex: string) {
+  if (!/^#[0-9a-f]{6}$/i.test(keyHex)) return keyHex
+  const key = hexToOklch(keyHex)
+  return oklchToHex({ ...key, l: Math.max(key.l, 0.9), c: Math.min(key.c, 0.07) })
+}

@@ -199,19 +199,20 @@
 }
 
 /* Bare tiles (doc 31 §3): the Owner turned the surface off. No fill, rim, blur or shadow, so no clip either; the content
-   keeps its inset. The renderer already gives a bare tile the page's tone, and a soft halo of the opposite tone keeps
-   text readable over busy patches of a page image. Low power keeps one layer of it. */
+   keeps its inset. On a page background the text is white over a soft shadow, and the host shades a light background
+   behind it (data-shaded, HAK-827). Dark text shows only on the plain light canvas, where it needs no help. Low power
+   keeps one layer of the shadow. */
 .hw[data-bare] {
-  --hw-halo: 0 1px 2px #00000066, 0 0 12px #00000059;
+  --hw-lift: 0 1px 2px #00000066, 0 0 12px #00000059;
   background: none;
   box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  text-shadow: var(--hw-halo);
+  text-shadow: var(--hw-lift);
 }
-.hw[data-bare][data-theme="light"] { --hw-halo: 0 1px 2px #ffffff80, 0 0 12px #ffffff73; }
-.hw[data-bare][data-quiet="true"] { --hw-halo: 0 1px 3px #00000080; }
-.hw[data-bare][data-quiet="true"][data-theme="light"] { --hw-halo: 0 1px 3px #ffffff99; }
+.hw[data-bare][data-shaded] { --hw-lift: 0 1px 2px #00000040, 0 2px 10px #00000059; --hw-secondary: #ffffffe0; }
+.hw[data-bare][data-quiet="true"] { --hw-lift: 0 1px 3px #00000080; }
+.hw[data-bare][data-theme="light"] { --hw-lift: none; }
 .hw[data-bare]::before { content: none; }
 
 /* Full Page backgrounds (doc 35). A page never draws the tile surface. With the page's wallpaper it is bare (above).

@@ -27,7 +27,7 @@ import { photoFields } from './photo.ts'
 import { WidgetBackgroundLayer, widgetBackground } from './page-background.tsx'
 import { CannotShow, CannotShowTile } from './cannot-show.tsx'
 import { retryImage } from '../display/image-retry.ts'
-import { themedKey } from '../oklch.ts'
+import { paleKey, themedKey } from '../oklch.ts'
 import { AppearContext, FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon, useMotionHost } from './motion.tsx'
 import { warmthColor } from './warmth.ts'
 import { commandFailure, type WidgetCommandFailure } from './failure.ts'
@@ -53,7 +53,7 @@ import { clockText } from './chart-text.ts'
 import { deriveSceneClock, deriveSun, deriveSweepAngles, type SweepAngles } from './scene-time.ts'
 
 export type { WidgetEnvironment, WidgetResource, WidgetIntent, WidgetProps, WidgetCoverContext } from './model.ts'
-export { sceneClockDemand, motionLevel, showsBackground, tileStatus, widgetHourCycle, type WidgetMotionLevel, type WidgetInputStatus, type WidgetTileStatus } from './model.ts'
+export { sceneClockDemand, motionLevel, showsBackground, showsTextOnBackground, tileStatus, widgetHourCycle, type WidgetMotionLevel, type WidgetInputStatus, type WidgetTileStatus } from './model.ts'
 // Studio's size note counts a choice's options as the tile draws them (HAK-366).
 export { choiceOptions, type ChoiceOption } from './choice-model.ts'
 export { commandFailure, type WidgetCommandFailure, type WidgetStatusTone } from './failure.ts'
@@ -661,9 +661,10 @@ function WidgetBody(props: WidgetProps & { morph?: string }) {
   // HAK-548: words on a photo are white, on the widget's own or over the shade on the page's.
   const showsPhoto = layout?.artwork?.image.ref.startsWith('$photo.') === true
   const onPhoto = showsPhoto && !!(props.photo || (pageBackground === 'page' && props.backgroundPhoto && layout?.artwork?.scrim))
-  const placed = onShader || onPhoto ? {...supplied,theme:'dark' as const} : bare && supplied.backdrop && supplied.backdrop !== supplied.theme ? {...supplied,theme:supplied.backdrop} : supplied
+  const placed = onShader || onPhoto ? {...supplied,theme:'dark' as const} : bare && supplied.backdrop ? {...supplied,theme:supplied.backdrop === 'light' ? 'light' as const : 'dark' as const} : supplied
+  const shaded = bare && !onPhoto && supplied.backdrop === 'shaded'
   // The key colour follows the theme the tile is drawn in: light themes darken a bright key so it stays readable.
-  const toned = Object.freeze({...placed,keyColor:themedKey(placed.keyColor,placed.theme)})
+  const toned = Object.freeze({...placed,keyColor:shaded ? paleKey(placed.keyColor) : themedKey(placed.keyColor,placed.theme)})
   // A skeleton is inert, draws every state colour neutral and stands at the preview's moment, so its sample lines up.
   // Clock and sun text would read that moment, so they are bars too.
   const env = sample ? Object.freeze({...toned,skeleton:true,active:false,now:sample.now,timeZone:sample.timeZone,sceneNow:undefined}) : toned
@@ -785,7 +786,7 @@ function WidgetBody(props: WidgetProps & { morph?: string }) {
   {continuous && <span className="hw-capsule-shadow" aria-hidden="true" data-theme={env.theme} data-surface={env.surface ?? 'solid'}
     data-quiet={env.lowPower || env.reducedMotion} style={{'--hw-color':style['--hw-color' as never]} as CSSProperties} />}
   <article ref={attach} className="hw" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={name}
-    data-paint={bare && !art?.image && !art?.scrim ? layout.surface : paint} data-page-background={pageBackground} data-lights={!!layout.lit || undefined} data-lit={lit} data-tone={attention ? 'attention' : undefined} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
+    data-paint={bare && !art?.image && !art?.scrim ? layout.surface : paint} data-page-background={pageBackground} data-lights={!!layout.lit || undefined} data-lit={lit} data-tone={attention ? 'attention' : undefined} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined} data-shaded={shaded || undefined}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
     {...longPress}
     data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-faded={faded}

@@ -28,7 +28,7 @@ const toFrame = (inset: number, radius: number, degrees: number) => {
 const OUTER = [12, 17] as const, INNER = [19, 11] as const
 // Each tick overshoots the track, and the track clips it, so its ends follow the rails.
 const sleeper = (minute: number) => tick(X, Y, minute * 6, toFrame(...INNER, minute * 6) - 3, toFrame(...OUTER, minute * 6) + 3,
-  minute % 5 ? 0.8 : 4, minute % 5 ? 'quiet' : 'accent')
+  minute % 5 ? 0.8 : 4, minute % 5 ? 'secondary' : 'accent')
 
 /** A sword hand, with a facet either side of its middle. */
 const sword = (length: number, width: number, left: string, right: string) => ([[-width, left], [width, right]] as const).map(([side, paint]) =>
@@ -44,7 +44,7 @@ const hand = (unit: 'hour' | 'minute', length: number, width: number, drop: numb
 export default widget('haku.rail-clock', '1.0.0', 'Rail clock', [], {
   '4x3': face(W, H, [
     path(frame(...INNER), { fill: 'panel' }),
-    faded(0.75, path(frame(...OUTER), { stroke: 0.8, paint: 'quiet' }), path(frame(...INNER), { stroke: 0.8, paint: 'quiet' })),
+    faded(0.75, path(frame(...OUTER), { stroke: 0.8, paint: 'secondary' }), path(frame(...INNER), { stroke: 0.8, paint: 'secondary' })),
     group([faded(0.75, ...each(60, i => i).filter(i => i % 5).map(sleeper)), ...each(12, i => sleeper(i * 5))], { clip: 'track' }),
     ...each(12, i => sceneText(toward(X, Y, (i + 1) * 30, toFrame(39, 0, (i + 1) * 30)), String(i + 1), 33.5, 'ink', { weight: 560, width: 32 })),
     dayLine(X, Y + 38, 10.5),

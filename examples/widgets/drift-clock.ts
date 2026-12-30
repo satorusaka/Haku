@@ -12,7 +12,7 @@ const NEEDLE = { top: 26, foot: 75 }
 /** One mark every five minutes, longer at the quarter, half and full hour. */
 const mark = (i: number) => {
   const length = i % 12 === 0 ? 18 : i % 6 === 0 ? 13 : i % 3 === 0 ? 9 : 5
-  return tick(X, Y, i * 2.5, R - 6 - length, R - 6, i % 12 === 0 ? 2.6 : i % 6 === 0 ? 1.6 : 1.1, i % 12 === 0 ? 'ink' : 'quiet', 'round')
+  return tick(X, Y, i * 2.5, R - 6 - length, R - 6, i % 12 === 0 ? 2.6 : i % 6 === 0 ? 1.6 : 1.1, i % 12 === 0 ? 'ink' : 'secondary', 'round')
 }
 const marks = (show: (i: number) => boolean) => each(144, i => i).filter(show).map(mark)
 /** An hour's figure, full strength under the needle and gone before the tile's edge cuts it. */

@@ -6,6 +6,7 @@
 
 - **Sizes that look right:** the widgets that came in a range of sizes, such as Year, Stacked clock and Weather, no longer offer the awkward ones. One on a display at a size that went shrinks to the largest that fits in its place, so check your pages after the update.
 - **Starter pages:** guided setup fills larger screens with more widgets instead of stretching a few.
+- **Text on backgrounds:** Full Pages and widgets with their background off now show white text with a soft shadow on any page background, and a light background is dimmed a little behind it. The white outline around dark text is gone.
 
 ### Fixes
 

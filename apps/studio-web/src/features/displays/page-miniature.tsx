@@ -2,7 +2,7 @@ import { gridPitch, pageProfile, withGutter, type V1RuntimeSnapshot } from "@hak
 import { chosenPhotos } from "@haku/contracts/widgets"
 import { complicationPackagesOf, packagesOf, serverAsset, slotFills, undrawnName, widgetResources } from "@haku/browser/widget-runtime"
 import { DisplayGrid, DisplaySurface, displayFirstWeekday, registerIcons } from "@haku/renderer-react"
-import { StillWidgets, widgetBackground } from "@haku/renderer-react/widgets"
+import { showsTextOnBackground, StillWidgets, widgetBackground } from "@haku/renderer-react/widgets"
 import "@haku/renderer-react/style.css"
 import { memo, useEffect } from "react"
 import { backgroundImageUrl } from "@/api/client"
@@ -61,6 +61,7 @@ export const PageMiniature = memo(function PageMiniature({ displayId, snapshot, 
       className="absolute top-0 left-0 origin-top-left [&>[data-haku-display-theme]]:size-full">
       <StillWidgets still={!moving}><DisplaySurface style={style}>
         <DisplayGrid page={page} layout={layout} profile={grid} background={background} widgetBackground={ownBackground}
+          shade={showsTextOnBackground(page, layout.placements, id => packages.get(id))}
           imageUrl={backgroundImageUrl} photo={photo} backgroundStill renderWidget={(widget, rows, cols) => {
           const manifest = packages.get(widget.definitionId)
           return manifest ? <HouseholdTile manifest={manifest} settings={widget.settings} cols={cols} rows={rows} profile={grid}
