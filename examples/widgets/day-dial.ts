@@ -3,7 +3,7 @@ import {
   div, frame, glide, group, level, line, modify, mul, paint, path, rect, scale, scene, sceneSize, sceneText, select, stack, sub, sun, text,
   transform, value, when, widget,
 } from 'haku-sdk/widgets'
-import { MONO_ADVANCE, TERTIARY, dayPeriod, frameScene, pageCaption, pageInset, pageLayouts, palette } from './clock-date.ts'
+import { MONO_ADVANCE, tertiary, dayPeriod, frameScene, pageCaption, pageInset, pageLayouts, palette } from './clock-date.ts'
 import { complicationDials, places } from './complication-line.ts'
 
 // Day dial (HAK-273): the day as a 24-hour picture with the sun on it. 2x1 is a ruler, 2x2 a dial with noon at the top
@@ -15,15 +15,15 @@ const round = (n: number) => Math.round(n * 100) / 100
 type WidgetSceneCommand = Parameters<typeof path>[0][number]
 const now = div(clock.minuteOfDay, 60)
 const rise = coalesce(sun.riseHour, 0), set = coalesce(sun.setHour, 0)
-const quiet = (...children: WidgetSceneMark[]) => group(children, { opacity: TERTIARY })
+const quiet = (...children: WidgetSceneMark[]) => group(children, { opacity: tertiary })
 
 /** The sun, drawn at the origin: warm by day, neutral at night, with a faint halo and the host's soft shadow. */
 const disc = (radius: number, halo: number) => [
   group([circle([0, 0], halo, 'warm')], { opacity: select(sun.daylight, 0.18, 0) }),
-  group([circle([0, 0], halo, 'quiet')], { opacity: select(sun.daylight, 0, 0.18) }),
+  group([circle([0, 0], halo, 'secondary')], { opacity: select(sun.daylight, 0, 0.18) }),
   group([
     group([circle([0, 0], radius, 'warm')], { opacity: select(sun.daylight, 1, 0) }),
-    group([circle([0, 0], radius, 'quiet')], { opacity: select(sun.daylight, 0, 1) }),
+    group([circle([0, 0], radius, 'secondary')], { opacity: select(sun.daylight, 0, 1) }),
   ], { shadow: 'soft' }),
 ]
 
@@ -53,10 +53,10 @@ function ruler(h: number): WidgetNode {
   const X = (hour: WidgetSceneNumber) => add(inset, mul(hour, hourWidth))
   return fillScene(h, [
     group([rect(X(rise), h - 13, mul(sub(set, rise), hourWidth), 5, 'warm', 2.5)], { opacity: 0.6 }),
-    ...Array.from({ length: 25 }, (_, i) => group([line(X(i), h - (i % 6 ? 20 : 26), X(i), h - 16, 1, 'quiet', { cap: 'round' })],
+    ...Array.from({ length: 25 }, (_, i) => group([line(X(i), h - (i % 6 ? 20 : 26), X(i), h - 16, 1, 'secondary', { cap: 'round' })],
       { opacity: i % 6 ? 0.35 : 0.8 })),
     quiet(...[0, 6, 12, 18, 24].map(i => sceneText([i === 0 ? 0 : i === 24 ? drawnWidth : X(i), h - 2.7], String(i % 24).padStart(2, '0'), 7.5,
-      'quiet', { family: 'mono', anchor: i === 0 ? 'start' : i === 24 ? 'end' : 'middle' }))),
+      'secondary', { family: 'mono', anchor: i === 0 ? 'start' : i === 24 ? 'end' : 'middle' }))),
     glide(group(disc(5, 5), { transforms: [transform('translate', X(now), h - 10.5)] })),
   ])
 }
@@ -84,7 +84,7 @@ function dial(size: number): WidgetNode {
   const marks: WidgetSceneMark[] = [
     arc([c, c], track, 0, 360, 'groove', 5),
     group([arc([c, c], track, add(mul(rise, 15), 90), mul(sub(set, rise), 15), 'warm', 5, { cap: 'round' })], { opacity: 0.6 }),
-    ...Array.from({ length: 24 }, (_, i) => group([line(...at(i, r - (i % 6 ? 5 : 9)), ...at(i, r - 1), i % 6 ? 1 : 1.6, 'quiet', { cap: 'round' })],
+    ...Array.from({ length: 24 }, (_, i) => group([line(...at(i, r - (i % 6 ? 5 : 9)), ...at(i, r - 1), i % 6 ? 1 : 1.6, 'secondary', { cap: 'round' })],
       { opacity: i % 6 ? 0.35 : 0.8 })),
     group([
       sceneText([c - 2, timeY], clock.hours, timeSize, 'ink', { ...face, anchor: 'end' }),
@@ -92,11 +92,11 @@ function dial(size: number): WidgetNode {
       sceneText([c + 2, timeY], clock.minutes, timeSize, 'ink', { ...face, anchor: 'start' }),
     ], { transforms: [transform('translate', shift, 0)] }),
     group([
-      sceneText([c - 1.6, round(c + size * 0.18)], clock.weekday, dateSize, 'quiet', { ...label, anchor: 'end' }),
-      sceneText([c + 1.6, round(c + size * 0.18)], clock.day, dateSize, 'quiet', { ...label, anchor: 'start' }),
+      sceneText([c - 1.6, round(c + size * 0.18)], clock.weekday, dateSize, 'secondary', { ...label, anchor: 'end' }),
+      sceneText([c + 1.6, round(c + size * 0.18)], clock.day, dateSize, 'secondary', { ...label, anchor: 'start' }),
     ], { transforms: [transform('translate', dateShift, 0)] }),
-    quiet(sceneText([c, c - r + 23.5], '12', 7, 'quiet', { family: 'mono', anchor: 'middle' }),
-      sceneText([c, c + r - 23.5], '00', 7, 'quiet', { family: 'mono', anchor: 'middle' })),
+    quiet(sceneText([c, c - r + 23.5], '12', 7, 'secondary', { family: 'mono', anchor: 'middle' }),
+      sceneText([c, c + r - 23.5], '00', 7, 'secondary', { family: 'mono', anchor: 'middle' })),
     glide(group([group(disc(6.5, 11), { transforms: [transform('translate', c, c - track)] })], { rotate: [add(mul(now, 15), 180), c, c] })),
   ]
   return frameScene(scene([size, size], marks, { equivalent: clock.shortTime, cadence: 'minute' }), size, size)
@@ -127,14 +127,14 @@ function curve(h: number, m = 1): WidgetNode {
   const atNoon = (...children: WidgetSceneMark[]) => group(children, { transforms: [transform('translate', mul(add(rise, set), div(hourWidth, 2)), 0)] })
   return fillScene(h, [
     group([atNoon(path([...wave, ['L', X(last), h], ['L', X(first), h], ['Z']], { fill: 'glow' }))], { clip: 'day' }),
-    group([atNoon(path(wave, { stroke: 2.2 * m, paint: 'quiet', cap: 'round' }))], { opacity: 0.3, clip: 'frame' }),
+    group([atNoon(path(wave, { stroke: 2.2 * m, paint: 'secondary', cap: 'round' }))], { opacity: 0.3, clip: 'frame' }),
     group([atNoon(path(wave, { stroke: 2.2 * m, paint: 'warm', cap: 'round' }))], { opacity: 0.55, clip: 'daylight' }),
-    group([line(0, horizon, drawnWidth, horizon, m, 'quiet')], { opacity: 0.5 }),
+    group([line(0, horizon, drawnWidth, horizon, m, 'secondary')], { opacity: 0.5 }),
     quiet(
-      sceneText([sub(X(rise), m), h - 2.7 * m], '↑', 7 * m, 'quiet', { family: 'mono', anchor: 'end' }),
-      sceneText([add(X(rise), m), h - 2.7 * m], sun.riseTime, 7 * m, 'quiet', { family: 'mono', anchor: 'start', case: 'upper' }),
-      sceneText([sub(X(set), m), h - 2.7 * m], '↓', 7 * m, 'quiet', { family: 'mono', anchor: 'end' }),
-      sceneText([add(X(set), m), h - 2.7 * m], sun.setTime, 7 * m, 'quiet', { family: 'mono', anchor: 'start', case: 'upper' }),
+      sceneText([sub(X(rise), m), h - 2.7 * m], '↑', 7 * m, 'secondary', { family: 'mono', anchor: 'end' }),
+      sceneText([add(X(rise), m), h - 2.7 * m], sun.riseTime, 7 * m, 'secondary', { family: 'mono', anchor: 'start', case: 'upper' }),
+      sceneText([sub(X(set), m), h - 2.7 * m], '↓', 7 * m, 'secondary', { family: 'mono', anchor: 'end' }),
+      sceneText([add(X(set), m), h - 2.7 * m], sun.setTime, 7 * m, 'secondary', { family: 'mono', anchor: 'start', case: 'upper' }),
     ),
     glide(group(disc(5.5 * m, 10 * m), { transforms: [transform('translate', X(now), sunY)] })),
   ], {

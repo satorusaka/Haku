@@ -75,6 +75,8 @@
 .hw :is(.hw-text, .hw-value)[data-level="primary"], .hw [data-icon-level="primary"] { color: var(--hw-primary); }
 .hw :is(.hw-text, .hw-value)[data-level="secondary"], .hw [data-icon-level="secondary"] { color: var(--hw-secondary); }
 .hw :is(.hw-text, .hw-value)[data-level="tertiary"], .hw [data-icon-level="tertiary"] { color: color-mix(in srgb, var(--hw-secondary) 58%, transparent); }
+/* Firmer with no surface behind it. */
+.hw[data-bare] :is(.hw-text, .hw-value, [data-icon-level])[data-level="tertiary"], .hw[data-bare] [data-icon-level="tertiary"] { color: color-mix(in srgb, var(--hw-secondary) 80%, transparent); }
 .hw-text[data-role="label"]:not([data-sized]) { font-size: max(11px, calc(13 * var(--u))); }
 .hw-heading, .hw-footer { font-size: max(10px, calc(11 * var(--u))); }
 /* The type ramp from ADR-032: caption mono 11 uppercase (10 in dense repeats), name sans 14 or 16 Medium, values Light 24/32/40. */

@@ -24,7 +24,7 @@ export const faded = (opacity: number, ...marks: WidgetSceneMark[]) => group(mar
 
 /** The colours every face shares. `black` and `white` only shade, through a gradient or a faded group. */
 export const palette = {
-  ink: clockPalette.ink, quiet: clockPalette.quiet,
+  ink: clockPalette.ink,
   black: { light: '#000000', dark: '#000000' }, white: { light: '#ffffff', dark: '#ffffff' },
   /** The dark core of a blurred shadow on the tile. */
   shade: { light: '#a8a8a5', dark: '#08080a' },
@@ -67,8 +67,8 @@ export const seconds = (x: number, y: number, ...marks: WidgetSceneMark[]) => gr
 export const dayLine = (x: number, y: number, size: number) => {
   const gap = size * 0.27, advance = size * MONO_ADVANCE, font = { family: 'mono', weight: 'medium' } as const
   return group([
-    sceneText([round(x - gap), y], clock.weekday, size, 'quiet', { ...font, anchor: 'end', case: 'upper' }),
-    sceneText([round(x + gap), y], clock.day, size, 'quiet', { ...font, anchor: 'start' }),
+    sceneText([round(x - gap), y], clock.weekday, size, 'secondary', { ...font, anchor: 'end', case: 'upper' }),
+    sceneText([round(x + gap), y], clock.day, size, 'secondary', { ...font, anchor: 'start' }),
   ], { transforms: [transform('translate', select(compare('lt', clock.day, 10), round(advance), round(advance / 2)), 0)] })
 }
 

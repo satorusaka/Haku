@@ -4,7 +4,7 @@
 // arrive as navigation and never enter this layer.
 import { useEffect, useRef, useState } from 'react'
 import type { V1Background, V1Configuration, V1DisplayEvent, V1RuntimeWidgetState, GridProfile } from '@haku/contracts'
-import { DisplayBackground, DisplayGrid, WidgetBackgroundLayer, type BackgroundImageUrl, type BackgroundPhoto } from '@haku/renderer-react'
+import { BackgroundShade, DisplayBackground, DisplayGrid, WidgetBackgroundLayer, type BackgroundImageUrl, type BackgroundPhoto } from '@haku/renderer-react'
 import type { WidgetManifest, WidgetRegistry } from '@haku/contracts/widgets'
 import type { WidgetIntent } from '@haku/renderer-react/widgets'
 import { close, emptyCovers, eventSignal, raise, tick, type CoverState } from './cover-runtime.ts'
@@ -133,7 +133,10 @@ export function EventCover({ event, configuration, packages, registry, frames, p
         size than the calibrated one (HAK-753, HAK-758). */}
     <div className="react-display-cover" data-cover-page={page!.id}>
       {own ? <WidgetBackgroundLayer background={own} />
-        : <DisplayBackground background={shown} screenCssPx={{ width: profile.widthCssPx, height: profile.heightCssPx }} imageUrl={imageUrl} photo={photo} />}
+        : <>
+          <DisplayBackground background={shown} screenCssPx={{ width: profile.widthCssPx, height: profile.heightCssPx }} imageUrl={imageUrl} photo={photo} />
+          <BackgroundShade background={shown} imageUrl={imageUrl} photo={photo} />
+        </>}
       <DisplayGrid page={page!} layout={undefined} profile={drawn} background={null} backdrop={shown} transparent
         widgetBackground={own} imageUrl={imageUrl} photo={photo}
         renderWidget={() => <DisplayTile widget={widget} manifest={manifest} photo={photoFor?.(widget.id)} registry={registry} profile={drawn} cols={0} rows={0} state={frames.get(widget.id)}

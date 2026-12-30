@@ -1,8 +1,9 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
-import { DisplayBackground, DisplayGrid, DisplaySurface, HakuIcon, WidgetBackgroundLayer, defaultDisplayStyle, displayFirstWeekday, householdFormats, referenceCellPitch, coverSize } from '@haku/renderer-react'
+import { BackgroundShade, DisplayBackground, DisplayGrid, DisplaySurface, HakuIcon, WidgetBackgroundLayer, defaultDisplayStyle, displayFirstWeekday, householdFormats, referenceCellPitch, coverSize } from '@haku/renderer-react'
 import { complicationPackagesOf, packagesOf, registryOf, slotFills, undrawnName, widgetResources, type SlotFill } from '@haku/browser/widget-runtime'
 import type { WidgetIntent } from '@haku/renderer-react/widgets'
+import { showsTextOnBackground } from '@haku/renderer-react/widgets'
 import { displayV1 } from '@haku/browser/v1'
 import { pageProfile, withGutter, type GridProfile, type V1AppearanceSchedule, type V1DisplaySettings } from '@haku/contracts'
 import '@haku/renderer-react/style.css'
@@ -331,6 +332,10 @@ function ReactDisplay({ displayId, onUnpaired }: {
     const manifest = widget && versions.get(widget.definitionId)
     return manifest && registry ? fullPageBackground(manifest, widget, frames.get(widget.id), profileFor(shown!), photoFor(widget.id)) : undefined
   }
+  /** Whether a page shows text right on its background, so a light one is shaded behind it. */
+  const textOnBackground = (shown: NonNullable<typeof page>) => showsTextOnBackground(shown, shown.layouts[orientation]?.placements, id => versions.get(id))
+  /** Pages with only a shade behind them: the display's background shows through it. */
+  const shadeOnly = config?.pages.filter(item => !blends(item.background) && !ownBackground(item)).map(item => item.id) ?? []
   const slotCache = useRef(new Map<string, { deps: unknown[]; value: Record<string, SlotFill> | undefined }>())
   const slotsFor = (widget: NonNullable<typeof page>['widgets'][number]) => {
     const items = widget.complications ? Object.entries(widget.complications) : []
@@ -376,11 +381,15 @@ function ReactDisplay({ displayId, onUnpaired }: {
     const shown = config?.pages.find(item => item.id === view)
     if (!shown?.layouts[orientation]) return null
     const own = ownBackground(shown)
-    if (!own && !blends(shown.background)) return null
+    // Text right on a light shader or image needs it shaded. A solid colour never does.
+    const shade = !own && shown.background?.type !== 'solid' && textOnBackground(shown)
+      && <BackgroundShade background={pageBackground(settings, shown)} imageUrl={displayV1.imageUrl} photo={pagePhoto(shown)} />
+    if (!own && !blends(shown.background)) return shade ? <DisplaySurface style={paneStyle(shown)}>{shade}</DisplaySurface> : null
     return <DisplaySurface style={paneStyle(shown)}>
       <div style={{ position: 'absolute', inset: 0, background: 'var(--hd-canvas)' }}>
         {own ? <HeldWidgetBackground motion={paging.motion} background={own} paused={!current} /> : <HeldBackground motion={paging.motion} background={shown.background} screenCssPx={{ width: screenWidth, height: screenHeight }}
           imageUrl={displayV1.imageUrl} photo={photoFor(shown.id)} paused={!current} />}
+        {shade}
       </div>
     </DisplaySurface>
   }
@@ -439,7 +448,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
           paused={!onSettings && !!ownBackground(page)} />
       </div>}
       {live ? <Pager ref={paging.pager} panes={paging.panes} order={views} render={viewContent} motion={paging.motion}
-        background={viewBackground} seeThrough={[settingsView]} onSettled={paging.settled} /> : <section className="react-display-message" data-mode={state.firstLoad ? 'first-load' : state.mode}>
+        background={viewBackground} seeThrough={[settingsView, ...shadeOnly]} onSettled={paging.settled} /> : <section className="react-display-message" data-mode={state.firstLoad ? 'first-load' : state.mode}>
         <p className="react-display-eyebrow">Haku display</p>
         <h1>{message.title}</h1>
         {message.body && <p>{message.body}</p>}

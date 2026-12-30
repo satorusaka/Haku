@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, type CSSProperties, type ReactNode } from 'react'
 import { gridPitch, gridRect } from '@haku/contracts'
-import { DisplayBackground, useBackdropTone, type BackgroundImageUrl, type BackgroundPhoto } from './display/background.tsx'
+import { BackgroundShade, DisplayBackground, useBackdropTone, type BackgroundImageUrl, type BackgroundPhoto } from './display/background.tsx'
 import { WidgetBackgroundLayer, type WidgetBackground } from './widgets/page-background.tsx'
 import { StyleContext, StyledSurface, useDisplayStyle } from './display/surface.tsx'
 import { defaultDisplayStyle, styleVariables, type DisplayStyle } from './display/style.ts'
@@ -20,7 +20,7 @@ export function DisplaySurface({ theme, style, children }: { theme?: 'dark' | 'l
   return <StyledSurface style={resolved}>{children}</StyledSurface>
 }
 
-export function DisplayGrid({ page, layout, profile, renderWidget, background: wallpaper = page.background, backdrop: seen = wallpaper, widgetBackground, imageUrl, photo, transparent, backgroundPaused, backgroundStill, blurInBrowser }: {
+export function DisplayGrid({ page, layout, profile, renderWidget, background: wallpaper = page.background, backdrop: seen = wallpaper, widgetBackground, imageUrl, photo, transparent, backgroundPaused, backgroundStill, blurInBrowser, shade }: {
   page: Page
   layout: Layout | undefined
   profile: GridProfile
@@ -49,6 +49,8 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background: w
   backgroundStill?: boolean
   /** Blurs an image background with CSS, for Studio's live preview, instead of loading the server's blurred copy. */
   blurInBrowser?: boolean
+  /** The page shows text right on its background (`showsTextOnBackground`), so a light one is shaded for it. */
+  shade?: boolean
 }) {
   const background = widgetBackground ? null : wallpaper, backdrop = widgetBackground ? null : seen
   const widgets = new Map(page.widgets.map(widget => [widget.id, widget]))
@@ -70,6 +72,7 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background: w
   }}>
     {widgetBackground && !transparent && <WidgetBackgroundLayer background={widgetBackground} paused={backgroundPaused} still={backgroundStill} />}
     <DisplayBackground background={background} screenCssPx={{ width: profile.widthCssPx, height: profile.heightCssPx }} imageUrl={imageUrl} photo={photo} paused={backgroundPaused} still={backgroundStill} blurInBrowser={blurInBrowser} />
+    {shade && background && <BackgroundShade background={background} imageUrl={imageUrl} photo={photo} />}
     {/* A Full Page page's one widget fills the screen (doc 29); renderWidget gets 0×0 for it. */}
     {page.fullPage && widgets.get(page.fullPage.instanceId) && <div className="hd-placement" style={{ left: 0, top: 0, width: profile.widthCssPx, height: profile.heightCssPx }}>
       {renderWidget(widgets.get(page.fullPage.instanceId)!, 0, 0)}
@@ -88,14 +91,14 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background: w
 
 export { clockTime, displayFirstWeekday, householdFormats, type DisplayFormats } from './display/formats.ts'
 export { StyledSurface, useDisplayStyle } from './display/surface.tsx'
-export { DisplayBackground, useBackdropTone } from './display/background.tsx'
+export { BackgroundShade, DisplayBackground, useBackdropTone } from './display/background.tsx'
 export { sampleImageColor } from './display/image-color.ts'
 export { WidgetBackgroundLayer, type WidgetBackground } from './widgets/page-background.tsx'
 export type { BackgroundImageUrl, BackgroundPhoto } from './display/background.tsx'
 export type { ImageSize } from './display/background.ts'
 export { backdropTone, keyRamp, coverSize, paintedWidth, shaderAnimates, shaderFallback, shaderFrame } from './display/background.ts'
 export { defaultDisplayStyle, referenceCellPitch, squircleCornerBoost, styleVariables, supportsSquircleCorners, tintColor, typeRoles } from './display/style.ts'
-export type { Appearance, DisplayStyle, RenderingMode, Surface, TypeRole } from './display/style.ts'
+export type { Appearance, Backdrop, DisplayStyle, RenderingMode, Surface, TypeRole } from './display/style.ts'
 /** The Material Symbols the renderer bundles, by name, and Studio's suggested icons (ADR-037). */
 export { iconData, iconsVersion, namedIcons as bundledIcons, registerIcons, subscribeIcons } from './display/icons.ts'
 export { suggestedIcons } from './display/icon-sources.ts'

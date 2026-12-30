@@ -42,7 +42,7 @@ function bars(w: number, h: number, bare = false): WidgetNode {
   const marks: WidgetSceneMark[] = [
     repeat(53, i => week(add(i, 1), paint => rect(mul(i, bw + gap), 0, bw, bh, paint, bw / 2))),
     // Month initials under the week each month usually starts in.
-    group(months.map((m, i) => sceneText([round(Math.floor((i * 30.44 + 3) / 7) * (bw + gap)), h - 2.5], m, 6.5, 'quiet',
+    group(months.map((m, i) => sceneText([round(Math.floor((i * 30.44 + 3) / 7) * (bw + gap)), h - 2.5], m, 6.5, 'secondary',
       { family: 'mono', anchor: 'start' })), { opacity: 0.58 }),
   ]
   // Bare on a page: it scales to the page's width, at the foot of the room under the words.
