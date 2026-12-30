@@ -13,7 +13,7 @@ import { useConcentric } from './concentric.ts'
 import { typeAttributes } from './typography.ts'
 import type { WidgetNode } from '@haku/contracts/widgets'
 import { isIconName } from '@haku/contracts'
-import { mappedIcon, mappedTint, standardRegistry, widgetFootprintCorners, isFootprintRange } from '@haku/contracts/widgets'
+import { mappedIcon, mappedTint, standardRegistry, widgetFootprintCorners, isFootprintGroup } from '@haku/contracts/widgets'
 import { clampBackground } from '../display/style.ts'
 import { Columns } from './columns.tsx'
 import { Repeat, Span } from './repeat.tsx'
@@ -623,8 +623,8 @@ function WidgetBody(props: WidgetProps & { morph?: string }) {
   // Redraw when a drawing for one of its icons arrives after the bundle (Studio's catalog, or the server).
   useSyncExternalStore(subscribeIcons, iconsVersion, iconsVersion)
   const { manifest, variant, registry = standardRegistry } = props
-  // A range key (doc 36) draws at its smallest size; a host passes the placed size.
-  const footprint = isFootprintRange(props.footprint) ? widgetFootprintCorners(props.footprint)[0]! : props.footprint
+  // A range or list key (doc 36) draws at its first size; a host passes the placed size.
+  const footprint = isFootprintGroup(props.footprint) ? widgetFootprintCorners(props.footprint)[0]! : props.footprint
   const household = environment(footprint,props.env)
   // ADR-040: a widget's own Clock setting overrides the household's Time format for its clock, sun and time values.
   const cycle = widgetHourCycle(manifest, props.settings, household.hourCycle)

@@ -3,7 +3,7 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { WidgetPreview, inspectLayout } from '@haku/renderer-react/widgets'
-import { previewData, standardRegistry, widgetFootprintCorners, widgetFootprintLabel, isFootprintRange } from '@haku/contracts/widgets'
+import { previewData, standardRegistry, widgetFootprintCorners, widgetFootprintLabel, isFootprintGroup } from '@haku/contracts/widgets'
 import '@haku/renderer-react/widgets.css'
 const root = createRoot(document.getElementById('root'))
 window.inspectTiles = () => Array.from(document.querySelectorAll('article.hw'),el=>({
@@ -19,7 +19,7 @@ window.catalog = ({manifests,theme}) => {
     {manifests.map(manifest=><section key={manifest.key} data-catalog={manifest.key}>
       <div style={{fontSize:14,marginBottom:10}}>{manifest.title} <span style={{opacity:.5,fontSize:12}}>{manifest.key}</span></div>
       <div style={{display:'flex',gap:14,alignItems:'flex-end',flexWrap:'wrap',maxWidth:1320}}>
-      {manifest.layouts.flatMap(layout=>widgetFootprintCorners(layout.footprint).map(footprint=>({...layout,footprint,range:isFootprintRange(layout.footprint)?layout.footprint:undefined}))).map(({footprint,orientation,size,range})=>{
+      {manifest.layouts.flatMap(layout=>widgetFootprintCorners(layout.footprint).map(footprint=>({...layout,footprint,range:isFootprintGroup(layout.footprint)?layout.footprint:undefined}))).map(({footprint,orientation,size,range})=>{
         const {width,height,scale} = boardSize(footprint,orientation,size)
         const generated = previewData(manifest,footprint,standardRegistry).generated
         return <figure key={footprint+(size??'')+(orientation??'')} style={{margin:0}} data-generated={generated.join(',') || undefined}>

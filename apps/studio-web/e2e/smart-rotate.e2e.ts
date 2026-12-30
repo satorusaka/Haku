@@ -53,7 +53,7 @@ test("Rotate reactions show the Music and Agenda pages while the fixture plays a
   const resources = await connectFixture(page)
   const speaker = resources.find(item => item.label === "Living room speaker")!
   const family = resources.find(item => item.label === "Family")!
-  const widgets = (await (await page.request.get(api("/widgets"))).json()).items as Array<{ id: string; key: string }>
+  const widgets = (await (await page.request.get(api("/widgets?limit=1000"))).json()).items as Array<{ id: string; key: string }>
   const media = widgets.find(item => item.key === "haku.media")!
   const calendar = widgets.find(item => item.key === "haku.up-next")!
 
@@ -147,7 +147,7 @@ test("Full Pages and covers fill a screen of another size than the calibrated on
   await page.context().addCookies([{ name: "haku_session", value: session!, url: origin, secure: true, httpOnly: true }])
   const api = (path: string) => `${origin}/api/v1${path}`
   const speaker = (await connectFixture(page)).find(item => item.label === "Living room speaker")!
-  const widgets = (await (await page.request.get(api("/widgets?limit=100"))).json()).items as Array<{ id: string; key: string }>
+  const widgets = (await (await page.request.get(api("/widgets?limit=1000"))).json()).items as Array<{ id: string; key: string }>
   const { items: spaces } = await (await page.request.get(api("/spaces"))).json() as { items: Array<{ id: string; name: string }> }
   const created = await page.request.post(api(`/spaces/${spaces.find(item => item.name === "Home")!.id}/displays`), {
     headers, data: { name: "Hallway", screen: { widthCssPx: 800, heightCssPx: 480 } },

@@ -947,7 +947,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
             })).statusCode, 200)
             return widget
           }
-          const builtin = (await owner('GET', '/widgets?limit=100')).json().items.find(widget => widget.key === 'haku.light')
+          const builtin = (await owner('GET', '/widgets?limit=1000')).json().items.find(widget => widget.key === 'haku.light')
           assert.ok(builtin)
           const versionPath = '/widgets/' + builtin.id + '/versions/' + builtin.activeVersionId
           const served = await request('GET', versionPath, { server, session: editorCookie })
@@ -955,8 +955,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const widget = served.json()
           assert.equal(widget.package.key, 'haku.light')
           assert.equal(widget.digest, widgetPackageDigest(widget.package))
-          assert.deepEqual(widget.package.layouts.map(layout => layout.footprint), ['1x1', '2x2', '2x1', '1x2..1x4', '3x1..6x1', '3x2..6x3'])
-          assert.equal((await request('GET', '/widgets?limit=100', { server, session: editorCookie })).json().items.find(widget => widget.key === 'haku.light').id,
+          assert.deepEqual(widget.package.layouts.map(layout => layout.footprint), ['1x1', '2x2', '2x1', '1x2, 1x3, 1x4', '3x1, 4x1, 5x1, 6x1', '3x2, 4x2, 5x2, 6x2'])
+          assert.equal((await request('GET', '/widgets?limit=1000', { server, session: editorCookie })).json().items.find(widget => widget.key === 'haku.light').id,
             builtin.id)
           assert.equal((await owner('DELETE', '/widgets/' + builtin.id)).json().code, 'BUILTIN_WIDGET')
           assert.equal((await owner('POST', '/widgets/imports', widget.package)).json().code, 'RESERVED_WIDGET_KEY')
@@ -1387,7 +1387,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const path = '/widgets/' + first.definitionId + '/versions'
       assert.equal((await request('GET', path, { session: editorCookie })).statusCode, 403)
       assert.equal((await request('GET', path + '/' + first.id, { session: editorCookie })).statusCode, 404)
-      const active = async () => (await request('GET', '/widgets?limit=100', { session: editorCookie })).json().items
+      const active = async () => (await request('GET', '/widgets?limit=1000', { session: editorCookie })).json().items
       assert.ok(!(await active()).some(definition => definition.id === first.definitionId))
       const versions = await request('GET', path, { session: ownerSession })
       assert.deepEqual(new Set(versions.json().items.map(item => item.id)), new Set([first.id, second.id]))
@@ -1636,7 +1636,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const manifest = {
         formatVersion: 1, kind: 'widget', key: 'fixture.shared-caption', release: '1.0.0', title: 'First presentation',
         inputs: {}, settings: { caption: { kind: 'text', label: 'Caption', default: 'Default' } },
-        layouts: ['2x2', '3x2'].map(footprint => ({ footprint, root: { type: 'text', text: { ref: '$settings.caption' } } })),
+        layouts: ['2x2', '2x1'].map(footprint => ({ footprint, root: { type: 'text', text: { ref: '$settings.caption' } } })),
       }
       const stage = async payload => {
         const response = await owner('POST', '/widgets/imports', payload)
@@ -1667,7 +1667,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         const configuration = structuredClone(draft.configuration)
         const instanceId = randomUUID()
         configuration.pages[0].widgets = [{ id: instanceId, definitionId: v1.definitionId, settings: { caption: 'Display ' + index }, bindings: {} }]
-        configuration.pages[0].layouts.landscape.placements = [{ instanceId, col: 0, row: 0, cols: index + 2, rows: 2 }]
+        configuration.pages[0].layouts.landscape.placements = [{ instanceId, col: 0, row: 0, cols: 2, rows: 2 - index }]
         const saved = await owner('PUT', displayPath(id) + '/draft', { expectedVersion: 0, configuration })
         assert.equal(saved.statusCode, 200, saved.body)
         const published = await publish(id, 1, null)

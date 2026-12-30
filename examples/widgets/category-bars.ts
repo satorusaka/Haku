@@ -53,7 +53,7 @@ const row = (item: Readonly<Record<string, WidgetRef>>) => {
 
 // 4 wide and 2 to 4 tall: the rows keep their height and as many as fit show, up to all eight bound.
 const base = widget('haku.category-bars', '1.0.0', 'Category bars', [levels], {
-  '4x2..4x4': stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 6, fill: true },
+  '4x2, 4x3, 4x4': stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 6, fill: true },
     repeatList(levels.entries, {
       limit: 8, fill: true, fit: true, sort: { by: 'value', order: setting(settings, 'sort') }, count: item => [{ field: item.value!, below: low }],
       leading: list => stack({ axis: 'horizontal', align: 'start', justify: 'between', gap: 8 },

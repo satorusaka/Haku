@@ -46,7 +46,7 @@ async function mockStudio(page: Page, signedIn = false) {
       body: JSON.stringify({ type: "about:blank", title: "Request failed", status, code }),
     })
 
-    if (path === "/auth/state") return ok({ bootstrapRequired: false, setupOpen: false, encrypted: true, account: state.signedIn ? owner : null, oidcAvailable: state.oidcAvailable })
+    if (path === "/auth/state") return ok({ bootstrapRequired: false, setupOpen: false, encrypted: true, account: state.signedIn ? owner : null, oidcAvailable: state.oidcAvailable, oidcOnly: false })
     if (path === "/auth/session" && route.request().method() === "POST") {
       state.signedIn = true
       return ok(owner)

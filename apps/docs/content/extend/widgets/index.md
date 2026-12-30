@@ -68,7 +68,7 @@ filter: task => [{ field: task.due, days: setting(settings, 'show') }]
 
 ## Sizes
 
-A size is `columns x rows`. A range such as `'4x2..8x3'` uses one layout for every size in it, and `page` is the [whole screen](full-page.md). People can place the widget only at the sizes you list.
+A size is `columns x rows`. A range such as `'4x2..8x3'` uses one layout for every size in it, a list such as `'4x2, 6x3, 8x3'` uses it only for those sizes, and `page` is the [whole screen](full-page.md). People can place the widget only at the sizes you list.
 
 A layout is a node, or an object with a `root` and options:
 

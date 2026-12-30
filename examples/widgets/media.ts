@@ -160,10 +160,10 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
     stack({ axis: 'vertical', align: 'stretch', gap: 6 }, details(16), position()),
   )),
   // No More at 4×1: a long press opens the drawer.
-  '4x1..8x1': tinted(stack({ axis: 'horizontal', align: 'center', gap: 12, fill: true }, tallCover(24), details(14),
+  '4x1, 5x1, 6x1': tinted(stack({ axis: 'horizontal', align: 'center', gap: 12, fill: true }, tallCover(24), details(14),
     modify(stack({ axis: 'horizontal', align: 'center', gap: 23 }, ...playPause, ...skip('next')), padding(12))), { padding: 10 }),
   // At small zooms the cover gives up width so the transport's three targets stay 44 px apart.
-  '4x2..8x2': tinted(alternatives(...[tallCover(42), cover(88, 42)].map(art => stack({ axis: 'horizontal', align: 'stretch', gap: 14, fill: true }, art,
+  '4x2, 6x2': tinted(alternatives(...[tallCover(42), cover(88, 42)].map(art => stack({ axis: 'horizontal', align: 'stretch', gap: 14, fill: true }, art,
     stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 0, fill: true },
       stack({ axis: 'horizontal', align: 'start', gap: 4 }, details(16), more({ outset: true })),
       transport,
@@ -175,7 +175,7 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
     stack({ axis: 'vertical', align: 'stretch', gap: 22 }, wideTransport(), position(true)),
   ) }, { image: field('artwork'), when: [isnt('state', 'idle')], fill: 'image' }),
   // The square cover, the heading and bar under it, then the transport centred in the spare height over the volume.
-  '3x5..3x8': tinted(stack({ axis: 'vertical', align: 'stretch', gap: 20, fill: true },
+  '3x5, 3x6': tinted(stack({ axis: 'vertical', align: 'stretch', gap: 20, fill: true },
     modify(image(field('artwork'), icon('music_note', undefined, 42, true), 'Cover artwork', 1), clip('concentric'), opensCover('media.playing', player)),
     stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 0, fill: true },
       stack({ axis: 'vertical', align: 'stretch', gap: 18 }, titleRow(), position(true)),
@@ -185,20 +185,20 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
       volume,
     ),
   ), { padding: 16 }),
-  '4x4..5x5': artwork({ padding: 16, root: stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 0, fill: true },
+  '4x4, 5x5': artwork({ padding: 16, root: stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 0, fill: true },
     stack({ axis: 'horizontal', align: 'start', gap: 8 }, heading(), corner),
     stack({ axis: 'vertical', align: 'stretch', gap: 30 }, controls(), position(true)),
   ) }, { image: field('artwork'), when: [isnt('state', 'idle')], fill: 'image' }),
-  '6x3..8x3': tinted(stack({ axis: 'horizontal', align: 'stretch', gap: 16, fill: true }, tallCover(42),
-    // The transport sits centred in the height between the bar and the volume, at any size in the range.
+  '6x3, 7x3, 8x3': tinted(stack({ axis: 'horizontal', align: 'stretch', gap: 16, fill: true }, tallCover(42),
+    // The transport sits centred in the height between the bar and the volume, at any of these sizes.
     stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 8, fill: true },
       stack({ axis: 'vertical', align: 'stretch', gap: 24 }, stack({ axis: 'horizontal', align: 'start', gap: 8 }, heading(), corner), position(true)),
       centred(controls()),
       volume,
     )), { padding: 20 }),
   // 7×4 and 8×4 have the width for a full-height cover, as 6×3.
-  '7x4..8x4': tinted(stack({ axis: 'horizontal', align: 'stretch', gap: 16, fill: true }, tallCover(42),
-    // The transport sits centred in the height between the bar and the volume, at any size in the range.
+  '7x4, 8x4': tinted(stack({ axis: 'horizontal', align: 'stretch', gap: 16, fill: true }, tallCover(42),
+    // The transport sits centred in the height between the bar and the volume, at any of these sizes.
     stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 8, fill: true },
       stack({ axis: 'vertical', align: 'stretch', gap: 24 }, stack({ axis: 'horizontal', align: 'start', gap: 8 }, heading(), corner), position(true)),
       centred(controls()),
@@ -207,13 +207,13 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
   // 6×4: a full-height cover would leave the controls too narrow, so the cover takes what they leave, centred.
   '6x4': tinted(stack({ axis: 'horizontal', align: 'stretch', gap: 20, fill: true },
     modify(stack({ axis: 'vertical', align: 'stretch', justify: 'center', gap: 0, fill: true }, tallCover(42)), frame({ width: 184 })),
-    // The transport sits centred in the height between the bar and the volume, at any size in the range.
+    // The transport sits centred in the height between the bar and the volume, at any of these sizes.
     stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 8, fill: true },
       stack({ axis: 'vertical', align: 'stretch', gap: 24 }, stack({ axis: 'horizontal', align: 'start', gap: 8 }, heading(), corner), position(true)),
       centred(controls()),
       volume,
     )), { padding: 20 }),
-  '4x6..5x8': tinted(stack({ axis: 'vertical', align: 'stretch', gap: 14, fill: true },
+  '4x6, 4x7, 5x7, 5x8': tinted(stack({ axis: 'vertical', align: 'stretch', gap: 14, fill: true },
     modify(image(field('artwork'), icon('music_note', undefined, 42, true), 'Cover artwork', 1), clip('concentric'), opensCover('media.playing', player)),
     // v2 sets the controls 4 in from the artwork's edges. The transport sits centred between the bar and the volume.
     stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 8, fill: true },

@@ -4,7 +4,7 @@ import type {
   V1ExtensionComputer, V1ExtensionManifest, V1ExtensionOrigin, V1ExtensionPreview, V1ExtensionRemoval, V1ExtensionUpdateImpact, V1ExtensionReleaseList, V1ExtensionTestBuildCheck, V1ExtensionSummary, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
 } from "@haku/contracts"
 import { queryOptions, skipToken, useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
-import { widgetFootprint, widgetFootprintCovers, widgetFootprintLabel, widgetFootprintSpan, type WidgetManifest } from "@haku/contracts/widgets"
+import { widgetFootprint, widgetFootprintCovers, widgetFootprintEntries, widgetFootprintLabel, widgetFootprintSizes, type WidgetManifest } from "@haku/contracts/widgets"
 import { studioApi } from "@/api/client"
 
 export type ExtensionPreview = V1ExtensionPreview
@@ -418,15 +418,14 @@ export const useComputerBuild = (id: string, enabled: boolean) => useQuery({
   queryKey: extensionKeys.computerBuild(id), enabled, retry: false, gcTime: 0, queryFn: ({ signal }) => extensionsV1.computerBuild(id, signal),
 })
 
-const between = ([from, to]: [number, number]) => Array.from({ length: to - from + 1 }, (_, index) => from + index)
-
 /** Widgets, their footprints and complications that differ between two releases, for the update preview. */
 export function releaseChanges(current: { key: string; title: string; layouts?: { footprint: string }[] }[], next: typeof current) {
   type Sized = { layouts: { footprint: string }[] }
+  /** A layout's list (HAK-814) counts as its sizes and ranges, so only those that differ are named. */
+  const sized = ({ layouts = [] }: { layouts?: { footprint: string }[] }): Sized => ({ layouts: layouts.flatMap(({ footprint }) => widgetFootprintEntries(footprint).map(footprint => ({ footprint }))) })
   // A size inside another release's range isn't a change, so 4×4 becoming 4×4 to 6×8 only adds.
   const covers = ({ layouts }: Sized, footprint: string) => {
-    const span = widgetFootprintSpan(footprint)
-    const cells = span ? between(span.cols).flatMap(cols => between(span.rows).map(rows => widgetFootprint(cols, rows))) : [footprint]
+    const cells = footprint === "page" ? [footprint] : widgetFootprintSizes(footprint).map(({ cols, rows }) => widgetFootprint(cols, rows))
     return cells.every(cell => layouts.some(layout => widgetFootprintCovers(layout.footprint, cell)))
   }
   const missing = (from: Sized, other: Sized) => [...new Set(from.layouts.filter(({ footprint }) => !covers(other, footprint)).map(({ footprint }) => sizeLabel(footprint)))]
@@ -435,7 +434,7 @@ export function releaseChanges(current: { key: string; title: string; layouts?: 
     const before = current.find(item => item.key === widget.key)
     if (!before) { changes.push(`Adds ${widget.title}`); continue }
     // A complication has no sizes.
-    const sizes = { layouts: widget.layouts ?? [] }, sizesBefore = { layouts: before.layouts ?? [] }
+    const sizes = sized(widget), sizesBefore = sized(before)
     const added = missing(sizes, sizesBefore)
     // A range can lose only some of its sizes, so what is left says it best.
     if (missing(sizesBefore, sizes).length) changes.push(`${widget.title} now comes in ${[...new Set(sizes.layouts.map(({ footprint }) => sizeLabel(footprint)))].join(", ")}`)

@@ -1,6 +1,6 @@
 import { v1ConfigurationSchema, withoutRemovedWidgets } from '@haku/contracts'
 import type { V1Configuration } from '@haku/contracts'
-import { validateSettings, type WidgetManifest } from '@haku/contracts/widgets'
+import { validateSettings, widgetFootprint, widgetFootprintKey, widgetFootprintWithin, type WidgetManifest } from '@haku/contracts/widgets'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { appendRevision, withoutRetiredWidgets } from '../displays/publications.ts'
@@ -50,13 +50,17 @@ type PlacedItem = { definitionId: string; settings: Record<string, unknown>; bin
  * for a setting the new version no longer accepts is dropped, so the widget uses that setting's default, and a binding
  * to an input the new version doesn't declare is dropped too, instead of refusing the update. `kept` values, which an
  * earlier test build dropped, go back where the new version accepts them and nothing was chosen since.
+ *
+ * With `resize`, a tile at a size the new version no longer has shrinks where it is to the largest size that fits
+ * inside it (HAK-814). Not for a test build, which would lose the Owner's size for good.
  */
 function repairForTargets(
-  configuration: V1Configuration, targets: Map<string, WidgetVersion<WidgetManifest>>, kept: KeptValue[] = [], from?: Map<string, WidgetManifest>,
+  configuration: V1Configuration, targets: Map<string, WidgetVersion<WidgetManifest>>, kept: KeptValue[] = [], from?: Map<string, WidgetManifest>, resize = true,
 ) {
   const dropped: KeptValue[] = []
   const settled: KeptValue[] = []
   let restored = false
+  let resized = false
   const clean = <T extends PlacedItem>(placed: T, at: string): T => {
     const target = targets.get(placed.definitionId)
     if (!target) return placed
@@ -90,6 +94,17 @@ function repairForTargets(
     }
     return { ...placed, settings, bindings }
   }
+  const resizePlacements = (page: V1Configuration['pages'][number]) => {
+    const manifests = new Map(page.widgets.map(widget => [widget.id, targets.get(widget.definitionId)?.package]))
+    return Object.fromEntries(Object.entries(page.layouts).map(([orientation, layout]) => [orientation, { ...layout, placements: layout.placements.map(placement => {
+      const footprints = manifests.get(placement.instanceId)?.layouts.map(({ footprint }) => footprint)
+      if (!footprints || widgetFootprintKey(footprints, widgetFootprint(placement.cols, placement.rows))) return placement
+      const size = widgetFootprintWithin(footprints, placement)
+      if (!size) return placement
+      resized = true
+      return { ...placement, ...size }
+    }) }]))
+  }
   const pages = configuration.pages.map(page => ({
     ...page,
     widgets: page.widgets.map(widget => {
@@ -98,8 +113,9 @@ function repairForTargets(
         ? { ...repaired, complications: Object.fromEntries(Object.entries(repaired.complications).map(([slot, item]) => [slot, clean(item, `${widget.id}/${slot}`)])) }
         : repaired
     }),
+    layouts: resize ? resizePlacements(page) : page.layouts,
   }))
-  return { configuration: dropped.length || restored ? { ...configuration, pages } as V1Configuration : configuration, dropped, settled, restored }
+  return { configuration: dropped.length || restored || resized ? { ...configuration, pages } as V1Configuration : configuration, dropped, settled, restored }
 }
 
 /** The display's draft gets the same repairs and loses what the display lost, so the next publish from Studio doesn't refuse them. */
@@ -111,7 +127,7 @@ async function repairDraft(
   )
   const parsed = v1ConfigurationSchema.safeParse(draft?.document)
   if (!parsed.success) return
-  const { configuration: repaired, dropped, settled } = repairForTargets(parsed.data, targets, tests && await readKeptValues(db, displayId, 'draft'), tests?.from)
+  const { configuration: repaired, dropped, settled } = repairForTargets(parsed.data, targets, tests && await readKeptValues(db, displayId, 'draft'), tests?.from, !tests?.toTest)
   const configuration = gone ? withoutRemovedWidgets(repaired, gone) : repaired
   if (tests) await updateKeptValues(db, tests.extensionId, displayId, 'draft', settled, tests.toTest ? dropped : [])
   if (configuration === parsed.data) return
@@ -175,10 +191,10 @@ async function republishAffectedDisplays(
     )
     const published = v1ConfigurationSchema.parse(revision.document)
     const kept = tests ? await readKeptValues(db, display.id, 'published') : []
-    const repaired = repairForTargets(published, byDefinition, kept, tests?.from)
+    const repaired = repairForTargets(published, byDefinition, kept, tests?.from, !tests?.toTest)
     // A device a test build dropped may no longer suit the display, such as one turned off since. Then it stays aside.
     const attempts = repaired.restored
-      ? [repaired, repairForTargets(published, byDefinition, kept.filter(({ kind }) => kind === 'setting'), tests?.from)] : [repaired]
+      ? [repaired, repairForTargets(published, byDefinition, kept.filter(({ kind }) => kind === 'setting'), tests?.from, !tests?.toTest)] : [repaired]
     const { rows: pinned } = await db.query<WidgetVersion<WidgetManifest>>(`
       SELECT DISTINCT version.id, version.definition_id AS "definitionId", version.digest,
         version.artifact AS "package", version.created_at AS "createdAt"

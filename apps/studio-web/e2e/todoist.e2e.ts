@@ -45,7 +45,7 @@ test("Todoist connects with a token, and its tasks are ticked off on the display
 
   const { items: spaces } = await send("GET", "/spaces", 200)
   const space = spaces.find((item: { name: string }) => item.name === "Home")
-  const { items: catalog } = await send("GET", "/widgets?limit=100", 200)
+  const { items: catalog } = await send("GET", "/widgets?limit=1000", 200)
   const widget = (key: string) => catalog.find((item: { key: string }) => item.key === key).id as string
   const { id } = await send("POST", `/spaces/${space.id}/displays`, 201, { name: "Todoist lists", screen: { widthCssPx: 1280, heightCssPx: 800 } })
   const { version, configuration } = await send("GET", `/displays/${id}/draft`, 200) as { version: number; configuration: V1Configuration }

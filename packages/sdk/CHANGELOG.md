@@ -1,5 +1,13 @@
 # haku-sdk changelog
 
+## 0.9.0
+
+Widgets that use these need Haku 0.4.0.
+
+### What’s new
+
+- **A layout for chosen sizes:** list the sizes a layout is for, such as `'4x2, 6x3, 8x3'`, and people can place the widget only at those. The layout is stored once, and `haku verify` checks each size.
+
 ## 0.8.0
 
 Widgets that use these need Haku 0.3.0.

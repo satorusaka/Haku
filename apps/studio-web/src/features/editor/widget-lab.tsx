@@ -2,7 +2,7 @@ import { assetSource } from '@haku/browser/sample-pictures'
 import { Field, FieldLabel } from "@/components/ui/field"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { connect, fixtureEnvironment, documentClock, slotContent, type Artifact, type Connection, type LabReactions as LabReactionsState, type PublishedSlot, type Resource } from "@haku/browser/widget-lab"
-import { guidelineHints, isWidget, previewHints, resolveComplication, displayEventKinds, widgetFootprintCovers, widgetFootprintSpan, widgetPagePresets, worstCaseComplication, type ComplicationManifest, type WidgetManifest } from "@haku/contracts/widgets"
+import { guidelineHints, isWidget, previewHints, resolveComplication, displayEventKinds, widgetFootprint, widgetFootprintCovers, widgetFootprintSizes, widgetPagePresets, worstCaseComplication, type ComplicationManifest, type WidgetManifest } from "@haku/contracts/widgets"
 import { WidgetPage, WidgetPreview, sceneClockDemand } from "@haku/renderer-react/widgets"
 import "@haku/renderer-react/widgets.css"
 import { IconPicker } from "./settings/icon-picker"
@@ -194,20 +194,11 @@ function ComplicationPreview({ manifest, digest, lab }: { manifest: Complication
   </section>
 }
 
-/** Every exact size a layout key covers: `4x2..5x3` is 4x2, 4x3, 5x2, 5x3; one size or `page` is itself. */
-function widgetFootprintSizes(key: string): string[] {
-  const span = widgetFootprintSpan(key)
-  if (!span) return [key]
-  const sizes: string[] = []
-  for (let cols = span.cols[0]; cols <= span.cols[1]; cols++) for (let rows = span.rows[0]; rows <= span.rows[1]; rows++) sizes.push(`${cols}x${rows}`)
-  return sizes
-}
-
 function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: WidgetManifest }; lab: Lab }) {
   const { manifest, digest } = artifact
   const { session } = lab
-  // A placed tile has one exact size: a range layout (doc 36) offers every size it covers, smallest first.
-  const footprints = [...new Set(manifest.layouts.flatMap(l => widgetFootprintSizes(l.footprint)))]
+  // A placed tile has one exact size: a layout (doc 36) offers every size it covers.
+  const footprints = [...new Set(manifest.layouts.flatMap(l => l.footprint === "page" ? "page" : widgetFootprintSizes(l.footprint).map(({ cols, rows }) => widgetFootprint(cols, rows))))]
   const [footprint, setFootprint] = useState(footprints[0]!)
   const [options, setOptions] = useState(() => new URLSearchParams(location.search))
   const [bindings, setBindings] = useState<Record<string, string>>({})

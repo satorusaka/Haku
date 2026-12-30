@@ -97,7 +97,7 @@ test('haku dev follows saves on a server, and starts again without a code', live
 
   await edit('src/widget.ts', "caption('Air quality')", "caption('Dust')")
   await first.says(/✓ Installed in \d+ ms/)
-  assert.equal((await call('GET', '/widgets?limit=100')).items.length, 1)
+  assert.equal((await call('GET', '/widgets?limit=1000')).items.length, 1)
   // Reports it got wrong and what the module logs, with reasons.
   await writeFile(join(root, 'src/module.ts'), module(`ctx.log('info', 'Read the sensor'); return keys.map(key => ({ key, capability: 'sensor.number.v1', value: { value: 'high' } }))`))
   await first.says(/✓ Installed/)

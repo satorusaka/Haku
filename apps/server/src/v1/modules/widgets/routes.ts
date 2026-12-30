@@ -1,3 +1,4 @@
+import { v1LargestWidgetPage } from '@haku/contracts'
 import type { FieldIssue } from '@haku/contracts'
 import { developmentEnvelope, parseManifest, type WidgetManifest } from '@haku/contracts/widgets'
 import type { FastifyInstance } from 'fastify'
@@ -46,7 +47,7 @@ export function registerWidgetRoutes(
 
   app.get('/api/v1/widgets', async request => {
     const actor = await requireSession(pool, request)
-    const page = readPage(`widgets:${actor.id}`, request)
+    const page = readPage(`widgets:${actor.id}`, request, request.query, v1LargestWidgetPage)
     return pageOf(page, await listWidgets(pool, page.after, page.count))
   })
 

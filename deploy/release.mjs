@@ -2,6 +2,7 @@
 //
 //   node deploy/release.mjs changes              settings and migrations since the last stable release, for writing the notes
 //   node deploy/release.mjs check <version>      whether the version and its notes can be released; prints the workflow's outputs
+//   node deploy/release.mjs branch <version> <branch>...   which of the branches that have the commit it is released from
 //   node deploy/release.mjs assets <version> <folder>   compose.yaml, example.env, notes.md and SHA256SUMS
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -36,6 +37,20 @@ export function releasePlan(version, released) {
     previous, latest,
     tags: [version.text, ...(newestPatch ? [`${version.major}.${version.minor}`] : []), ...(latest ? ['latest'] : [])],
   }
+}
+
+/** The versions of the tags. Given the tags of the published releases, one to a line, it leaves out a tag whose release failed. */
+export function publishedVersions(tags, published) {
+  const names = published?.split('\n')
+  return tags.filter(tag => !names || names.includes(tag)).flatMap(tag => parseVersion(tag.slice(1)) ?? [])
+}
+
+/** The branch a version's commit is released from, of those that have it. A patch can also come from its own release branch. */
+export function releaseBranch(version, branches) {
+  const own = version.patch ? [`release/${version.major}.${version.minor}`] : []
+  const found = ['main', ...own].find(branch => branches.includes(branch))
+  if (!found) throw Error(`The commit of ${version.text} isn’t on ${['main', ...own].join(' or ')}.`)
+  return found
 }
 
 /** The notes under a version's heading, such as `## 0.1.0`. A release candidate uses the notes of the version it is for. */
@@ -85,7 +100,7 @@ export function releasedCompose(compose, version) {
 }
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
-const releasedVersions = () => git('tag', '--list', 'v*').split('\n').flatMap(tag => parseVersion(tag.slice(1)) ?? [])
+const releasedVersions = () => publishedVersions(git('tag', '--list', 'v*').split('\n'), process.env.HAKU_PUBLISHED_RELEASES)
 
 function changesSince(previous) {
   if (!previous) return { settings: [], migrations: [] }
@@ -140,9 +155,13 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(previous ? `Since ${previous.text}` : 'There is no stable release yet.')
     for (const { name, change } of changed) console.log(`Setting ${change}: ${name}`)
     for (const name of migrations) console.log('Migration: ' + name)
+  } else if (command === 'branch') {
+    const version = parseVersion(text ?? '')
+    if (!version) throw Error('Usage: node deploy/release.mjs branch <version> <branch>...')
+    console.log('branch=' + releaseBranch(version, process.argv.slice(4)))
   } else {
     const version = parseVersion(text ?? '')
-    if (!version || !['check', 'assets'].includes(command)) throw Error('Usage: node deploy/release.mjs changes, check <version> or assets <version> <folder>. A version is 0.1.0 or 0.1.0-rc.1.')
+    if (!version || !['check', 'assets'].includes(command)) throw Error('Usage: node deploy/release.mjs changes, check <version>, branch <version> <branch>... or assets <version> <folder>. A version is 0.1.0 or 0.1.0-rc.1.')
     const notes = releaseNotes(readFileSync('CHANGELOG.md', 'utf8'), version)
     if (command === 'check') {
       const { previous, latest, tags } = releasePlan(version, releasedVersions())

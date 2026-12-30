@@ -204,6 +204,20 @@ it("shows a range as one size choice with Columns and Rows inside it (doc 36)", 
   expect(onMove).toHaveBeenLastCalledWith({ pageId: page.id, placement: { ...placement, cols: 5, rows: 3 } })
 })
 
+it("shows each size of a list as its own choice (HAK-814)", () => {
+  const listed = { ...manifest, layouts: [manifest.layouts.find(layout => layout.footprint === "2x2")!,
+    { ...manifest.layouts.find(layout => layout.footprint === "4x2")!, footprint: "4x2, 6x3, 8x3" }] }
+  const onMove = vi.fn()
+  render(<WidgetInspector widget={widget} page={page} placement={{ ...placement, cols: 6, rows: 3 }} profile={referenceProfile} resources={resources}
+    entry={{ id: widget.definitionId, key: manifest.key, title: manifest.title, manifest: listed }}
+    selectedCount={1} onEdit={() => {}} onMove={onMove} />)
+  expect(within(screen.getByRole("radiogroup", { name: "Size" })).getAllByRole("radio").map(item => item.textContent)).toEqual(["2×2", "4×2", "6×3", "8×3"])
+  expect(screen.getByRole("radio", { name: "6×3" })).toBeChecked()
+  expect(screen.queryByText("Columns")).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole("radio", { name: "8×3" }))
+  expect(onMove).toHaveBeenLastCalledWith({ pageId: page.id, placement: { ...placement, cols: 8, rows: 3 } })
+})
+
 it("keeps the resource when Escape is pressed in its closed picker", () => {
   const onEdit = vi.fn()
   render(<WidgetInspector widget={widget} page={page} placement={placement} profile={referenceProfile} resources={resources}

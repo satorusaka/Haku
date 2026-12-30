@@ -844,6 +844,38 @@ test("Update all updates what needs nothing decided and leaves the rest (HAK-775
   await expect(page.getByText("1 extension updated.")).toBeVisible()
 })
 
+test("Update all says once that GitHub's limit is reached and links to Connect GitHub (HAK-825)", async ({ page }, info) => {
+  const named = (suffix: string, title: string) => ({ ...installed, id: uuid(suffix), packageKey: `example.${suffix}`,
+    repository: `example-public/haku-${suffix}`, manifest: { ...manifest("1.0.0"), title }, update: updateState({ candidate: { version: "1.1.0", seenAt: date, waiting: null, appliesAfter: null } }) })
+  await mockExtensions(page, { installed: true, extensions: [named("63", "Plex"), named("64", "Seerr"), named("65", "Synology")] })
+  let account: { login: string } | null = null
+  await page.route("**/api/v1/extensions/github", route => route.fulfill({ json: { configured: true, account, rejected: false } }))
+  await page.route("**/api/v1/extensions/installed/*/update-impact?*", route => route.fulfill({ json: { displays: [] } }))
+  await page.route("**/api/v1/extensions/installed/*/release", route => route.fulfill({ status: 429, contentType: "application/problem+json",
+    body: JSON.stringify({ type: "about:blank", status: 429, title: "Too Many Requests", code: "GITHUB_RATE_LIMITED", requestId: uuid("99"),
+      retryAt: "2026-12-30T02:20:00.000Z", githubConnected: Boolean(account) }) }))
+  const dialog = page.getByRole("dialog", { name: "Update all extensions?" })
+  const run = async () => {
+    await page.goto("extensions/updates")
+    await page.getByRole("button", { name: "Update all" }).click()
+    await dialog.getByRole("button", { name: "Update 3 extensions" }).click()
+    await expect(dialog.getByText("Not updated")).toHaveCount(3)
+    await expect(dialog.getByRole("alert")).toHaveCount(1)
+    await expect(dialog.getByRole("alert")).toContainText(/Try again after 10:20/)
+  }
+  await run()
+  await capture(page, info, "HAK-825-limit")
+  await dialog.getByRole("link", { name: "Connect GitHub" }).click()
+  await expect(page).toHaveURL(/extensions\/sources#github-account$/)
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole("button", { name: "Connect GitHub" })).toBeInViewport()
+  await capture(page, info, "HAK-825-sources")
+  // With an account connected there is nothing to connect.
+  account = { login: "kai" }
+  await run()
+  await expect(dialog.getByRole("link", { name: "Connect GitHub" })).toHaveCount(0)
+})
+
 test("an extension's page shows its update rule, the waiting update and skipped versions (HAK-399)", async ({ page }, info) => {
   const temperature = { ...installed, previousVersion: "0.9.0", update: updateState({ policy: "notify", override: "notify",
     skipped: ["1.0.5"], lastEvent: { kind: "updated", from: "0.9.0", to: "1.0.0", at: new Date(Date.now() - 5 * 3_600_000).toISOString() } }) }

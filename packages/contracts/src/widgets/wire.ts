@@ -1,5 +1,5 @@
 import { iconNameSchema } from '../icons.ts'
-import { widgetFootprintPattern, widgetFootprintSpan, isFootprintRange } from './footprints.ts'
+import { widgetFootprintEntries, widgetFootprintPattern, widgetFootprintSpan, widgetFootprintsOverlap } from './footprints.ts'
 import { z } from 'zod'
 import { v2CapabilityNameSchema, v2ActionNameSchema } from '../v2-capabilities.ts'
 import { sceneSchema } from './scene-wire.ts'
@@ -256,7 +256,7 @@ const settingValue = z.union([scalar, z.null(), z.array(z.string().max(64)).max(
 const previewSample = { reports: z.record(name, z.record(z.string(), z.unknown())).optional(), settings: z.record(name, settingValue).optional() }
 const preview = z.strictObject({
   ...previewSample, at: z.string().max(19).optional(), zone: z.string().max(64).optional(),
-  footprints: z.record(z.string().max(12), z.strictObject(previewSample)).optional(),
+  footprints: z.record(z.string().max(200), z.strictObject(previewSample)).optional(),
 })
 /** Presets (HAK-491): how many a package may offer, and how many hints of each kind one may give. */
 export const widgetPresetBudgets = { maxPresets: 16, maxHints: 12 } as const
@@ -286,11 +286,13 @@ export const manifestSchema: z.ZodType<WidgetManifest> = z.strictObject({
   preview: preview.optional(),
   presets: presets.optional(),
   layouts: z.array(z.strictObject({
-    footprint: z.string().regex(widgetFootprintPattern).refine(key => {
+    footprint: z.string().regex(widgetFootprintPattern).max(200).refine(key => widgetFootprintEntries(key).every(entry => {
       // A range runs from its smaller corner to a larger one (doc 36).
-      const span = isFootprintRange(key) ? widgetFootprintSpan(key) : undefined
+      const span = entry.includes('..') ? widgetFootprintSpan(entry) : undefined
       return !span || span.cols[0] <= span.cols[1] && span.rows[0] <= span.rows[1] && (span.cols[0] < span.cols[1] || span.rows[0] < span.rows[1])
-    }, 'A range runs from its smaller corner to a larger one, such as 4x4..6x8.'),
+    }), 'A range runs from its smaller corner to a larger one, such as 4x4..6x8.')
+      .refine(key => widgetFootprintEntries(key).every((entry, at, all) => !all.slice(0, at).some(other => widgetFootprintsOverlap(other, entry))),
+        'List each size once, such as 4x2, 6x3.'),
     orientation: z.enum(['landscape','portrait']).optional(),
     size: z.enum(['compact','regular','expanded']).optional(),
     shape:z.enum(['standard','capsule']).optional(), surface:z.literal('brand').optional(), padding:z.union([length, z.enum(['tight','regular','loose']), z.strictObject({vertical:length,start:length,end:length})]).optional(),

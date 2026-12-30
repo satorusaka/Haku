@@ -78,12 +78,12 @@ const barsUnder = stack({ axis: 'vertical', align: 'stretch', justify: 'end', ga
   bars(280, 68, true))
 
 export default widget('haku.year', '1.0.0', 'Year', [], {
-  // Ranges by shape (doc 36): wide tiles take the bars; 2×2 and tall tiles the grid, 7 weeks across on tall ones so it
+  // Sizes by shape (HAK-814), without the ones that leave the tile half empty, such as 3×3 and 8×2: wide tiles take the bars; 2×2 and tall tiles the grid, 7 weeks across on tall ones so it
   // runs down the tile. The date stays at the top and the weeks grow into the rest, at the foot. (A fourth
   // layout, 3×2 bars, goes past the package size limit: each draws all 53 weeks.)
   '2x2': pin(smallHead(), cells(9, 6, 120, 74, 2), 3, 0.9),
-  '2x3..3x6': pin(smallHead(), cells(7, 8, 120, 140, 2), 3, 0.9),
-  '4x2..8x4': pin(wideHead(), bars(280, 56), 3, 0.9),
+  '2x3, 3x4': pin(smallHead(), cells(7, 8, 120, 140, 2), 3, 0.9),
+  '4x2, 6x3, 8x3': pin(wideHead(), bars(280, 56), 3, 0.9),
   // Full Page: the 4x2's bars across the page, as wide as the words over them and kept at its foot; portrait sets the
   // percentage right-aligned over a grid of square weeks, drawn together so they scale as one.
   ...pageLayouts({ padding: pageInset(40, 48), root: page(heading(clock.weekdayLong, clock.monthLong, 52),
