@@ -32,6 +32,8 @@ const layout = z.strictObject({ type: z.literal('grid'), placements: z.array(pla
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 /** Paper Shaders presets offered as backgrounds (HAK-126). */
 export const v1ShaderPresets = ['meshGradient', 'grainGradient', 'warp', 'dotOrbit'] as const
+/** Paper Shaders image filters offered for image backgrounds (HAK-838). */
+const v1ImageFilterPresets = ['paper', 'glass', 'halftone', 'dither'] as const
 /**
  * A page or display background (ADR-005). Image backgrounds refer to an uploaded background image; shader colours
  * default to a ramp of the display key colour when omitted.
@@ -48,6 +50,14 @@ export const v1BackgroundSchema = z.discriminatedUnion('type', [
     dim: z.int().min(0).max(80).multipleOf(5),
     /** A Gaussian blur from 0 to 100; see `v1ImageBlurSigma`. Missing means none. */
     blur: z.int().min(0).max(100).multipleOf(5).default(0),
+    /** Drawn over the blur and under the dim. Missing means none. */
+    filter: z.strictObject({
+      preset: z.enum(v1ImageFilterPresets),
+      /** How strong the paper is, or how large the glass, dots or pixels are, from 0 to 100. */
+      amount: z.int().min(0).max(100).multipleOf(5),
+      /** The image's own colours or two of the display's key colour. Halftone and Dither only; the others keep the image's. */
+      colors: z.enum(['image', 'key']).default('image'),
+    }).optional(),
   }),
   z.strictObject({
     type: z.literal('shader'),

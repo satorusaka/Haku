@@ -13,6 +13,26 @@ export const shaderPresets: { id: ShaderPreset; label: string }[] = [
   { id: "dotOrbit", label: "Dot orbit" },
 ]
 
+export type ImageFilter = NonNullable<Extract<V1Background, { type: "image" }>["filter"]>
+export type FilterPreset = ImageFilter["preset"]
+
+/**
+ * The image filters (HAK-838). `slider` names the one amount each has, `start` is where it begins, `thumbnail` the
+ * amount that shows best in a small picture, and `colours` whether it can print in the key colour.
+ */
+export const imageFilters: { id: FilterPreset; label: string; slider: string; start: number; thumbnail: number; colours?: boolean }[] = [
+  { id: "paper", label: "Paper", slider: "Strength", start: 50, thumbnail: 90 },
+  { id: "glass", label: "Fluted glass", slider: "Size", start: 70, thumbnail: 100 },
+  { id: "halftone", label: "Halftone", slider: "Size", start: 50, thumbnail: 125, colours: true },
+  { id: "dither", label: "Dither", slider: "Size", start: 20, thumbnail: 100, colours: true },
+]
+
+/** The filter a preset starts as. It keeps the last one's colours where it has a choice of them. */
+export function filterOf(id: FilterPreset, last?: ImageFilter): ImageFilter {
+  const { start, colours } = imageFilters.find(item => item.id === id)!
+  return { preset: id, amount: start, colors: colours ? last?.colors ?? "image" : "image" }
+}
+
 /** Calm colours for a solid background, dark first. */
 export const solidColors = ["#0b0c0e", "#101216", "#1b2230", "#183a2a", "#3a1d2b", "#f4f4f2"] as const
 
@@ -29,7 +49,7 @@ export function backgroundOf(kind: "solid" | "image" | "shader", imageId?: strin
 export function describeBackground(background: V1Background | null | undefined, none = "None") {
   if (!background) return none
   if (background.type === "solid") return background.color.toLowerCase()
-  if (background.type === "image") return `Image · ${background.fit === "fill" ? "Fill" : "Fit"}${background.dim ? ` · dim ${background.dim}%` : ""}${background.blur ? ` · blur ${background.blur}%` : ""}`
+  if (background.type === "image") return `Image · ${background.fit === "fill" ? "Fill" : "Fit"}${background.filter ? ` · ${imageFilters.find(item => item.id === background.filter!.preset)!.label}` : ""}${background.dim ? ` · dim ${background.dim}%` : ""}${background.blur ? ` · blur ${background.blur}%` : ""}`
   if (background.type === "photos") {
     const { show, picks } = background.source
     return show === "collections" ? picks.map(pick => pick.label).join(", ") : picks.length === 1 ? "1 photo" : `${picks.length} photos`

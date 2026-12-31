@@ -63,6 +63,25 @@ test('a bare tile takes white text on a shader or image, shaded where it is ligh
   assert.equal(backdropTone(image(0), 'light', '#54d8f4'), 'shaded')
 })
 
+test('text on a filtered image is chosen for the colours the filter leaves', async () => {
+  const { backdropTone } = await import('../src/display/background.ts')
+  const image = (preset, colors, amount = 50, dim = 0) =>
+    ({ type: 'image', imageId: '00000000-0000-4000-8000-000000000000', fit: 'fill', focus: { x: 0.5, y: 0.5 }, dim, blur: 0, filter: { preset, amount, colors } })
+  const pale = '#d8d4c8', night = '#202428', middling = '#8a9094'
+  // Paper, glass and dither keep the image's average; large halftone dots show their dark ground.
+  for (const preset of ['paper', 'glass', 'dither']) assert.equal(backdropTone(image(preset, 'image'), 'dark', '#54d8f4', middling), 'shaded')
+  assert.equal(backdropTone(image('halftone', 'image', 100), 'dark', '#54d8f4', middling), 'dark')
+  assert.equal(backdropTone(image('halftone', 'image', 100), 'dark', '#54d8f4', pale), 'shaded')
+  // In the key colour a pale photo is dark on a dark display, and a night photo light on a light one, read or not.
+  for (const preset of ['halftone', 'dither']) for (const sampled of [pale, night, undefined]) {
+    assert.equal(backdropTone(image(preset, 'key'), 'dark', '#54d8f4', sampled), 'dark')
+    assert.equal(backdropTone(image(preset, 'key'), 'light', '#54d8f4', sampled), 'shaded')
+  }
+  assert.equal(backdropTone(image('dither', 'key', 50, 80), 'light', '#54d8f4', pale), 'dark')
+  // Until the image is read, its own colours follow the dim and the appearance as without a filter.
+  assert.equal(backdropTone(image('paper', 'image'), 'light', '#54d8f4'), 'shaded')
+})
+
 test('a page shows text on its background with a Full Page or a placed bare widget', async () => {
   const { showsTextOnBackground } = await import('../src/widgets/model.ts')
   const manifest = { settings: { background: { kind: 'background', label: 'Background', default: true } } }

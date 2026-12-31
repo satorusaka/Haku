@@ -39,6 +39,15 @@ test('a Waves shader background from before the swap reads as Warp', () => {
   assert.equal(v1BackgroundSchema.safeParse({ ...background, preset: 'ripples' }).success, false)
 })
 
+test('an image background can have one of the offered filters, in the image\'s colours unless it says otherwise', () => {
+  const image = { type: 'image', imageId: '00000000-0000-4000-8000-0000000000a1', fit: 'fill', focus: { x: 0.5, y: 0.5 }, dim: 0, blur: 0 }
+  assert.deepEqual(v1BackgroundSchema.parse(image), image)
+  assert.deepEqual(v1BackgroundSchema.parse({ ...image, filter: { preset: 'dither', amount: 20 } }).filter, { preset: 'dither', amount: 20, colors: 'image' })
+  for (const filter of [{ preset: 'water', amount: 20 }, { preset: 'paper', amount: 23 }, { preset: 'paper', amount: 105 }, { preset: 'halftone', amount: 50, colors: 'red' }]) {
+    assert.equal(v1BackgroundSchema.safeParse({ ...image, filter }).success, false)
+  }
+})
+
 test('a publication carries a list setting', () => {
   const parse = value => v1ConfigurationSchema.safeParse({
     formatVersion: 1, defaultOrientation: 'landscape', profiles: { landscape: referenceProfile }, homePageId: 'home', pageOrder: ['home'],
