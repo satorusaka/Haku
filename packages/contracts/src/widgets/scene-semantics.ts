@@ -1,7 +1,8 @@
 import {
-  angularSlices, invalidSceneArguments, sceneCondition, sceneCoordinateLimit as limit, sceneDevelopmentEnvelope as envelope,
+  angularSlices, invalidSceneArguments, sceneCondition, sceneCoordinateLimit as limit, sceneDotLimits, sceneDevelopmentEnvelope as envelope,
   sceneOperation, sceneSystemPaints,
 } from './scene-expression.ts'
+import { readSceneDots } from './scene-dots.ts'
 import type { WidgetRef } from './types.ts'
 import { checkFont } from './fonts.ts'
 import { clockField } from './clock.ts'
@@ -137,7 +138,8 @@ export function checkScene(
     const fill = 'fill' in shape ? shape.fill : undefined
     const stroke = 'stroke' in shape ? shape.stroke : undefined
     const strokePaint = 'paint' in shape ? shape.paint : undefined
-    if (fill) paint(fill,'fill')
+    if (Array.isArray(fill)) fill.forEach((name,i) => paint(name,'fill/'+i))
+    else if (fill) paint(fill,'fill')
     if (stroke !== undefined) field(stroke,'stroke',Number.MIN_VALUE)
     const dash = 'dash' in shape ? shape.dash : undefined
     if (dash) {
@@ -192,6 +194,22 @@ export function checkScene(
         point(shape.center,'center')
         field(shape.radius,'radius',0)
         break
+      case 'dots': {
+        const { pattern } = shape
+        const literal = typeof pattern === 'string' ? readSceneDots(pattern) : undefined
+        // A pattern from data is charged as a full grid.
+        const count = literal ? literal.runs.reduce((sum,run) => sum + run.count,0) : sceneDotLimits.side ** 2
+        if (!charge('expandedSegments',Math.max(1,Math.ceil(count / sceneDotLimits.dotsPerSegment)),times,at+'/pattern')) return
+        point(shape.at,'at')
+        field(shape.spacing,'spacing',Number.MIN_VALUE)
+        if (shape.size !== undefined) field(shape.size,'size',Number.MIN_VALUE)
+        if (typeof pattern !== 'string') { read(pattern,at+'/pattern',['string'],indexed); break }
+        const fills = Array.isArray(shape.fill) ? shape.fill.length : 1
+        const beyond = literal!.runs.find(run => run.fill >= fills)
+        if (literal!.problem) fail('INVALID_SHAPE',at+'/pattern',literal!.problem.expected,JSON.stringify(literal!.problem.found),`Correct character ${literal!.problem.at + 1} of the pattern.`)
+        else if (beyond) fail('DEFINITION_MISSING',at+'/pattern',`a fill for each letter (${fills})`,String.fromCharCode(97 + beyond.fill),'Give the letter a fill, or use an earlier letter.')
+        break
+      }
       case 'path': {
         if (!charge('expandedSegments',shape.commands.length,times,at+'/commands')) return
         const strokeStyle = 'cap' in shape || 'join' in shape || 'dash' in shape

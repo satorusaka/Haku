@@ -94,7 +94,7 @@ type Session = {
   applySettings?: (values: Record<string, string>) => Promise<boolean>
 }
 type PhotoSourceSession = NonNullable<Awaited<ReturnType<typeof connectRuntimeModule>>['photos']>
-type SettingOption = { value: string; label: string; detail?: string; meta?: string; group?: string }
+type SettingOption = { value: string; label: string; detail?: string; meta?: string; group?: string; code?: string }
 /** Searches one connection runs at once: the Owner types faster than a module answers. */
 const maximumSearches = 2
 type InvocationOutcome = Extract<ProviderEvent, { type: 'result' }>['outcome'] | 'unavailable'

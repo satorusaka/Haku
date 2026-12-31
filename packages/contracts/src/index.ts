@@ -56,7 +56,7 @@ export {
   extensionDigestSchema, extensionIconMaxBytes, extensionIconPixels, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema, extensionVersionSchema, hakuVersionSchema,
   v1ExtensionConnectionSettingValueSchema, v1ExtensionCatalogSchema, v1CommunityCatalogSchema, v1ExtensionManifestSchema,
   v1ExtensionConnectionSettingTypes, connectionSettingType, connectionSettingDefault, connectionSettingValueIssue, parseConnectionSettingValue, readSettingAddress,
-  apiKeyCreateSchema, apiKeyPage, apiKeyScheme, connectionSettingsMax, choicesMaxItems, readChoices, readLocation, settingChoiceSchema,
+  apiKeyCreateSchema, apiKeyPage, apiKeyScheme, connectionSettingsMax, choiceCodeMax, choicesMaxItems, readChoices, readLocation, settingChoiceSchema,
   addressesMaxItems, readAddressAccounts, readAddressEdits, readAddresses, readGuideStep, readSecretAddress, shownAddressAccounts, shownAddresses,
 } from './v1-extensions.ts'
 export type { ApiKeyCreate, V1ExtensionConnectionSetting, V1ExtensionConnectionSettingType, V1ExtensionManifest, V1LocationSettingValue, V1SavedAddress, V1SavedAddressAccount, V1SettingChoice, V1ShownAddress, V1ShownAddressAccount } from './v1-extensions.ts'

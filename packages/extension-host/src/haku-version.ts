@@ -57,6 +57,7 @@ export const hakuFeatures: HakuFeature[] = [
   { since: '0.3.0', name: 'Task lists on a calendar server',
     used: ({ manifest }) => !!manifest.connection?.settings?.some(setting => setting.addresses?.guides.some(guide => guide.account?.tasks)) },
   { since: '0.3.0', name: 'A to-do list (tasks.list.v1)', used: ({ widgets }) => widgets.some(widget => Object.values(widget.inputs).some(input => input.capability === 'tasks.list.v1')) },
+  { since: '0.4.0', name: 'A grid of dots', used: ({ widgets }) => holds(widgets, part => part.type === 'dots' && part.pattern !== undefined) },
   { since: '0.4.0', name: 'A chart that marks now', used: ({ widgets }) => holds(widgets, part => part.nowDot !== undefined || part.past === 'faint' || (part.type === 'now' && !!part.paint)) },
   { since: '0.4.0', name: 'A chart scale with room', used: ({ widgets }) => holds(widgets, part => part.kind === 'linear' && !!part.room) },
   { since: '0.4.0', name: 'A chart label with a unit or digits',

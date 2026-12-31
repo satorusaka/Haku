@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  angularSlices, canonicalJson, evaluateSceneNumber, measureSceneCost, parseManifest, sceneDevelopmentEnvelope, validateManifest,
+  angularSlices, canonicalJson, evaluateSceneNumber, measureSceneCost, parseManifest, readSceneDots, sceneDevelopmentEnvelope, validateManifest,
 } from '@haku/contracts/widgets'
 
 const ref = ref => ({ref})
@@ -370,4 +370,30 @@ test('a select on a yes or no mixes its numbers while its change glides (HAK-735
   assert.equal(evaluateSceneNumber(pick,read(0)),2)
   assert.equal(evaluateSceneNumber(pick,read(0.25)),4)
   assert.equal(evaluateSceneNumber(pick,read(1)),10)
+})
+
+const dots = {type:'dots',at:[0,0],pattern:'2.3a\nb.a',spacing:4,fill:['accent','primary']}
+
+test('a dot pattern reads as runs, with repeats and empty places', () => {
+  assert.deepEqual(readSceneDots(dots.pattern),{rows:2,columns:5,runs:[
+    {fill:0,row:0,column:2,count:3},{fill:1,row:1,column:0,count:1},{fill:0,row:1,column:2,count:1}]})
+  // Repeats that touch are one run, so a long pattern stays cheap.
+  assert.equal(readSceneDots('100a28a').runs.length,1)
+  for (const [pattern,at] of [['a?',1],['aj',1],['a12',2],['2\na',1],['129a',2],['128aa',4],['a\n'.repeat(128),255]])
+    assert.equal(readSceneDots(pattern).problem?.at,at,pattern)
+})
+
+test('dots are validated, charged and take their pattern from data', () => {
+  const at = mark => validateManifest(manifest(oneMark(mark))).map(({code,path}) => [code,path])
+  assert.deepEqual(at(dots),[])
+  assert.deepEqual(at({...dots,fill:'accent'}),[['DEFINITION_MISSING',rootPath+'/marks/0/pattern']])
+  assert.deepEqual(at({...dots,fill:['accent','nope']}),[['DEFINITION_MISSING',rootPath+'/marks/0/fill/1']])
+  assert.deepEqual(at({...dots,pattern:'a?'}),[['INVALID_SHAPE',rootPath+'/marks/0/pattern']])
+  assert.deepEqual(at({...dots,spacing:0}),[['DOMAIN_MISMATCH',rootPath+'/marks/0/spacing']])
+  assert.deepEqual(at({...dots,pattern:ref('$clock.hourAngle')}),[['FIELD_TYPE',rootPath+'/marks/0/pattern']])
+  assert.deepEqual(at({...dots,pattern:ref('$clock.shortTime')}),[])
+  const segments = pattern => measureSceneCost(oneMark({...dots,pattern})).expandedSegments
+  assert.equal(segments('aaaa'),1)
+  assert.equal(segments('80a'),10)
+  assert.equal(segments(ref('$clock.shortTime')),2048)
 })

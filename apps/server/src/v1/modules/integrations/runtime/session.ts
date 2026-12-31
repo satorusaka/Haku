@@ -2,7 +2,7 @@
 // through the provider ingress, so catalog limits, capability checks and report schemas apply before Haku keeps it.
 import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { providerBatchSize, v2StandardCapabilities } from '@haku/contracts'
+import { choiceCodeMax, providerBatchSize, v2StandardCapabilities } from '@haku/contracts'
 import { historyWindowSpan, negotiateHistory } from '@haku/contracts/widgets'
 import type { CivilRange, HistoryRequest, WidgetReportSettings } from '@haku/contracts/widgets'
 import { shapeCalendarRange } from '@haku/extension-host/calendar-dates'
@@ -145,7 +145,7 @@ export function grantedRuntime(runtime: RuntimeModuleDefinition['runtime'], loca
 function readOptions(value: unknown) {
   if (!Array.isArray(value)) throw new RuntimeModuleError('options must return a list.')
   const text = (item: unknown, max: number) => typeof item === 'string' && item.trim() && item.length <= max && !/[\p{Cc}\p{Cs}]/u.test(item) ? item.trim() : undefined
-  const out: { value: string; label: string; detail?: string; meta?: string; group?: string }[] = []
+  const out: { value: string; label: string; detail?: string; meta?: string; group?: string; code?: string }[] = []
   const seen = new Set<string>()
   for (const item of value.slice(0, optionsMax)) {
     if (!item || typeof item !== 'object') continue
@@ -157,7 +157,8 @@ function readOptions(value: unknown) {
     const detail = text(entry.detail, 120)
     const meta = text(entry.meta, 32)
     const group = text(entry.group, 40)
-    out.push({ value, label, ...(detail ? { detail } : {}), ...(meta ? { meta } : {}), ...(group ? { group } : {}) })
+    const code = text(entry.code, choiceCodeMax)
+    out.push({ value, label, ...(detail ? { detail } : {}), ...(meta ? { meta } : {}), ...(group ? { group } : {}), ...(code ? { code } : {}) })
   }
   return out
 }

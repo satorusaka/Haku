@@ -330,7 +330,12 @@ function useDebounced<T>(value: T, ms: number) {
 
 const widgetCount = (count: number) => count === 1 ? "Used by 1 widget" : `Used by ${count} widgets`
 
-/** A list setting: the extension answers the search; added items keep their order, which the extension lists them in. */
+const inValueOrder = (items: V1SettingChoice[]) => [...items].sort((a, b) => a.value < b.value ? -1 : a.value > b.value ? 1 : 0)
+
+/**
+ * A list setting: the extension answers the search. Added items keep the order the Owner gives them, or that of their
+ * values when the setting is `sorted`, and the extension lists them in it.
+ */
 function ListSettingCard({ integration, setting, value, onChange, search, resources, phone, codes }: {
   integration: Integration
   codes: boolean
@@ -341,7 +346,11 @@ function ListSettingCard({ integration, setting, value, onChange, search, resour
   resources: IntegrationResource[] | undefined
   phone: boolean
 }) {
-  const items = useMemo(() => readChoices(value) ?? [], [value])
+  const sorted = setting.sorted === true
+  const items = useMemo(() => {
+    const saved = readChoices(value) ?? []
+    return sorted ? inValueOrder(saved) : saved
+  }, [value, sorted])
   const max = setting.maxItems ?? 50
   const full = items.length >= max
   const [query, setQuery] = useState("")
@@ -365,10 +374,10 @@ function ListSettingCard({ integration, setting, value, onChange, search, resour
   const [removing, setRemoving] = useState<V1SettingChoice | null>(null)
   const [removeOpen, setRemoveOpen] = useState(false)
   const [announcement, setAnnouncement] = useState("")
-  const commit = (next: V1SettingChoice[]) => onChange(JSON.stringify(next))
+  const commit = (next: V1SettingChoice[]) => onChange(JSON.stringify(sorted ? inValueOrder(next) : next))
   const add = (option: V1IntegrationSettingOption) => {
     if (full || added.has(option.value)) return
-    commit([...items, { value: option.value, label: option.label, ...option.detail ? { detail: option.detail } : {} }])
+    commit([...items, { value: option.value, label: option.label, ...option.detail ? { detail: option.detail } : {}, ...option.code ? { code: option.code } : {} }])
     setQuery("")
     setAnnouncement(`${option.label} added.`)
   }
@@ -392,7 +401,8 @@ function ListSettingCard({ integration, setting, value, onChange, search, resour
   const noun = setting.label.toLowerCase()
 
   // Names alone, such as areas, need no rows of their own, and their order says nothing.
-  const chips = !codes && items.every(item => !item.detail && !usage.has(item.value))
+  const codeOf = (item: V1SettingChoice) => item.code ?? (codes ? item.value : undefined)
+  const chips = !codes && items.every(item => !item.detail && !item.code && !usage.has(item.value))
 
   return <RuledSection title={setting.label} detail={`${items.length} of ${max}`}>
     <div className={cn("grid gap-3 py-3", ruledInset)}><Combobox<V1IntegrationSettingOption | null> items={groups} filter={null} value={null} open={open && !full}
@@ -409,7 +419,7 @@ function ListSettingCard({ integration, setting, value, onChange, search, resour
             {group.value && <ComboboxGroupLabel>{group.value}</ComboboxGroupLabel>}
             <ComboboxCollection>
               {(option: V1IntegrationSettingOption) => <ComboboxItem key={option.value} value={option} className="py-2">
-                <OptionLine option={option} code={codes} />
+                <OptionLine option={option} code={option.code ?? (codes ? option.value : undefined)} />
               </ComboboxItem>}
             </ComboboxCollection>
           </ComboboxGroup>}
@@ -424,14 +434,19 @@ function ListSettingCard({ integration, setting, value, onChange, search, resour
     {/* In here, not after the list, where the section would draw a divider above it. */}
     <p role="status" className="sr-only">{announcement}</p>
     </div>
-    {!chips && items.length > 0 && <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]} onDragEnd={end}
+    {!chips && sorted && items.length > 0 && <ul aria-label={setting.label} className="divide-y divide-haku-divider-subtle">
+      {items.map(item => <li key={item.value} className={cn(choiceRow, "ps-4 sm:ps-6")}>
+        <ChoiceLine item={item} code={codeOf(item)} used={usage.get(item.value) ?? 0} onRemove={() => askRemove(item)} />
+      </li>)}
+    </ul>}
+    {!chips && !sorted && items.length > 0 && <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]} onDragEnd={end}
       accessibility={{
         screenReaderInstructions: { draggable: "Press the up or down arrow key to move the item, or drag it." },
         announcements: { onDragStart: () => undefined, onDragOver: () => undefined, onDragEnd: () => undefined, onDragCancel: () => undefined },
       }}>
       <SortableContext items={items.map(item => item.value)} strategy={verticalListSortingStrategy}>
         <ul aria-label={setting.label} className="divide-y divide-haku-divider-subtle">
-          {items.map((item, index) => <ChoiceRow key={item.value} item={item} code={codes} position={`${index + 1} of ${items.length}`}
+          {items.map((item, index) => <ChoiceRow key={item.value} item={item} code={codeOf(item)} position={`${index + 1} of ${items.length}`}
             used={usage.get(item.value) ?? 0}
             onKey={event => {
               const offset = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0
@@ -455,9 +470,9 @@ function ListSettingCard({ integration, setting, value, onChange, search, resour
   </RuledSection>
 }
 
-function OptionLine({ option, code }: { option: V1IntegrationSettingOption; code: boolean }) {
+function OptionLine({ option, code }: { option: V1IntegrationSettingOption; code: string | undefined }) {
   return <span className="flex w-full min-w-0 items-center gap-3">
-    {code && <span className="w-14 shrink-0 font-mono text-xs text-haku-secondary">{option.value}</span>}
+    {code && <span className="max-w-28 min-w-14 shrink-0 truncate font-mono text-xs text-haku-secondary">{code}</span>}
     <span className="min-w-0 flex-1">
       <span className="block truncate">{option.label}</span>
       {option.detail && <span className="block truncate text-xs text-haku-secondary">{option.detail}</span>}
@@ -466,17 +481,25 @@ function OptionLine({ option, code }: { option: V1IntegrationSettingOption; code
   </span>
 }
 
+const choiceRow = "relative flex min-h-14 items-center gap-3 bg-haku-canvas py-2 pe-3 sm:pe-5 lg:pe-9"
+
 function ChoiceRow({ item, code, position, used, onKey, onRemove }: {
-  item: V1SettingChoice; code: boolean; position: string; used: number; onKey: (event: KeyboardEvent) => void; onRemove: () => void
+  item: V1SettingChoice; code: string | undefined; position: string; used: number; onKey: (event: KeyboardEvent) => void; onRemove: () => void
 }) {
   const { listeners, attributes, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: item.value })
-  const note = [item.detail, used ? widgetCount(used) : undefined].filter(Boolean).join(" · ")
   return <li ref={setNodeRef} data-choice={item.value} data-dragging={isDragging || undefined}
     style={{ transform: CSS.Translate.toString(transform), transition }}
-    className="relative flex min-h-14 items-center gap-3 bg-haku-canvas py-2 ps-2 pe-3 sm:ps-4 sm:pe-5 lg:pe-9 data-dragging:z-10 data-dragging:shadow-lg">
+    className={cn(choiceRow, "ps-2 sm:ps-4 data-dragging:z-10 data-dragging:shadow-lg")}>
     <DragHandle label={`Reorder ${item.label}`} position={position} activatorRef={setActivatorNodeRef} listeners={listeners}
       describedBy={attributes["aria-describedby"]} onKeyDown={onKey} className="size-8 shrink-0 sm:size-8" />
-    {code && <span className="w-14 shrink-0 font-mono text-sm text-haku-secondary">{item.value}</span>}
+    <ChoiceLine item={item} code={code} used={used} onRemove={onRemove} />
+  </li>
+}
+
+function ChoiceLine({ item, code, used, onRemove }: { item: V1SettingChoice; code: string | undefined; used: number; onRemove: () => void }) {
+  const note = [item.detail, used ? widgetCount(used) : undefined].filter(Boolean).join(" · ")
+  return <>
+    {code && <span className="max-w-28 min-w-14 shrink-0 truncate font-mono text-sm text-haku-secondary">{code}</span>}
     <span className="min-w-0 flex-1">
       <span className="block truncate">{item.label}</span>
       {note && <span className="block truncate text-xs text-haku-secondary">{note}</span>}
@@ -484,5 +507,5 @@ function ChoiceRow({ item, code, position, used, onKey, onRemove }: {
     <Button variant="ghost" size="icon-sm" aria-label={`Remove ${item.label}`} className="text-haku-secondary" onClick={onRemove}>
       <StudioIcon icon={MinusSignCircleIcon} aria-hidden />
     </Button>
-  </li>
+  </>
 }

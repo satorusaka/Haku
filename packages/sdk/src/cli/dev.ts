@@ -149,7 +149,7 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
       if (result.error) { problems++; out(`search ${text}: failed: ${result.error}`); continue }
       const options = Array.isArray(result.value) ? result.value : []
       out(`search ${text}: ${options.length} options in ${result.cpuMs} ms CPU${options.length > 50 ? ' (Haku keeps 50)' : ''}`)
-      for (const option of options.slice(0, 10)) out(`  ${option?.group ? `[${option.group}] ` : ''}${option?.value} · ${option?.label}${option?.detail ? ` · ${option.detail}` : ''}${option?.meta ? ` · ${option.meta}` : ''}`)
+      for (const option of options.slice(0, 10)) out(`  ${option?.group ? `[${option.group}] ` : ''}${option?.value} · ${option?.code ? `${option.code} · ` : ''}${option?.label}${option?.detail ? ` · ${option.detail}` : ''}${option?.meta ? ` · ${option.meta}` : ''}`)
     }
     if (flags.check) {
       for (const { key } of runtime.settings.filter(({ type }) => type === 'address')) {

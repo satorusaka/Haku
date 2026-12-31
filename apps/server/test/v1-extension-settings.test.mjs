@@ -22,6 +22,8 @@ test('a manifest declares list and location settings in sections, and only with 
   const issues = connection => v1ExtensionManifestSchema.safeParse(connection).error?.issues.map(issue => issue.message) ?? []
   assert.match(issues(manifest({ settings: [stops] }, null)).join(), /needs a runtime module/)
   assert.match(issues(manifest({ settings: [{ ...stops, maxItems: undefined }] })).join(), /how many items/)
+  assert.ok(v1ExtensionManifestSchema.safeParse(manifest({ household: true, settings: [place, { ...stops, sorted: true }] })).success)
+  assert.match(issues(manifest({ settings: [{ key: 'name', label: 'Name', sorted: true }] })).join(), /Only a choices setting is sorted/)
   assert.match(issues(manifest({ settings: [{ ...stops, visibleWhen: { key: 'mode', equals: 'areas' } }] })).join(), /Declare mode/)
   assert.match(issues(manifest({ settings: [place] }, { module: { path: 'release/runtime.js', sha256: 'a'.repeat(64) }, network: [] })).join(), /location data/)
   assert.match(issues(manifest({ household: true, settings: [{ ...place, allowNone: false }] })).join(), /default/)
@@ -34,6 +36,9 @@ test('list and location values are checked as the Owner saves them', () => {
   assert.match(connectionSettingValueIssue(stops, list([['1', 'a'], ['1', 'b']])), /list of items/, 'values are distinct')
   assert.match(connectionSettingValueIssue(stops, '59009, 83139'), /list of items/)
   assert.deepEqual(readChoices(JSON.stringify([{ value: '59009', label: 'Yishun Int', detail: 'Yishun Ave 2' }])), [{ value: '59009', label: 'Yishun Int', detail: 'Yishun Ave 2' }])
+  const coded = [{ value: '2027-01-08 SQ322', code: 'SQ322', label: 'Singapore to London' }]
+  assert.deepEqual(readChoices(JSON.stringify(coded)), coded, 'the short code is saved too')
+  assert.equal(readChoices(JSON.stringify([{ ...coded[0], code: 'A'.repeat(13) }])), undefined)
   assert.equal(connectionSettingValueIssue(place, '{"mode":"custom","latitude":1.43,"longitude":103.83}'), undefined)
   assert.match(connectionSettingValueIssue(place, '{"mode":"custom","latitude":91,"longitude":0}'), /latitude/)
   assert.match(connectionSettingValueIssue({ ...place, allowNone: false }, '{"mode":"none"}'), /Choose a location/)
@@ -76,7 +81,7 @@ globalThis.__module = {
     const place = ctx.settings.place;
     const found = all.filter(stop => !query || stop.value.startsWith(query) || stop.label.toLowerCase().includes(query.toLowerCase()));
     if (place) found.sort((a, b) => distance(a, place) - distance(b, place));
-    return [...found.map(stop => ({ value: stop.value, label: stop.label, group: place ? 'Nearest first' : undefined })), { value: '', label: 'dropped' }, 'dropped'];
+    return [...found.map(stop => ({ value: stop.value, label: stop.label, code: 'S' + stop.value.slice(0, 2), group: place ? 'Nearest first' : undefined })), { value: '', label: 'dropped' }, 'dropped'];
   },
 };`
 
@@ -98,6 +103,7 @@ test('settings list the resources, the module answers searches, and a save appli
     const nearby = await session.options('stops', '', { place: '{"mode":"household"}' })
     assert.deepEqual(nearby.map(item => item.value), ['59009', '59073', '83139'])
     assert.equal(nearby[0].group, 'Nearest first')
+    assert.equal(nearby[0].code, 'S59')
     assert.equal(nearby.length, 3, 'items without a value or label are dropped')
     await assert.rejects(session.options('areas', '', {}), /No such list/)
 

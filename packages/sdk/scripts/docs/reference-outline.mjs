@@ -56,7 +56,7 @@ export const widgetPages = {
   'reference/drawing.md': {
     title: 'Drawing reference', description: 'Scenes, their marks, and arithmetic on data.',
     sections: [
-      section('Scenes', 'scene sceneSize sceneLine'), section('Marks', 'line rect circle arc path sceneText hand'),
+      section('Scenes', 'scene sceneSize sceneLine'), section('Marks', 'line rect circle arc path dots sceneText hand'),
       section('Groups', 'group rotate repeat index glide pen transform rotation scale'),
       section('Numbers', 'add sub mul div min max clamp mapClamp sinDeg cosDeg coalesce select compare'),
     ],
@@ -131,7 +131,7 @@ export const optionDocs = {
   'config.settings.key': 'The name the module reads it by', 'config.settings.label': 'Its name in the form', 'config.settings.type': 'What it holds. `text` unless you say', 'config.settings.icon': 'A Material Symbol', 'config.settings.help': 'One line under the field', 'config.settings.section': 'Fields with the same section share a card', 'config.settings.visibleWhen': 'Shows the field only for a value of another',
   'config.settings.secret': 'Text only. Stored encrypted, and never shown again', 'config.settings.required': 'True unless you say', 'config.settings.default': 'What it starts with, for a choice, number, toggle or location', 'config.settings.maxLength': 'For text: up to 4,096. 256 unless you say',
   'config.settings.options': 'For a choice: 2 to 32', 'config.settings.min': 'For a number', 'config.settings.max': 'For a number', 'config.settings.step': 'For a number', 'config.settings.unit': 'For a number, such as `min`', 'config.settings.placeholder': 'For an address or `choices`: an example, or what to search for',
-  'config.settings.maxItems': 'Needed for `choices`, up to 50, and `addresses`, up to 20', 'config.settings.allowNone': 'For a location: whether None is a choice. True unless you say', 'config.settings.addresses': 'For `addresses`: what a link is and where to find it',
+  'config.settings.maxItems': 'Needed for `choices`, up to 50, and `addresses`, up to 20', 'config.settings.sorted': 'For `choices`: Studio keeps the list in the order of its values, such as dates', 'config.settings.allowNone': 'For a location: whether None is a choice. True unless you say', 'config.settings.addresses': 'For `addresses`: what a link is and where to find it',
   'config.settings.visibleWhen.key': 'The other setting', 'config.settings.visibleWhen.equals': 'The value it must have',
   'config.settings.addresses.item': 'What one is, such as `calendar` for "Add a calendar"', 'config.settings.addresses.guides': 'How to find one, with a tab for each service, up to 6',
   'config.settings.addresses.guides.title': 'The service', 'config.settings.addresses.guides.steps': 'Up to 6. They take `**bold**` and links', 'config.settings.addresses.guides.field': 'The label of the box. `Address` unless you say', 'config.settings.addresses.guides.note': 'One line under the box', 'config.settings.addresses.guides.account': 'For CalDAV calendars: Haku signs in to the server, and the Owner picks from its calendars', 'config.settings.addresses.guides.link': 'With `account.server`: how to paste a link instead',
@@ -255,7 +255,7 @@ export const optionDocs = {
   'sceneSize.width': 'How wide it is', 'sceneSize.height': 'How tall it is',
   join: 'How corners meet', fill: 'Fills it with a paint', cap: 'How a line ends', stroke: 'How thick its line is', dash: 'The lengths of dashes and gaps, in turn', 'path.fillRule': '`evenodd` leaves holes where the path crosses itself', 'path.transition': '`move` glides to new values, and `draw` is slower, for a `trim`', 'group.transition': '`move` glides to new values, and `draw` is slower',
   family: 'Its typeface', weight: 'A name, or a number from 1 to 1,000', width: 'A name, or a percentage from 25 to 151', roundness: 'A name, or a number from 0 to 100', numerals: '`tabular` digits are equally wide', italic: 'Slanted', caseForms: 'Centres a colon or a dash on the digits',
-  'sceneText.anchor': 'Which part of the text is at the point', 'sceneText.digits': 'How many decimals', 'sceneText.suffix': 'Drawn after a number, such as °', 'sceneText.grouping': '`false` writes 2026, not 2,026', 'sceneText.case': 'Draws capitals', 'sceneText.maxWidth': 'Draws longer text smaller',
+  'dots.size': 'How wide a dot is. Two thirds of `spacing` if left out', 'dots.shape': 'Dots are round if left out', 'sceneText.anchor': 'Which part of the text is at the point', 'sceneText.digits': 'How many decimals', 'sceneText.suffix': 'Drawn after a number, such as °', 'sceneText.grouping': '`false` writes 2026, not 2,026', 'sceneText.case': 'Draws capitals', 'sceneText.maxWidth': 'Draws longer text smaller',
   'hand.sweep': 'Turns smoothly, as this hand', 'group.sweep': 'Turns smoothly, as this hand. `rotate` must use the same angle of `clock`',
   'group.shadow': 'A soft shadow under it', 'group.blur': 'How much to blur it, at most 12. Draw lit marks again in a blurred group for a glow',
   'group.opacity': '0 to 1', 'group.clip': "The name of a clip, or `tile` for the tile's shape", 'group.transforms': 'Moves, turns or resizes it', 'group.rotate': 'An angle, and the point it turns around',
