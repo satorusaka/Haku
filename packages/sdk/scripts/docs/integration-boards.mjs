@@ -1,7 +1,7 @@
 // What each picture on the pages about integrations shows: widgets by the end of their key, with a size and, where the
 // preview needs it, settings. They fill a grid of 8 columns in this order.
 export const boards = {
-  weather: { tiles: [['haku.forecast', '4x4'], ['haku.hourly', '4x3'], ['haku.weather', '4x1']] },
+  weather: { tiles: [['haku.forecast', '4x4'], ['haku.weather-today', '4x2'], ['haku.weather', '2x2'], ['haku.daily', '2x2']] },
   calendar: { tiles: [['haku.up-next', '4x4'], ['haku.month', '4x4'], ['haku.week', '8x3']] },
   'home-assistant': { tiles: [['haku.climate', '4x4'], ['haku.lamp', '4x2'], ['haku.to-do', '4x2'], ['haku.cover', '4x1'], ['haku.fan', '2x1'], ['haku.switch', '2x1'], ['haku.sensor-graph', '4x2'], ['haku.usage-bars', '4x2']] },
   immich: { extension: 'extensions/immich', tiles: [['library', '4x4'], ['months', '4x2'], ['library', '2x2'], ['months', '2x2']] },

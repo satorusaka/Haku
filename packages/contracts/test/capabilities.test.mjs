@@ -234,4 +234,7 @@ test('weather.forecast.v1 carries today and up to 9 days after', () => {
   const days = count => Array.from({ length: count }, (_, index) => ({ time: new Date(Date.UTC(2026, 11, 12 + index, 4)).toISOString(), high: 31, low: 25 }))
   assert.equal(weather.safeParse({ unit: '°C', hourly: [], daily: days(10) }).success, true)
   assert.equal(weather.safeParse({ unit: '°C', hourly: [], daily: days(11) }).success, false)
+  const hours = count => Array.from({ length: count }, (_, index) => ({ time: new Date(Date.UTC(2026, 11, 11, 16 + index)).toISOString(), temperature: 25 }))
+  assert.equal(weather.safeParse({ unit: '°C', hourly: [], today: hours(26) }).success, true, 'a day of 25 hours and its closing midnight')
+  assert.equal(weather.safeParse({ unit: '°C', hourly: [], today: hours(27) }).success, false)
 })

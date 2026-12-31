@@ -19,6 +19,7 @@ const linear = z.strictObject({
   domain: z.union([z.enum(['fit', 'includeZero']), z.tuple([finite, finite]).refine(([a, b]) => a < b, 'Use an increasing domain.')]),
   unit: z.string().min(1).max(16).optional(), padding: z.enum(['auto', 'none']).optional(), resolution: z.number().positive().refine(Number.isFinite).optional(),
   minSpan: z.number().positive().refine(Number.isFinite).optional(),
+  room: z.strictObject({ top: z.number().min(0).max(200).optional(), bottom: z.number().min(0).max(200).optional() }).optional(),
   // The Owner's fixed scale: a toggle setting, and a number or number setting at each end (P-HAK-18).
   fixed: z.strictObject({ when: settingRef, min: chartNumber, max: chartNumber }).optional(),
 })
@@ -35,7 +36,8 @@ const stat = z.strictObject({ stat: z.enum(['min', 'max', 'mean']), source: name
 const pixels = (max: number) => z.number().positive().max(max).refine(Number.isFinite)
 const mark: z.ZodType<WidgetChartMark> = z.discriminatedUnion('type', [
   z.strictObject({ ...plotted, type: z.literal('line'), gaps: z.literal('break').optional(), curve: z.enum(['linear', 'stepAfter', 'monotone']).optional(),
-    pattern: z.enum(['solid', 'dash', 'dot']).optional(), stroke: z.number().min(0.5).max(8).optional(), endDot: z.boolean().optional() }),
+    pattern: z.enum(['solid', 'dash', 'dot']).optional(), stroke: z.number().min(0.5).max(8).optional(), endDot: z.boolean().optional(),
+    nowDot: z.boolean().optional(), past: z.literal('faint').optional() }),
   z.strictObject({ ...plotted, type: z.literal('area'), gaps: z.literal('break').optional(), curve: z.enum(['linear', 'stepAfter', 'monotone']).optional(),
     baseline: z.union([z.literal('plotMin'), finite]).optional() }),
   z.strictObject({ ...plotted, type: z.literal('point'), radius: z.number().min(0.5).max(8).optional() }),
@@ -51,7 +53,9 @@ const mark: z.ZodType<WidgetChartMark> = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('rect'), source: name, x: field, y: field, color: field, shape: z.enum(['cell', 'dot']).optional() }),
   z.strictObject({ type: z.literal('rule'), axis: z.literal('y'), value: z.union([chartNumber, stat]), label: label.optional(), paint: name,
     labelAlign: z.enum(['start', 'end']).optional() }),
-  z.strictObject({ type: z.literal('label'), source: name, stat: z.enum(['min', 'max', 'latest']), field, paint: name.optional() }),
+  z.strictObject({ type: z.literal('label'), source: name, stat: z.enum(['min', 'max', 'latest']), field, paint: name.optional(),
+    unit: z.string().min(1).max(16).optional(), digits: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional() }),
+  z.strictObject({ type: z.literal('now'), paint: name }),
   z.strictObject({ type: z.literal('parts'), source: name, value: field, paint: name, shape: z.enum(['bar', 'ring']),
     gap: z.number().min(0).max(24).refine(Number.isFinite).optional(), thickness: pixels(48).optional(),
     center: z.strictObject({ total: z.literal(true), unit: z.string().min(1).max(16).optional() }).optional() }),

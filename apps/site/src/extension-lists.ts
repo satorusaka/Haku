@@ -13,7 +13,7 @@ export const faces: Record<string, string> = {
 /** Extensions without widgets of their own fill these of Haku's. */
 export const fills: Record<string, string[]> = {
   'home-assistant': ['climate', 'lamp', 'fan', 'media', 'blind', 'garage', 'sensor-graph', 'to-do'],
-  'open-meteo': ['weather', 'hourly', 'daily'],
+  'open-meteo': ['weather', 'weather-today', 'hourly', 'daily'],
   'calendar-links': ['up-next', 'month', 'week', 'shopping'],
   todoist: ['to-do', 'shopping'],
 }

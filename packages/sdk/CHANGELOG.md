@@ -7,6 +7,11 @@ Widgets that use these need Haku 0.4.0.
 ### What’s new
 
 - **A layout for chosen sizes:** list the sizes a layout is for, such as `'4x2, 6x3, 8x3'`, and people can place the widget only at those. The layout is stored once, and `haku verify` checks each size.
+- **Charts that know the time:** `plot.now` draws an upright line at now. On a line, `nowDot` puts a dot at now and `past: 'faint'` quiets what came before.
+- **Room in a chart:** `fit('°', { room: { top: 18, bottom: 34 } })` keeps space above and below the values, such as for a row of hours over an area.
+- **Chart labels with a unit:** `plot.label('day', 'max', 'temperature', 'primary', { unit: '°', digits: 0 })`.
+- **The whole of today’s weather:** `weather.forecast.v1` has an optional `today`, every hour from midnight to midnight.
+- **Items past the tenth:** a field can name any item of a list up to number 99, such as `weather.field('today.12.time')`.
 
 ## 0.8.0
 

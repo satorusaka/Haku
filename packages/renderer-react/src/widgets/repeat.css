@@ -40,3 +40,5 @@
 .hw:is([data-paint="brand"], [data-paint="artwork"]) .hw-span > span { background:#fff; }
 /* On a painted tile (a condition tint, an artwork colour) the key colour gives way to white, as v2's accent did. */
 .hw:is([data-paint="brand"], [data-paint="artwork"]) { --hw-accent-ink:#fff; }
+/* A chart there too: its paints and words are white, not the key colour (HAK-837). */
+.hw:is([data-paint="brand"], [data-paint="artwork"]) .hw-chart { --hw-color:#fff; }

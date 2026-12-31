@@ -55,7 +55,7 @@ test('asks for the forecast at the rounded location, in the household’s days',
 })
 
 test('reports the weather now, today’s range and the wind', async () => {
-  const { hourly, daily, rainAt, ...current } = await report()
+  const { hourly, today, daily, rainAt, ...current } = await report()
   assert.deepEqual(current, {
     location: 'Home', credit: 'Open-Meteo', condition: 'partly-cloudy', temperature: 31.2, unit: '°C', high: 31.6, low: 25.1, humidity: 66, feelsLike: 36.4,
     windSpeed: 11.2, windUnit: 'km/h', windBearing: 40, windDirection: 'NE', uvIndex: 6.4,
@@ -78,6 +78,16 @@ test('drops hours that are over and keeps at most 12', async () => {
     forecast.hourly = { time, temperature_2m: time.map(() => 30), weather_code: time.map(() => 0), is_day: time.map(() => 1), precipitation_probability: time.map(() => 0) }
   }, '2026-12-22T00:30:00Z')
   assert.deepEqual([hourly.length, hourly[0].time], [12, '2026-12-22T00:00:00.000Z'])
+})
+
+test('keeps every hour of today, from midnight to the midnight that ends it', async () => {
+  const { today, hourly } = await report(forecast => {
+    const time = [22, 23].flatMap(day => Array.from({ length: 24 }, (_, hour) => `2026-12-${day}T${String(hour).padStart(2, '0')}:00`))
+    forecast.hourly = { time, temperature_2m: time.map((_, hour) => 20 + hour / 10), weather_code: time.map(() => 0), is_day: time.map(() => 1), precipitation_probability: time.map(() => 0) }
+  })
+  assert.deepEqual([today.length, today[0], today.at(-1).time], [25,
+    { time: '2026-12-21T16:00:00.000Z', condition: 'sunny', temperature: 20, precipitation: 0 }, '2026-12-22T16:00:00.000Z'])
+  assert.equal(hourly[0].time, '2026-12-22T06:00:00.000Z', 'the hours ahead still start with this one')
 })
 
 test('times each day at its local midday, so it names its own day', async () => {

@@ -135,20 +135,22 @@ var __module = (() => {
       current: "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,wind_direction_10m,uv_index",
       hourly: "temperature_2m,weather_code,is_day,precipitation_probability",
       daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
-      forecast_days: "10",
-      forecast_hours: "14"
+      forecast_days: "10"
     }).toString();
     const response = await ctx.fetch(url);
     if (!response.ok) throw new Error(`${spot.name}: Open-Meteo answered ${response.status}.`);
     const { utc_offset_seconds: offset, timezone, current, hourly: hours, daily: days } = await response.json();
     const at = (local) => Date.parse(`${local}:00Z`) - offset * 1e3;
     const now = ctx.now();
-    const hourly = hours.time.map((time, index) => ({
+    const listed = hours.time.map((time, index) => ({
       time: new Date(at(time)).toISOString(),
       condition: condition(hours.weather_code[index], hours.is_day[index]),
       temperature: tenths(hours.temperature_2m[index]),
       precipitation: whole(hours.precipitation_probability[index])
-    })).filter((entry) => Date.parse(entry.time) + hour > now).slice(0, 12);
+    }));
+    const hourly = listed.filter((entry) => Date.parse(entry.time) + hour > now).slice(0, 12);
+    const [first, next] = days.time;
+    const today = listed.filter((_, index) => hours.time[index].startsWith(`${first}T`) || hours.time[index] === `${next}T00:00`);
     const daily = days.time.slice(0, 10).map((day, index) => ({
       time: new Date(at(`${day}T12:00`)).toISOString(),
       condition: condition(days.weather_code[index]),
@@ -176,6 +178,7 @@ var __module = (() => {
       windDirection: bearing === null ? null : compass[Math.round(bearing / 45) % 8],
       uvIndex: tenths(current.uv_index),
       hourly,
+      today,
       daily,
       rainAt: rain?.time ?? null
     };

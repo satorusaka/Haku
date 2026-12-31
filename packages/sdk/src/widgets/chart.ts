@@ -48,13 +48,13 @@ export const windowTime = (): NonNullable<WidgetChartScales['x']> => record({ ki
 export const itemsTime = (options: { padding?: 'halfStep' } = {}): NonNullable<WidgetChartScales['x']> =>
   record({ kind: 'time', domain: 'items', ...options })
 /**
- * Fits the values, without reaching zero. `minSpan` keeps small changes small, and `fixed` lets the Owner set the
- * scale.
+ * Fits the values, without reaching zero. `minSpan` keeps small changes small, `fixed` lets the Owner set the
+ * scale, and `room` keeps pixels free above and under the values, such as for labels.
  */
-export const fit = (unit?: string, options: Pick<WidgetChartLinear, 'resolution' | 'padding' | 'minSpan' | 'fixed'> = {}): WidgetChartLinear =>
+export const fit = (unit?: string, options: Pick<WidgetChartLinear, 'resolution' | 'padding' | 'minSpan' | 'fixed' | 'room'> = {}): WidgetChartLinear =>
   record({ kind: 'linear', domain: 'fit', ...(unit ? { unit } : {}), padding: 'auto', ...options })
 /** Fits the values and always reaches zero, for bars. */
-export const zeroBased = (unit?: string, options: Pick<WidgetChartLinear, 'fixed'> = {}): WidgetChartLinear =>
+export const zeroBased = (unit?: string, options: Pick<WidgetChartLinear, 'fixed' | 'room'> = {}): WidgetChartLinear =>
   record({ kind: 'linear', domain: 'includeZero', ...(unit ? { unit } : {}), ...options })
 /** A scale from one number to another. */
 export const fixedDomain = (min: number, max: number, unit?: string): WidgetChartLinear => record({ kind: 'linear', domain: [min, max], ...(unit ? { unit } : {}) })
@@ -81,7 +81,10 @@ type Of<T extends WidgetChartMark['type']> = Extract<WidgetChartMark, { type: T 
 type Options<T extends WidgetChartMark['type'], K extends string> = Omit<Of<T>, 'type' | 'source' | K>
 /** The marks of a chart. `source` is a name from the chart's `sources`, and `x` and `y` are fields of its items. */
 export const plot = Object.freeze({
-  /** A line. `gaps: 'break'` stops it where data is missing, and `endDot` marks the latest point. */
+  /**
+   * A line. `gaps: 'break'` stops it where data is missing, and `endDot` marks the latest point. `nowDot` marks where it is
+   * now, and `past: 'faint'` draws what came before now fainter.
+   */
   line: (source: string, x: string, y: string, options: Options<'line', 'x' | 'y'>): WidgetChartMark => record({ type: 'line', source, x, y, ...options }),
   /** The room under a line. */
   area: (source: string, x: string, y: string, options: Options<'area', 'x' | 'y'>): WidgetChartMark => record({ type: 'area', source, x, y, ...options }),
@@ -99,9 +102,11 @@ export const plot = Object.freeze({
    */
   rule: (value: WidgetChartNumber | WidgetChartStat, paint: string, label?: string, options: { align?: 'start' | 'end' } = {}): WidgetChartMark =>
     record({ type: 'rule', axis: 'y', value, paint, ...(label ? { label } : {}), ...(options.align ? { labelAlign: options.align } : {}) }),
-  /** The lowest, highest or latest value, written at its point. */
-  label: (source: string, stat: Of<'label'>['stat'], field: string, paint?: string): WidgetChartMark =>
-    record({ type: 'label', source, stat, field, ...(paint ? { paint } : {}) }),
+  /** An upright line at the time now. */
+  now: (paint: string): WidgetChartMark => record({ type: 'now', paint }),
+  /** The lowest, highest or latest value, written at its point, with a `unit` and `digits` if you set them. */
+  label: (source: string, stat: Of<'label'>['stat'], field: string, paint?: string, options: { unit?: string; digits?: 0 | 1 | 2 } = {}): WidgetChartMark =>
+    record({ type: 'label', source, stat, field, ...(paint ? { paint } : {}), ...options }),
   /** A field's highest value, for `plot.rule`. */
   max: (source: string, field: string): WidgetChartStat => record({ stat: 'max', source, field }),
   /** A field's lowest value, for `plot.rule`. */

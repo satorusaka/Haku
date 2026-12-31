@@ -12,7 +12,7 @@ export const hasPage = (w: string) => footprints(w).includes('page')
 
 /** The size a widget is shown at first: the one that shows it best. */
 const best: Record<string, string> = {
-  light: '2x2', climate: '4x4', blind: '2x3', media: '4x4', weather: '4x2', hourly: '4x3', daily: '4x3', forecast: '4x4', lamp: '2x2', fan: '2x2', slider: '2x2',
+  light: '2x2', climate: '4x4', blind: '2x3', media: '4x4', weather: '4x2', 'weather-today': '4x2', hourly: '4x2', daily: '4x2', forecast: '4x4', lamp: '2x2', fan: '2x2', slider: '2x2',
   warmth: '4x1', stepper: '2x2', 'segmented-control': '4x1', 'up-next': '4x4', month: '4x3', 'three-days': '4x3', week: '4x3', stacked: '2x2', words: '4x2',
   'big-date': '2x2', 'day-dial': '2x2', year: '4x2', gauge: '2x2', parts: '4x2', 'to-do': '4x4', shopping: '4x4', photos: '4x4', 'server-status': '2x2', updates: '4x2',
   text: '4x2', 'icon-switch': '2x2', switch: '2x1', button: '2x1', readout: '2x2', status: '2x1', 'delta-stat': '2x1', 'serif-date': '2x2', 'date-page': '2x2', 'this-week': '4x2',
