@@ -3,7 +3,7 @@
 import { AngularGradient } from './angular-gradient.tsx'
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { chartWithSettings, checkHistory, historyCapabilityKind, historyFresh, historyKinds, historyTime, summarizeHistory, type HistoryReport, type WidgetChart, type WidgetDrawnChart } from '@haku/contracts/widgets'
-import { arcPath, barTrackPaint, chartGeometry, dotReach, footRoom, inkReach, mutedPaint, roundedRect, timeDomain, type ChartGeometry, type ChartSourceData } from './chart-geometry.ts'
+import { arcPath, barTrackPaint, chartGeometry, dotReach, footRoom, inkReach, mutedPaint, roundedRect, timeDomain, type ChartGeometry, type ChartShape, type ChartSourceData } from './chart-geometry.ts'
 import { chooseBucketLabels, chooseCategoryLabels, chooseTimeTicks, clockText, chooseValueTicks, describeChart, formatNumber, periodText, ruleText, type Measure, type TextEnv, type TickLabel } from './chart-text.ts'
 import type { WidgetResource } from './model.ts'
 import { defaultPaints, resolvedPaint, stopOpacity, useLayoutSize } from './scene-renderer.tsx'
@@ -78,8 +78,8 @@ function measurer(element: Element | null, fontSize: number): Measure {
 }
 
 type Chrome = {
-  /** Room kept under the scale's minimum (footRoom). */
-  foot: number
+  /** Room kept above the scale's maximum, and under its minimum (footRoom). */
+  head: number; foot: number
   plot: { left: number; top: number; width: number; height: number }
   geometry: ChartGeometry
   xLabels: TickLabel[]; yTicks: { y: number; text: string }[]
@@ -89,6 +89,18 @@ type Chrome = {
   pill?: { at: number; text: string; width: number }
   legend: { x: number; y: number; text: string; paint: string; pattern?: 'solid' | 'dash' | 'dot' }[]
   overflow: boolean; lineHeight: number; measure: Measure; edges: Edges
+}
+
+const labelText = (shape: Extract<ChartShape, { kind: 'label' }>, env: TextEnv) =>
+  formatNumber(shape.text, shape.digits ?? Math.min(2, (String(shape.text).split('.')[1] ?? '').length), env) + (shape.unit ?? '')
+/** The stretches of the line at now that no label covers. */
+function clearOf(line: Extract<ChartShape, { kind: 'now' }>, words: ({ w: number; x: number; y: number } | undefined)[]): [number, number][] {
+  let open: [number, number][] = [[0, line.to]]
+  for (const word of words) if (word && line.x > word.x - 3 && line.x < word.x + word.w + 3) {
+    const from = word.y - 11, to = word.y + 3
+    open = open.flatMap(([a, b]): [number, number][] => [[a, Math.min(b, from)], [Math.max(a, to), b]]).filter(([a, b]) => b - a > 5)
+  }
+  return open
 }
 
 /**
@@ -146,12 +158,16 @@ function layoutChart(chart: WidgetDrawnChart, sources: Record<string, ChartSourc
   const half = valueAxis ? Math.ceil(lineHeight / 2) : 0
   const plotHeight = Math.max(0, height - legendHeight - xHeight - half - (xHeight ? 0 : half))
   // Without an axis under it, a plot bled to the bottom ends at the tile's own edge.
-  const foot = edges.bottom && !xHeight ? Math.min(footRoom(chart, endHalo), plotHeight / 3) : 0
+  const own = edges.bottom && !xHeight ? Math.min(footRoom(chart, endHalo), plotHeight / 3) : 0
+  // The scale's own room gives way together when the plot is too low for it, so the values keep a third.
+  const room = chart.scales.y?.kind === 'linear' ? chart.scales.y.room : undefined
+  const share = Math.min(1, plotHeight * 2 / 3 / Math.max(1, (room?.top ?? 0) + (room?.bottom ?? 0)))
+  const head = (room?.top ?? 0) * share, foot = Math.max(own, (room?.bottom ?? 0) * share)
   // The y domain depends only on values and rules, so a provisional pass finds it before the plot width is known.
   const provisional = chartGeometry(chart, sources, { width: Math.max(1, width), height: Math.max(1, plotHeight) }, now)
   const linear = chart.scales.y?.kind === 'linear' ? chart.scales.y : undefined
   const yTicks = axes.has('y') && linear && provisional.y
-    ? chooseValueTicks(provisional.y.domain, provisional.y.step, plotHeight - foot, lineHeight, linear.unit, env) : []
+    ? chooseValueTicks(provisional.y.domain, provisional.y.step, plotHeight - head - foot, lineHeight, linear.unit, env).map(tick => ({ ...tick, y: tick.y + head })) : []
   const rowNames = foldY ? foldNames(foldY, env) : []
   const yWidth = yTicks.length ? Math.ceil(Math.max(...yTicks.map(t => measure(t.text)))) + gap + edges.left
     : rowNames.length ? Math.ceil(Math.max(...rowNames.map(measure))) + gap + edges.left : 0
@@ -161,7 +177,7 @@ function layoutChart(chart: WidgetDrawnChart, sources: Record<string, ChartSourc
   // A lane of spans (P-HAK-18 timeline) still reads as a thin strip; other marks need a plot at least 8 px tall.
   const lanes = chart.marks.every(mark => mark.type === 'interval')
   if (plot.width < 16 || plot.height < (lanes ? 4 : 8)) overflow = true
-  const geometry = chartGeometry(chart, sources, { width: Math.max(1, plot.width), height: Math.max(1, plot.height), foot }, now)
+  const geometry = chartGeometry(chart, sources, { width: Math.max(1, plot.width), height: Math.max(1, plot.height), head, foot }, now)
   const domain = timeDomain(chart, sources)
   // Day bars name each bar; other time axes take the tick ladder; a category axis names its bands.
   const days = timeAxis && geometry.buckets ? chooseBucketLabels(geometry.buckets, plot.width, measure, env, gap, now) : undefined
@@ -188,7 +204,7 @@ function layoutChart(chart: WidgetDrawnChart, sources: Record<string, ChartSourc
   }
   // A threshold is never hidden silently: its label must fit across the plot.
   for (const shape of geometry.shapes) if (shape.kind === 'rule' && shape.label && measure(ruleText(shape.label, shape.value, env)) > plot.width) overflow = true
-  return { plot, foot, geometry, xLabels, yTicks, rowLabels, legend, overflow, lineHeight, measure, edges, ...(pill ? { pill } : {}) }
+  return { plot, head, foot, geometry, xLabels, yTicks, rowLabels, legend, overflow, lineHeight, measure, edges, ...(pill ? { pill } : {}) }
 }
 
 export function ChartRenderer({ chart: declared, settings, resources: bound, now, env, paints: given = {}, path, limits: allowed, redacted }: Props) {
@@ -231,9 +247,9 @@ export function ChartRenderer({ chart: declared, settings, resources: bound, now
   // Legend entries and summary labels, keyed by position, so an update can fade in the text that changed.
   const motionTexts: Record<string, string> = {}
   chrome?.legend.forEach((item, i) => { motionTexts['legend' + i] = item.text })
-  chrome?.geometry.shapes.forEach((shape, i) => { if (shape.kind === 'label') motionTexts['label' + i] = String(shape.text) })
+  chrome?.geometry.shapes.forEach((shape, i) => { if (shape.kind === 'label') motionTexts['label' + i] = labelText(shape, env) })
   const motion = useChartMotion(chrome?.geometry.shapes, motionTexts, chrome ? `${Math.round(chrome.plot.width)}x${Math.round(chrome.plot.height)}` : '', chart.reveal,
-    chrome ? { width: chrome.plot.width, height: chrome.plot.height - chrome.foot, x: chrome.geometry.x?.domain, y: chrome.geometry.y?.domain } : undefined)
+    chrome ? { width: chrome.plot.width, height: chrome.plot.height - chrome.head - chrome.foot, head: chrome.head, x: chrome.geometry.x?.domain, y: chrome.geometry.y?.domain } : undefined)
   if (resolved.failed) return <span data-render-failed="true" data-reason={resolved.failed} data-path={path} hidden/>
   const svg = { ref, width: '100%', height: '100%', 'data-chart': 'true', 'data-fit': 'fill', 'aria-hidden': true }
   const wrap = (content: ReactNode, extra: Record<string, unknown> = {}) =>
@@ -277,7 +293,16 @@ export function ChartRenderer({ chart: declared, settings, resources: bound, now
     const start = plot.left + label.at - (label.anchor === 'start' ? 0 : label.anchor === 'end' ? w : w / 2)
     return start + w <= staleSpan.span[0] || start >= staleSpan.span[1]
   })
+  // Words at a point keep clear of the plot's ends, and of the tile's inset where the plot runs out to its edge.
+  const words = geometry.shapes.map(shape => {
+    if (shape.kind !== 'label') return undefined
+    const text = labelText(shape, env), w = chrome.measure(text)
+    const least = Math.max(0, chrome.edges.left - plot.left), most = Math.min(plot.width, width - chrome.edges.right - plot.left)
+    return { text, w, x: Math.min(most - w, Math.max(least, shape.at[0] - w / 2)),
+      y: shape.at[1] - 6 >= chrome.lineHeight * 0.8 ? shape.at[1] - 6 : shape.at[1] + baseline + 4 }
+  })
   const ink = inkReach(geometry.shapes), side = dotReach(geometry.shapes)
+  const pastTo = geometry.shapes.flatMap(shape => shape.kind === 'path' && shape.faintTo !== undefined ? [shape.faintTo] : [])[0]
   return wrap(<svg {...svg} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none"
     data-empty={geometry.empty || undefined} data-clipped={geometry.clipped || undefined}
     data-domain={geometry.y ? geometry.y.domain.join(' ') : undefined} data-plot={[plot.left, plot.top, plot.width, plot.height].map(Math.round).join(' ')}>
@@ -296,6 +321,11 @@ export function ChartRenderer({ chart: declared, settings, resources: bound, now
       {cuts.length > 0 && <mask id={`${id}-cut`} maskUnits="userSpaceOnUse" x={-1} y={-1} width={plot.width + 2} height={plot.height + 2}>
         <rect x={-1} y={-1} width={plot.width + 2} height={plot.height + 2} fill="#fff"/>
         {cuts.map((cut, i) => <rect key={i} x={cut.x - 0.5} y={cut.y - 0.75} width={cut.width + 1} height={1.5} fill="#000"/>)}
+      </mask>}
+      {/* What lies before now is fainter. */}
+      {pastTo !== undefined && <mask id={`${id}-past`} maskUnits="userSpaceOnUse" x={-side} y={-ink} width={plot.width + side * 2} height={plot.height + ink * 2}>
+        <rect x={-side} y={-ink} width={plot.width + side * 2} height={plot.height + ink * 2} fill="#fff"/>
+        <rect x={-side} y={-ink} width={pastTo + side} height={plot.height + ink * 2} fill="#000" fillOpacity={0.55}/>
       </mask>}
       {motion.sweep && <clipPath id={`${id}-sweep`}><rect className="hw-chart-sweep" y={-ink} width={plot.width} height={plot.height + ink * 2}/></clipPath>}
       <pattern id={`${id}-unknown`} patternUnits="userSpaceOnUse" width={6} height={6} patternTransform="rotate(45)">
@@ -331,7 +361,7 @@ export function ChartRenderer({ chart: declared, settings, resources: bound, now
                 ? <path {...data} d={d} fill={paint(shape.paint)} stroke="none" {...extra}/>
                 : <path {...data} d={d} fill="none" stroke={paint(shape.paint)} strokeWidth={shape.stroke} strokeLinejoin="round"
                     strokeLinecap="round" strokeDasharray={dashes[shape.pattern ?? 'solid']} vectorEffect="non-scaling-stroke" {...extra}/>
-              return <g key={i} clipPath={motion.sweep ? `url(#${id}-sweep)` : undefined}>
+              return <g key={i} clipPath={motion.sweep ? `url(#${id}-sweep)` : undefined} mask={shape.faintTo === undefined ? undefined : `url(#${id}-past)`}>
                 {move?.ghost !== undefined && draw(move.ghost, { className: move.ghostClassName ?? 'hw-chart-out', style: move.ghostStyle, 'aria-hidden': true, 'data-ghost': true })}
                 {draw(shape.d, move ? { className: move.className, style: move.style } : {})}
               </g>
@@ -347,7 +377,9 @@ export function ChartRenderer({ chart: declared, settings, resources: bound, now
             }
             case 'divider': return <line key={i} {...data} x1={shape.x} x2={shape.x} y1={0} y2={plot.height} stroke={paint('secondary')} strokeOpacity={0.35}
               strokeWidth={1} strokeDasharray="3 3" vectorEffect="non-scaling-stroke"/>
-            case 'endDot': case 'currentDot': return null // Drawn above the clip, so the halo is never cut.
+            case 'now': return <path key={i} {...data} fill="none" stroke={paint(shape.paint)} strokeWidth={1} strokeOpacity={0.5} vectorEffect="non-scaling-stroke"
+              d={clearOf(shape, words).map(([from, to]) => `M${shape.x} ${from}V${to}`).join('')}/>
+            case 'endDot': case 'currentDot': case 'nowDot': return null // Drawn above the clip, so the halo is never cut.
             case 'cut': return null // A gap in the mask above.
             case 'total': return null
             case 'arc': return <path key={i} {...data} d={arcPath(shape.center, shape.radius, shape.start, shape.end)} fill="none" stroke={tone(shape)}
@@ -393,6 +425,7 @@ export function ChartRenderer({ chart: declared, settings, resources: bound, now
         }
         if (shape.kind === 'currentDot') return <circle key={'t' + i} data-mark={shape.mark} data-kind="currentDot" cx={shape.at[0]} cy={shape.at[1]} r={4}
           fill={env.theme === 'light' ? '#ffffff' : '#fafafc'} stroke={paint(shape.paint)} strokeWidth={2}/>
+        if (shape.kind === 'nowDot') return <circle key={'t' + i} data-mark={shape.mark} data-kind="nowDot" cx={shape.at[0]} cy={shape.at[1]} r={4} fill={paint(shape.paint)}/>
         if (shape.kind === 'endDot') return <g key={'t' + i} data-mark={shape.mark} data-kind="endDot">
           <circle cx={shape.at[0]} cy={shape.at[1]} r={endHalo} fill={paint(shape.paint)} fillOpacity={0.18}/>
           <circle cx={shape.at[0]} cy={shape.at[1]} r={3.6} fill={paint(shape.paint)} stroke={env.theme === 'light' ? '#f0f0ee' : '#1c1d20'} strokeWidth={1.5}/>
@@ -408,10 +441,7 @@ export function ChartRenderer({ chart: declared, settings, resources: bound, now
           </g>
         }
         if (shape.kind === 'label') {
-          const text = formatNumber(shape.text, Math.min(2, (String(shape.text).split('.')[1] ?? '').length), env)
-          const w = chrome.measure(text)
-          const x = Math.min(plot.width - w, Math.max(0, shape.at[0] - w / 2))
-          const y = shape.at[1] - 6 >= chrome.lineHeight * 0.8 ? shape.at[1] - 6 : shape.at[1] + baseline + 4
+          const { text, x, y } = words[i]!
           return <text key={'t' + i} className={motion.texts.has('label' + i) ? 'hw-chart-annotation hw-fade-in' : 'hw-chart-annotation'} data-label={shape.mark} x={x} y={y}>{text}</text>
         }
         return null

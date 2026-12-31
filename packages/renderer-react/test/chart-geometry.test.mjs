@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { checkHistory } from '@haku/contracts/widgets'
-import { arcPath, bandEdge, chartGeometry, dotReach, footRoom, inkReach, linearDomain, linearScale, mutedPaint, niceStep, rescale, roundedRect, timeScale } from '../src/widgets/chart-geometry.ts'
+import { arcPath, bandEdge, chartGeometry, dotReach, footRoom, inkReach, linearDomain, linearScale, mutedPaint, niceStep, pointAt, rescale, roundedRect, timeScale } from '../src/widgets/chart-geometry.ts'
 
 const iso = minutes => new Date(Date.parse('2026-12-13T00:00:00Z') + minutes * 60_000).toISOString().replace('.000Z', 'Z')
 const report = (kind, list, items, minutes, extra = {}) => checkHistory({
@@ -417,4 +417,43 @@ test('a line on a fixed minimum keeps room above the tile edge, while its area s
   const { shapes } = chartGeometry(fixed, { a: { items: samples.samples, report: samples } }, { width: 100, height: 60, foot: 10 }, now)
   assert.equal(shapes.find(s => s.kind === 'path' && !s.fill).d, 'M0 50 L50 50 L75 0')
   assert.match(shapes.find(s => s.fill).d, /L75 60 L0 60 Z$/)
+})
+
+// ---- Now, the past and room for labels (HAK-837) ----
+const dayChart = (marks, room, y = {}) => ({ type: 'chart', sources: { d: { ref: 'w.today' } }, summary: 'extrema',
+  scales: { x: { kind: 'time', domain: 'items' }, y: { kind: 'linear', domain: 'fit', padding: 'none', ...(room ? { room } : {}), ...y } }, marks })
+const curve = { type: 'line', source: 'd', x: 'time', y: 'value', paint: 'primary', gaps: 'break', nowDot: true, past: 'faint' }
+const hours = values => ({ d: { items: values.map((value, i) => ({ time: iso(i * 60), value })) } })
+
+test('a line marks now with a dot on itself and knows what has passed; an upright line stops above the room below', () => {
+  const at = Date.parse(iso(90))
+  const { shapes } = chartGeometry(dayChart([curve, { type: 'now', paint: 'primary' }]), hours([10, 20, 10]), { width: 120, height: 100, head: 20, foot: 30 }, at)
+  assert.equal(shapes.find(shape => shape.kind === 'path').faintTo, 90)
+  assert.deepEqual(shapes.find(shape => shape.kind === 'nowDot').at, [90, 45], 'halfway down from 20 to 10, between the room above and below')
+  assert.deepEqual(shapes.find(shape => shape.kind === 'now'), { kind: 'now', mark: 1, x: 90, to: 70, paint: 'primary' })
+  assert.equal(shapes[0].d, 'M0 70 L60 20 L120 70')
+})
+
+test('outside the day there is no now: a day still to come is whole, a day that is over is all past', () => {
+  const kinds = at => chartGeometry(dayChart([curve, { type: 'now', paint: 'primary' }]), hours([10, 20, 10]), { width: 120, height: 100 }, at).shapes
+  assert.deepEqual(kinds(Date.parse(iso(-5))).map(shape => [shape.kind, shape.faintTo]), [['path', undefined]])
+  assert.deepEqual(kinds(Date.parse(iso(500))).map(shape => [shape.kind, shape.faintTo]), [['path', 120]])
+})
+
+test('the dot sits on the smooth curve, not on the straight line between two hours', () => {
+  const points = [[0, 0], [10, 0], [20, 30], [30, 30]]
+  assert.deepEqual(pointAt(points, 15), [15, 15])
+  assert.deepEqual(pointAt(points, 15, true), [15, 15])
+  const early = pointAt(points, 12, true)[1]
+  assert.ok(early > 0 && early < 6, `eases away from the flat stretch: ${early}`)
+  assert.deepEqual(pointAt(points, 10, true), [10, 0])
+  assert.equal(pointAt(points, 31, true), undefined)
+})
+
+test('a change of scale moves a line within the room it keeps above', () => {
+  const view = { width: 100, height: 100, head: 20 }
+  const { to } = rescale({ ...view, y: [0, 10] }, { ...view, y: [0, 20] })
+  // 10 was at the top of the scale, y = 20; on the new scale it is halfway, y = 70.
+  const [, shift, scale] = /translate\([^,]+, ([-\d.]+)px\) scale\([^,]+, ([-\d.]+)\)/.exec(to)
+  assert.equal(20 * Number(scale) + Number(shift), 70)
 })

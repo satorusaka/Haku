@@ -253,12 +253,24 @@ export function describeChart(chart: WidgetDrawnChart, sources: Record<string, D
 
 /**
  * A chart of a plain list in words: each category bar's name and value, or each part and the total, for example "Power
- * now, Aircon 1.2 kW, Kitchen 0.62 kW, total 1.82 kW." At most eight items are named.
+ * now, Aircon 1.2 kW, Kitchen 0.62 kW, total 1.82 kW." At most eight items are named. A line over time, such as a
+ * forecast, says when it is lowest and highest: "Home, low 25° at 03:00, high 31° at 14:00."
  */
 function describeItems(chart: WidgetDrawnChart, sources: Record<string, DescribedSource>, env: TextEnv) {
   const mark = chart.marks.find(item => item.type === 'parts' || (item.type === 'bar' && chart.scales.x?.kind === 'category'))
   const source = mark && 'source' in mark ? sources[mark.source] : Object.values(sources)[0]
   const label = source?.label ?? Object.values(sources)[0]?.label ?? 'Chart'
+  const line = chart.marks.find(item => item.type === 'line')
+  if (!mark && line && chart.scales.x?.kind === 'time' && chart.summary === 'extrema') {
+    const unit = chart.scales.y?.kind === 'linear' ? chart.scales.y.unit ?? '' : ''
+    const points = (sources[line.source]?.items ?? []).flatMap(item => {
+      const v = item[line.y], t = Date.parse(String(item[line.x]))
+      return typeof v === 'number' && Number.isFinite(v) && Number.isFinite(t) ? [{ v, t }] : []
+    })
+    if (!points.length) return `${label}, no readings.`
+    const say = (name: string, { v, t }: { v: number; t: number }) => `${name} ${formatNumber(v, Math.min(2, (String(v).split('.')[1] ?? '').length), env)}${unit && !/^[°%]/.test(unit) ? ' ' : ''}${unit} at ${clockText(t, env)}`
+    return `${label}, ${say('low', points.reduce((a, b) => b.v < a.v ? b : a))}, ${say('high', points.reduce((a, b) => b.v > a.v ? b : a))}.`
+  }
   if (!mark || !source?.items) return label + '.'
   const read = (item: Record<string, unknown>, field: string) => field.split('.').reduce<unknown>((value, part) => value && typeof value === 'object' ? (value as Record<string, unknown>)[part] : undefined, item)
   const linear = chart.scales.y?.kind === 'linear' ? chart.scales.y.unit : undefined

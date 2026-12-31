@@ -237,6 +237,11 @@ export function forecast(): Report {
     ['partly-cloudy', 28, 10], ['partly-cloudy', 29, 10], ['cloudy', 30, 20], ['cloudy', 31, 30], ['lightning-rainy', 30, 70], ['pouring', 27, 90],
     ['rainy', 26, 60], ['cloudy', 26, 30], ['cloudy', 26, 20], ['clear-night', 25, 10], ['clear-night', 25, 10], ['clear-night', 25, 10],
   ] as const).map(([condition, temperature, precipitation], i) => ({ time: hourAt(i), condition, temperature, precipitation }))
+  // Today from midnight to midnight: the hours that have passed, then those of `hourly` and the last of the evening.
+  const today = [26, 25.6, 25.3, 25, 25, 25.1, 25.3, 25.8, 26.5, 27.2, 27.9, 28.4, 29.3, 30.4, 31, 30.2, 27.4, 26.4, 26.1, 25.9, 25.4, 25.3, 25.2, 25.1, 25.1].map((temperature, i) => {
+    const { condition, precipitation } = hourly[i - 11] ?? { condition: i < 4 || i > 11 ? 'clear-night' : i < 7 ? 'cloudy' : 'partly-cloudy', precipitation: 10 }
+    return { time: hourAt(i - 11), condition, temperature, precipitation }
+  })
   const daily = ([
     ['lightning-rainy', 31, 25, 80], ['rainy', 30, 25, 70], ['partly-cloudy', 32, 26, 30], ['sunny', 33, 26, 10], ['cloudy', 31, 25, 40],
     ['rainy', 30, 24, 60], ['partly-cloudy', 31, 25, 20], ['sunny', 33, 27, 10], ['lightning-rainy', 30, 24, 80], ['cloudy', 31, 25, 30],
@@ -244,7 +249,7 @@ export function forecast(): Report {
   return {
     location: 'Singapore', condition: 'partly-cloudy', temperature: 28, unit: '°C', high: 31, low: 25, humidity: 78,
     feelsLike: 33, windSpeed: 12, windUnit: 'km/h', windBearing: 45, windDirection: 'NE', uvIndex: 7,
-    rainAt: hourly[4]!.time, hourly, daily,
+    rainAt: hourly[4]!.time, hourly, today, daily,
   }
 }
 

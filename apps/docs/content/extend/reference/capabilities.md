@@ -294,6 +294,7 @@ The weather now, with the coming hours and days.
 | `uvIndex` | number, 0 to 30 or null |
 | `rainAt` | text or null |
 | `hourly` * | up to 12 of `{ time, condition, temperature, precipitation }` |
+| `today` | up to 26 of `{ time, condition, temperature, precipitation }` |
 | `daily` | up to 10 of `{ time, condition, high, low, precipitation }` |
 
 ### calendar.events.v1

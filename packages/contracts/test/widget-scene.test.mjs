@@ -97,7 +97,8 @@ test('the week, words and minute fields read anywhere; week days read by positio
   ]) assert.deepEqual(validateManifest(manifest(reads)),[],JSON.stringify(reads))
   for (const missing of ['$clock.week.7.day','$clock.week.0.hour','$clock.week.day','$clock.minutes.0','$clock.week'])
     assert.equal(validateManifest(manifest({...text,text:ref(missing)}))[0]?.code,missing === '$clock.week' ? 'FIELD_TYPE' : 'FIELD_MISSING',missing)
-  assert.equal(validateManifest(manifest({...text,text:ref('$clock.week.10.day')}))[0]?.code,'INVALID_SHAPE')
+  assert.equal(validateManifest(manifest({...text,text:ref('$clock.week.10.day')}))[0]?.code,'FIELD_MISSING')
+  assert.equal(validateManifest(manifest({...text,text:ref('$clock.week.100.day')}))[0]?.code,'INVALID_SHAPE')
   assert.equal(validateManifest(manifest({...text,typography:{lines:9}}))[0]?.code,'INVALID_SHAPE')
 })
 

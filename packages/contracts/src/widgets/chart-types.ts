@@ -23,6 +23,11 @@ export type WidgetChartLinear<S = WidgetChartSetting> = {
   /** fit and includeZero: the domain spans at least this much, centred on the data, so small changes look small (HAK-462). */
   minSpan?: number
   /**
+   * Pixels kept free above the highest value and under the lowest (HAK-837), such as for labels, or for words laid over
+   * the foot of the chart. Areas still reach the foot of the plot.
+   */
+  room?: { top?: number; bottom?: number }
+  /**
    * The Owner's fixed scale (HAK-488): while `when` (a toggle setting) is on, the domain is `[min, max]` instead, each a
    * number or a number setting. A range that doesn't increase, or an unread setting, keeps the authored domain.
    */
@@ -61,7 +66,11 @@ export type WidgetChartEmphasis<S = WidgetChartSetting> = 'current' | { atLeast:
 export type WidgetChartMark<S = WidgetChartSetting> =
   | (Plotted & { type: 'line'; gaps?: 'break'; curve?: 'linear' | 'stepAfter' | 'monotone'; pattern?: 'solid' | 'dash' | 'dot'; stroke?: number
       /** A dot with a soft halo on the latest point (HAK-485). */
-      endDot?: boolean })
+      endDot?: boolean
+      /** On a time scale: a dot where the line is now (HAK-837). */
+      nowDot?: boolean
+      /** `faint` draws the part of the line before now fainter, on a time scale (HAK-837). */
+      past?: 'faint' })
   | (Plotted & { type: 'area'; gaps?: 'break'; curve?: 'linear' | 'stepAfter' | 'monotone'; baseline?: 'plotMin' | number })
   | (Plotted & { type: 'point'; radius?: number })
   | (Plotted & { type: 'bar'
@@ -99,7 +108,13 @@ export type WidgetChartMark<S = WidgetChartSetting> =
   | (Sourced & { type: 'rect'; x: WidgetChartField; y: WidgetChartField; color: WidgetChartField; shape?: 'cell' | 'dot' })
   /** A horizontal reference line. `{value}` in the label is the rule's value, so a mean reads "10.8 AVG" (HAK-485). */
   | { type: 'rule'; axis: 'y'; value: WidgetChartNumber<S> | WidgetChartStat; label?: string; paint: string; labelAlign?: 'start' | 'end' }
-  | { type: 'label'; source: string; stat: 'min' | 'max' | 'latest'; field: WidgetChartField; paint?: string }
+  | { type: 'label'; source: string; stat: 'min' | 'max' | 'latest'; field: WidgetChartField; paint?: string
+      /** Written after the value, such as °. */
+      unit?: string
+      /** Decimals; the value's own, up to two, when left out. */
+      digits?: 0 | 1 | 2 }
+  /** An upright line at the time now, while a time scale reaches it (HAK-837). It stops above the scale's bottom `room`. */
+  | { type: 'now'; paint: string }
   /**
    * Parts of a whole (HAK-486): each item's `value` as one part, in list order, with even gaps between them. `bar` is one
    * split bar across the plot, `ring` a donut with round-capped parts and the total in the middle. `paint: 'entry'`

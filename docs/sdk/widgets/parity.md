@@ -10,7 +10,7 @@
 | media | 2×2, 4×1, 4×2, 4×4, 6×3, 4×6 | M1 covers 4×2 artwork or slate, metadata, three transport controls, and elapsed progress. The More drawer holds position, shuffle and repeat. Defer remaining footprints and live playback integration. |
 | text | 2×2, 4×2, 2×1 | Reusable named icons, roles, constrained stacks, optional groups and fallback text. Provider status mappings must remain explicit in author content. |
 | status | 1×1, 2×1, 2×2 | Reusable named icons, roles, constrained stacks, optional groups and fallback text. Provider status mappings must remain explicit in author content. |
-| weather | 2×1, 4×1, 2×2 | Built (HAK-313): the tile takes the condition's colour (`weatherTint`), the temperature, high and low, and "Rain at" before the condition when rain is next likely. Compared side by side with v2 in `visual/widget-weather-parity.mjs`; the newer glyphs are an accepted difference. |
+| weather | 2×1, 4×1, 2×2 | Built (HAK-313): the tile takes the condition's colour (`weatherTint`), the temperature, high and low, and "Rain at" before the condition when rain is next likely. Redesigned since, and no longer meant to match v2 (HAK-837). |
 | switch | 1×1, 2×1, 2×2 | Built (HAK-291): v2's lit tile declared with `lit`, the Owner's icon as an icon setting, a group half lit with its count and its members in the drawer. |
 | icon-switch | 1×1, 2×1, 2×2 | Built (HAK-291): the surface stays, the icon chip is lit (`disc(content, lit)`); groups as Switch. |
 | lamp | 1×1, 2×1, 2×2, 4×1, 4×2 | Built (HAK-291): lit in the light's warmth (`lit` with `tint`), brightness slider with tap for power at 2×2, 4×1 and 4×2, the v2 drawer (power, brightness, warmth, effect, a group's lights). |

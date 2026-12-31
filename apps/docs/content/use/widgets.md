@@ -52,7 +52,7 @@ The icons come from [Material Symbols](https://fonts.google.com/icons). Search f
 | To-do lists | [To-do and Shopping](to-do-lists.md) |
 | Media | Media, Photos |
 | Climate | Climate |
-| Weather | Weather, Hourly forecast, Daily forecast, Forecast |
+| Weather | Now, Today, Hourly forecast, Daily forecast, Forecast |
 | Sensors | Readout, Gauge, Status, Humidity, Batteries, Room temperatures and more |
 | Haku | Haku status, Displays, Integrations, Updates |
 | Other | Charts and comparisons, such as Sensor graph, Energy today and Timeline |

@@ -150,3 +150,14 @@ Fans mapped only to `control.power.v1`, `control.level.v1` (with a speed) and a 
 - **Placed widgets.** Weather 4×2 becomes the Hourly forecast and Forecast 4×2 the Daily forecast (its 4×4 placements in another orientation shrink to 4×2), in drafts, published revisions and their pinned versions (migration 0087). Weather 2×2 and Forecast 4×4 keep their widget.
 - **Contract.** `weather.forecast.v1`'s `daily` carries today and up to 9 days after (was 6), so the eight-day lists fill without today; Home Assistant keeps up to ten days.
 - **Presentation.** `repeat` gains `justify`; `icon` gains `size: "medium"` (three quarters of the standard size); `text` gains `tabular`; `format` gains the `hourOfDay` style and `pad: 2` for `number` and `hourOfDay`, drawn as a hidden digit because Geist has no figure space; `min` and `max` gain `where` and `limit` ([presentation](../sdk/presentation.md)).
+
+## Amendment · Weather widgets, one heading
+
+**Status** · Accepted by the project owner on 31 December 2026, after rounds of mocks drawn by the real renderer (HAK-837). Replaces the layouts and names of the amendment above; its rules on days ahead, hour formats and empty lists stay.
+
+- **Five widgets, one family.** Now (`haku.weather`, renamed), Today (`haku.weather-today`, new), Hourly forecast, Daily forecast and Forecast. Every tile opens with the same heading: the condition's glyph (28) and the temperature (24, medium, proportional digits), and at the end the place over the condition in words, or the high over the low on 2-wide tiles.
+- **Even edges.** 14 pixels to the ink on every edge, more on one-row tiles for their round ends. Horizontal lists run from one content edge to the other, and rows run down to the foot. Daily's 3-tall sizes went.
+- **Today** is the whole day's temperature as a curve over one lighter tone, with the high and low at their points, a line and a dot at now, and the past faint. The hours stand on the lighter tone, each under its moment.
+- **Contract.** `weather.forecast.v1` gains an optional `today`: every hour from local midnight to the midnight that ends the day (at most 26). Open-Meteo reports it. Home Assistant only forecasts from now, so there Today draws `hourly`.
+- **Credit.** `credit`, such as Open-Meteo's, stands beside the place in the wide heading. 2-wide tiles have no room for it; the source is named in Studio and on the wider tiles.
+- **Charts** gain `plot.now`, `nowDot` and `past` on a line, `room` on a value scale, and `unit` and `digits` on a label ([charts](../sdk/widgets/charts.md)).

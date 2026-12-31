@@ -13,7 +13,7 @@ import type { ComplicationIcon, ComplicationManifest, WidgetTextPart, WidgetDiag
 export const developmentEnvelope = { bytes: 256 * 1024, depth: 12, expanded: 1600, items: 400 } as const
 const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/).refine(key => !Object.hasOwn(Object.prototype, key))
 // A single-digit segment indexes a fixed host list, such as `$clock.week.3.day` (HAK-302).
-const ref = z.strictObject({ ref: z.string().max(512).regex(/^\$?[A-Za-z]\w*(?:\.(?:[A-Za-z]\w*|\d))+$/) })
+const ref = z.strictObject({ ref: z.string().max(512).regex(/^\$?[A-Za-z]\w*(?:\.(?:[A-Za-z]\w*|\d{1,2}))+$/) })
 const expr = z.union([z.string(), z.boolean(), z.number(), ref])
 const action = z.strictObject({ input: name, name: v2ActionNameSchema })
 const title = z.string().max(120).refine(value => value.trim().length > 0)

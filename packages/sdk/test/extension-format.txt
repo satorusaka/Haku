@@ -121,6 +121,7 @@
 "end" | "start"
 "eq" | "gt" | "gte" | "lt" | "lte"
 "evenodd" | "nonzero"
+"faint"
 "fill"
 "first" | "max" | "sum"
 "fit" | "includeZero"
@@ -173,6 +174,7 @@
 "none" | "underline"
 "normal" | "relaxed" | "tight"
 "normal" | "tight" | "wide" | "wider"
+"now"
 "number"
 "opensCover"
 "optionIcons"
@@ -231,6 +233,7 @@
 "wrap"
 "x" | "y"
 "y"
+0
 1
 2
 3
@@ -298,6 +301,7 @@ true
 { below, field, not }
 { blur, children, clip, opacity, rotate, shadow, sweep, transforms, transition, type }
 { body, count, max, type }
+{ bottom, top }
 { by, descending }
 { by, order }
 { cap, center, dash, paint, radius, start, stroke, sweep, transition, trim, type }
@@ -322,7 +326,7 @@ true
 { compare, maxItems, resolution, window }
 { cornerRadius, emphasis, openEnd, paint, source, type, where, x, x2 }
 { count, field, kind, of }
-{ curve, endDot, gaps, paint, pattern, source, stroke, type, x, y }
+{ curve, endDot, gaps, nowDot, paint, past, pattern, source, stroke, type, x, y }
 { cut }
 { dark, light }
 { dark, light, tinted }
@@ -333,7 +337,8 @@ true
 { default, kind, label, maxLength, multiline }
 { default, kind, label, options }
 { deviceClass, input, unit, words }
-{ domain, fixed, kind, minSpan, padding, resolution, unit }
+{ digits, field, paint, source, stat, type, unit }
+{ domain, fixed, kind, minSpan, padding, resolution, room, unit }
 { domain, kind, padding }
 { drawer, formatVersion, inputs, key, kind, layouts, palette, presents, presets, preview, release, settings, slots, title }
 { each, ref }
@@ -346,7 +351,6 @@ true
 { field, includes }
 { field, kind }
 { field, kind, of, paints, thresholds }
-{ field, paint, source, stat, type }
 { field, present }
 { field, source, stat }
 { fill, height, radius, transition, type, width, x, y }
@@ -383,6 +387,7 @@ true
 { op, sides }
 { op, value }
 { paint, radius, source, type, x, y }
+{ paint, type }
 { ratio }
 { ref }
 { reports, settings }
