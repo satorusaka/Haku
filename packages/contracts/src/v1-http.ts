@@ -20,6 +20,8 @@ export const v1HttpProblemSchema = z.object({
   testResult: z.enum(['unreachable', 'invalidCredentials', 'incompatible', 'restrictedEndpoint']).optional(),
   /** An extension module's own words for why it stopped, such as a setting it needs (HAK-363). */
   testMessage: z.string().max(500).optional(),
+  /** With SETTING_SEARCH_FAILED: the field of the form the extension says is wrong (HAK-842). */
+  field: z.string().max(32).optional(),
   /** With GITHUB_RATE_LIMITED: when GitHub takes requests from this server again (HAK-374). */
   retryAt: z.iso.datetime().optional(),
   /** With GITHUB_RATE_LIMITED: whether a connected GitHub account's token was used (HAK-375). */

@@ -74,10 +74,10 @@ A calendar's events for the dates a widget shows, which can be months away. Retu
 ### options
 
 ```ts
-options(ctx: RuntimeContext, key: string, request: { query: string }): RuntimeSettingOption[]
+options(ctx: RuntimeContext, key: string, request: RuntimeSettingSearch): readonly RuntimeSettingOption[] | RuntimeSettingAnswer
 ```
 
-Answers the search for a `choices` setting. `ctx.settings` holds the Owner's unsaved values.
+Answers a search for a `choices` setting, a `choice` with `search` or a form, with the matches. `ctx.settings` holds the Owner's unsaved values. An error's message shows in Studio.
 
 ### check
 
@@ -194,6 +194,14 @@ ctx.keyRejected(reason?: string): Error
 ```
 
 An error to throw when the service refuses the Owner's API key, for an extension that declares `apiKey`. `reason` is one sentence the Owner can act on, such as the permission the key is missing. The connection stops until they replace the key, so throw an ordinary error when the service is only busy or down.
+
+### ctx.fieldError
+
+```ts
+ctx.fieldError(field: string, message: string): Error
+```
+
+An error to throw in `options` when one field of the form is wrong, such as a flight number nobody knows. Studio shows `message` at that field.
 
 ### ctx.settings
 
@@ -505,6 +513,30 @@ type RuntimeSettingAddress = {
 }
 ```
 
+### RuntimeSettingRange
+
+A `dateRange` setting, with its last day included, or a `timeRange`, which may cross midnight. Days are `2027-02-12` and times `07:30`.
+
+```ts
+type RuntimeSettingRange = { start: string; end: string }
+```
+
+### RuntimeSettingField
+
+A field of a form, in the shape a setting of its type has, or null when it is empty or doesn't show.
+
+```ts
+type RuntimeSettingField = string | number | boolean | null | readonly string[] | RuntimeSettingRange | RuntimeSettingChoice
+```
+
+### RuntimeSettingItem
+
+One item of a `list` setting: its fields by key. `id` stays the same when the Owner edits it, so use it in resource keys.
+
+```ts
+type RuntimeSettingItem = { id: string; [field: string]: RuntimeSettingField }
+```
+
 ### RuntimeSettingPlace
 
 A `location` setting at the precision Haku granted.
@@ -515,10 +547,10 @@ type RuntimeSettingPlace = { latitude: number; longitude: number }
 
 ### RuntimeSettingValue
 
-A setting's value: text, a number for a `number` setting, a boolean for a `toggle`, the saved items of a `choices` or `addresses` setting, a place (or null for None) for a `location` setting, or null when unset. Secrets are absent.
+A setting's value: text, a number for a `number`, minutes for a `duration`, a boolean for a `toggle`, the saved items of a `choices`, `list` or `addresses` setting, the picked values of a `choice` with `multiple`, the item of one with `search`, a start and end for a range, a place (or null for None) for a `location` setting, or null when unset. Secrets are absent.
 
 ```ts
-type RuntimeSettingValue = string | number | boolean | null | readonly RuntimeSettingChoice[] | readonly RuntimeSettingAddress[] | RuntimeSettingPlace
+type RuntimeSettingValue = string | number | boolean | null | readonly RuntimeSettingChoice[] | readonly RuntimeSettingAddress[] | readonly RuntimeSettingItem[] | readonly string[] | RuntimeSettingChoice | RuntimeSettingRange | RuntimeSettingPlace
 ```
 
 ### RuntimeAddressCheck
@@ -529,12 +561,48 @@ What `check` found at a link. Both are optional, up to 120 characters.
 type RuntimeAddressCheck = { label?: string | null; detail?: string | null }
 ```
 
-### RuntimeSettingOption
+### RuntimeSettingEnd
 
-One search result for a `choices` setting. `group` heads a run of results, such as "Nearest first". `code` is what Studio shows before the label, up to 12 characters; without one it shows the value. At most 50.
+One end of a match, such as a departure: `text` is the large part, such as `02:15`, and `note` a word under it, such as `HND`. Up to 16 characters each.
 
 ```ts
-type RuntimeSettingOption = { value: string; label: string; detail?: string; meta?: string; group?: string; code?: string }
+type RuntimeSettingEnd = { text: string; note?: string }
+```
+
+### RuntimeSettingValues
+
+Values for some of a form's fields, in the shape the module gets them.
+
+```ts
+type RuntimeSettingValues = Record<string, RuntimeSettingField>
+```
+
+### RuntimeSettingOption
+
+One match for a search. `group` heads a run of matches, such as "Nearest first". `code` is what Studio shows before the label, up to 12 characters; without one it shows the value. In a form, a match with a `start` and an `end` is drawn as a journey between them: `note` is a short text under the code, such as the airline, and `length` what it takes, such as `7h 25m`. The list still shows the label and detail. `next` offers to add another once this one is added, with a form already filled in, such as the way back. `form` is the key of one of the setting's `forms`, and the form that was filled in without one.
+
+```ts
+type RuntimeSettingOption = {
+  value: string; label: string; detail?: string; meta?: string; group?: string; code?: string
+  note?: string; start?: RuntimeSettingEnd; end?: RuntimeSettingEnd; length?: string
+  next?: { label: string; detail?: string; form?: string; fields: RuntimeSettingValues }
+}
+```
+
+### RuntimeSettingAnswer
+
+The matches, at most 50, with what to say beside them. For a form without the right match, `try` lists up to four changes that would find one, such as `[{ date: '2027-02-12' }]`: Studio shows each as a button.
+
+```ts
+type RuntimeSettingAnswer = { options: readonly RuntimeSettingOption[]; message?: string; try?: readonly RuntimeSettingValues[] }
+```
+
+### RuntimeSettingSearch
+
+What `options` is asked. In a search box, `query` is what the Owner typed, and empty when the box opens. For a form, `fields` holds its values, and `form` is its key when the setting has several. `field` is the key of a form's field when the search is for that field alone, and null otherwise.
+
+```ts
+type RuntimeSettingSearch = { query: string; form: string | null; field: string | null; fields: Record<string, any> }
 ```
 
 ### RuntimeAnswer

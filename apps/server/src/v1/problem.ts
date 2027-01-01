@@ -11,6 +11,8 @@ export type ProblemDetails = {
   testResult?: 'unreachable' | 'invalidCredentials' | 'incompatible' | 'restrictedEndpoint'
   /** With INTEGRATION_TEST_FAILED or SETTING_SEARCH_FAILED: an extension module's own words for why it stopped or couldn't search (HAK-363, doc 12). */
   testMessage?: string
+  /** With SETTING_SEARCH_FAILED: the field of the form the extension says is wrong (HAK-842). */
+  field?: string
   /** With OAUTH_EXCHANGE_FAILED from a device sign-in: the provider's own error code, such as invalid_client (HAK-510). */
   providerError?: string
   /** With CLIENT_UPDATE_REQUIRED: the widget format this server runs. */

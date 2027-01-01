@@ -67,6 +67,10 @@ export const hakuFeatures: HakuFeature[] = [
   { since: '0.4.0', name: 'Images of its own', used: ({ manifest }) => !!manifest.images },
   { since: '0.4.0', name: 'An extension icon', used: ({ manifest, widgets }) => [...iconNamesIn([manifest.icon, widgets])].some(isExtensionIconName) },
   { since: '0.4.0', name: 'An item past the tenth of a list, by its number', used: ({ widgets }) => holds(widgets, part => typeof part.ref === 'string' && /\.\d\d(?:\.|$)/.test(part.ref)) },
+  { since: '0.4.0', name: 'A setting for a date, time, duration, colour or list',
+    used: ({ manifest }) => !!manifest.connection?.settings?.some(setting => ['date', 'time', 'dateRange', 'timeRange', 'duration', 'color', 'list'].includes(setting.type!)) },
+  { since: '0.4.0', name: 'A choice with several picks or a search', used: ({ manifest }) => !!manifest.connection?.settings?.some(setting => setting.type === 'choice' && (setting.multiple || setting.search)) },
+  { since: '0.4.0', name: 'A form to add to a list', used: ({ manifest }) => !!manifest.connection?.settings?.some(setting => setting.type === 'choices' && (setting.fields || setting.forms)) },
 ]
 
 /** Why the release doesn't work on the Haku its manifest names, one line each. */

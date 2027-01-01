@@ -26,7 +26,7 @@ const runtimeLocationInput = z.strictObject({ approximate: z.boolean() })
 // The integration's Settings tab (doc 12): settings to save, and a search for a list setting with the unsaved plain values.
 const settingsInput = z.strictObject({ settings: connectionSettingsInputSchema })
 const settingParams = params.extend({ key: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/) })
-const settingSearchInput = z.strictObject({ query: z.string().max(100), settings: connectionSettingsInputSchema.default({}) })
+const settingSearchInput = z.strictObject({ query: z.string().trim().max(100).optional(), form: settingParams.shape.key.optional(), field: settingParams.shape.key.optional(), fields: connectionSettingsInputSchema.optional(), settings: connectionSettingsInputSchema.default({}) })
 // An origin is https://host:port exactly, as Studio shows it for a refused certificate.
 const runtimeCertificateInput = z.strictObject({
   origin: z.string().max(300).refine(value => {
@@ -277,8 +277,8 @@ export function registerIntegrationRoutes(
   app.post('/api/v1/integrations/:integrationId/settings/:key/options', { bodyLimit: 131072 }, async request => {
     await requireOwner(pool, request)
     const { integrationId, key } = validate(settingParams, request.params)
-    const { query, settings } = validate(settingSearchInput, request.body)
-    return lifecycle.searchSettingOptions(integrationId, key, query.trim(), settings)
+    const { settings, ...asked } = validate(settingSearchInput, request.body)
+    return lifecycle.searchSettingOptions(integrationId, key, asked, settings)
   })
 
   app.put('/api/v1/integrations/:integrationId/credential', { bodyLimit: 32768 }, async request => {

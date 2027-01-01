@@ -78,6 +78,12 @@ test('what came after the oldest Haku is found in a release that uses it', () =>
   assert.match(drawn({ type: 'value', value: { ref: 'a.items.12.time' } }).join(), /past the tenth of a list/)
   assert.match(problems({ capabilities: Array(9).fill({}) }).join(), /More than 8 widgets or capabilities needs Haku 0\.3\.0/)
   assert.match(problems({ connection: { settings: [{ key: 'token', maxLength: 4096 }] } }).join(), /longer than 512 characters needs Haku 0\.3\.0/)
+  const settings = setting => problems({ connection: { settings: [{ key: 'day', type: 'choices', maxLength: 512, ...setting }] } })
+  for (const type of ['date', 'time', 'dateRange', 'timeRange', 'duration', 'color', 'list']) assert.match(settings({ type }).join(), /date, time, duration, colour or list needs Haku 0\.4\.0/)
+  assert.match(settings({ type: 'choice', multiple: true }).join(), /several picks or a search needs Haku 0\.4\.0/)
+  assert.match(settings({ type: 'choice', search: true }).join(), /several picks or a search needs Haku 0\.4\.0/)
+  for (const form of [{ fields: [{ key: 'date' }] }, { forms: [{ key: 'route' }] }]) assert.match(settings(form).join(), /form to add to a list needs Haku 0\.4\.0/)
+  assert.deepEqual(settings({}), [])
 })
 
 /** Every distinct object and list of values an extension's files can hold. */

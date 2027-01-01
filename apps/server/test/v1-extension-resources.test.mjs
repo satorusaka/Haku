@@ -37,7 +37,7 @@ globalThis.__module = { refresh, ${body} }`
     session, updates, until,
     changes: () => updates.filter(update => update.type === 'resources.changed'),
     reported: key => updates.some(update => update.type === 'observations' && update.observations.some(item => item.key === key)),
-    ask: async query => (await session.options('page', query, {}))[0]?.label,
+    ask: async query => (await session.options({ key: 'page', label: 'Page', type: 'choices' }, { query, form: null, field: null, fields: {} }, {})).options[0]?.label,
   }
 }
 

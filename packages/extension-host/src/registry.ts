@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import {
-  runtimeEventsSchema, runtimeHistorySchema, runtimeIssues, runtimeLiveSchema, runtimeLocalSchema, v1ExtensionConnectionSettingTypes, connectionSettingsMax, runtimeOAuthIssues, runtimeOAuthSchema, runtimeNetworkSchema, runtimePhotosSchema, runtimePicturesSchema, runtimeRefreshSecondsSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema,
+  runtimeEventsSchema, runtimeHistorySchema, runtimeIssues, runtimeLiveSchema, runtimeLocalSchema, v1ExtensionConnectionSettingTypes, v1ExtensionSettingFieldSchema, connectionSettingsMax, runtimeOAuthIssues, runtimeOAuthSchema, runtimeNetworkSchema, runtimePhotosSchema, runtimePicturesSchema, runtimeRefreshSecondsSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema,
 } from '@haku/contracts'
 import type { V1ExtensionManifest } from '@haku/contracts'
 import { z } from 'zod'
@@ -20,8 +20,11 @@ export const runtimeDeclarationSchema = z.strictObject({
   household: z.enum(['none', 'coarse', 'precise']).default('none'),
   settings: z.array(z.strictObject({
     key: runtimeSettingKeySchema,
-    /** A number reaches the module as a number, a toggle as a boolean, everything else as text (HAK-233). */
+    /** With `multiple`, `search` and `fields`, the shape its value reaches the module in: see `parseConnectionSettingValue`. */
     type: z.enum(v1ExtensionConnectionSettingTypes).default('text'),
+    multiple: z.boolean().optional(),
+    search: z.boolean().optional(),
+    fields: z.array(v1ExtensionSettingFieldSchema).optional(),
     secret: z.boolean().default(false),
     /** Public hosts from `network`, or `local:<setting>` for a local device, that may receive this secret. */
     sendTo: z.array(z.string().min(1).max(253)).max(8).default([]),
@@ -75,7 +78,7 @@ export function runtimeDeclarationFromManifest(manifest: V1ExtensionManifest): R
   return runtimeDeclarationSchema.parse({
     refreshSeconds: runtime.refreshSeconds, live: runtime.live, network: runtime.network, local: runtime.local,
     household: runtime.location?.precision ?? 'none',
-    settings: (manifest.connection?.settings ?? []).map(setting => ({ key: setting.key, type: setting.type ?? 'text', secret: setting.secret, sendTo: runtime.sendTo[setting.key] ?? [] })),
+    settings: (manifest.connection?.settings ?? []).map(setting => ({ key: setting.key, type: setting.type ?? 'text', multiple: setting.multiple, search: setting.search, fields: setting.fields, secret: setting.secret, sendTo: runtime.sendTo[setting.key] ?? [] })),
     storageBytes: runtime.storageBytes, actions: runtime.actions, apiKey: manifest.connection?.apiKey?.setting, oauth: runtime.oauth, history: runtime.history, calendar: runtime.calendar, events: runtime.events, photos: runtime.photos, pictures: runtime.pictures,
   })
 }

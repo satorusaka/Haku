@@ -85,8 +85,8 @@ export async function readHouseholdTimeZone(db: Pool | PoolClient) {
 }
 
 /** Checks an Owner's connection settings against the declaration, and answers 422 with every problem. */
-export function resolveConnectionSettings(declaration: ConnectionDeclaration | undefined, input: Record<string, string> | undefined, stored?: Record<string, string>) {
-  const { values, issues } = checkSettings(declaration, input, stored)
+export function resolveConnectionSettings(declaration: ConnectionDeclaration | undefined, input: Record<string, string> | undefined, stored?: Record<string, string>, today?: string) {
+  const { values, issues } = checkSettings(declaration, input, stored, today)
   if (issues.length) throw new V1Problem(422, 'INVALID_CONNECTION_SETTINGS', 'Unprocessable Content', undefined, { issues })
   return values
 }

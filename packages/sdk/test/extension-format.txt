@@ -1,8 +1,10 @@
 # Manifest
 "24h" | "6h" | "7d" | "local14d" | "local7d" | "localDay" | "localMonth"
 "action" | "resolve" | "timeout"
-"address" | "addresses" | "choice" | "choices" | "location" | "number" | "text" | "toggle"
+"address" | "addresses" | "choice" | "choices" | "color" | "date" | "dateRange" | "duration" | "list" | "location" | "number" | "text" | "time" | "timeRange" | "toggle"
+"auto"
 "basic" | "body"
+"choice" | "color" | "date" | "dateRange" | "duration" | "number" | "text" | "time" | "timeRange" | "toggle"
 "coarse" | "precise"
 "code" | "device" | "module"
 "cover" | "none" | "rotate"
@@ -10,19 +12,24 @@
 "delta" | "envelope" | "sample" | "state"
 "haku:address"
 "http" | "https" | "mqtt" | "mqtts" | "tcp" | "udp" | "ws" | "wss"
+"today"
 "used"
 1
 { account, field, link, note, steps, title }
 { actions, addresses, calendar, events, history, live, local, location, module, network, oauth, photos, pictures, refreshSeconds, sendTo, storageBytes, storageVersion }
 { address, authorizeParams, authorizeUrl, clientAuth, clientId, clientSecret, deviceUrl, flow, provider, purpose, revokeUrl, scopes, sendTo, tokenUrl }
-{ addresses, allowNone, default, help, icon, key, label, max, maxItems, maxLength, min, options, placeholder, required, secret, section, sorted, step, type, unit, visibleWhen }
+{ addresses, allowNone, default, fields, find, forms, help, icon, item, key, label, max, maxItems, maxLength, min, multiline, multiple, options, placeholder, required, search, secret, section, slider, sorted, step, type, unit, visibleWhen }
 { apiKey, household, settings }
 { capabilities, compatibility, complications, connection, credit, description, formatVersion, icon, iconFile, icons, id, images, repository, runtime, sdk, title, version, widgets }
 { create, setting }
 { dark, file }
+{ days }
+{ default, help, key, label, max, maxLength, min, multiline, multiple, options, placeholder, required, search, slider, step, type, unit, visibleWhen }
+{ end, start }
 { ends, kind, suggests, timeoutMs }
 { equals, key }
 { field, label, note, steps }
+{ fields, key, label, swap }
 { guides, item }
 { haku, serverMajor }
 { host, purpose }

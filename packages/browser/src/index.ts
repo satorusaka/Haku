@@ -18,6 +18,8 @@ type Problem = {
   testResult?: 'unreachable' | 'invalidCredentials' | 'incompatible' | 'restrictedEndpoint'
   /** An extension module's own words for why its connection test failed (HAK-363). */
   testMessage?: string
+  /** With SETTING_SEARCH_FAILED: the field of the form the extension says is wrong (HAK-842). */
+  field?: string
   /** With GITHUB_RATE_LIMITED: when GitHub takes this server's requests again (HAK-374). */
   retryAt?: string
   /** With GITHUB_RATE_LIMITED: whether a connected GitHub account's token was used (HAK-375). */
@@ -68,9 +70,9 @@ async function request(path: string, options: RequestOptions) {
     if (contentType === 'application/problem+json') {
       const parsed = v1HttpProblemSchema.safeParse(failed)
       if (parsed.success && parsed.data.status === response.status) {
-        const { title, detail, code, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact, needsHaku, reason, testResult, testMessage, retryAt, githubConnected } = parsed.data
+        const { title, detail, code, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact, needsHaku, reason, testResult, testMessage, field, retryAt, githubConnected } = parsed.data
         throw new RequestError(response.status, {
-          code, message: detail ?? title, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact, needsHaku, reason, testResult, testMessage, retryAt, githubConnected,
+          code, message: detail ?? title, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact, needsHaku, reason, testResult, testMessage, field, retryAt, githubConnected,
         })
       }
     } else if (failed && typeof failed === 'object' && 'error' in failed) {

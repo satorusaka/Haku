@@ -183,22 +183,54 @@ export type RuntimeSettingAddress = {
   /** It is a task list on that server, not a calendar. Read it with `ctx.readTasks`. */
   tasks?: true
 }
+/** A `dateRange` setting, with its last day included, or a `timeRange`, which may cross midnight. Days are `2027-02-12` and times `07:30`. */
+export type RuntimeSettingRange = { start: string; end: string }
+/** A field of a form, in the shape a setting of its type has, or null when it is empty or doesn't show. */
+export type RuntimeSettingField = string | number | boolean | null | readonly string[] | RuntimeSettingRange | RuntimeSettingChoice
+/** One item of a `list` setting: its fields by key. `id` stays the same when the Owner edits it, so use it in resource keys. */
+export type RuntimeSettingItem = { id: string; [field: string]: RuntimeSettingField }
 /** A `location` setting at the precision Haku granted. */
 export type RuntimeSettingPlace = { latitude: number; longitude: number }
 /**
- * A setting's value: text, a number for a `number` setting, a boolean for a `toggle`, the saved items of a `choices`
- * or `addresses` setting, a place (or null for None) for a `location` setting, or null when unset. Secrets are absent.
+ * A setting's value: text, a number for a `number`, minutes for a `duration`, a boolean for a `toggle`, the saved items
+ * of a `choices`, `list` or `addresses` setting, the picked values of a `choice` with `multiple`, the item of one with
+ * `search`, a start and end for a range, a place (or null for None) for a `location` setting, or null when unset.
+ * Secrets are absent.
  */
-export type RuntimeSettingValue = string | number | boolean | null | readonly RuntimeSettingChoice[] | readonly RuntimeSettingAddress[] | RuntimeSettingPlace
+export type RuntimeSettingValue = string | number | boolean | null | readonly RuntimeSettingChoice[] | readonly RuntimeSettingAddress[] | readonly RuntimeSettingItem[] | readonly string[] | RuntimeSettingChoice | RuntimeSettingRange | RuntimeSettingPlace
 
 /** What `check` found at a link. Both are optional, up to 120 characters. */
 export type RuntimeAddressCheck = { label?: string | null; detail?: string | null }
 
+/** One end of a match, such as a departure: `text` is the large part, such as `02:15`, and `note` a word under it, such as `HND`. Up to 16 characters each. */
+export type RuntimeSettingEnd = { text: string; note?: string }
+/** Values for some of a form's fields, in the shape the module gets them. */
+export type RuntimeSettingValues = Record<string, RuntimeSettingField>
 /**
- * One search result for a `choices` setting. `group` heads a run of results, such as "Nearest first". `code` is what
- * Studio shows before the label, up to 12 characters; without one it shows the value. At most 50.
+ * One match for a search. `group` heads a run of matches, such as "Nearest first". `code` is what Studio shows before the
+ * label, up to 12 characters; without one it shows the value.
+ *
+ * In a form, a match with a `start` and an `end` is drawn as a journey between them: `note` is a short text under the
+ * code, such as the airline, and `length` what it takes, such as `7h 25m`. The list still shows the label and detail.
+ * `next` offers to add another once this one is added, with a form already filled in, such as the way back. `form` is the
+ * key of one of the setting's `forms`, and the form that was filled in without one.
  */
-export type RuntimeSettingOption = { value: string; label: string; detail?: string; meta?: string; group?: string; code?: string }
+export type RuntimeSettingOption = {
+  value: string; label: string; detail?: string; meta?: string; group?: string; code?: string
+  note?: string; start?: RuntimeSettingEnd; end?: RuntimeSettingEnd; length?: string
+  next?: { label: string; detail?: string; form?: string; fields: RuntimeSettingValues }
+}
+/**
+ * The matches, at most 50, with what to say beside them. For a form without the right match, `try` lists up to four
+ * changes that would find one, such as `[{ date: '2027-02-12' }]`: Studio shows each as a button.
+ */
+export type RuntimeSettingAnswer = { options: readonly RuntimeSettingOption[]; message?: string; try?: readonly RuntimeSettingValues[] }
+/**
+ * What `options` is asked. In a search box, `query` is what the Owner typed, and empty when the box opens. For a form,
+ * `fields` holds its values, and `form` is its key when the setting has several. `field` is the key of a form's field when
+ * the search is for that field alone, and null otherwise.
+ */
+export type RuntimeSettingSearch = { query: string; form: string | null; field: string | null; fields: Record<string, any> }
 
 export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> = Record<string, RuntimeSettingValue>> = {
   /** Requests a declared host or local device. A redirect comes back as the answer. */
@@ -237,6 +269,11 @@ export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> 
    * replace the key, so throw an ordinary error when the service is only busy or down.
    */
   keyRejected(reason?: string): Error
+  /**
+   * An error to throw in `options` when one field of the form is wrong, such as a flight number nobody knows. Studio
+   * shows `message` at that field.
+   */
+  fieldError(field: string, message: string): Error
   /** What the Owner entered. Secrets are left out: see `secret`. */
   readonly settings: Settings
   /** The household location, rounded when the Owner chose approximate, or null without one. */
@@ -404,7 +441,7 @@ export type RuntimeSignInAnswer = 'waiting' | 'denied' | 'expired' | { token: st
 /**
  * The handlers a module's entry exports. `invoke` needs `actions: true`; `message` hears its connections; `follow` needs
  * `live: 'used'`; `history` needs a `runtime.history` offer and returns null for a resource without history; `report` answers for one widget's settings; `options`
- * searches a `choices` setting; `check` names a link pasted for an `addresses` setting; `identify` says what answers at an `address`; `calendar` needs `runtime.calendar`; `browse`, `search` and `resolve` need `runtime.photos`;
+ * answers the search of a `choices` setting or a `choice` with `search`; `check` names a link pasted for an `addresses` setting; `identify` says what answers at an `address`; `calendar` needs `runtime.calendar`; `browse`, `search` and `resolve` need `runtime.photos`;
  * `signIn` needs `oauth.flow: 'module'`.
  */
 export type RuntimeModule<Settings extends Record<string, RuntimeSettingValue> = Record<string, RuntimeSettingValue>> = {
@@ -436,8 +473,11 @@ export type RuntimeModule<Settings extends Record<string, RuntimeSettingValue> =
    * is, or a list of events, or null when it can't be read now. Haku leaves out events on other dates.
    */
   calendar?(ctx: RuntimeContext<Settings>, request: RuntimeCalendarDates): RuntimeCalendarAnswer | null | Promise<RuntimeCalendarAnswer | null>
-  /** Answers the search for a `choices` setting. `ctx.settings` holds the Owner's unsaved values. */
-  options?(ctx: RuntimeContext<Settings>, key: string, request: { query: string }): RuntimeSettingOption[] | Promise<RuntimeSettingOption[]>
+  /**
+   * Answers a search for a `choices` setting, a `choice` with `search` or a form, with the matches. `ctx.settings` holds
+   * the Owner's unsaved values. An error's message shows in Studio.
+   */
+  options?(ctx: RuntimeContext<Settings>, key: string, request: RuntimeSettingSearch): readonly RuntimeSettingOption[] | RuntimeSettingAnswer | Promise<readonly RuntimeSettingOption[] | RuntimeSettingAnswer>
   /**
    * Reads a link the Owner pasted for an `addresses` setting, before Haku saves it. `label` is the name to save it
    * under, and `detail` says what it holds, such as "42 events". Throw a sentence the Owner can act on when it is wrong.

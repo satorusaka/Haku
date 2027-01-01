@@ -492,10 +492,10 @@ Formats a value in a complication's text, in the household's language and clock.
 | `weekday(value: WidgetRef, options?)` | Short weekday, such as "Tue" |
 | `day(value: WidgetRef, options?)` | Day of the month, such as "15" |
 | `month(value: WidgetRef, options?)` | Short month, such as "Dec" |
-| `number(value: WidgetRef, digits?: 0 \| 1 \| 2 \| WidgetRef)` | A number with this many decimals (0–2), or as many as a field such as `sensor.field('digits')` says |
+| `number(value: WidgetRef, digits?: 0 \\| 1 \\| 2 \\| WidgetRef)` | A number with this many decimals (0–2), or as many as a field such as `sensor.field('digits')` says |
 | `until(value: WidgetRef, options?)` | The time left until an instant, such as "1 hr 5 mins", or only "1 hr" with `largest`. `zero` is for the last minute, such as "now" |
 | `option(value: WidgetRef)` | The name of the option a choice setting has |
-| `when(conditions: readonly WidgetPredicate[], then: WidgetTextPart \| ComplicationText, otherwise?: WidgetTextPart \| ComplicationText)` | `then` while every condition holds, else `otherwise`, or nothing |
+| `when(conditions: readonly WidgetPredicate[], then: WidgetTextPart \\| ComplicationText, otherwise?: WidgetTextPart \\| ComplicationText)` | `then` while every condition holds, else `otherwise`, or nothing |
 
 #### fmt.time
 

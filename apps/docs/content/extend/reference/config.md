@@ -33,23 +33,31 @@ Keys marked * are needed. [Settings and secrets](../modules/settings.md) and [Re
 | --- | --- | --- |
 | `key` * | `string` | The name the module reads it by |
 | `label` * | `string` | Its name in the form |
-| `type` | `'number' \| 'text' \| 'toggle' \| 'choice' \| 'address' \| 'choices' \| 'location' \| 'addresses'` | What it holds. `text` unless you say |
+| `type` | `'number' \| 'duration' \| 'text' \| 'toggle' \| 'choice' \| 'list' \| 'date' \| 'time' \| 'color' \| 'dateRange' \| 'timeRange' \| 'address' \| 'choices' \| 'location' \| 'addresses'` | What it holds. `text` unless you say |
 | `icon` | `IconName` | A Material Symbol |
 | `help` | `string` | One line under the field |
 | `section` | `string` | Fields with the same section share a card |
 | `visibleWhen` | [object](#visiblewhen) | Shows the field only for a value of another |
 | `secret` | `boolean` | Text only. Stored encrypted, and never shown again |
 | `required` | `boolean` | True unless you say |
-| `default` | `string \| number \| boolean` | What it starts with, for a choice, number, toggle or location |
+| `default` | `string \| number \| boolean \| string[] \| { start: string; end: string }` | What it starts with. Not for text, dates, addresses or lists |
 | `maxLength` | `number` | For text: up to 4,096. 256 unless you say |
 | `options` | `{ value: string; label: string }[]` | For a choice: 2 to 32 |
-| `min` | `number` | For a number |
-| `max` | `number` | For a number |
-| `step` | `number` | For a number |
+| `min` | `string \| number \| { days: number }` | For a number or a duration, or the first day to pick: `today`, a date, or `{ days: 7 }` from today |
+| `max` | `string \| number \| { days: number }` | Like `min`, for the other end |
+| `step` | `number` | For a number or a duration |
 | `unit` | `string` | For a number, such as `min` |
-| `placeholder` | `string` | For an address or `choices`: an example, or what to search for |
-| `maxItems` | `number` | Needed for `choices`, up to 50, and `addresses`, up to 20 |
+| `placeholder` | `string` | For text or an address: an example. For `choices` and a choice with `search`: what to search for |
+| `maxItems` | `number` | Needed for `choices` and `list`, up to 50, and `addresses`, up to 20 |
 | `sorted` | `boolean` | For `choices`: Studio keeps the list in the order of its values, such as dates |
+| `item` | `string` | For a list with `fields`: what one is, such as `flight` for "Add a flight" |
+| `fields` | `list` | For `choices`: what to ask before searching. For `list`: what an item holds. Up to 6, declared like settings |
+| `forms` | `list` | For `choices`: up to 4 forms as tabs, instead of `fields`. Each has a `key`, a `label`, `fields`, and two of them to `swap` |
+| `find` | `'auto'` | For a form: `auto` looks things up once it is filled in, without a button |
+| `multiline` | `boolean` | For text: several lines |
+| `multiple` | `boolean` | For a choice: the Owner may pick several |
+| `search` | `boolean` | For a choice: the Owner searches your service for one thing, instead of `options` |
+| `slider` | `boolean` | For a number with `min` and `max` |
 | `allowNone` | `boolean` | For a location: whether None is a choice. True unless you say |
 | `addresses` | [object](#links) | For `addresses`: what a link is and where to find it |
 

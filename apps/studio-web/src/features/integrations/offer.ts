@@ -6,6 +6,7 @@ import { useWidgetIntegrations } from "@/api/queries"
 import { isPhotoWidget, type CatalogEntry } from "@/features/editor/catalog"
 import { useWidgetCatalog } from "@/features/editor/use-widget-catalog"
 import { worksWith } from "@/features/editor/widget-picker"
+import { neededSettings } from "./connection-settings"
 import { kindOf, kindsOf, type ResourceKind } from "./resource-kinds"
 
 export const photosKind: ResourceKind = { id: "photos", label: "Photos", icon: "photo_library" }
@@ -52,7 +53,7 @@ export function asksFor({ signsInAtAddress, apiKey, token, address, settings }: 
   // An optional key is added later, on the Settings tab.
   if (apiKey && settings.find(setting => setting.key === apiKey.setting)?.required !== false) return "API key"
   if (token) return "Token"
-  const required = settings.filter(setting => setting.required)
+  const required = neededSettings(settings, {})
   const secret = required.find(setting => setting.secret && connectionSettingType(setting) !== "addresses")
   if (secret) return secret.label
   if (required.some(setting => connectionSettingType(setting) === "addresses")) return "A link"

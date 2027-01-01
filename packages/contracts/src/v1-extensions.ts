@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { iconNameSchema, localIconNamePattern } from './icons.ts'
 import { extensionImageLimits } from './extension-images.ts'
+import { addDays, isCivilDate } from './widgets/calendar.ts'
 import { runtimeIssues, runtimeOAuthIssues, v1ExtensionRuntimeSchema } from './v1-extension-runtime.ts'
 
 export const extensionRepositorySchema = z.string().max(140)
@@ -16,7 +17,8 @@ export const extensionLabelSchema = line(120)
 /** What an extension does, in a line of the community catalog, or why it was blocked. */
 export const extensionSummarySchema = line(160)
 /** What a setting holds, and so how Studio asks for it and the server checks it (HAK-233). */
-export const v1ExtensionConnectionSettingTypes = ['text', 'choice', 'number', 'toggle', 'address', 'choices', 'location', 'addresses'] as const
+const fieldTypes = ['text', 'choice', 'number', 'toggle', 'date', 'dateRange', 'time', 'timeRange', 'duration', 'color'] as const
+export const v1ExtensionConnectionSettingTypes = [...fieldTypes, 'address', 'choices', 'list', 'location', 'addresses'] as const
 export type V1ExtensionConnectionSettingType = typeof v1ExtensionConnectionSettingTypes[number]
 /** The longest value a text setting may take, such as a service's token. The same as a connection's credential. */
 const settingTextMax = 4096
@@ -69,87 +71,276 @@ const addressesSchema = z.strictObject({
     link: z.strictObject({ label: extensionLabelSchema.max(40), steps: guideStepsSchema.min(1), ...guideFieldSchema }).optional(),
   }).refine(guide => !guide.link || guide.account?.server, { path: ['link'], message: 'Only a guide that signs in to a server has a link instead.' })).min(1).max(6),
 })
+const settingKeySchema = z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/)
+/** The earliest or latest day of a date: a fixed one, today in the household, or a number of days from today. */
+const dateLimitSchema = z.union([z.literal('today'), z.string().refine(isCivilDate, 'Give a date, such as 2027-02-12.'), z.strictObject({ days: z.int().min(-36_600).max(36_600) })])
+export type V1SettingDateLimit = z.infer<typeof dateLimitSchema>
+/** A date limit as a day. */
+export const dateLimit = (limit: V1SettingDateLimit, today: string) => limit === 'today' ? today : typeof limit === 'string' ? limit : addDays(today, limit.days)
+/** What a setting and a field of a form have in common. */
+const inputShape = {
+  key: settingKeySchema,
+  label: extensionLabelSchema.max(64),
+  /** One line under the field, such as where to find the value. */
+  help: extensionLabelSchema.max(200).optional(),
+  /** Shows the field only while another one holds this value, such as a list of areas only for "Chosen areas". A hidden field isn't asked for. */
+  visibleWhen: z.strictObject({ key: settingKeySchema, equals: z.union([z.string().max(64), z.boolean()]) }).optional(),
+  /** What an empty field shows: an example, or for `choices` the search box's words, such as "Add a bus stop by name or code". */
+  placeholder: extensionLabelSchema.max(64).optional(),
+  required: z.boolean().default(true),
+  maxLength: z.int().min(1).max(settingTextMax).default(256),
+  /** For `text`: a box for several lines. */
+  multiline: z.boolean().optional(),
+  options: z.array(settingOptionSchema).min(2).max(32).optional(),
+  /** For `choice`: the Owner may pick several of the options. */
+  multiple: z.boolean().optional(),
+  /** For `choice`: the Owner finds the one they want in the service, and the module answers the search. */
+  search: z.boolean().optional(),
+  /** The least and most: numbers, minutes for `duration`, or days for `date` and `dateRange`. */
+  min: z.union([z.number().finite(), dateLimitSchema]).optional(),
+  max: z.union([z.number().finite(), dateLimitSchema]).optional(),
+  step: z.number().finite().positive().optional(),
+  unit: extensionLabelSchema.max(16).optional(),
+  /** For a `number` with `min` and `max`: a slider. */
+  slider: z.boolean().optional(),
+  /** The value Studio starts with: an option's value or several, a number, true or false, a time, a time range or a colour. */
+  default: z.union([z.string().max(64), z.number().finite(), z.boolean(), z.array(z.string().max(64)).max(32), z.strictObject({ start: z.string().max(5), end: z.string().max(5) })]).optional(),
+}
+const noDefault: readonly string[] = ['text', 'address', 'choices', 'list', 'addresses', 'date', 'dateRange']
+/** What goes together in a setting or a field. */
+function inputIssues(setting: SettingRules & { search?: boolean; placeholder?: string; unit?: string; secret?: boolean }, issue: (path: string, message: string) => void) {
+  const type = connectionSettingType(setting)
+  if (setting.placeholder !== undefined && type !== 'text' && type !== 'choices' && type !== 'address' && !setting.search) issue('placeholder', 'Only text, an address or a search has a placeholder.')
+  if (setting.search !== undefined && type !== 'choice') issue('search', 'Only a choice has search.')
+  if (setting.multiline !== undefined && (type !== 'text' || setting.secret)) issue('multiline', 'Only plain text is multiline.')
+  if (setting.multiple !== undefined && (type !== 'choice' || setting.search)) issue('multiple', 'Only a choice from options is multiple.')
+  if ((setting.options !== undefined) !== (type === 'choice' && !setting.search)) issue('options', type === 'choice' && !setting.search ? 'A choice lists its options.' : 'Only a choice without a search has options.')
+  if (setting.options && new Set(setting.options.map(option => option.value)).size !== setting.options.length) issue('options', 'Give each option a distinct value.')
+  const { min, max } = setting
+  if (type === 'number' || type === 'duration') {
+    for (const key of ['min', 'max'] as const) if (setting[key] !== undefined && typeof setting[key] !== 'number') issue(key, `${key} is a number.`)
+    if (typeof min === 'number' && typeof max === 'number' && min > max) issue('max', 'max is less than min.')
+  } else if (type === 'date' || type === 'dateRange') {
+    for (const key of ['min', 'max'] as const) if (typeof setting[key] === 'number') issue(key, `${key} is a date, 'today' or { days }.`)
+    // A fixed day and one that moves with today can't be compared.
+    const fixed = (limit: unknown) => typeof limit === 'string' && limit !== 'today'
+    if (min !== undefined && max !== undefined && typeof min !== 'number' && typeof max !== 'number' && fixed(min) === fixed(max)
+      && dateLimit(min, '2000-01-01') > dateLimit(max, '2000-01-01')) issue('max', 'max is before min.')
+  } else for (const key of ['min', 'max'] as const) if (setting[key] !== undefined) issue(key, `Only a number, duration or date has ${key}.`)
+  if (setting.step !== undefined && type !== 'number' && type !== 'duration') issue('step', 'Only a number or duration has step.')
+  if (setting.unit !== undefined && type !== 'number') issue('unit', 'Only a number has unit.')
+  if (setting.slider !== undefined && (type !== 'number' || min === undefined || max === undefined)) issue('slider', 'A slider is a number with min and max.')
+  if (setting.default === undefined) return
+  const value = setting.default
+  const fits = type === 'choice' ? setting.multiple ? Array.isArray(value) : typeof value === 'string' && !setting.search
+    : type === 'number' || type === 'duration' ? typeof value === 'number' : type === 'toggle' ? typeof value === 'boolean'
+      : type === 'location' ? value === 'household' || (value === 'none' && setting.allowNone !== false)
+        : type === 'timeRange' ? typeof value === 'object' && !Array.isArray(value) : (type === 'time' || type === 'color') && typeof value === 'string'
+  if (!fits || (type !== 'location' && connectionSettingValueIssue(setting, connectionSettingDefault(setting)) !== undefined)) {
+    issue('default', noDefault.includes(type) ? `A ${type} setting has no default.` : `The default isn't a valid ${type} value.`)
+  }
+}
+/** Adds an issue for each `visibleWhen` that names no other field of the same form. */
+function conditionIssues(fields: { key: string; visibleWhen?: { key: string } }[], issue: (index: number, message: string) => void) {
+  fields.forEach((field, index) => {
+    if (field.visibleWhen && !fields.some(other => other.key === field.visibleWhen!.key && other !== field)) issue(index, `Declare ${field.visibleWhen.key} to show this field only for its value.`)
+  })
+}
+/** The most fields in the form of a list's item. */
+const settingFieldsMax = 6
+/** A field in the form that adds to a list (HAK-842), declared as a setting is. */
+export const v1ExtensionSettingFieldSchema = z.strictObject({
+  ...inputShape,
+  key: settingKeySchema.refine(key => key !== 'id', 'Haku gives each item its id, so name this field something else.'),
+  type: z.enum(fieldTypes).default('text'),
+}).superRefine((field, context) => inputIssues(field, (path, message) => context.addIssue({ code: 'custom', path: [path], message })))
+export type V1ExtensionSettingField = z.infer<typeof v1ExtensionSettingFieldSchema>
+const settingFieldsSchema = z.array(v1ExtensionSettingFieldSchema).min(1).max(settingFieldsMax)
+/** One way to fill in what a list is searched with, such as by flight number or by route. */
+const settingFormSchema = z.strictObject({
+  key: settingKeySchema,
+  /** Its tab. */
+  label: extensionLabelSchema.max(24),
+  fields: settingFieldsSchema,
+  /** Two fields of one kind with a button that swaps them, such as from and to. */
+  swap: z.tuple([settingKeySchema, settingKeySchema]).optional(),
+})
 export function v1ExtensionConnectionSettingSchema() {
   return z.strictObject({
-    key: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/),
-    label: extensionLabelSchema.max(64),
+    ...inputShape,
     /**
-     * `text` by default. `choice` picks one of `options`; `number` is a number from `min` to `max` in steps of `step`,
-     * shown with `unit`; `toggle` is on or off; `address` is a URL or `host:port` on the Owner's network; `addresses` is
-     * a list of private links, stored encrypted and never returned.
+     * `text` by default. `choice` picks one of `options`, several with `multiple`, or one found in the service with
+     * `search`; `number` is a number from `min` to `max` in steps of `step`, shown with `unit`; `duration` is a number
+     * of minutes; `toggle` is on or off; `address` is a URL or `host:port` on the Owner's network; `choices` is a list
+     * of what the Owner found in the service; `list` is a list of small forms; `addresses` is a list of private links,
+     * stored encrypted and never returned.
      */
     type: z.enum(v1ExtensionConnectionSettingTypes).default('text'),
     /** The row's icon on the Settings tab: a Material Symbols Rounded name, such as `lightbulb`. Studio picks one by type without it. */
     icon: iconNameSchema.optional(),
-    /** One line under the field, such as where to find the value. */
-    help: extensionLabelSchema.max(200).optional(),
     /**
      * The card the field sits in on the integration's Settings tab (doc 12), such as "Bus stops". Fields with the same
      * section share a card, in the order declared. Without one, a field sits in a card with no title.
      */
     section: extensionLabelSchema.max(40).optional(),
-    /** Shows the field only while another setting holds this value, such as a list of areas only for "Chosen areas". */
-    visibleWhen: z.strictObject({ key: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/), equals: z.union([z.string().max(64), z.boolean()]) }).optional(),
-    /** For `choices` and `addresses`: the most items the Owner may add, 1 to 50, or 20 addresses. */
+    /** For `choices`, `list` and `addresses`: the most items the Owner may add, 1 to 50, or 20 addresses. */
     maxItems: z.int().min(1).max(choicesMaxItems).optional(),
     /** For `choices`: Studio keeps the list in the order of its values, such as dates, instead of the Owner's own. */
     sorted: z.boolean().optional(),
-    /** For `choices`: the search box's placeholder, such as "Add a bus stop by name or code". For `address`: an example. */
-    placeholder: extensionLabelSchema.max(64).optional(),
+    /** What one item of a list with `fields` is, for its buttons: "flight" gives "Add a flight". */
+    item: extensionLabelSchema.max(24).optional(),
+    /** For `choices`: a form to search with, instead of one box. For `list`: the form each item is. */
+    fields: settingFieldsSchema.optional(),
+    /** For `choices`: several forms to search with, as tabs, instead of `fields`. */
+    forms: z.array(settingFormSchema).min(1).max(4).optional(),
+    /** For `choices` with a form: `auto` searches as soon as the form is filled in, without a Find button. */
+    find: z.literal('auto').optional(),
     /** For `addresses`: what one is, and how to find it. */
     addresses: addressesSchema.optional(),
     /** For `location`: whether the Owner may choose None. On by default. */
     allowNone: z.boolean().optional(),
     /** Stored encrypted and never returned: a password field in Studio. Only for `text`. */
     secret: z.boolean().default(false),
-    required: z.boolean().default(true),
-    maxLength: z.int().min(1).max(settingTextMax).default(256),
-    options: z.array(settingOptionSchema).min(2).max(32).optional(),
-    min: z.number().finite().optional(),
-    max: z.number().finite().optional(),
-    step: z.number().finite().positive().optional(),
-    unit: extensionLabelSchema.max(16).optional(),
-    /** The value Studio starts with: an option's value, a number, or true or false. */
-    default: z.union([z.string().max(64), z.number().finite(), z.boolean()]).optional(),
   }).superRefine((setting, context) => {
     const issue = (path: string, message: string) => context.addIssue({ code: 'custom', path: [path], message })
     const type = setting.type
+    const list = type === 'choices' || type === 'list' || type === 'addresses'
     if (setting.secret && type !== 'text') issue('secret', 'Only a text setting can be secret.')
-    if (setting.maxItems !== undefined && type !== 'choices' && type !== 'addresses') issue('maxItems', 'Only a choices or addresses setting has maxItems.')
+    if (setting.maxItems !== undefined && !list) issue('maxItems', 'Only a choices, list or addresses setting has maxItems.')
     if (setting.sorted !== undefined && type !== 'choices') issue('sorted', 'Only a choices setting is sorted.')
-    if (setting.placeholder !== undefined && type !== 'choices' && type !== 'address') issue('placeholder', 'Only a choices or address setting has a placeholder.')
     if ((setting.addresses !== undefined) !== (type === 'addresses')) issue('addresses', type === 'addresses' ? 'Say what one address is and where to find it.' : 'Only an addresses setting has addresses.')
     if (type === 'addresses' && (setting.maxItems ?? 0) > addressesMaxItems) issue('maxItems', `At most ${addressesMaxItems} addresses.`)
-    if ((type === 'choices' || type === 'addresses') && setting.maxItems === undefined) issue('maxItems', 'Say how many items the Owner may add.')
+    if (list && setting.maxItems === undefined) issue('maxItems', 'Say how many items the Owner may add.')
     if (setting.allowNone !== undefined && type !== 'location') issue('allowNone', 'Only a location setting has allowNone.')
-    if ((setting.options !== undefined) !== (type === 'choice')) issue('options', type === 'choice' ? 'A choice lists its options.' : 'Only a choice has options.')
-    if (type !== 'number') {
-      for (const key of ['min', 'max', 'step', 'unit'] as const) if (setting[key] !== undefined) issue(key, `Only a number has ${key}.`)
-    } else if (setting.min !== undefined && setting.max !== undefined && setting.min > setting.max) issue('max', 'max is less than min.')
-    if (setting.options && new Set(setting.options.map(option => option.value)).size !== setting.options.length) issue('options', 'Give each option a distinct value.')
-    if (setting.default !== undefined) {
-      const fits = type === 'choice' ? setting.options?.some(option => option.value === setting.default)
-        : type === 'number' ? typeof setting.default === 'number' && numberIssue(setting, setting.default) === undefined
-          : type === 'toggle' ? typeof setting.default === 'boolean'
-            : type === 'location' ? setting.default === 'household' || (setting.default === 'none' && setting.allowNone !== false) : false
-      if (!fits) issue('default', ['text', 'address', 'choices', 'addresses'].includes(type) ? 'Only a choice, number, toggle or location has a default.' : `The default isn't a valid ${type} value.`)
+    if (setting.fields !== undefined && type !== 'choices' && type !== 'list') issue('fields', 'Only a choices or list setting has fields.')
+    if (type === 'list' && !setting.fields) issue('fields', 'Say which fields an item has.')
+    if (setting.forms !== undefined && (type !== 'choices' || setting.fields)) issue('forms', type === 'choices' ? 'Give fields or forms, not both.' : 'Only a choices setting has forms.')
+    if (setting.forms && !distinctKeys(setting.forms)) issue('forms', 'Give each form a distinct key.')
+    const hasForm = setting.fields !== undefined || setting.forms !== undefined
+    if (setting.find !== undefined && (type !== 'choices' || !hasForm)) issue('find', 'Only a choices setting with fields or forms has find.')
+    if ((setting.item !== undefined) !== hasForm) issue('item', hasForm ? 'Say what one item is, such as flight.' : 'Only a list with fields or forms has item.')
+    const fieldsIssues = (fields: V1ExtensionSettingField[], path: (string | number)[]) => {
+      if (!distinctKeys(fields)) context.addIssue({ code: 'custom', path, message: 'Give each field a distinct key.' })
+      conditionIssues(fields, (index, message) => context.addIssue({ code: 'custom', path: [...path, index, 'visibleWhen'], message }))
     }
+    fieldsIssues(setting.fields ?? [], ['fields'])
+    setting.forms?.forEach(({ fields, swap }, index) => {
+      fieldsIssues(fields, ['forms', index, 'fields'])
+      if (!swap) return
+      const [one, other] = swap.map(key => fields.find(field => field.key === key))
+      if (!one || !other || one === other || one.type !== other.type || one.search !== other.search) context.addIssue({ code: 'custom', path: ['forms', index, 'swap'], message: 'Name two fields of this form that hold the same kind of value.' })
+    })
+    if (setting.required && (setting.search || hasForm)) issue('required', 'The Owner fills this in once connected, so add required: false.')
+    inputIssues(setting, issue)
   })
 }
 type SettingRules = {
-  type?: V1ExtensionConnectionSettingType; label: string; maxLength?: number; options?: { value: string }[]; min?: number; max?: number; step?: number
-  default?: string | number | boolean; maxItems?: number; allowNone?: boolean
+  type?: V1ExtensionConnectionSettingType; label: string; maxLength?: number; multiline?: boolean; options?: { value: string }[]; multiple?: boolean; search?: boolean
+  min?: number | V1SettingDateLimit; max?: number | V1SettingDateLimit; step?: number; slider?: boolean
+  default?: string | number | boolean | string[] | { start: string; end: string }; maxItems?: number; allowNone?: boolean; fields?: FieldRules[]
+  forms?: { key: string; fields: FieldRules[] }[]
 }
+type FieldRules = SettingRules & { key: string; required?: boolean; visibleWhen?: { key: string; equals: string | boolean } }
 /** A setting's type. Manifests stored before HAK-233 have none, and mean `text`. */
 export const connectionSettingType = (setting: { type?: V1ExtensionConnectionSettingType }): V1ExtensionConnectionSettingType => setting.type ?? 'text'
-function numberIssue(setting: SettingRules, value: number) {
-  if (setting.min !== undefined && value < setting.min) return `${setting.label} is at least ${setting.min}.`
-  if (setting.max !== undefined && value > setting.max) return `${setting.label} is at most ${setting.max}.`
+function numberIssue(setting: SettingRules, value: number, unit = '') {
+  const min = typeof setting.min === 'number' ? setting.min : undefined
+  if (min !== undefined && value < min) return `${setting.label} is at least ${min}${unit}.`
+  if (typeof setting.max === 'number' && value > setting.max) return `${setting.label} is at most ${setting.max}${unit}.`
   if (setting.step !== undefined) {
-    const steps = (value - (setting.min ?? 0)) / setting.step
-    if (Math.abs(steps - Math.round(steps)) > 1e-9) return `${setting.label} goes in steps of ${setting.step}.`
+    const steps = (value - (min ?? 0)) / setting.step
+    if (Math.abs(steps - Math.round(steps)) > 1e-9) return `${setting.label} goes in steps of ${setting.step}${unit}.`
   }
   return undefined
+}
+/** Why a day or a range of days is outside the setting's limits. */
+function dateIssue(setting: SettingRules, start: string, end: string, today: string) {
+  const min = setting.min === undefined || typeof setting.min === 'number' ? undefined : dateLimit(setting.min, today)
+  const max = setting.max === undefined || typeof setting.max === 'number' ? undefined : dateLimit(setting.max, today)
+  if (min !== undefined && start < min) return `${setting.label} is on or after ${min}.`
+  return max !== undefined && end > max ? `${setting.label} is on or before ${max}.` : undefined
+}
+const isTime = (value: string | undefined): value is string => value !== undefined && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
+/** A `dateRange` or `timeRange` value, written `start/end`, or undefined when it isn't one. A date range includes its last day, and a time range may cross midnight. */
+export function readSettingRange(type: 'dateRange' | 'timeRange', value: string): { start: string; end: string } | undefined {
+  const [start, end, more] = value.split('/')
+  if (more !== undefined || start === undefined || end === undefined) return undefined
+  const good = type === 'dateRange' ? isCivilDate(start) && isCivilDate(end) && start <= end : isTime(start) && isTime(end) && start !== end
+  return good ? { start, end } : undefined
+}
+/** The values of a `choice` with `multiple`, or undefined when it isn't a list of distinct ones. */
+export function readPicked(value: string): string[] | undefined {
+  let parsed: unknown
+  try { parsed = JSON.parse(value) } catch { return undefined }
+  return Array.isArray(parsed) && parsed.every(item => typeof item === 'string') && new Set(parsed).size === parsed.length ? parsed as string[] : undefined
+}
+/** The item a `choice` with `search` holds, or undefined when it isn't one. */
+export function readFound(value: string): V1SettingChoice | undefined {
+  try { return settingChoiceSchema.safeParse(JSON.parse(value)).data } catch { return undefined }
+}
+const listItemSchema = z.strictObject({ id: z.string().regex(/^[a-z0-9]{1,16}$/), fields: z.record(settingKeySchema, z.string().max(settingTextMax)) })
+/** One item of a `list` setting: the values of its form, as text, under an id that stays when they change. */
+export type V1SettingListItem = z.infer<typeof listItemSchema>
+/** A `list` value, a JSON list of items with distinct ids, or undefined when it isn't one. */
+export function readListItems(value: string): V1SettingListItem[] | undefined {
+  let parsed: unknown
+  try { parsed = JSON.parse(value) } catch { return undefined }
+  const list = z.array(listItemSchema).max(choicesMaxItems).safeParse(parsed)
+  return list.success && new Set(list.data.map(item => item.id)).size === list.data.length ? list.data : undefined
+}
+/** The settings or fields that show, by their `visibleWhen`. `values` are as text; one left out holds its default. */
+export function visibleSettings<Setting extends FieldRules>(declared: readonly Setting[], values: Record<string, string | undefined>): Setting[] {
+  const shows = (setting: Setting, asking: readonly Setting[]): boolean => {
+    if (!setting.visibleWhen) return true
+    const other = declared.find(item => item.key === setting.visibleWhen!.key)
+    return !!other && !asking.includes(other) && shows(other, [...asking, other])
+      && (values[other.key] || connectionSettingDefault(other)) === String(setting.visibleWhen.equals)
+  }
+  return declared.filter(setting => shows(setting, [setting]))
+}
+/** What is known while a value is checked: date limits hold only with `today`, and only for what differs from `stored`, because a saved date may pass. */
+type CheckContext = { today?: string; stored?: string }
+/** What is wrong with one setting's or field's value, an empty one included, or undefined when it can be saved. */
+export function settingProblem(setting: FieldRules, value: string, context: CheckContext = {}) {
+  const text = value.trim()
+  if (text && !((setting.multiple || setting.type === 'list') && text === '[]')) return connectionSettingValueIssue(setting, text, context)
+  if (setting.required === false) return undefined
+  const type = connectionSettingType(setting)
+  if (type === 'date' || type === 'dateRange') return type === 'date' ? 'Choose a date.' : 'Choose dates.'
+  return ['text', 'address', 'addresses', 'number', 'duration'].includes(type) ? `Enter ${setting.label}.` : `Choose ${setting.label}.`
+}
+/** What is wrong with a form's values, field by field. Fields that don't show aren't asked for. */
+export function settingFieldIssues(fields: readonly FieldRules[], values: Record<string, string>, { today, stored }: { today?: string; stored?: Record<string, string> } = {}) {
+  const issues: { key: string; message: string }[] = Object.keys(values).filter(key => !fields.some(field => field.key === key)).map(key => ({ key, message: `There is no field ${key}.` }))
+  for (const field of visibleSettings(fields, values)) {
+    const message = settingProblem(field, values[field.key]?.trim() || connectionSettingDefault(field), { today, stored: stored?.[field.key] })
+    if (message) issues.push({ key: field.key, message })
+  }
+  return issues
+}
+/** A form's checked values as the module gets them, with null for a field that is empty or doesn't show. */
+export function parseSettingFields(fields: readonly FieldRules[], values: Record<string, string>) {
+  const shown = visibleSettings(fields, values)
+  return Object.fromEntries(fields.map(field => {
+    const value = shown.includes(field) ? values[field.key]?.trim() || connectionSettingDefault(field) : ''
+    return [field.key, value ? parseConnectionSettingValue(field, value) : null]
+  }))
+}
+/** The form of a list a search is for: the named one of `forms`, or its `fields`. Undefined when there is no such form. */
+export const settingForm = <Field>(setting: { fields?: Field[]; forms?: { key: string; fields: Field[] }[] }, form: string | null) =>
+  setting.forms ? setting.forms.find(({ key }) => key === form)?.fields : form === null ? setting.fields ?? [] : undefined
+/** What a module's `options` is asked: the text typed in a search box, or the values of a form. `field` names the form's field the box is for. */
+export type V1SettingSearch = { query: string; form: string | null; field: string | null; fields: Record<string, unknown> }
+/** Checks a search, with the form's values as text, and turns it into what the module gets. Undefined when the setting has no such search. */
+export function settingSearch(setting: FieldRules, asked: { query?: string; form?: string; field?: string; fields?: Record<string, string> }, today?: string) {
+  const form = asked.form ?? null, field = asked.field ?? null, query = asked.query ?? ''
+  const fields = settingForm(setting, form)
+  if (!fields) return undefined
+  if (field !== null) return fields.some(({ key, search }) => key === field && search) ? { request: { query, form, field, fields: {} } satisfies V1SettingSearch, issues: [] } : undefined
+  if (connectionSettingType(setting) !== 'choices' && !setting.search) return undefined
+  const values = asked.fields ?? {}
+  const issues = settingFieldIssues(fields, values, { today })
+  return { request: { query, form, field, fields: issues.length ? {} : parseSettingFields(fields, values) } satisfies V1SettingSearch, issues }
 }
 /** Reads an address the Owner typed: a URL, or a bare `host[:port]`. Undefined when it isn't one. */
 export function readSettingAddress(value: string) {
@@ -192,16 +383,19 @@ export function apiKeyPage(create: ApiKeyCreate | null, values: Record<string, s
 export function connectionSettingDefault(setting: SettingRules) {
   if (connectionSettingType(setting) === 'toggle') return String(setting.default ?? false)
   if (connectionSettingType(setting) === 'location') return JSON.stringify({ mode: setting.default ?? (setting.allowNone === false ? 'household' : 'none') })
-  return setting.default === undefined ? '' : String(setting.default)
+  if (setting.default === undefined) return setting.slider && typeof setting.min === 'number' ? String(setting.min) : ''
+  if (Array.isArray(setting.default)) return JSON.stringify(setting.default)
+  return typeof setting.default === 'object' ? `${setting.default.start}/${setting.default.end}` : String(setting.default)
 }
 /**
  * Checks one non-empty value against its setting's type. Returns why it's wrong, or undefined. Values travel as
- * text: a number as decimal digits, a toggle as `true` or `false`.
+ * text: a number as decimal digits, a duration as minutes, a toggle as `true` or `false`, a date as `2027-02-12`, a time
+ * as `07:30`, a range as `start/end`, a colour as `#0e9f6e`, and anything that holds several things as JSON.
  */
-export function connectionSettingValueIssue(setting: SettingRules, value: string) {
+export function connectionSettingValueIssue(setting: SettingRules, value: string, { today, stored }: CheckContext = {}): string | undefined {
   const type = connectionSettingType(setting)
-  const longest = type === 'choices' || type === 'addresses' ? choicesValueBytes : type === 'location' ? 128 : setting.maxLength ?? 256
-  if (value.length > longest || !v1ExtensionConnectionSettingValueSchema.safeParse(value).success) {
+  const longest = type === 'choices' || type === 'list' || type === 'addresses' || setting.multiple || setting.search ? choicesValueBytes : type === 'location' ? 128 : setting.maxLength ?? 256
+  if (value.length > longest || (value.includes('\n') && !setting.multiline) || !v1ExtensionConnectionSettingValueSchema.safeParse(value).success) {
     return `${setting.label} is too long or has characters Haku can’t store.`
   }
   switch (type) {
@@ -222,7 +416,33 @@ export function connectionSettingValueIssue(setting: SettingRules, value: string
       if (place.mode === 'none' && setting.allowNone === false) return `Choose a location for ${setting.label}.`
       return undefined
     }
-    case 'choice': return setting.options?.some(option => option.value === value) ? undefined : `Choose one of the options for ${setting.label}.`
+    case 'list': {
+      const items = readListItems(value)
+      if (!items) return `${setting.label} is a list of items.`
+      if (items.length > (setting.maxItems ?? choicesMaxItems)) return `${setting.label} has at most ${setting.maxItems ?? choicesMaxItems} items.`
+      const before = new Map((readListItems(stored ?? '[]') ?? []).map(item => [item.id, item.fields]))
+      for (const item of items) {
+        const [found] = settingFieldIssues(setting.fields ?? [], item.fields, { today, stored: before.get(item.id) })
+        if (found) return found.message
+      }
+      return undefined
+    }
+    case 'date':
+      if (!isCivilDate(value)) return `${setting.label} is a date, such as 2027-02-12.`
+      return today && value !== stored ? dateIssue(setting, value, value, today) : undefined
+    case 'dateRange': {
+      const range = readSettingRange(type, value)
+      if (!range) return `${setting.label} is a first and a last day, such as 2027-02-12/2027-02-21.`
+      return today && value !== stored ? dateIssue(setting, range.start, range.end, today) : undefined
+    }
+    case 'time': return isTime(value) ? undefined : `${setting.label} is a time, such as 07:30.`
+    case 'timeRange': return readSettingRange(type, value) ? undefined : `${setting.label} is two different times, such as 22:00/07:00.`
+    case 'duration': return /^\d{1,7}$/.test(value) ? numberIssue(setting, Number(value), ' minutes') : `${setting.label} is a number of minutes.`
+    case 'color': return /^#[0-9a-f]{6}$/.test(value) ? undefined : `${setting.label} is a colour, such as #0e9f6e.`
+    case 'choice':
+      if (setting.search) return readFound(value) ? undefined : `Choose ${setting.label} from the search.`
+      if (setting.multiple) return readPicked(value)?.every(picked => setting.options?.some(option => option.value === picked)) ? undefined : `Choose from the options for ${setting.label}.`
+      return setting.options?.some(option => option.value === value) ? undefined : `Choose one of the options for ${setting.label}.`
     case 'number': return /^-?\d+(\.\d+)?$/.test(value) ? numberIssue(setting, Number(value)) : `${setting.label} is a number.`
     case 'toggle': return value === 'true' || value === 'false' ? undefined : `${setting.label} is on or off.`
     case 'address': return readSettingAddress(value) ? undefined : `Enter ${setting.label} as an address, such as <device-ip>:8080 or https://nas.local.`
@@ -231,13 +451,35 @@ export function connectionSettingValueIssue(setting: SettingRules, value: string
 }
 /**
  * A checked value as a runtime module sees it: a number for `number`, a boolean for `toggle`, a list of items for
- * `choices`, a list without the links for `addresses`, and text otherwise. A `location` is read with `readLocation`, because the host applies the location grant.
+ * `choices`, a list without the links for `addresses`, minutes for `duration`, `{ start, end }` for a range, an item's
+ * fields beside its id for `list`, and text otherwise. A `location` is read with `readLocation`, because the host applies the location grant.
  */
-export function parseConnectionSettingValue(setting: { type?: V1ExtensionConnectionSettingType }, value: string) {
+export function parseConnectionSettingValue(setting: Pick<SettingRules, 'type' | 'multiple' | 'search' | 'fields'>, value: string): unknown {
   const type = connectionSettingType(setting)
-  return type === 'number' ? Number(value) : type === 'toggle' ? value === 'true' : type === 'choices' ? readChoices(value) ?? []
-    : type === 'addresses' ? shownAddresses(value) : value
+  switch (type) {
+    case 'number': case 'duration': return Number(value)
+    case 'toggle': return value === 'true'
+    case 'choices': return readChoices(value) ?? []
+    case 'addresses': return shownAddresses(value)
+    case 'list': return (readListItems(value) ?? []).map(({ id, fields }) => ({ id, ...parseSettingFields(setting.fields ?? [], fields) }))
+    case 'dateRange': case 'timeRange': return readSettingRange(type, value) ?? null
+    case 'choice': return setting.multiple ? readPicked(value) ?? [] : setting.search ? readFound(value) ?? null : value
+    default: return value
+  }
 }
+/** A value in the shape the module gets, as the text that travels: for `haku dev` and the testing kit. An item without an id gets one by its place. */
+export function settingValueText(setting: Pick<SettingRules, 'type' | 'fields'>, value: unknown): string {
+  const type = connectionSettingType(setting)
+  if ((type === 'dateRange' || type === 'timeRange') && value && typeof value === 'object') {
+    const { start, end } = value as { start?: unknown; end?: unknown }
+    return `${start}/${end}`
+  }
+  if (type === 'list' && Array.isArray(value)) return JSON.stringify(value.map(({ id, ...fields }: Record<string, unknown>, index) => ({ id: id ?? `item${index + 1}`, fields: settingFieldsText(setting.fields ?? [], fields) })))
+  return typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value)
+}
+/** A form's values in the shape the module gets, as text. */
+export const settingFieldsText = (fields: readonly FieldRules[], values: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null && value !== undefined).map(([key, value]) => [key, settingValueText(fields.find(field => field.key === key) ?? {}, value)]))
 /** The most items a `choices` setting holds, and the most characters its stored value takes. */
 export const choicesMaxItems = 50
 const choicesValueBytes = 16_384
@@ -330,8 +572,8 @@ const distinctKeys = (settings: { key: string }[]) => new Set(settings.map(setti
 /** The scheme of an address typed without one: the first of http and https that the module uses there. */
 export const apiKeyScheme = (local: { setting: string; protocols: string[] }[], setting: string) =>
   local.find(device => device.setting === setting)?.protocols.find(protocol => protocol === 'http' || protocol === 'https') as 'http' | 'https' | undefined
-/** One value an Owner enters for an extension, as the manifest's `connection.settings` declares it. */
-export const v1ExtensionConnectionSettingValueSchema = z.string().max(choicesValueBytes).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
+/** One value an Owner enters for an extension, as the manifest's `connection.settings` declares it. Only a multiline text may hold line breaks. */
+export const v1ExtensionConnectionSettingValueSchema = z.string().max(choicesValueBytes).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value.replaceAll('\n', '')))
 export type V1ExtensionConnectionSetting = z.infer<ReturnType<typeof v1ExtensionConnectionSettingSchema>>
 const artifact = z.strictObject({
   path: z.string().max(180).regex(/^(?:[a-z0-9][a-z0-9_-]*\/)*[a-z0-9][a-z0-9_.-]*\.json$/),
@@ -404,13 +646,11 @@ export const v1ExtensionManifestSchema = z.strictObject({
 }).superRefine((manifest, context) => {
   const { runtime } = manifest
   const declaredSettings = manifest.connection?.settings ?? []
+  conditionIssues(declaredSettings, (index, message) => context.addIssue({ code: 'custom', path: ['connection', 'settings', index, 'visibleWhen'], message }))
   declaredSettings.forEach((setting, index) => {
     const path = ['connection', 'settings', index]
-    if (setting.visibleWhen && !declaredSettings.some(other => other.key === setting.visibleWhen!.key && other !== setting)) {
-      context.addIssue({ code: 'custom', path: [...path, 'visibleWhen'], message: `Declare ${setting.visibleWhen.key} to show this field only for its value.` })
-    }
     // A list from search and a location need extension code: the module answers searches and reads the location.
-    if ((setting.type === 'choices' || setting.type === 'location' || setting.type === 'addresses') && !runtime) {
+    if ((setting.type === 'choices' || setting.type === 'list' || setting.type === 'location' || setting.type === 'addresses' || setting.search) && !runtime) {
       context.addIssue({ code: 'custom', path: [...path, 'type'], message: `A ${setting.type} setting needs a runtime module.` })
     }
     if (setting.type === 'addresses' && runtime && !runtime.addresses.some(entry => entry.setting === setting.key)) {

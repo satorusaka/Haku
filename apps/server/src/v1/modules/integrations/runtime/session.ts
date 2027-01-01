@@ -2,7 +2,7 @@
 // through the provider ingress, so catalog limits, capability checks and report schemas apply before Haku keeps it.
 import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { choiceCodeMax, providerBatchSize, v2StandardCapabilities } from '@haku/contracts'
+import { providerBatchSize, v2StandardCapabilities } from '@haku/contracts'
 import { historyWindowSpan, negotiateHistory } from '@haku/contracts/widgets'
 import type { CivilRange, HistoryRequest, WidgetReportSettings } from '@haku/contracts/widgets'
 import { shapeCalendarRange } from '@haku/extension-host/calendar-dates'
@@ -11,7 +11,7 @@ import { shapeHistory } from '@haku/extension-host/history'
 import type { RuntimeHistoryOutcome } from '@haku/extension-host/history'
 import { askReport } from '@haku/extension-host/check'
 import type { ReportOutcome } from '../../runtime/reports.ts'
-import type { PhotoImage, PhotoPick, ProviderFrame, ProviderInvocation, ProviderResource, V2CapabilityRegistry } from '@haku/contracts'
+import type { PhotoImage, PhotoPick, ProviderFrame, ProviderInvocation, ProviderResource, V1ExtensionConnectionSetting, V1SettingSearch, V2CapabilityRegistry } from '@haku/contracts'
 import { ProviderProtocolError, createProviderIngress } from '../provider-ingress.ts'
 import { EndpointError } from '../endpoint-policy.ts'
 import type { ConnectionContext } from '../connection-context.ts'
@@ -21,6 +21,7 @@ import { startRunner } from '@haku/extension-host/host'
 import { keysPerCall } from '@haku/extension-host/protocol'
 import type { RunnerHandler } from '@haku/extension-host/protocol'
 import type { Runner } from '@haku/extension-host/host'
+import { readSettingAnswer } from '@haku/extension-host/setting-answer'
 import { CatalogError, createResourceList } from '@haku/extension-host/resources'
 import { PhotoSourceError, readPhotoPage, resolvePhotos, samplePhotos } from '@haku/extension-host/photos'
 import { eventBytes, eventsForCall } from '@haku/extension-host/connections'
@@ -48,7 +49,6 @@ const frameKinds = new Set(['catalog', 'resources.changed', 'observations', 'bas
 /** The most capabilities a module's ready frame advertises. */
 const maxReadyCapabilities = 64
 /** The most search results a module's `options` handler returns (doc 12). */
-const optionsMax = 50
 export type { RuntimeHistoryOutcome } from '@haku/extension-host/history'
 import type { EventSink } from '@haku/extension-host/events'
 
@@ -126,7 +126,14 @@ const logLines = 50
 type Observation = Extract<ProviderFrame, { type: 'observations' }>['observations'][number]
 
 
-export class RuntimeModuleError extends Error {}
+export class RuntimeModuleError extends Error {
+  /** The field of a form the module named with `ctx.fieldError`. */
+  readonly field: string | undefined
+  constructor(message: string, field?: string) {
+    super(message)
+    this.field = field
+  }
+}
 /** The module says the service refused the Owner's API key (HAK-540). */
 class KeyRejected extends RuntimeModuleError {}
 
@@ -139,28 +146,6 @@ export function moduleProblem(error: unknown) {
 /** The Owner may lower a module's location precision to approximate, never raise it. */
 export function grantedRuntime(runtime: RuntimeModuleDefinition['runtime'], location: 'coarse' | undefined) {
   return location === 'coarse' && runtime.household === 'precise' ? { ...runtime, household: 'coarse' as const } : runtime
-}
-
-/** What a module's `options` handler returned, kept to items Studio can show. Anything else is dropped. */
-function readOptions(value: unknown) {
-  if (!Array.isArray(value)) throw new RuntimeModuleError('options must return a list.')
-  const text = (item: unknown, max: number) => typeof item === 'string' && item.trim() && item.length <= max && !/[\p{Cc}\p{Cs}]/u.test(item) ? item.trim() : undefined
-  const out: { value: string; label: string; detail?: string; meta?: string; group?: string; code?: string }[] = []
-  const seen = new Set<string>()
-  for (const item of value.slice(0, optionsMax)) {
-    if (!item || typeof item !== 'object') continue
-    const entry = item as Record<string, unknown>
-    const value = text(entry.value, 64)
-    const label = text(entry.label, 120)
-    if (!value || !label || seen.has(value)) continue
-    seen.add(value)
-    const detail = text(entry.detail, 120)
-    const meta = text(entry.meta, 32)
-    const group = text(entry.group, 40)
-    const code = text(entry.code, choiceCodeMax)
-    out.push({ value, label, ...(detail ? { detail } : {}), ...(meta ? { meta } : {}), ...(group ? { group } : {}), ...(code ? { code } : {}) })
-  }
-  return out
 }
 
 /** A stable provider identity per module, so the connection's test and its later sessions agree. */
@@ -774,15 +759,20 @@ export async function connectRuntimeModule(
     close: () => lifetime.abort(),
     photos,
     /**
-     * Search results for a `choices` setting as the Owner types (doc 12): at most 50 items the module offers, each a
-     * value, label and optional detail, meta and group. `values` are the settings as the Owner has them on screen,
-     * unsaved, so a search can use a location they just picked. Undefined while the module isn't running.
+     * The module's answer to a search for a setting (doc 12, HAK-842): as the Owner types, or for the values of a form.
+     * `values` are the settings as the Owner has them on screen, unsaved, so a search can use a location they just
+     * picked. Undefined while the module isn't running.
      */
-    async options(key: string, query: string, values: Record<string, string>) {
+    async options(setting: V1ExtensionConnectionSetting, search: V1SettingSearch, values: Record<string, string>) {
       if (!baseline || signal.aborted || !runner || runner.exited) return undefined
-      const result = await call('options', [key, { query }], values)
-      if (result.error) throw new RuntimeModuleError(moduleProblem(result.error) ?? 'The extension could not search.')
-      return readOptions(result.value)
+      const result = await call('options', [setting.key, search], values)
+      if (result.error) throw new RuntimeModuleError(moduleProblem(result.error) ?? 'The extension could not search.', result.field)
+      try {
+        // For one field's own search, an answer has nothing to fill in.
+        const { answer, problems } = readSettingAnswer(search.field === null ? setting : {}, search.field === null ? search.form : null, result.value)
+        for (const problem of problems.slice(0, 5)) log('warn', `options: ${problem}`)
+        return answer
+      } catch (error) { throw new RuntimeModuleError((error as Error).message) }
     },
     /** What displays or Studio use may have changed: tells the module, when it follows only that. */
     usageChanged,

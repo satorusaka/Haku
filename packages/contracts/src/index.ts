@@ -52,7 +52,7 @@ export {
   v1BackgroundImagePageSchema, v1BackgroundImageSchema, v1BackgroundImageUsageSchema,
   v1AboutSchema, v1AboutReleasesSchema, v1OwnerAuditPageSchema, v1SpaceResourcePageSchema, v1ResourceEnablementSchema, v1ResourceColorSchema, v1OwnerOverviewSchema, v1OwnerDisplayLiveSchema,
 } from './v1-studio.ts'
-export type { V1About, V1AboutReleases, V1OwnerOverview, V1IntegrationProvider, V1WidgetIntegration, V1DisplayLoss, V1IntegrationImpact, V1IntegrationReplacement, V1IntegrationReplacementPlan, V1IntegrationAddressTest, V1IntegrationAddressAccount, V1IntegrationAddressCheck, V1IntegrationAccess, V1IntegrationDeviceSignIn, V1IntegrationSignIn, V1IntegrationSettingOption } from './v1-studio.ts'
+export type { V1About, V1AboutReleases, V1OwnerOverview, V1IntegrationProvider, V1WidgetIntegration, V1DisplayLoss, V1IntegrationImpact, V1IntegrationReplacement, V1IntegrationReplacementPlan, V1IntegrationAddressTest, V1IntegrationAddressAccount, V1IntegrationAddressCheck, V1IntegrationAccess, V1IntegrationDeviceSignIn, V1IntegrationSignIn, V1IntegrationSettingAnswer, V1IntegrationSettingOption } from './v1-studio.ts'
 
 export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8, zoom: 100 as const }
 
@@ -60,10 +60,11 @@ export {
   extensionDigestSchema, extensionIconMaxBytes, extensionIconPixels, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema, extensionVersionSchema, hakuVersionSchema,
   v1ExtensionConnectionSettingValueSchema, v1ExtensionCatalogSchema, v1CommunityCatalogSchema, v1ExtensionManifestSchema,
   v1ExtensionConnectionSettingTypes, connectionSettingType, connectionSettingDefault, connectionSettingValueIssue, parseConnectionSettingValue, readSettingAddress,
+  dateLimit, parseSettingFields, readFound, readListItems, readPicked, readSettingRange, settingFieldIssues, settingForm, settingSearch, settingFieldsText, settingProblem, settingValueText, v1ExtensionSettingFieldSchema, visibleSettings,
   apiKeyCreateSchema, apiKeyPage, apiKeyScheme, connectionSettingsMax, choiceCodeMax, choicesMaxItems, readChoices, readLocation, settingChoiceSchema,
   addressesMaxItems, readAddressAccounts, readAddressEdits, readAddresses, readGuideStep, readSecretAddress, shownAddressAccounts, shownAddresses,
 } from './v1-extensions.ts'
-export type { ApiKeyCreate, V1ExtensionConnectionSetting, V1ExtensionConnectionSettingType, V1ExtensionManifest, V1LocationSettingValue, V1SavedAddress, V1SavedAddressAccount, V1SettingChoice, V1ShownAddress, V1ShownAddressAccount } from './v1-extensions.ts'
+export type { ApiKeyCreate, V1ExtensionConnectionSetting, V1ExtensionConnectionSettingType, V1ExtensionManifest, V1ExtensionSettingField, V1SettingDateLimit, V1SettingListItem, V1SettingSearch, V1LocationSettingValue, V1SavedAddress, V1SavedAddressAccount, V1SettingChoice, V1ShownAddress, V1ShownAddressAccount } from './v1-extensions.ts'
 export {
   chosenPhotoKind, photoCollectionSchema, photoCursorSchema, photoImageSchema, photoPageMax, photoPathSchema, photoPickKindSchema, photoPickSchema,
   photoThumbnailSchema, resolvedPhotosMax, runtimePhotosSchema, sourcePhotoSchema,
