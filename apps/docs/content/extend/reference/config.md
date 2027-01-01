@@ -17,6 +17,7 @@ Keys marked * are needed. [Settings and secrets](../modules/settings.md) and [Re
 | `haku` * | `string` | The oldest Haku it works on. `haku build` says when it needs a newer one |
 | `icon` | `IconName` | A Material Symbol |
 | `iconFile` | `string` | Its own icon: a 512×512 PNG, up to 256 KB, in place of `icon` |
+| `icons` | `string` | A folder of SVGs its widgets use as icons, named `<extension id>:<name>` |
 | `credit` | `{ label: string; url: string }` | A service that asks for a credit, linked in Studio |
 | `widgets` | `WidgetManifest[]` | Up to 24, from `widget` |
 | `complications` | `ComplicationManifest[]` | Up to 24, from `defineComplication`. Needs Haku 0.3.0 |

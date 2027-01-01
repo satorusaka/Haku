@@ -74,7 +74,11 @@ function Preview() {
   useEffect(() => {
     // The server sends the whole state on connect and after each edit.
     const updates = new EventSource('/updates')
-    updates.onmessage = event => setState(JSON.parse(event.data) as PreviewState)
+    updates.onmessage = event => {
+      const next = JSON.parse(event.data) as PreviewState
+      if (next.icons) registerIcons(next.icons)
+      setState(next)
+    }
     const follow = () => setChosen(decodeURIComponent(location.hash.slice(1)))
     addEventListener('hashchange', follow)
     return () => { updates.close(); removeEventListener('hashchange', follow) }

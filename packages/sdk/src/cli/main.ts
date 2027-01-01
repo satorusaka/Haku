@@ -9,9 +9,11 @@ import { parseArgs } from 'node:util'
 import { standardRegistry } from '@haku/contracts/widgets'
 import type { WidgetPackage, WidgetRegistry } from '@haku/contracts/widgets'
 import { extensionFileName, packExtensionFile, readExtensionFile } from '@haku/extension-host/extension-file'
+import { releaseIconDrawings } from '../icons.ts'
 import { ExtensionProblem, buildRelease, manifestPath, openRelease, releaseFolder } from '../release-files.ts'
 import type { Release } from '../release-files.ts'
 import type { Bundled } from './live.ts'
+import type { PreviewState } from './preview.ts'
 import { sdkVersion } from '../version.ts'
 
 const usage = `haku ${sdkVersion}: build and test Haku extensions
@@ -127,7 +129,7 @@ async function fitProblems(root: string, { widgets, registry, sourceOf }: Releas
 
 /** For `haku preview`, in a process of its own: loads the widgets and sends them back. `target` may be one widget file. */
 async function describe(target: string, registry?: string) {
-  let state: { widgets: WidgetPackage[]; capabilities: WidgetRegistry; problems: string[] }
+  let state: PreviewState
   try {
     if (/\.(json|m?[jt]s)$/.test(target)) {
       const widget = target.endsWith('.json') ? JSON.parse(readFileSync(target, 'utf8')) as WidgetPackage
@@ -135,7 +137,7 @@ async function describe(target: string, registry?: string) {
       state = { widgets: [widget], capabilities: registry ? JSON.parse(readFileSync(registry, 'utf8')) as WidgetRegistry : {}, problems: [] }
     } else {
       const release = await buildRelease(target)
-      state = { widgets: [...release.widgets, ...release.complications], problems: [], capabilities: Object.fromEntries(Object.entries(release.registry).filter(([name]) => !Object.hasOwn(standardRegistry, name))) }
+      state = { widgets: [...release.widgets, ...release.complications], problems: [], icons: releaseIconDrawings(release), capabilities: Object.fromEntries(Object.entries(release.registry).filter(([name]) => !Object.hasOwn(standardRegistry, name))) }
     }
   } catch (error) { state = { widgets: [], capabilities: {}, problems: reasons(error) } }
   process.send!(state, () => process.exit())

@@ -18,6 +18,14 @@ export type ExtensionConfig = Pick<ManifestInput, 'id' | 'title' | 'description'
   haku: string
   /** The extension's own icon: a 512×512 PNG, relative to haku.config.ts. Studio shows it in place of `icon`. */
   iconFile?: string
+  /**
+   * A folder of the extension's own icons, relative to haku.config.ts: `<name>.svg` on a square canvas, an optional
+   * `<name>.fill.svg` for its filled version, and an optional `icons.json` of labels and search words
+   * (`{ "bus_double_deck": { "label": "Double-decker bus", "keywords": ["bus"] } }`). Any widget names one as
+   * `'<extension id>:<name>'`; the widget or the display colours it, like a Material Symbol. `haku build` refuses
+   * strokes, gradients, opacity, text and pictures: outline and flatten them first.
+   */
+  icons?: string
   /** Widgets built with `haku-sdk/widgets`. */
   widgets?: WidgetManifest[]
   /** Small readings for the places on Full Pages, made with `defineComplication`. */

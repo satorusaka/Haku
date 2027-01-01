@@ -7,7 +7,11 @@ import type { WidgetPackage, WidgetRegistry } from '@haku/contracts/widgets'
 import { iconDrawings, pageAssets } from '../pages.ts'
 import { watchSources } from './watch.ts'
 
-export type PreviewState = { widgets: WidgetPackage[]; capabilities: WidgetRegistry; problems: string[] }
+export type PreviewState = {
+  widgets: WidgetPackage[]; capabilities: WidgetRegistry; problems: string[]
+  /** The extension's own icons, by their full names. */
+  icons?: Record<string, { regular: string[]; fill: string[] }>
+}
 
 function describe(root: string, registry?: string) {
   return new Promise<PreviewState>(resolve => {
