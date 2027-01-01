@@ -48,7 +48,7 @@ export function extensionsOf(entries: CatalogEntry[]) {
 }
 
 /** A connected integration, or an installed extension with widgets, as the picker groups by it. */
-type WidgetIntegration = Pick<V1WidgetIntegration, "id" | "title" | "icon" | "iconUrl"> & Partial<V1WidgetIntegration>
+type WidgetIntegration = Pick<V1WidgetIntegration, "id" | "title" | "icon" | "iconUrl"> & Partial<Omit<V1WidgetIntegration, "id" | "title" | "icon" | "iconUrl">>
 
 /**
  * Whether a widget goes under an integration: an extension's own widgets under that extension, and a built-in one under

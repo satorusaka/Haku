@@ -37,7 +37,7 @@ const kept = /^(WidgetRef|WidgetExpr|WidgetNode|WidgetAction|WidgetPredicate|Wid
 /** A type as the source writes it, or as TypeScript does when the source is too indirect to read. */
 function typeText(whole, node) {
   const type = checker.getNonNullableType(whole)
-  if (type.isUnion() && type.types.filter(part => part.isStringLiteral()).length > 50) return ['IconName', ...type.types.filter(part => !part.isStringLiteral()).map(part => plainText(part))].join(' | ')
+  if (type.isUnion() && type.types.filter(part => part.isStringLiteral()).length > 50) return ['IconName', ...type.types.filter(part => !part.isStringLiteral() && !(part.flags & ts.TypeFlags.TemplateLiteral)).map(part => plainText(part))].join(' | ')
   const written = node && node.getText().replace(/\/\*[\s\S]*?\*\//g, '').replace(/([\w'\])}])\s*\n\s*(?=\w+\??:)/g, '$1; ').replace(/\s+/g, ' ').trim()
   const direct = written && !/NodeOf|Extract<|Omit<|Pick<|Parameters<|NonNullable<|\['/.test(written)
   const text = direct ? /^\w+$/.test(written) && !kept.test(written) && plainText(type, ts.TypeFormatFlags.InTypeAlias).length <= 160 ? plainText(type, ts.TypeFormatFlags.InTypeAlias) : written : plainText(type)

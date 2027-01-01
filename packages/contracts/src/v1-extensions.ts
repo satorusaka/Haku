@@ -373,6 +373,11 @@ export const v1ExtensionManifestSchema = z.strictObject({
   /** Capability definitions (ADR-031) the extension adds; each name starts with the extension id. */
   capabilities: z.array(artifact).max(extensionPartsMax).optional(),
   /**
+   * The icons the extension adds (doc 34): an icons.json that haku-sdk builds from SVG files. Any widget may use them,
+   * as `<extension id>:<icon>`.
+   */
+  icons: artifact.optional(),
+  /**
    * What a connection to this extension gives its module: the household location, and the values of
    * the settings the Owner fills in when adding the connection, such as a service's API key. Secret values are stored
    * encrypted, like a connection's token, and never shown again.

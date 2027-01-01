@@ -1,8 +1,8 @@
 // Checks an extension release: the manifest, its file digests, widgets, capabilities and module. The server runs this
 // before it installs anything, and `haku-sdk` runs the same code for authors.
 import { createHash } from 'node:crypto'
-import { extensionIconMaxBytes, extensionIconPixels, fieldIssues, hakuVersionSchema, v1ExtensionManifestSchema, v2CapabilityDefinitionSchema, v2CapabilityRegistry, v2StandardCapabilities } from '@haku/contracts'
-import type { FieldIssue, V1ExtensionManifest, V2CapabilityDefinition } from '@haku/contracts'
+import { extensionIconLimits, extensionIconMaxBytes, extensionIconParts, extensionIconPixels, extensionIconSetSchema, fieldIssues, iconNamesIn, hakuVersionSchema, v1ExtensionManifestSchema, v2CapabilityDefinitionSchema, v2CapabilityRegistry, v2StandardCapabilities } from '@haku/contracts'
+import type { ExtensionIconSet, FieldIssue, V1ExtensionManifest, V2CapabilityDefinition } from '@haku/contracts'
 import { developmentEnvelope, isWidget, parseManifest, standardRegistry } from '@haku/contracts/widgets'
 import type { ComplicationManifest, WidgetDiagnostic, WidgetManifest, WidgetPackage } from '@haku/contracts/widgets'
 import type { z } from 'zod'
@@ -139,7 +139,7 @@ export function readManifest(bytes: Uint8Array, repository: string, version: str
   // An icon alone is not an extension, so it doesn't count here. Its .png can't share a path with the others.
   const paths = [
     ...manifest.widgets.map(widget => widget.path), ...(manifest.complications ?? []).map(complication => complication.path), ...(manifest.capabilities ?? []).map(capability => capability.path),
-    ...(manifest.runtime ? [manifest.runtime.module.path] : []),
+    ...(manifest.runtime ? [manifest.runtime.module.path] : []), ...(manifest.icons ? [manifest.icons.path] : []),
   ]
   if (!paths.length || new Set(paths).size !== paths.length || paths.includes(manifestPath)
     || /^haku[.-]/.test(manifest.id) && manifest.repository !== hakuRepository) {
@@ -232,5 +232,26 @@ export async function validateExtensionRelease(
     catch { throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssue(ref.path, 'The module is not UTF-8 text.')) }
   }
   const iconFile = manifest.iconFile && await readIconFile(manifest.iconFile, read)
-  return { manifest, widgets, complications, capabilities, runtimeModule, iconFile, manifestDigest: sha256(bytes) }
+  let icons: ExtensionIconSet['icons'] | undefined
+  if (manifest.icons) {
+    const result = extensionIconSetSchema.safeParse(await checked(manifest.icons, extensionIconLimits.fileBytes))
+    if (!result.success) throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssues(manifest.icons.path, fieldIssues(result.error)))
+    icons = result.data.icons
+  }
+  // A widget may name this release's own icons only if the release draws them. Another extension's icons are checked
+  // against what is installed, by the server.
+  const missing = ownIconsMissing(manifest, [...widgets, ...complications, ...(manifest.icon ? [manifest.icon] : [])], icons)
+  if (missing.length) {
+    throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined,
+      fileIssue(manifest.icons?.path ?? manifestPath, `The release uses ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? '…' : ''}, which it doesn't draw. Add ${missing.length > 1 ? 'them' : 'it'} to icons.json.`))
+  }
+  return { manifest, widgets, complications, capabilities, runtimeModule, iconFile, icons, manifestDigest: sha256(bytes) }
+}
+
+/** The release's own icon names that its widgets, complications or card use but its icons.json lacks. */
+export function ownIconsMissing(manifest: Pick<V1ExtensionManifest, 'id'>, used: unknown, icons: Record<string, unknown> | undefined) {
+  return [...iconNamesIn(used)].filter(name => {
+    const parts = extensionIconParts(name)
+    return parts?.extension === manifest.id && !Object.hasOwn(icons ?? {}, parts.icon)
+  }).sort()
 }
