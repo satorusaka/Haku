@@ -24,6 +24,7 @@ export const builtinSources = {
   'haku.garage': 'examples/widgets/garage.ts',
   'haku.media': 'examples/widgets/media.ts',
   'haku.weather': 'examples/widgets/weather.ts',
+  'haku.weather-today': 'examples/widgets/weather-today.ts',
   'haku.hourly': 'examples/widgets/hourly.ts',
   'haku.daily': 'examples/widgets/daily.ts',
   'haku.forecast': 'examples/widgets/forecast.ts',

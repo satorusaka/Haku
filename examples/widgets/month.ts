@@ -10,7 +10,7 @@ const settings = { label: textSetting('Name', 'Month'), month: choiceSetting('Mo
 const calendar = calendarInput('calendar', { span: 'month', maxItems: 80 }, { multiple: {} })
 const month = setting(settings, 'month')
 const base = widget('demo.month', '1.0.0', 'Month', [calendar], {
-  '2x2..3x3': minical(calendar.events, { month }),
+  '2x2, 3x2, 3x3': minical(calendar.events, { month }),
   // Ranges (doc 36): two chips a day up to five rows tall, three from six.
   '4x3..8x5': monthGrid(calendar.events, { month, chip: eventChip, slots: 2 }),
   '4x6..8x8': monthGrid(calendar.events, { month, chip: eventChip, slots: 3 }),

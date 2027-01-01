@@ -48,7 +48,7 @@ test("Home Assistant sensor tiles stay live on the paired display at every footp
     { name: "Sensor fixture", ...await homeAssistant(page.request, origin), endpoint, credential, allowDeviceControl: false })
   const provider = `/integrations/${integration}`
   await expect.poll(async () => (await request("GET", provider, 200)).status).toBe("ready")
-  const { items: catalog } = await request("GET", "/widgets?limit=100", 200)
+  const { items: catalog } = await request("GET", "/widgets?limit=1000", 200)
   const widget = (key: string) => catalog.find((item: { key: string }) => item.key === key)
   const { items: spaces } = await request("GET", "/spaces", 200)
   const home = spaces.find((item: { name: string }) => item.name === "Home")
@@ -149,7 +149,7 @@ test("Studio and the paired display fit two-line switch names at the calibrated 
   await expect.poll(async () => (await request("GET", provider, 200)).status).toBe("ready")
   const { items: resources } = await request("GET", provider + "/resources", 200)
   const resource = resources.find((item: { label: string }) => item.label === "Fixture desk light")
-  const { items: catalog } = await request("GET", "/widgets?limit=100", 200)
+  const { items: catalog } = await request("GET", "/widgets?limit=1000", 200)
   const switchId = catalog.find((item: { key: string }) => item.key === "haku.switch").id
   const iconSwitchId = catalog.find((item: { key: string }) => item.key === "haku.icon-switch").id
   const { items: spaces } = await request("GET", "/spaces", 200)
@@ -297,7 +297,7 @@ test("React Display renders a published Light and reports device state without r
   const resource = resources.find((item: { label: string }) => item.label === "Fixture front light")
   const { id } = await send("POST", `/spaces/${space.id}/displays`, 201, { name: "React Light", screen: { widthCssPx: 800, heightCssPx: 480 } })
   const path = `/displays/${id}`
-  const { items: catalog } = await send("GET", "/widgets?limit=100", 200)
+  const { items: catalog } = await send("GET", "/widgets?limit=1000", 200)
   const light = catalog.find((item: { key: string }) => item.key === "haku.light")
   const { version, configuration } = await send("GET", path + "/draft", 200) as { version: number; configuration: V1Configuration }
   const home = configuration.pages[0]!
@@ -324,7 +324,8 @@ test("React Display renders a published Light and reports device state without r
       return (await snapshot.json()).widgets[0]?.inputs.device.value?.isOn
     }).toBe(true)
     // Turned on, the dimmable light shows its brightness (ADR-024): 164 of 255 is 64%.
-    await expect(tile.locator(".hw-value")).toHaveText("64%")
+    // A lit slider draws its words twice, once in the ink of each side of its level: the first is the content itself.
+    await expect(tile.locator(".hw-value").first()).toHaveText("64%")
     await capture(display, info, "react-display-light")
     await send("PUT", provider + "/write-policy", 200, { allowDeviceControl: false })
     await expect(control).toHaveAttribute("aria-disabled", "true")
@@ -550,7 +551,7 @@ test("built-in Clock, Date and Text publish without resources and follow the dis
     expect(response.status(), `${method} ${path}`).toBe(status)
     return status === 204 ? undefined : response.json()
   }
-  const { items: widgets } = await send("GET", "/widgets?limit=100", 200)
+  const { items: widgets } = await send("GET", "/widgets?limit=1000", 200)
   const builtIn = (key: string) => widgets.find((item: { key: string }) => item.key === key)
   for (const key of ["haku.words", "haku.serif-date", "haku.text"]) expect(builtIn(key)?.extension).toBeNull()
   const { items: spaces } = await send("GET", "/spaces", 200)
@@ -607,7 +608,7 @@ test("the Gutters setting spaces a display's widgets at once, without moving any
     expect(response.status(), `${method} ${path}`).toBe(status)
     return response.json()
   }
-  const { items: widgets } = await send("GET", "/widgets?limit=100", 200)
+  const { items: widgets } = await send("GET", "/widgets?limit=1000", 200)
   const { items: spaces } = await send("GET", "/spaces", 200)
   const { id } = await send("POST", `/spaces/${spaces.find((item: { name: string }) => item.name === "Home").id}/displays`, 201,
     { name: "Gutter panel", screen: { widthCssPx: 800, heightCssPx: 480 } })
@@ -667,7 +668,7 @@ test("the display flags a different screen size, returns Home when idle, and say
     expect(response.status(), `${method} ${path}`).toBe(status)
     return status === 204 ? undefined : response.json()
   }
-  const { items: widgets } = await send("GET", "/widgets?limit=100", 200)
+  const { items: widgets } = await send("GET", "/widgets?limit=1000", 200)
   const builtIn = (key: string) => widgets.find((item: { key: string }) => item.key === key).id
   const { items: spaces } = await send("GET", "/spaces", 200)
   const space = spaces.find((item: { name: string }) => item.name === "Home")

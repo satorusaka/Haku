@@ -1,6 +1,6 @@
 {
   "name": "haku-sdk",
-  "version": "0.8.1",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -23,12 +23,15 @@
     "@haku/extension-host": "*",
     "@haku/renderer-react": "*",
     "esbuild": "0.28.2",
-    "playwright-core": "1.65.1"
+    "playwright-core": "1.66.1",
+    "sharp": "0.35.6",
+    "svgo": "4.1.0",
+    "svgpath": "2.8.0"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "6.3.0",
+    "@vitejs/plugin-react": "6.4.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "vite": "8.3.8"
+    "vite": "8.4.6"
   }
 }

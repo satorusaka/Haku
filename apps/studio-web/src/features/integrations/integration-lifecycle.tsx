@@ -1,16 +1,18 @@
+import type { V1IntegrationImpact } from "@haku/contracts"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowDataTransferHorizontalIcon, Delete02Icon, PencilEdit02Icon, Key01Icon, PowerIcon, ReloadIcon } from "@hugeicons/core-free-icons"
 import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from "react"
 import { Link, useNavigate } from "react-router"
 import { studioApi, type Integration } from "@/api/client"
 import { problemMessage } from "@/api/errors"
-import { keys, useFleet } from "@/api/queries"
+import { keys } from "@/api/queries"
 import { ActionMenu } from "@/components/haku/action-menu"
+import { Fact, LossesFact, LossesWarning } from "@/components/haku/display-losses"
 import { StudioIcon } from "@/components/haku/icon"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
+import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { MenuItem } from "@/components/ui/menu"
 import { integrationKeys, refreshIntegrations, useProvider, type useReconnectIntegration } from "./data"
@@ -21,7 +23,7 @@ const actions = {
   enable: { label: "Enable connection", description: undefined },
   disable: { label: "Disable connection", description: "Its resources are unavailable until you enable it again." },
   rotate: { label: "Rotate token", description: undefined },
-  retire: { label: "Retire connection", description: "This removes its saved token or sign-in and its resources." },
+  retire: { label: "Retire connection", description: "You can’t undo this." },
 } as const
 
 type Action = keyof typeof actions
@@ -139,14 +141,14 @@ function ActionDialog({ action, integration, phone, open, onOpenChange, onDone, 
     enabled: isRetire,
     refetchOnMount: "always",
   })
-  const blocked = isRetire && (!impact.isSuccess || impact.isFetching || Boolean(impact.data.displayIds.length))
-  const valid = isRetire ? value === integration.name : !isRotate || Boolean(value.trim()) && !/[\p{Cc}\p{Cs}]/u.test(value)
+  const blocked = isRetire && (!impact.isSuccess || impact.isFetching)
+  const valid = !isRotate || Boolean(value.trim()) && !/[\p{Cc}\p{Cs}]/u.test(value)
   const { label, description } = actions[action]
   const change = useMutation({
     gcTime: 0,
     mutationFn: async () => {
       if (isRetire) {
-        await studioApi.retireIntegration(integration.id)
+        await studioApi.retireIntegration(integration.id, { allowRemoval: true })
         return null
       }
       if (isRotate) return studioApi.rotateIntegrationCredential(integration.id, value)
@@ -164,6 +166,11 @@ function ActionDialog({ action, integration, phone, open, onOpenChange, onDone, 
       void refreshIntegrations(client)
       setValue("")
       onDone(action === "rotate" ? "Token rotated." : action === "enable" ? "Connection enabled." : action === "disable" ? "Connection disabled." : "")
+      if (isRetire) {
+        client.removeQueries({ queryKey: ["integrations", integration.id] })
+        // Displays, drafts and defaults may have changed with it.
+        void client.invalidateQueries()
+      }
     },
     onError: () => { if (isRetire) void impact.refetch() },
   })
@@ -189,7 +196,7 @@ function ActionDialog({ action, integration, phone, open, onOpenChange, onDone, 
     footer={<>
       <Button ref={cancel} variant="ghost" disabled={change.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
       <Button type="submit" form={formId} loading={change.isPending} disabled={blocked}
-        variant={isRetire || action === "disable" ? "destructive-outline" : "jade"}>{label}</Button>
+        variant={isRetire ? "destructive" : action === "disable" ? "destructive-outline" : "jade"}>{label}</Button>
     </>}>
     <form id={formId} className="grid gap-4" onSubmit={event => void submit(event)} noValidate>
       {isRetire && (impact.isPending ? <p role="status">Checking retirement impact…</p> :
@@ -197,29 +204,25 @@ function ActionDialog({ action, integration, phone, open, onOpenChange, onDone, 
           <p>{problemMessage(impact.error)}</p>
           <Button variant="outline" onClick={() => void impact.refetch()}><StudioIcon icon={ReloadIcon} />Retry impact check</Button>
         </Alert> : <RetirementImpact impact={impact.data} />)}
-      {(isRotate || (isRetire && !blocked)) && <Field invalid={submitted && !valid}>
-        <FieldLabel>{isRotate ? "New token" : "Connection name"}</FieldLabel>
-        <Input ref={input} type={isRotate ? "password" : "text"} value={value}
+      {isRotate && <Field invalid={submitted && !valid}>
+        <FieldLabel>New token</FieldLabel>
+        <Input ref={input} type="password" value={value}
           onChange={event => { setValue(event.target.value); change.reset() }}
-          maxLength={isRotate ? 4096 : 120} autoComplete="off" disabled={change.isPending} required />
-        {isRetire && <FieldDescription>Type {integration.name} to confirm retirement.</FieldDescription>}
-        {submitted && !valid && <FieldError match>{isRotate ? "Enter a valid token." : "Enter the exact connection name."}</FieldError>}
+          maxLength={4096} autoComplete="off" disabled={change.isPending} required />
+        {submitted && !valid && <FieldError match>Enter a valid token.</FieldError>}
       </Field>}
       {change.isError && <Alert variant="error">{problemMessage(change.error)}</Alert>}
     </form>
   </ResponsiveOverlay>
 }
 
-function RetirementImpact({ impact }: { impact: Awaited<ReturnType<typeof studioApi.integrationImpact>> }) {
-  const fleet = useFleet()
-  const { displayIds, resourceCount } = impact
-  return <div className="grid gap-3 text-sm">
-    <p>{resourceCount} {resourceCount === 1 ? "resource will be retired" : "resources will be retired"}.</p>
-    {displayIds.length > 0 && <Alert variant="warning">
-      <p>Remove the connection’s dependencies before retiring it.</p>
-      <ul className="list-disc ps-5">{displayIds.map((id, index) => <li key={id}>
-        <Link className="underline" to={`/displays/${id}`}>{fleet.displays.find(display => display.id === id)?.name ?? `Affected display ${index + 1}`}</Link>
-      </li>)}</ul>
-    </Alert>}
+/** What goes with the connection: its resources, and the widgets that can't do without them. */
+function RetirementImpact({ impact: { resourceCount, displays } }: { impact: V1IntegrationImpact }) {
+  return <div>
+    <dl className="divide-y divide-haku-divider-subtle">
+      <Fact label="Resources">{resourceCount || "None"}</Fact>
+      <LossesFact displays={displays} />
+    </dl>
+    <LossesWarning className="mt-4" displays={displays} also="Its saved sign-in and settings will be deleted." />
   </div>
 }

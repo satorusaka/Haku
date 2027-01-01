@@ -1,4 +1,4 @@
-FROM node:24-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS node-base
+FROM node:24-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS node-base
 # Require the Alpine fixes for BusyBox and OpenSSL until the upstream image includes them. Minimums, not exact
 # releases: Alpine keeps only the newest release of a package, so an exact pin breaks when it publishes another.
 RUN apk add --no-cache 'busybox>=1.37.0-r33' 'busybox-binsh>=1.37.0-r33' 'ssl_client>=1.37.0-r33' \
@@ -13,7 +13,8 @@ COPY packages ./packages
 RUN npm ci
 # The Display reports this as its app version, so it has to be known when the client is built.
 ARG HAKU_BUILD_VERSION=dev
-RUN npm run build --workspace=@haku/display --workspace=@haku/studio-web --workspace=@haku/extension-host
+RUN npm run build --workspace=@haku/display --workspace=@haku/studio-web
+RUN node apps/server/scripts/compile.mjs /compiled
 
 FROM build AS dependencies
 RUN npm ci --omit=dev --workspace=@haku/server --workspace=@haku/contracts --workspace=@haku/extension-host
@@ -28,11 +29,8 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 WORKDIR /app
 COPY LICENSE THIRD_PARTY_NOTICES.md ./
 COPY --from=dependencies /app/node_modules ./node_modules
-COPY --from=dependencies /app/apps/server/package.json ./apps/server/package.json
-COPY --from=dependencies /app/apps/server/src ./apps/server/src
-COPY --from=dependencies /app/apps/server/migrations ./apps/server/migrations
-COPY --from=dependencies /app/packages/contracts ./packages/contracts
-COPY --from=dependencies /app/packages/extension-host ./packages/extension-host
+COPY --from=build /compiled ./
+COPY apps/server/migrations ./apps/server/migrations
 COPY extensions ./extensions
 COPY --from=build /app/apps/studio-web/dist ./apps/studio-web/dist
 COPY --from=build /app/apps/display/dist ./apps/display/dist
@@ -44,5 +42,6 @@ ENV HAKU_BUILD_COMMIT=${HAKU_BUILD_COMMIT} HAKU_BUILD_DATE=${HAKU_BUILD_DATE}
 RUN install -d -o node -g node /var/cache/haku
 USER node
 EXPOSE 8080
-ENTRYPOINT ["node", "apps/server/src/main.ts"]
+# V8 grows its space for new objects while Haku starts and never hands it back, about 100 MB. This caps it.
+ENTRYPOINT ["node", "--max-semi-space-size=4", "apps/server/src/main.js"]
 CMD ["serve-v1"]

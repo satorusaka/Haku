@@ -2930,7 +2930,7 @@
       },
       "delete": {
         "operationId": "retireIntegration",
-        "summary": "Retire an integration after references are resolved",
+        "summary": "Retire an integration, with the widgets that need it when agreed",
         "tags": [
           "integrations"
         ],
@@ -2943,6 +2943,15 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/PathIntegrationId"
+          },
+          {
+            "name": "allowRemoval",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "const": "true"
+            },
+            "description": "Removes what uses the connection from displays and drafts. Without it, a connection in use is refused (409 INTEGRATION_IN_USE)."
           }
         ],
         "responses": {
@@ -3471,7 +3480,7 @@
     "/api/v1/integrations/{integrationId}/impact": {
       "get": {
         "operationId": "getIntegrationImpact",
-        "summary": "List dependency impact before retirement",
+        "summary": "List what each display loses when the integration is retired",
         "tags": [
           "integrations"
         ],
@@ -8611,6 +8620,19 @@
               "type": "string",
               "pattern": "^[\\w-]{43}$"
             }
+          },
+          {
+            "name": "blur",
+            "in": "query",
+            "required": false,
+            "description": "A Photos background's blur, 0 to 100. Above 0 the server answers with a blurred copy.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100,
+              "multipleOf": 5,
+              "default": 0
+            }
           }
         ],
         "responses": {
@@ -8894,6 +8916,80 @@
           },
           "410": {
             "$ref": "#/components/responses/Problem410"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/runtime/extension-images/{digest}": {
+      "get": {
+        "operationId": "getExtensionImage",
+        "summary": "Download an extension's own image at a width",
+        "tags": [
+          "runtime"
+        ],
+        "security": [
+          {
+            "displaySession": []
+          },
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Pairing or Human",
+        "parameters": [
+          {
+            "name": "digest",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "required": false,
+            "description": "The width to draw it at: 64, 128, 256, 512 or 1024. Another width gets the image as Haku keeps it.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An image an installed extension's active release ships, as Haku drew it: at most 1024 px a side. Cached as private and immutable.",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
           },
           "429": {
             "$ref": "#/components/responses/Problem429"
@@ -12853,6 +12949,68 @@
           }
         }
       }
+    },
+    "/api/v1/extensions/icons": {
+      "get": {
+        "operationId": "listExtensionIcons",
+        "summary": "List the icons installed extensions add",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Human",
+        "description": "Every icon the active release of each installed extension adds (doc 34), for Studio's icon picker: its full name, label, keywords, the extension it comes from, and its drawing as path data. No SVG markup.",
+        "responses": {
+          "200": {
+            "description": "The icons, sorted by name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionIconList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          }
+        }
+      }
+    },
+    "/api/v1/extensions/images": {
+      "get": {
+        "operationId": "listExtensionImages",
+        "summary": "Where installed extensions' own images are",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Human",
+        "description": "Where the images each installed extension's active release ships for its own widgets are (HAK-840), so Studio draws those widgets as displays do.",
+        "responses": {
+          "200": {
+            "description": "The images, by full name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionImageList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -13181,6 +13339,10 @@
           "oidcAvailable": {
             "type": "boolean"
           },
+          "oidcOnly": {
+            "type": "boolean",
+            "description": "Password sign-in is off: HAKU_OIDC_ONLY is set and the Owner has linked the provider."
+          },
           "encrypted": {
             "type": "boolean",
             "description": "False in home network mode (ADR-043), where Haku is served over plain HTTP."
@@ -13200,6 +13362,7 @@
           "bootstrapRequired",
           "setupOpen",
           "oidcAvailable",
+          "oidcOnly",
           "encrypted",
           "account"
         ]
@@ -14742,26 +14905,51 @@
       "IntegrationImpact": {
         "type": "object",
         "additionalProperties": false,
+        "required": [
+          "resourceCount",
+          "displays"
+        ],
         "properties": {
-          "displayIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "minItems": 0,
-            "maxItems": 500
-          },
           "resourceCount": {
             "type": "integer",
             "minimum": 0,
             "maximum": 2147483647
+          },
+          "displays": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "name",
+                "widgetCount",
+                "complicationCount",
+                "photoBackground"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "widgetCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "photoBackground": {
+                  "type": "boolean"
+                },
+                "complicationCount": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
           }
-        },
-        "required": [
-          "displayIds",
-          "resourceCount"
-        ]
+        }
       },
       "IntegrationEnabled": {
         "type": "object",
@@ -15610,6 +15798,13 @@
           },
           "icons": {
             "$ref": "#/components/schemas/IconDrawings"
+          },
+          "images": {
+            "type": "object",
+            "description": "Where the extension images its widgets show are (HAK-840).",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ExtensionImage"
+            }
           }
         },
         "required": [
@@ -17251,6 +17446,7 @@
                 "id",
                 "name",
                 "widgetCount",
+                "complicationCount",
                 "photoBackground"
               ],
               "properties": {
@@ -17267,6 +17463,10 @@
                 },
                 "photoBackground": {
                   "type": "boolean"
+                },
+                "complicationCount": {
+                  "type": "integer",
+                  "minimum": 0
                 }
               }
             }
@@ -17289,7 +17489,8 @@
                 "id",
                 "name",
                 "widgets",
-                "photos"
+                "photos",
+                "icons"
               ],
               "properties": {
                 "id": {
@@ -17307,6 +17508,13 @@
                 },
                 "photos": {
                   "type": "boolean"
+                },
+                "icons": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The labels of the extension's icons this display shows that the new release no longer has (doc 34). The update still goes ahead; each place then shows its widget's default icon."
                 }
               }
             }
@@ -18685,6 +18893,40 @@
                 "multipleOf": 5,
                 "default": 0,
                 "description": "A Gaussian blur whose standard deviation is blur/100 × 4% of the image's drawn width."
+              },
+              "filter": {
+                "type": "object",
+                "description": "A Paper Shaders image filter, drawn over the blur and under the dim.",
+                "properties": {
+                  "preset": {
+                    "type": "string",
+                    "enum": [
+                      "paper",
+                      "glass",
+                      "halftone",
+                      "dither"
+                    ]
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "multipleOf": 5
+                  },
+                  "colors": {
+                    "default": "image",
+                    "type": "string",
+                    "enum": [
+                      "image",
+                      "key"
+                    ]
+                  }
+                },
+                "required": [
+                  "preset",
+                  "amount"
+                ],
+                "additionalProperties": false
               }
             }
           },
@@ -18827,6 +19069,40 @@
                 "minimum": 0,
                 "maximum": 100,
                 "multipleOf": 5
+              },
+              "filter": {
+                "type": "object",
+                "description": "A Paper Shaders image filter, drawn over the blur and under the dim.",
+                "properties": {
+                  "preset": {
+                    "type": "string",
+                    "enum": [
+                      "paper",
+                      "glass",
+                      "halftone",
+                      "dither"
+                    ]
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "multipleOf": 5
+                  },
+                  "colors": {
+                    "default": "image",
+                    "type": "string",
+                    "enum": [
+                      "image",
+                      "key"
+                    ]
+                  }
+                },
+                "required": [
+                  "preset",
+                  "amount"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -21620,9 +21896,6 @@
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             }
           },
-          "addNewCalendars": {
-            "type": "boolean"
-          },
           "holidayCalendar": {
             "anyOf": [
               {
@@ -21662,7 +21935,6 @@
         },
         "required": [
           "calendars",
-          "addNewCalendars",
           "holidayCalendar",
           "weather",
           "mediaPlayer"
@@ -21680,9 +21952,6 @@
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             }
-          },
-          "addNewCalendars": {
-            "type": "boolean"
           },
           "holidayCalendar": {
             "anyOf": [
@@ -21922,7 +22191,6 @@
         },
         "required": [
           "calendars",
-          "addNewCalendars",
           "holidayCalendar",
           "weather",
           "mediaPlayer",
@@ -23842,6 +24110,113 @@
           "manifestDigest"
         ],
         "additionalProperties": false
+      },
+      "ExtensionIconList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "label",
+                "keywords",
+                "extension",
+                "regular",
+                "fill"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "<extension id>:<icon>, such as satorusaka.sgbus:bus_double_deck."
+                },
+                "label": {
+                  "type": "string"
+                },
+                "keywords": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "extension": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "title"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "regular": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "SVG path data on a 24 × 24 grid (Fill 0)."
+                },
+                "fill": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "SVG path data on a 24 × 24 grid (Fill 1)."
+                }
+              }
+            }
+          }
+        }
+      },
+      "ExtensionImage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "src",
+          "aspect"
+        ],
+        "properties": {
+          "src": {
+            "type": "string",
+            "description": "The path of the image, without a width; add w from 64, 128, 256, 512 or 1024."
+          },
+          "dark": {
+            "type": "string"
+          },
+          "aspect": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Width over height."
+          }
+        }
+      },
+      "ExtensionImageList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "images"
+        ],
+        "properties": {
+          "images": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ExtensionImage"
+            }
+          }
+        }
       }
     },
     "parameters": {

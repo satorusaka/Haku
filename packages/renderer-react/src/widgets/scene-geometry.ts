@@ -1,4 +1,4 @@
-import { evaluateSceneNumber, sceneCoordinateLimit, sceneDevelopmentEnvelope, type WidgetSceneCommand, type WidgetSceneNumber, type WidgetScenePoint, type WidgetSceneTransform, type WidgetScene } from '@haku/contracts/widgets'
+import { evaluateSceneNumber, readSceneDots, sceneCoordinateLimit, sceneDotLimits, sceneDevelopmentEnvelope, type WidgetSceneCommand, type WidgetSceneNumber, type WidgetScenePoint, type WidgetSceneTransform, type WidgetScene } from '@haku/contracts/widgets'
 
 export type SceneResolver = ((ref: string) => unknown) & { mix?: (ref: string) => number | undefined }
 /** The resolver inside a repeat, which adds the copy's number. */
@@ -27,6 +27,21 @@ export function pathData(commands: WidgetSceneCommand[], resolve: SceneResolver)
     parts.push(op+' '+(values as number[]).map(n).join(' '))
   }
   return parts.join(' ')
+}
+
+/**
+ * A `dots` pattern as one path per fill. Each dot is a line of no length, which its round or square ends draw, so a
+ * grid of thousands is a few elements and overlapping square dots leave no seams.
+ */
+export function dotPaths(pattern: string, x: number, y: number, spacing: number, fills: number): (string | undefined)[] {
+  const read = readSceneDots(pattern.slice(0, sceneDotLimits.text + 1))
+  const paths: string[][] = Array.from({ length: fills }, () => [])
+  if (read.problem || pattern.length > sceneDotLimits.text) return []
+  for (const { fill, row, column, count } of read.runs) {
+    if (fill >= fills) continue
+    for (let i = 0; i < count; i++) paths[fill]!.push(`M${n(x + (column + i + 0.5) * spacing)} ${n(y + (row + 0.5) * spacing)}h0`)
+  }
+  return paths.map(parts => parts.length ? parts.join('') : undefined)
 }
 
 export function arcPath(cx:number,cy:number,r:number,start:number,sweep:number):string | undefined {

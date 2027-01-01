@@ -95,6 +95,19 @@ Any shape, as commands: `M`, `L`, `Q`, `C` and `Z`.
 | `dash` | `WidgetSceneNumber[]` | The lengths of dashes and gaps, in turn |
 | `fillRule` | `'nonzero' \| 'evenodd'` | `evenodd` leaves holes where the path crosses itself |
 
+### dots
+
+```ts
+dots(at: [WidgetSceneNumber, WidgetSceneNumber], pattern: string | string[]|WidgetRef, spacing: WidgetSceneNumber, fill?: string | string[], options?)
+```
+
+Dots on an even grid, from rows of text: maps, pixel art, heat maps. `a` to `i` is a dot in the first to ninth `fill`, `.` or a space is an empty place, and a number repeats what follows it. `at` is the grid's top left and `spacing` the side of a place.
+
+| Option | Type | |
+| --- | --- | --- |
+| `size` | `WidgetSceneNumber` | How wide a dot is. Two thirds of `spacing` if left out |
+| `shape` | `'square'` | Dots are round if left out |
+
 ### sceneText
 
 ```ts

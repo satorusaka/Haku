@@ -1,10 +1,11 @@
 import { AlertCircleIcon, Alert02Icon, ArrowDown01Icon, ArrowTurnBackwardIcon, Delete02Icon, ReloadIcon } from "@hugeicons/core-free-icons"
 import { RequestError } from "@haku/browser"
-import { Fragment, useId, useRef, useState, type ReactNode } from "react"
+import { Fragment, useId, useRef, useState } from "react"
 import { Link } from "react-router"
 import { useFleet } from "@/api/queries"
 import { problemMessage } from "@/api/errors"
 import { ActionMenu } from "@/components/haku/action-menu"
+import { amount, Fact, LossesFact, LossesWarning } from "@/components/haku/display-losses"
 import { StudioIcon } from "@/components/haku/icon"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -14,7 +15,7 @@ import { MenuItem } from "@/components/ui/menu"
 import { cn } from "@/lib/utils"
 import { useMediaQuery } from "@/shell/use-media-query"
 import {
-  counted, releaseChanges, releasePackages, useExtensionImpact, useExtensionRemoval, useInstalledPackages, useAvailableUpdate, useRemove, useRollback, useUpdate, useUpdateImpact,
+  releaseChanges, releasePackages, useExtensionImpact, useExtensionRemoval, useInstalledPackages, useAvailableUpdate, useRemove, useRollback, useUpdate, useUpdateImpact,
   type ExtensionRemoval, type InstalledExtension, type UpdateImpact,
 } from "./data"
 import { ExtensionIcon } from "./extension-icon"
@@ -98,12 +99,6 @@ export function ExtensionActions({ extension, onDone, variant = "ghost" }: {
   </>
 }
 
-export function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="flex min-h-12 items-center gap-3 py-2 text-sm">
-    <dt className="w-28 shrink-0 text-haku-secondary">{label}</dt><dd className="min-w-0 wrap-anywhere">{children}</dd>
-  </div>
-}
-
 /** What a new version may do that the installed one couldn't (HAK-213). */
 export function NewAccess({ version, items }: { version: string; items: { text: string }[] }) {
   const heading = useId()
@@ -127,37 +122,19 @@ export function AccessRow({ manifest, widened }: { manifest: InstalledExtension[
   </Collapsible>
 }
 
-/** "2 widgets and 1 complication", or nothing when there are none. */
-const amount = (widgets: number, complications: number) =>
-  [counted(widgets, "widget"), counted(complications, "complication")].filter(Boolean).join(" and ")
-
 /** What uses an extension that is about to go: each display with how much it loses, and the connections. */
 function RemovalFacts({ removal, failed }: { removal: ExtensionRemoval | undefined; failed: boolean }) {
   const unknown = failed ? "Couldn’t check" : "Checking…"
   return <>
-    <Fact label="Used by">{!removal ? unknown : removal.displays.length ? <ul className="grid gap-1">
-      {removal.displays.map(display => <li key={display.id}>{display.name} <span className="text-haku-secondary">
-        · {[amount(display.widgetCount, display.complicationCount), display.photoBackground && "background"].filter(Boolean).join(", ")}</span></li>)}
-    </ul> : "No displays"}</Fact>
+    {removal ? <LossesFact displays={removal.displays} /> : <Fact label="Used by">{unknown}</Fact>}
     <Fact label="Connections">{!removal ? unknown : removal.connections.map(connection => connection.name).join(", ") || "None"}</Fact>
   </>
 }
 
 /** Says what goes with the extension before the Owner confirms (HAK-643). */
 function RemovalWarning({ removal: { displays, connections } }: { removal: ExtensionRemoval }) {
-  const losing = displays.filter(display => display.widgetCount || display.complicationCount)
-  const total = (key: "widgetCount" | "complicationCount") => losing.reduce((sum, display) => sum + display[key], 0)
-  const lost = amount(total("widgetCount"), total("complicationCount"))
-  const lines = [
-    lost && `${lost} will be removed from ${losing.length === 1 ? losing[0]!.name : `${losing.length} displays`}.`,
-    displays.some(display => display.photoBackground) && "Backgrounds with its photos will be cleared.",
-    connections.length && `${connections.length === 1 ? "Its connection" : `Its ${connections.length} connections`} and saved settings will be deleted.`,
-  ].filter(line => typeof line === "string")
-  return <Alert variant="warning" className="mt-4">
-    <StudioIcon icon={Alert02Icon} aria-hidden />
-    <AlertTitle>{lines[0]}</AlertTitle>
-    {lines.length > 1 && <AlertDescription>{lines.slice(1).join(" ")}</AlertDescription>}
-  </Alert>
+  return <LossesWarning className="mt-4" displays={displays}
+    also={connections.length > 0 && `${connections.length === 1 ? "Its connection" : `Its ${connections.length} connections`} and saved settings will be deleted.`} />
 }
 
 /** Says what an update takes off displays before the Owner confirms (HAK-659). */
@@ -167,8 +144,14 @@ function UpdateWarning({ displays, active }: { displays: UpdateImpact["displays"
   const count = total("widgets") + total("complications")
   const photos = displays.filter(display => display.photos)
   const stopping = photos.length > 0 && `Photos on ${photos.length === 1 ? photos[0]!.name : `${photos.length} displays`} will stop updating.`
-  if (!count) return stopping && <Alert variant="warning" className="mt-4">
-    <StudioIcon icon={Alert02Icon} aria-hidden /><AlertTitle>{stopping}</AlertTitle>
+  // An icon the release no longer adds goes back to each widget's own (doc 34). The update still goes ahead.
+  const iconed = displays.filter(display => display.icons.length)
+  const icons = [...new Set(iconed.flatMap(display => display.icons))]
+  const resetting = iconed.length > 0 && `${icons.length === 1 ? `The ${icons[0]} icon` : `${icons.length} icons`} on ${iconed.length === 1 ? iconed[0]!.name : `${iconed.length} displays`} will go back to the widget’s default.`
+  const notes = [stopping, resetting].filter((note): note is string => Boolean(note))
+  if (!count) return notes.length > 0 && <Alert variant="warning" className="mt-4">
+    <StudioIcon icon={Alert02Icon} aria-hidden /><AlertTitle>{notes[0]}</AlertTitle>
+    {notes[1] && <AlertDescription><p>{notes[1]}</p></AlertDescription>}
   </Alert>
   return <Alert variant="warning" className="mt-4">
     <StudioIcon icon={Alert02Icon} aria-hidden />
@@ -178,7 +161,7 @@ function UpdateWarning({ displays, active }: { displays: UpdateImpact["displays"
         {losing.length > 1 && <span className="text-foreground">{display.name}: </span>}{tally(display.titles)}
       </li>)}</ul>}
       <p>Rolling back to {active} won’t bring {count === 1 ? "it" : "them"} back.</p>
-      {stopping && <p>{stopping}</p>}
+      {notes.map(note => <p key={note}>{note}</p>)}
     </AlertDescription>
   </Alert>
 }

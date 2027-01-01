@@ -235,7 +235,7 @@ async function pageWith({ call, display, observations, ownerCookie, app, pool },
 test('a complication gets its resource’s reports, the first and every later one (HAK-787)', { skip: !database }, async t => {
   const host = await server(t)
   const { call, resources, report } = host
-  const { items } = await call('GET', '/widgets?limit=100')
+  const { items } = await call('GET', '/widgets?limit=1000')
   const outside = items.find(item => item.key === 'haku.outside-temperature')
   const read = await pageWith(host, { definitionId: outside.id, bindings: { weather: resources['weather.home'] } })
   const forecast = temperature => ({ condition: 'sunny', temperature, unit: '°C', hourly: [] })
@@ -257,9 +257,8 @@ test('a complication reads several calendars as one, chosen or the household’s
     key: 'test.next-event', release: '1.0.0', title: 'Next event', shape: 'inline', inputs: [events], picks: [next],
     content: { icon: 'event', text: next.item.title, spoken: next.item.title, short: 'Next' },
   }))
-  const defaults = await call('GET', '/household/defaults')
   const chosen = [resources['calendar.work'], resources['calendar.home']]
-  await call('PUT', '/household/defaults', { calendars: chosen, addNewCalendars: defaults.addNewCalendars, holidayCalendar: null, weather: null, mediaPlayer: null })
+  await call('PUT', '/household/defaults', { calendars: chosen, holidayCalendar: null, weather: null, mediaPlayer: null })
   const read = await pageWith(host, { definitionId, bindings: { calendar: v1HouseholdBinding } })
   // Each provider writes its own offset: the dentist comes first, though its text sorts last.
   const at = (hours, offset = 0) => new Date(Date.now() + (hours + offset) * 3_600_000).toISOString().replace(/\.\d+Z$/, offset ? `+0${offset}:00` : 'Z')

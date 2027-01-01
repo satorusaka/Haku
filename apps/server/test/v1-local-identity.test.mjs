@@ -88,7 +88,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
   const authCookie = response => response.headers['set-cookie'].split(';')[0]
   const bootstrapPayload = { username: 'HomeOwner', password, code: setupCode }
   try {
-    assert.deepEqual((await request('GET', '/auth/state')).json(), { bootstrapRequired: true, setupOpen: false, oidcAvailable: false, encrypted: true, account: null })
+    assert.deepEqual((await request('GET', '/auth/state')).json(), { bootstrapRequired: true, setupOpen: false, oidcAvailable: false, oidcOnly: false, encrypted: true, account: null })
     assert.equal((await request('POST', '/auth/bootstrap', { payload: bootstrapPayload, requestOrigin: 'https://wrong.test' })).statusCode, 403)
     assert.equal((await request('POST', '/auth/bootstrap', { payload: bootstrapPayload, server: expiredApp })).statusCode, 403)
     // A code that still works stays as it is; an expired one is replaced, in the server's log only (HAK-531).
@@ -947,7 +947,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
             })).statusCode, 200)
             return widget
           }
-          const builtin = (await owner('GET', '/widgets?limit=100')).json().items.find(widget => widget.key === 'haku.light')
+          const builtin = (await owner('GET', '/widgets?limit=1000')).json().items.find(widget => widget.key === 'haku.light')
           assert.ok(builtin)
           const versionPath = '/widgets/' + builtin.id + '/versions/' + builtin.activeVersionId
           const served = await request('GET', versionPath, { server, session: editorCookie })
@@ -955,8 +955,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const widget = served.json()
           assert.equal(widget.package.key, 'haku.light')
           assert.equal(widget.digest, widgetPackageDigest(widget.package))
-          assert.deepEqual(widget.package.layouts.map(layout => layout.footprint), ['1x1', '2x2', '2x1', '1x2..1x4', '3x1..6x1', '3x2..6x3'])
-          assert.equal((await request('GET', '/widgets?limit=100', { server, session: editorCookie })).json().items.find(widget => widget.key === 'haku.light').id,
+          assert.deepEqual(widget.package.layouts.map(layout => layout.footprint), ['1x1', '2x2', '2x1', '1x2, 1x3, 1x4', '3x1, 4x1, 5x1, 6x1', '3x2, 4x2, 5x2, 6x2'])
+          assert.equal((await request('GET', '/widgets?limit=1000', { server, session: editorCookie })).json().items.find(widget => widget.key === 'haku.light').id,
             builtin.id)
           assert.equal((await owner('DELETE', '/widgets/' + builtin.id)).json().code, 'BUILTIN_WIDGET')
           assert.equal((await owner('POST', '/widgets/imports', widget.package)).json().code, 'RESERVED_WIDGET_KEY')
@@ -1387,7 +1387,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const path = '/widgets/' + first.definitionId + '/versions'
       assert.equal((await request('GET', path, { session: editorCookie })).statusCode, 403)
       assert.equal((await request('GET', path + '/' + first.id, { session: editorCookie })).statusCode, 404)
-      const active = async () => (await request('GET', '/widgets?limit=100', { session: editorCookie })).json().items
+      const active = async () => (await request('GET', '/widgets?limit=1000', { session: editorCookie })).json().items
       assert.ok(!(await active()).some(definition => definition.id === first.definitionId))
       const versions = await request('GET', path, { session: ownerSession })
       assert.deepEqual(new Set(versions.json().items.map(item => item.id)), new Set([first.id, second.id]))
@@ -1502,7 +1502,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal(await usage(), 1)
       assert.equal((await provider('GET', '/impact', editorCookie)).statusCode, 403)
       assert.equal((await provider('DELETE', '', editorCookie)).statusCode, 403)
-      assert.deepEqual((await provider('GET', '/impact')).json(), { displayIds: [displayId], resourceCount: 2 })
+      const inUse = (await provider('GET', '/impact')).json()
+      assert.deepEqual([inUse.resourceCount, inUse.displays.map(item => [item.id, item.widgetCount])], [2, [[displayId, 1]]])
       const referenced = await provider('DELETE')
       assert.equal(referenced.statusCode, 409, referenced.body)
       assert.deepEqual(referenced.json().affectedDisplayIds, [displayId])
@@ -1597,7 +1598,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         return result.json().id
       }
       const staticRevision = await publishStatic(activeRevision)
-      assert.deepEqual((await provider('GET', '/impact')).json(), { displayIds: [], resourceCount: 1 })
+      assert.deepEqual((await provider('GET', '/impact')).json(), { resourceCount: 1, displays: [] })
       const newLight = { ...light, key: 'replacement', label: 'Replacement fixture light' }
       assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 7, {
         upserts: [newLight], retiredKeys: [],
@@ -1636,7 +1637,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const manifest = {
         formatVersion: 1, kind: 'widget', key: 'fixture.shared-caption', release: '1.0.0', title: 'First presentation',
         inputs: {}, settings: { caption: { kind: 'text', label: 'Caption', default: 'Default' } },
-        layouts: ['2x2', '3x2'].map(footprint => ({ footprint, root: { type: 'text', text: { ref: '$settings.caption' } } })),
+        layouts: ['2x2', '2x1'].map(footprint => ({ footprint, root: { type: 'text', text: { ref: '$settings.caption' } } })),
       }
       const stage = async payload => {
         const response = await owner('POST', '/widgets/imports', payload)
@@ -1667,7 +1668,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         const configuration = structuredClone(draft.configuration)
         const instanceId = randomUUID()
         configuration.pages[0].widgets = [{ id: instanceId, definitionId: v1.definitionId, settings: { caption: 'Display ' + index }, bindings: {} }]
-        configuration.pages[0].layouts.landscape.placements = [{ instanceId, col: 0, row: 0, cols: index + 2, rows: 2 }]
+        configuration.pages[0].layouts.landscape.placements = [{ instanceId, col: 0, row: 0, cols: 2, rows: 2 - index }]
         const saved = await owner('PUT', displayPath(id) + '/draft', { expectedVersion: 0, configuration })
         assert.equal(saved.statusCode, 200, saved.body)
         const published = await publish(id, 1, null)
@@ -1829,8 +1830,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
 
     await t.test('OIDC links existing accounts, validates the callback, and leaves local fallback available', async () => {
       const issuer = fakeOidcIssuer()
-      const makeServer = (serveStudio = false) => createV1App(() => true, false, {
-        pool, origin, cursorKey, oidc: issuer.settings, oidcFetch: issuer.providerFetch, serveStudio,
+      const makeServer = (serveStudio = false, oidcOnly = false) => createV1App(() => true, false, {
+        pool, origin, cursorKey, oidc: issuer.settings, oidcOnly, oidcFetch: issuer.providerFetch, serveStudio,
       })
       let server = makeServer()
       const call = (method, path, options = {}) => request(method, path, { ...options, server })
@@ -1898,6 +1899,28 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         assert.equal(signInStudio.statusCode, 303)
         assert.equal(signInStudio.headers.location, '/studio/')
         assert.ok(cookieNamed(signInStudio, 'haku_session'))
+
+        // Single sign-on only: passwords stop working once the Owner is linked, and nobody can unlink.
+        await server.close()
+        server = makeServer(true, true)
+        const refused = await local()
+        assert.equal(refused.statusCode, 403)
+        assert.equal(refused.json().code, 'OIDC_REQUIRED')
+        const state = (await call('GET', '/auth/state')).json()
+        assert.equal(state.oidcOnly, true)
+        const onlyLogin = (await complete('sign-in', {}, true, '192.0.2.11')).response
+        const onlyCookie = cookieNamed(onlyLogin, 'haku_session')
+        assert.ok(onlyCookie)
+        const unlink = () => call('POST', '/auth/oidc/unlink', { session: onlyCookie, payload: { password: currentOwnerPassword } })
+        const kept = await unlink()
+        assert.equal(kept.statusCode, 409)
+        assert.equal(kept.json().code, 'OIDC_REQUIRED')
+        assert.equal((await call('GET', '/auth/state', { session: onlyCookie })).json().account.oidcLinked, true)
+
+        // Until the Owner is linked, the setting waits and passwords work.
+        await setupDb.query('DELETE FROM haku_v1.oidc_identities')
+        assert.equal((await call('GET', '/auth/state')).json().oidcOnly, false)
+        assert.equal((await local()).statusCode, 200)
       } finally { await server.close() }
     })
 

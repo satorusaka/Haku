@@ -25,8 +25,8 @@ Choose **Settings** on a display's page in Studio, or **Display settings** in th
 | Type | What it shows |
 | --- | --- |
 | Colour | One colour |
-| Image | A picture you upload. Click it to choose what stays in view, and use **Dim** and **Blur** to keep widgets readable. |
-| Photos | Your photos from [Immich](integrations/immich.md), changing as often as you choose |
+| Image | A picture you upload. Click it to choose what stays in view, and use **Dim** and **Blur** to keep widgets readable. **Filter** draws it as Paper, Fluted glass, Halftone or Dither. |
+| Photos | Your photos from [Immich](integrations/immich.md), changing as often as you choose. They can have the same **Filter**. |
 | Shader | Colours that move slowly |
 
 A page can have [its own background](pages.md#give-a-page-its-own-look).

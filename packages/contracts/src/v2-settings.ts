@@ -82,7 +82,7 @@ export function v2SettingValueIssue(declaration: V2SettingDeclaration, value: un
     }
     case 'toggle': case 'background': return typeof value === 'boolean' ? null : 'Use on or off.'
     case 'hourCycle': return value === 'auto' || value === 'h23' || value === 'h12' ? null : 'Use auto, h23 or h12.'
-    case 'icon': return isIconName(value) ? null : 'Use a Material Symbols Rounded name.'
+    case 'icon': return isIconName(value) ? null : 'Use a Material Symbols Rounded name or an extension icon.'
     case 'choice': {
       if (value === null) return nullable ? null : 'Pick one of the choices.'
       if (typeof value !== 'string') return 'Pick one of the choices.'
@@ -105,7 +105,7 @@ export function v2SettingValueIssue(declaration: V2SettingDeclaration, value: un
       const entries = Object.entries(value)
       if (entries.length > 16) return 'Pick icons for at most 16 options.'
       if (entries.some(([option]) => !choiceValue.safeParse(option).success)) return 'Options must be 1 to 64 characters.'
-      if (entries.some(([, name]) => !isIconName(name))) return 'Use a Material Symbols Rounded name.'
+      if (entries.some(([, name]) => !isIconName(name))) return 'Use a Material Symbols Rounded name or an extension icon.'
       return null
     }
   }

@@ -5,7 +5,7 @@ import { databaseConnection, secretValue, serverOptions } from '../config.ts'
 import { acquireV1Database, V1DatabaseBusyError, V1StartupError, verifyV1Lock } from './database.ts'
 import { createOpenedAddresses } from './address.ts'
 import type { OpenedAddresses } from './address.ts'
-import { checkV1Schema, checkV1ServingPrivileges, migrateV1Schema, readV1Migrations, v1SchemaIsCurrent } from './schema.ts'
+import { checkV1Schema, checkV1ServingPrivileges, migrateV1Schema, readV1History, readV1Migrations, v1SchemaIsCurrent } from './schema.ts'
 import { catalogRepository, communityRepository } from './modules/extensions/github.ts'
 import { gitHubClientId } from './modules/extensions/github-account.ts'
 import { syncBundledExtensions } from './modules/extensions/bundled.ts'
@@ -14,6 +14,7 @@ import { createV1App } from './app.ts'
 import { createDisplayEvents, resolveEventResource } from './modules/display-events/engine.ts'
 import type { RaisedEvent } from '@haku/extension-host/events'
 import { hashPassword, requireArgon2 } from './modules/identity/password.ts'
+import { ownerLinked } from './modules/identity/oidc.ts'
 import { recoverOwnerPassword, recoveryPasswordFromStdin } from './modules/identity/recovery.ts'
 import { newSetupCode, setupLink } from './modules/identity/bootstrap.ts'
 import { bootstrapRequired, opaqueToken } from './modules/identity/sessions.ts'
@@ -39,12 +40,12 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
       : 'The secrets folder is complete.')
     return
   }
-  const migrations = await readV1Migrations()
+  const history = await readV1History()
   const connection = databaseConnection(env)
   if (command === 'invalidate-restored-access-v1') {
     const lock = await acquireV1Database(connection, 'migrate', () => undefined)
     try {
-      await checkV1Schema(lock.client, migrations)
+      await checkV1Schema(lock.client, history)
       await invalidateV1RestoredAccess(lock.client)
       console.info('Restored Haku v1 access invalidated. Re-pair displays, replace integration credentials, and review rules and controls.')
     } finally {
@@ -57,7 +58,7 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
     const password = await recoveryPasswordFromStdin(process.stdin)
     const lock = await acquireV1Database(connection, 'migrate', () => undefined)
     try {
-      await checkV1Schema(lock.client, migrations)
+      await checkV1Schema(lock.client, history)
       await checkV1ServingPrivileges(lock.client)
       await recoverOwnerPassword(lock.client, await hashPassword(password))
       console.info('Haku v1 Owner password reset. All Owner sessions are revoked.')
@@ -79,7 +80,7 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
     }
     const lock = await acquireV1Database(connection, 'migrate', () => undefined).catch(async error => {
       // `docker compose up` runs this job again beside a Haku that is already serving, which is fine with nothing to do.
-      if (error instanceof V1DatabaseBusyError && await v1SchemaIsCurrent(connection, migrations)) return
+      if (error instanceof V1DatabaseBusyError && await v1SchemaIsCurrent(connection, history)) return
       throw error
     })
     if (!lock) {
@@ -87,7 +88,7 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
       return
     }
     try {
-      await migrateV1Schema(lock.client, migrations, servingRole)
+      await migrateV1Schema(lock.client, await readV1Migrations(), servingRole)
       console.info('Haku v1 database migrations applied.')
     } finally {
       await lock.close()
@@ -95,7 +96,7 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
     return
   }
 
-  const { host, port, origin, openAt, secret, trustedProxies, oidc } = serverOptions(env)
+  const { host, port, origin, openAt, secret, trustedProxies, oidc, oidcOnly } = serverOptions(env)
   const openedAddresses = createOpenedAddresses(String(port))
   if (!secret) throw new V1StartupError('Configure an encryption key before serving Haku v1.')
   const serverVersion = env.HAKU_BUILD_VERSION ?? 'dev'
@@ -156,7 +157,7 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
   async function probe() {
     try {
       await verifyV1Lock(lock.client)
-      await checkV1Schema(lock.client, migrations)
+      await checkV1Schema(lock.client, history)
       if (pool && ready && performance.now() >= maintenanceAt) {
         maintenanceAt = performance.now() + 60000
         void pool.query('SELECT haku_v1.prune_history()').catch((error: unknown) => log.warn({ err: error }, 'Haku v1 could not prune expired history'))
@@ -173,7 +174,7 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
   process.once('SIGINT', shutdown)
   process.once('SIGTERM', shutdown)
   try {
-    await checkV1Schema(lock.client, migrations)
+    await checkV1Schema(lock.client, history)
     await checkV1ServingPrivileges(lock.client)
     const code = await bootstrapRequired(lock.client) ? opaqueToken() : undefined
     const announceSetupCode = (value: string) =>
@@ -210,7 +211,7 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
     const community = catalogSetting('HAKU_COMMUNITY_CATALOG', communityRepository)
     app = createV1App(() => ready, log, {
       logs,
-      pool, origin, openedAddresses, cursorKey: secret, trustedProxies, oidc, integrations, commands, displayEvents, serverVersion, releaseCheck, serverBuild: { commit, builtAt }, extensions: {
+      pool, origin, openedAddresses, cursorKey: secret, trustedProxies, oidc, oidcOnly, integrations, commands, displayEvents, serverVersion, releaseCheck, serverBuild: { commit, builtAt }, extensions: {
         officialRepository, communityRepository: community, githubClientId: gitHubClientId(env.HAKU_GITHUB_CLIENT_ID),
         // Checks and notifies regardless; HAKU_EXTENSION_AUTO_UPDATES=off stops Haku applying updates on its own.
         updates: { intervalMs: 60_000, autoApply: env.HAKU_EXTENSION_AUTO_UPDATES?.trim().toLowerCase() !== 'off' },
@@ -227,6 +228,7 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
     ready = true
     log.info({ version: serverVersion, commit: commit?.slice(0, 7) }, 'Haku started')
     if (!origin) console.info('Haku runs over plain HTTP, on your home network only. Don’t forward its port to the internet. To use HTTPS, set HAKU_ORIGIN.')
+    if (oidcOnly && !await ownerLinked(pool)) log.warn('HAKU_OIDC_ONLY waits until the Owner links OpenID Connect in Account settings; passwords work until then')
     if (code) announceSetupCode(code)
     timer = setTimeout(() => void probe(), 1000)
   } catch (error) {

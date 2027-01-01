@@ -127,15 +127,16 @@ export const artwork = (layout: WidgetNode | Variant, options: NonNullable<Widge
 type PageSize = 'compact' | 'regular' | 'expanded'
 type Orientation = 'landscape' | 'portrait'
 /**
- * A tile footprint such as `4x2`, a range of sizes such as `4x2..6x3`, or a Full Page layout: `page`, optionally split by size class and orientation, such as
+ * A tile footprint such as `4x2`, a range of sizes such as `4x2..6x3`, a list such as `4x2, 6x3`, or a Full Page layout: `page`, optionally split by size class and orientation, such as
  * `page/compact`, `page/landscape` or `page/compact/landscape`. Every page needs a compact layout or one without
  * a size; a class without its own layout takes the one without a size, then the next smaller class.
  */
-type Footprint = `${number}x${number}` | `${number}x${number}..${number}x${number}` | 'page' | `page/${Orientation}` | `page/${PageSize}` | `page/${PageSize}/${Orientation}`
+type Tile = `${number}x${number}` | `${number}x${number}..${number}x${number}`
+type Footprint = Tile | `${Tile}, ${string}` | 'page' | `page/${Orientation}` | `page/${PageSize}` | `page/${PageSize}/${Orientation}`
 /**
  * A widget: a key that starts with your extension's id, a version, a title, its inputs, and a layout for each size. A
- * size is `4x2`, a range such as `4x2..6x3`, or `page`, which can name a size class and an orientation:
- * `page/compact/portrait`.
+ * size is `4x2`, a range such as `4x2..6x3`, a list such as `4x2, 6x3, 8x3`, or `page`, which can name a size class and
+ * an orientation: `page/compact/portrait`.
  */
 export function widget(
   key: string, release: string, title: string,
@@ -282,8 +283,11 @@ export const shader = (preset: 'meshGradient' | 'grainGradient' | 'warp' | 'dotO
 export const imageColors = (image: WidgetRef): WidgetShaderColors => ({ image })
 /** A shader's colours, made from one colour a field holds. `map: 'weather'` makes them from a weather condition. */
 export const colorFrom = (value: WidgetRef, options: { map?: 'weather' } = {}): WidgetShaderColors => ({ color: value, ...(options.map ? { map: options.map } : {}) })
-/** A picture, what to show without one, a description, and a ratio such as `1` or `'16:9'`. */
-export const image = (source:WidgetRef,fallback:WidgetNode,label?:string,aspect?:WidgetAspect):WidgetNode =>
+/**
+ * A picture, what to show without one, a description, and a ratio such as `1` or `'16:9'`. `source` is a report's
+ * picture field, or one of the extension's own images: `image('<extension id>:<name>', fallback)`.
+ */
+export const image = (source:NodeOf<'image'>['source'],fallback:WidgetNode,label?:string,aspect?:WidgetAspect):WidgetNode =>
   record({type:'image',source,fallback,...(label ? {label} : {}),...(aspect ? {aspect} : {})})
 /** Joins texts with a separator, leaving out the ones that are missing. */
 export const joined = (separator: string, ...parts: WidgetExpr[]) => ({ join: separator, parts })

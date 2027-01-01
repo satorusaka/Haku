@@ -449,7 +449,7 @@ test("Owner manages a display while Editors can inspect its pages and publicatio
   expect(first.status(), await first.text()).toBe(201)
   const { id: firstRevision } = await first.json()
 
-  const catalog = await page.request.get(origin + "/api/v1/widgets?limit=100")
+  const catalog = await page.request.get(origin + "/api/v1/widgets?limit=1000")
   const { items: definitions } = await catalog.json()
   const definitionId = definitions.find((item: { key: string }) => item.key === "haku.light").id
   const thermostat = { id: randomUUID(), definitionId, settings: { label: "Thermostat" }, bindings: {} }
@@ -690,7 +690,7 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
   const { items: spaces } = await send("GET", "/spaces", 200)
   const home = spaces.find((space: { name: string }) => space.name === "Home")
   expect(home).toBeDefined()
-  const { items: widgets } = await send("GET", "/widgets?limit=100", 200)
+  const { items: widgets } = await send("GET", "/widgets?limit=1000", 200)
   const light = widgets.find((widget: { key: string }) => widget.key === "haku.light")
   const display = await send("POST", `/spaces/${home.id}/displays`, 201, { name: "Control rehearsal", screen: { widthCssPx: 800, heightCssPx: 480 } })
   const displayPath = `/displays/${display.id}`
@@ -746,7 +746,7 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
 
   // Home Assistant's device control sits on its Settings tab (HAK-390).
   await page.getByRole("tab", { name: "Settings" }).click()
-  await page.getByRole("switch", { name: "Device control" }).click()
+  await page.getByRole("tabpanel", { name: "Settings" }).getByRole("switch", { name: "Device control" }).click()
   const policy = page.getByRole("dialog", { name: `Allow device control for ${name}?` })
   await expect(policy.getByText("Control rehearsal", { exact: false })).toBeVisible()
   await expect(policy.getByText("Fixture front light")).toBeVisible()
@@ -802,23 +802,17 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
 
   await choose("Retire connection")
   const retire = page.getByRole("dialog", { name: `Retire connection for ${name}?` })
-  await expect(retire.getByRole("link", { name: "Control rehearsal" })).toBeVisible()
-  await expect(retire.getByRole("button", { name: "Retire connection" })).toBeDisabled()
+  // Its widget goes from the display with it, without anyone taking it off first.
+  await expect(retire).toContainText("1 widget will be removed from Control rehearsal.")
   await expect(retire).toHaveCSS("opacity", "1")
-  await capture(page, info, "I9-retirement-blocked-phone")
-  await retire.getByRole("button", { name: "Cancel" }).click()
-  await expect(retire).toBeHidden()
-  homePage.widgets = []
-  homePage.layouts.landscape.placements = []
-  const unbound = await send("PUT", displayPath + "/draft", 200, { expectedVersion: saved.version, configuration: draft.configuration })
-  await send("POST", displayPath + "/publications", 201, { expectedVersion: unbound.version, expectedRevisionId: revision.id })
-  await choose("Retire connection")
-  await retire.getByLabel("Connection name").fill(name)
+  await capture(page, info, "I9-retirement-phone")
   await retire.getByRole("button", { name: "Retire connection" }).click()
   await expect(page.getByRole("heading", { name: "Connected", level: 1 })).toBeVisible()
   await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0)
   if (!existing) await expect(page.getByRole("heading", { name: "No integrations yet" })).toBeVisible()
   await send("GET", provider, 404)
+  expect((await send("GET", displayPath, 200)).activeRevisionId).not.toBe(revision.id)
+  expect((await send("GET", displayPath + "/draft", 200)).configuration.pages[0].widgets).toEqual([])
   expect((await send("GET", `/spaces/${home.id}/resources`, 200)).items.filter((item: { integrationId: string }) => item.integrationId === id))
     .toHaveLength(0)
 })
@@ -1585,7 +1579,8 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
     await author.grantPermissions(["clipboard-read", "clipboard-write"], { origin })
     await studio.setViewportSize({ width: 390, height: 844 })
     await studio.getByRole("tab", { name: "Lights" }).click()
-    await expect(studio.getByRole("tabpanel", { name: "Lights", exact: true }).getByText("Desk light")).toBeVisible()
+    // A lit slider draws its words twice, once in the ink of each side of its level: the first is the content itself.
+    await expect(studio.getByRole("tabpanel", { name: "Lights", exact: true }).getByText("Desk light").first()).toBeVisible()
     await expect(studio.getByRole("button", { name: "Save draft", exact: true })).toHaveCount(0)
     await capture(studio, info, "editor-preview-phone")
     await studio.getByRole("button", { name: "Copy editor link" }).click()

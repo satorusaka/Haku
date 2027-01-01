@@ -23,7 +23,7 @@ A widget shows a resource: a light, a sensor, a calendar. When only one fits, Ha
 
 A dashed outline means that the widget still needs one. **Need setup** at the top takes you to it. Choose the resource in the panel on the right.
 
-Calendar, weather and media widgets start with **Household**, which follows the [household's defaults](household.md#defaults). Choose **Choose** to pick something else for one widget.
+Calendar, weather and media widgets start with **Household**, which follows the [household's defaults](household.md#defaults). Pick something else from the same menu to change one widget.
 
 If a list is empty, [connect an integration](add-an-integration.md) that has that kind of resource.
 
@@ -52,7 +52,7 @@ The icons come from [Material Symbols](https://fonts.google.com/icons). Search f
 | To-do lists | [To-do and Shopping](to-do-lists.md) |
 | Media | Media, Photos |
 | Climate | Climate |
-| Weather | Weather, Hourly forecast, Daily forecast, Forecast |
+| Weather | Now, Today, Hourly forecast, Daily forecast, Forecast |
 | Sensors | Readout, Gauge, Status, Humidity, Batteries, Room temperatures and more |
 | Haku | Haku status, Displays, Integrations, Updates |
 | Other | Charts and comparisons, such as Sensor graph, Energy today and Timeline |

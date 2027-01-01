@@ -46,7 +46,7 @@ test('animated shaders advance in 30 fps steps at the background speed', () => {
   assert.equal(shaderFrame(background, 1010, true), shaderFrame(background, 1000, true))
 })
 
-test('a bare tile reads the page behind it as light or dark (ADR-032 amendment, bare tiles)', async () => {
+test('a bare tile takes white text on a shader or image, shaded where it is light, and dark text on a light colour', async () => {
   const { backdropTone } = await import('../src/display/background.ts')
   const image = dim => ({ type: 'image', imageId: '00000000-0000-4000-8000-000000000000', fit: 'fill', focus: { x: 0.5, y: 0.5 }, dim })
   assert.equal(backdropTone(null, 'dark', '#54d8f4'), 'dark')
@@ -54,13 +54,48 @@ test('a bare tile reads the page behind it as light or dark (ADR-032 amendment, 
   assert.equal(backdropTone({ type: 'solid', color: '#f4f4f2' }, 'dark', '#54d8f4'), 'light')
   assert.equal(backdropTone({ type: 'solid', color: '#1a1b1e' }, 'light', '#54d8f4'), 'dark')
   assert.equal(backdropTone({ type: 'shader', preset: 'meshGradient', colors: null, speed: 1 }, 'dark', '#54d8f4'), 'dark')
-  assert.equal(backdropTone({ type: 'shader', preset: 'meshGradient', colors: null, speed: 1 }, 'light', '#54d8f4'), 'light')
-  assert.equal(backdropTone({ type: 'shader', preset: 'warp', colors: ['#ffffff', '#eeeeee'], speed: 1 }, 'dark', '#54d8f4'), 'light')
-  // A bright photo reads light with no dim and dark under a 60% dim; one not yet read follows the dim, then the appearance.
-  assert.equal(backdropTone(image(0), 'dark', '#54d8f4', '#d8d4c8'), 'light')
+  assert.equal(backdropTone({ type: 'shader', preset: 'meshGradient', colors: null, speed: 1 }, 'light', '#54d8f4'), 'shaded')
+  assert.equal(backdropTone({ type: 'shader', preset: 'warp', colors: ['#ffffff', '#eeeeee'], speed: 1 }, 'dark', '#54d8f4'), 'shaded')
+  // A bright photo is shaded with no dim and dark under a 60% dim; one not yet read follows the dim, then the appearance.
+  assert.equal(backdropTone(image(0), 'dark', '#54d8f4', '#d8d4c8'), 'shaded')
   assert.equal(backdropTone(image(60), 'light', '#54d8f4', '#d8d4c8'), 'dark')
   assert.equal(backdropTone(image(60), 'light', '#54d8f4'), 'dark')
-  assert.equal(backdropTone(image(0), 'light', '#54d8f4'), 'light')
+  assert.equal(backdropTone(image(0), 'light', '#54d8f4'), 'shaded')
+})
+
+test('text on a filtered image is chosen for the colours the filter leaves', async () => {
+  const { backdropTone } = await import('../src/display/background.ts')
+  const image = (preset, colors, amount = 50, dim = 0) =>
+    ({ type: 'image', imageId: '00000000-0000-4000-8000-000000000000', fit: 'fill', focus: { x: 0.5, y: 0.5 }, dim, blur: 0, filter: { preset, amount, colors } })
+  const pale = '#d8d4c8', night = '#202428', middling = '#8a9094'
+  // Paper, glass and dither keep the image's average; large halftone dots show their dark ground.
+  for (const preset of ['paper', 'glass', 'dither']) assert.equal(backdropTone(image(preset, 'image'), 'dark', '#54d8f4', middling), 'shaded')
+  assert.equal(backdropTone(image('halftone', 'image', 100), 'dark', '#54d8f4', middling), 'dark')
+  assert.equal(backdropTone(image('halftone', 'image', 100), 'dark', '#54d8f4', pale), 'shaded')
+  // In the key colour a pale photo is dark on a dark display, and a night photo light on a light one, read or not.
+  for (const preset of ['halftone', 'dither']) for (const sampled of [pale, night, undefined]) {
+    assert.equal(backdropTone(image(preset, 'key'), 'dark', '#54d8f4', sampled), 'dark')
+    assert.equal(backdropTone(image(preset, 'key'), 'light', '#54d8f4', sampled), 'shaded')
+  }
+  assert.equal(backdropTone(image('dither', 'key', 50, 80), 'light', '#54d8f4', pale), 'dark')
+  // Until the image is read, its own colours follow the dim and the appearance as without a filter.
+  assert.equal(backdropTone(image('paper', 'image'), 'light', '#54d8f4'), 'shaded')
+  // Photos the same.
+  const photos = { type: 'photos', dim: 0, blur: 0, filter: { preset: 'halftone', amount: 100, colors: 'image' } }
+  assert.equal(backdropTone(photos, 'dark', '#54d8f4', middling), 'dark')
+  assert.equal(backdropTone({ ...photos, filter: undefined }, 'dark', '#54d8f4', middling), 'shaded')
+})
+
+test('a page shows text on its background with a Full Page or a placed bare widget', async () => {
+  const { showsTextOnBackground } = await import('../src/widgets/model.ts')
+  const manifest = { settings: { background: { kind: 'background', label: 'Background', default: true } } }
+  const page = (background, more) => ({ widgets: [{ id: 'a', definitionId: 'clock', settings: { background } }], ...more })
+  const placed = [{ instanceId: 'a' }]
+  assert.equal(showsTextOnBackground(page(true), placed, () => manifest), false)
+  assert.equal(showsTextOnBackground(page(false), placed, () => manifest), true)
+  assert.equal(showsTextOnBackground(page(false), [], () => manifest), false, 'an unplaced widget is not on the page')
+  assert.equal(showsTextOnBackground(page(false), placed, () => undefined), false)
+  assert.equal(showsTextOnBackground(page(true, { fullPage: { instanceId: 'a' } }), undefined, () => manifest), true)
 })
 
 test('an image is drawn as wide as it fills or fits its box', () => {

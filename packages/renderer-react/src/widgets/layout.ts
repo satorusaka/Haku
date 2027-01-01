@@ -66,7 +66,24 @@ export function snapEdges(sizes:number[],gap:number,dpr:number) {
 }
 
 const visible = (el:HTMLElement) => el.getClientRects().length > 0
-const tileElements = (root:Element, selector:string) => Array.from(root.querySelectorAll<HTMLElement>(selector))
+/** A tile's elements. A slider draws its words a second time over its level (level.tsx): that copy is never measured. */
+const tileElements = (root:Element, selector:string) =>
+  Array.from(root.querySelectorAll<HTMLElement>(selector)).filter(el => !el.closest('.hw-level-copy'))
+
+/** The words over a slider's level drop what the words under it dropped, so the two always line up. */
+function matchCopies(root:HTMLElement) {
+  for (const copy of Array.from(root.querySelectorAll('.hw-level-copy'))) {
+    const fitted = '[data-choice],[data-priority]'
+    const originals = tileElements(copy.closest('.hw-control')!,fitted)
+    copy.querySelectorAll<HTMLElement>(fitted).forEach((el,i) => {
+      const original = originals[i]
+      if (!original) return
+      el.hidden = original.hidden
+      if (original.dataset.fitRemoved) el.dataset.fitRemoved = 'true'
+      else delete el.dataset.fitRemoved
+    })
+  }
+}
 
 /** A control is checked by the box it draws, as any node: its 44 px tap area is drawn over its neighbours and takes no
  * room, so tap areas that overlap or reach past the tile are not overflow. A control is unreachable only when something
@@ -133,7 +150,7 @@ function inspect(root:HTMLElement) {
       !!child.querySelector('.hw-stepper button,.hw-control,.hw-modifier[data-op="bleed"],[data-trim],.hw-decoration[data-outside],.hw-scene')
     const over = start !== undefined && !containsHit && child.matches('.hw-row,.hw-column') && selected!.contains(child) ? start-r.left : 0
     const dx = Math.max(0,over,box.left-r.left,r.right-box.right,containsHit ? 0 : child.scrollWidth-child.clientWidth)
-    // Tight text's line box sits inside its face's ascent and descent; the .1em of ink room above and below hangs into
+    // Tight text's line box sits inside its face's ascent and descent; the ink room above and below hangs into
     // its neighbours and takes no layout space (HAK-459), so its scroll extent may pass the line box by that much. So
     // does one line of any text set closer than its face (Google Sans Code at the 1.1 an arranged style sets): its
     // glyphs' boxes reach past the line box without being clipped.
@@ -178,6 +195,11 @@ export function collapsedContent(root:HTMLElement, {names = true}:{names?:boolea
 
 /** Keep one ordered fit group per fitting context. Never search subsets. */
 export function fitContents(root:HTMLElement, budget:number) {
+  fitOnce(root,budget)
+  matchCopies(root)
+}
+
+function fitOnce(root:HTMLElement, budget:number) {
   const choices = tileElements(root,'[data-choice]')
   const removable = tileElements(root,'[data-priority]')
     .filter(e => !e.closest('.hw-list')).reverse()

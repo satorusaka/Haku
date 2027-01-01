@@ -45,7 +45,7 @@ describe("AccountStep", () => {
     expect(await screen.findByText("Household")).toBeInTheDocument()
     expect(bootstrap).toHaveBeenCalledWith(code, "jimmy", "correct horse battery")
     expect(studioApi.setHouseholdTimeZone).toHaveBeenCalledWith(Intl.DateTimeFormat().resolvedOptions().timeZone)
-    expect(client.getQueryData(keys.auth)).toEqual({ bootstrapRequired: false, setupOpen: true, oidcAvailable: false, encrypted: true, account })
+    expect(client.getQueryData(keys.auth)).toEqual({ bootstrapRequired: false, setupOpen: true, oidcAvailable: false, oidcOnly: false, encrypted: true, account })
   })
 
   it("goes on when the guesses can't be saved", async () => {

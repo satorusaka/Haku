@@ -1,7 +1,7 @@
 import type { WidgetManifest } from '@haku/contracts/widgets'
 import type { V1ExtensionManifest, V1ExtensionOrigin, V1ExtensionRemoval, V1ExtensionUpdateImpact, V2CapabilityDefinition } from '@haku/contracts'
 import { hakuRepository } from '@haku/extension-host/release'
-import type { ExtensionRelease } from './icons.ts'
+import type { DrawnImage, ExtensionRelease } from './icons.ts'
 import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { activateExtensionWidgets, widgetUsage } from '../widgets/activation.ts'
@@ -11,7 +11,8 @@ import { displaysLosingPhotos, displaysShowingPhotosSql } from '../photos/playli
 import { applyGrants, connectionsBeforeTestBuilds, readGrants, refuseRedefinedSecrets, restorePublishedGrants, savePublishedGrants } from './grants.ts'
 import { changedCapabilities, checkWidgetCapabilities, dropTestCapabilities, readCapabilityRegistry, registerCapabilities, requireCapabilitiesUnused, requireReadableCapabilities } from './capabilities.ts'
 import type { StagedExtension } from './github.ts'
-import { clearExtensionFromDisplays, planExtensionRemoval } from '../displays/extension-removal.ts'
+import { clearFromDisplays, displayLosses, planRemoval } from '../displays/extension-removal.ts'
+import { usedIconNames } from '../runtime/icons.ts'
 import { lockSpaces } from '../displays/replacement.ts'
 import { refreshHouseholdFollowersLater } from '../displays/household-followers.ts'
 import { retireIntegration } from '../integrations/lifecycle-store.ts'
@@ -387,9 +388,19 @@ async function stageRelease(db: PoolClient, id: string, version: string, staged:
   const test = testFile !== null
   await registerCapabilities(db, id, staged.capabilities, test)
   await db.query(`
-    INSERT INTO haku_v1.extension_releases (extension_id, version, commit_sha, manifest_digest, manifest, capabilities, runtime_module, icon, test_file, uploaded_at, test_computer)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $9::text IS NULL THEN NULL ELSE statement_timestamp() END, $10)
-  `, [id, version, commit, staged.manifestDigest, staged.manifest, JSON.stringify(staged.capabilities), staged.runtimeModule ?? null, staged.icon ?? null, testFile, testComputer])
+    INSERT INTO haku_v1.extension_releases (extension_id, version, commit_sha, manifest_digest, manifest, capabilities, runtime_module, icon, test_file, uploaded_at, test_computer, icons)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $9::text IS NULL THEN NULL ELSE statement_timestamp() END, $10, $11)
+  `, [id, version, commit, staged.manifestDigest, staged.manifest, JSON.stringify(staged.capabilities), staged.runtimeModule ?? null, staged.icon ?? null, testFile, testComputer,
+    staged.icons ? JSON.stringify(staged.icons) : null])
+  for (const [name, { file, dark }] of Object.entries(staged.images)) {
+    const variants: [DrawnImage, boolean][] = [[file, false], ...(dark ? [[dark, true] as [DrawnImage, boolean]] : [])]
+    for (const [image, isDark] of variants) {
+      await db.query(`
+        INSERT INTO haku_v1.extension_release_images (extension_id, release_version, name, dark, digest, width, height, webp)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `, [id, version, name, isDark, image.digest, image.width, image.height, image.webp])
+    }
+  }
   // A complication is stored beside widgets, as Haku's own are.
   const packages = [...staged.widgets, ...staged.complications as unknown as WidgetManifest[]]
   for (const widget of packages.sort((a, b) => a.key.localeCompare(b.key))) {
@@ -509,24 +520,52 @@ export async function rollbackExtension(db: PoolClient, id: string, expectedVers
 
 /** What an update would take off displays, found by making it. The caller undoes it. */
 export async function updateLosses(db: PoolClient, id: string, expectedVersion: string, staged: StagedExtension): Promise<V1ExtensionUpdateImpact> {
+  const removedIcons = await iconsLeaving(db, id, expectedVersion, staged)
   const { losses, photoDisplayIds } = await updateExtension(db, id, expectedVersion, staged, { approved: true, allowRemoval: true })
+  const iconUses = await displaysShowingIcons(db, removedIcons)
   const { rows } = await db.query<{ id: string; name: string }>('SELECT id, name FROM haku_v1.displays WHERE id = ANY($1::uuid[]) ORDER BY name, id',
-    [[...losses.map(loss => loss.id), ...photoDisplayIds]])
+    [[...losses.map(loss => loss.id), ...photoDisplayIds, ...iconUses.keys()]])
   return { displays: rows.map(display => {
     const { widgets = [], complications = [] } = losses.find(loss => loss.id === display.id) ?? {}
-    return { ...display, widgets, complications, photos: photoDisplayIds.includes(display.id) }
+    return { ...display, widgets, complications, photos: photoDisplayIds.includes(display.id), icons: iconUses.get(display.id) ?? [] }
   }) }
+}
+
+/** The icons, by full name and label, that the installed release draws and the staged one doesn't (doc 34). */
+async function iconsLeaving(db: PoolClient, id: string, version: string, staged: StagedExtension) {
+  const { rows: [row] } = await db.query<{ key: string; icons: Record<string, { label: string }> | null }>(`
+    SELECT extension.package_key AS key, release.icons FROM haku_v1.extensions AS extension
+    JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = $2 WHERE extension.id = $1
+  `, [id, version])
+  return new Map(Object.entries(row?.icons ?? {}).filter(([name]) => !Object.hasOwn(staged.icons ?? {}, name)).map(([name, icon]) => [`${row!.key}:${name}`, icon.label]))
+}
+
+/** The displays whose published pages or draft name one of these icons, with the labels of those they name. */
+async function displaysShowingIcons(db: PoolClient, icons: ReadonlyMap<string, string>) {
+  const uses = new Map<string, string[]>()
+  if (!icons.size) return uses
+  const { rows } = await db.query<{ id: string; published: unknown; draft: unknown }>(`
+    SELECT display.id, revision.document AS published, draft.document AS draft FROM haku_v1.displays AS display
+    LEFT JOIN haku_v1.display_revisions AS revision ON revision.display_id = display.id AND revision.id = display.active_revision_id
+    LEFT JOIN haku_v1.display_drafts AS draft ON draft.display_id = display.id
+    WHERE NOT display.archived AND (revision.document::text LIKE ANY($1) OR draft.document::text LIKE ANY($1))
+  `, [[...icons.keys()].map(name => `%"${name}"%`)])
+  for (const row of rows) {
+    const named = usedIconNames([row.published, row.draft])
+    const labels = [...icons].filter(([name]) => named.has(name)).map(([, label]) => label)
+    if (labels.length) uses.set(row.id, labels)
+  }
+  return uses
 }
 
 /** What removing an extension would take with it, for the Owner to confirm. */
 export async function extensionRemoval(db: PoolClient, id: string): Promise<V1ExtensionRemoval> {
   const extension = await getInstalledExtension(db, id)
   const attached = await connections(db, id)
-  const plans = await planExtensionRemoval(db, extension.id, attached.map(connection => connection.id))
+  const plans = await planRemoval(db, extension.id, attached.map(connection => connection.id))
   return {
     connections: attached.map(({ id, name }) => ({ id, name })),
-    displays: plans.filter(plan => plan.widgetCount || plan.complicationCount || plan.photoBackground)
-      .map(({ display, widgetCount, complicationCount, photoBackground }) => ({ id: display.id, name: display.name, widgetCount, complicationCount, photoBackground })),
+    displays: displayLosses(plans),
   }
 }
 
@@ -539,7 +578,7 @@ export async function removeExtension(db: PoolClient, id: string, audit: AuditAc
   const extension = await getInstalledExtension(db, id)
   await lockExtensionWidgets(db, id)
   const integrationIds = (await connections(db, id)).map(connection => connection.id)
-  const displayIds = await clearExtensionFromDisplays(db, id, integrationIds, audit)
+  const displayIds = await clearFromDisplays(db, id, integrationIds, audit)
   for (const integrationId of integrationIds) {
     await retireIntegration(db, integrationId)
     await recordAudit(db, audit, 'integration.retire', [integrationId])

@@ -2,6 +2,7 @@ import { AlertCircleIcon, ArrowUpRight01Icon, Copy01Icon, GithubIcon, ReloadIcon
 import { extensionsV1 } from "@haku/browser/v1"
 import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
+import { useLocation } from "react-router"
 import { problemMessage } from "@/api/errors"
 import { copyText } from "@/components/haku/copy-field"
 import { StudioIcon } from "@/components/haku/icon"
@@ -17,22 +18,32 @@ import { inset } from "./updates"
 /** Where an Owner revokes Haku's access on GitHub's side; disconnecting here only makes Haku forget the token. */
 const githubApplications = "https://github.com/settings/applications"
 
+/** Opens Sources at the account's section, which can be below a long list of extensions. */
+export const gitHubAccountLink = "/extensions/sources#github-account"
+
 /**
  * Optional "Connect GitHub" (HAK-375): Haku reads public repositories without an account, which GitHub limits to 60
  * checks an hour for the whole network. A connected account raises that. Hidden when this server has no GitHub client.
+ * `settled` says the lists above are in, so a link to this section can scroll to it.
  */
-export function GitHubAccount() {
+export function GitHubAccount({ settled }: { settled: boolean }) {
+  const { hash } = useLocation()
+  const section = useRef<HTMLElement>(null)
   const query = useGitHubAccount()
   const disconnect = useDisconnectGitHub()
   const [connecting, setConnecting] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
+  const configured = Boolean(query.data?.configured)
+  useEffect(() => {
+    if (configured && settled && hash === "#github-account") section.current?.scrollIntoView({ block: "center" })
+  }, [configured, settled, hash])
   if (!query.data?.configured) return null
   const { account, rejected } = query.data
 
   const connectButton = (label: string, variant: "outline" | "jade" = "outline") =>
     <Button ref={trigger} variant={variant} onClick={() => setConnecting(true)}><StudioIcon icon={GithubIcon} />{label}</Button>
 
-  return <section aria-labelledby="github-account" className={cn("grid gap-3 border-b border-haku-divider-subtle py-5", inset)}>
+  return <section ref={section} aria-labelledby="github-account" className={cn("grid gap-3 border-b border-haku-divider-subtle py-5", inset)}>
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
       <div className="grid min-w-0 flex-1 basis-64 gap-1">
         <h2 id="github-account" className="text-sm font-medium">GitHub account</h2>

@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { v1ConfigurationSchema, v1PageIdSchema } from './v1-publication.ts'
 import { v2ActionNameSchema, v2CapabilityDefinitionSchema } from './v2-capabilities.ts'
-import { isIconName } from './icons.ts'
+import { iconNameMaxLength, isIconName } from './icons.ts'
+import { v1ExtensionImagesSchema } from './extension-images.ts'
 import type { WidgetPackage } from './widgets/types.ts'
 import { displayEventKindNames, type DisplayEventKind } from './widgets/events.ts'
 
@@ -96,10 +97,10 @@ export type V1ManualNavigation = z.infer<typeof v1ManualNavigationSchema>
 const counter = z.int().nonnegative()
 const paths = z.array(z.string().min(1).max(16384)).min(1).max(16)
 /**
- * Drawings of the Material Symbols the revision and its reports use, by name (HAK-300). Displays carry only a few
+ * Drawings of the Material Symbols and extension icons the revision and its reports use, by name (HAK-300, HAK-335). Displays carry only a few
  * glyphs of their own, so the server sends the rest; the display keeps them with its cached snapshot.
  */
-export const v1IconDrawingsSchema = z.record(z.string().max(64).refine((name): boolean => isIconName(name), 'A Material Symbols name.'), z.strictObject({ regular: paths, fill: paths }))
+export const v1IconDrawingsSchema = z.record(z.string().max(iconNameMaxLength).refine((name): boolean => isIconName(name), 'A Material Symbols name or an extension icon.'), z.strictObject({ regular: paths, fill: paths }))
   .refine(icons => Object.keys(icons).length <= 400, 'At most 400 icon drawings.')
 export type V1IconDrawings = z.infer<typeof v1IconDrawingsSchema>
 const frame = z.strictObject({ v: z.literal(1), seq: z.int().positive() })
@@ -165,6 +166,8 @@ export const v1RuntimeSnapshotSchema = z.strictObject({
   capabilities: z.array(v2CapabilityDefinitionSchema).optional(),
   /** Drawings for the icons the configuration, widgets and reports use. Absent when there are none. */
   icons: v1IconDrawingsSchema.optional(),
+  /** Where the extension images its widgets show are (HAK-840). Absent when there are none. */
+  images: v1ExtensionImagesSchema.optional(),
 })
 /**
  * `availableActions` are the binding's grants (the actions its placed footprints send) while the report is fresh and

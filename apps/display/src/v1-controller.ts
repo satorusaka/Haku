@@ -3,7 +3,7 @@ import { displayV1 } from '@haku/browser/v1'
 import { checkWidgetFormat, isFormatMismatch, readSnapshot } from '@haku/browser/widget-runtime'
 import { v1DisplaySettingsSubprotocol, v1DisplayStreamSchema, v1DisplaySubprotocol } from '@haku/contracts'
 import type { V1Command, V1Navigation, V1RuntimeSnapshot as V1RuntimeSnapshot } from '@haku/contracts'
-import { registerIcons } from '@haku/renderer-react'
+import { registerIcons, registerImages } from '@haku/renderer-react'
 import { reloadForUpdate } from './app-update.ts'
 import { clearV1Display, identifyV1Display, loadV1Display, saveV1Display } from './v1Cache.ts'
 import { v1Sync } from './v1Sync.ts'
@@ -188,6 +188,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     } else {
       // Drawings for the icons the server sent (HAK-300) go in before the widgets draw.
       if (nextSnapshot.icons) registerIcons(nextSnapshot.icons)
+      if (nextSnapshot.images) registerImages(nextSnapshot.images)
       const next = v1DisplayView(displayId, nextSnapshot)
       if (view.value?.revisionId !== nextSnapshot.revisionId) clearNavigation(false)
       snapshot.value = nextSnapshot
@@ -434,6 +435,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
       if (cached?.displayName) displayName.value = cached.displayName
       if (cached) {
         if (cached.snapshot.icons) registerIcons(cached.snapshot.icons)
+        if (cached.snapshot.images) registerImages(cached.snapshot.images)
         snapshot.value = cached.snapshot
         show(v1DisplayView(displayId, cached.snapshot))
       }

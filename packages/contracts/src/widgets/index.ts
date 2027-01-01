@@ -31,7 +31,8 @@ export * from './timeline.ts'
 export * from './calendar-range.ts'
 export * from './list-input.ts'
 export * from './report-settings.ts'
-export { angularSlices, evaluateSceneNumber, sceneBlurLimit, sceneCoordinateLimit, sceneDevelopmentEnvelope, sceneSystemPaints } from './scene-expression.ts'
+export { angularSlices, evaluateSceneNumber, sceneBlurLimit, sceneCoordinateLimit, sceneDevelopmentEnvelope, sceneDotLimits, sceneSystemPaints } from './scene-expression.ts'
+export { readSceneDots, type SceneDotPattern, type SceneDotRun } from './scene-dots.ts'
 // Extend the isolated registry only. Old providers can omit location entirely.
 export const standardRegistry = structuredClone(v2StandardCapabilities)
 const events = standardRegistry['calendar.events.v1']!.report.properties.events
@@ -111,6 +112,6 @@ export function parseManifest(json: string, registry: WidgetRegistry = standardR
 }
 export { stepDomain } from './stepper.ts'
 export { layoutActions, placedGrants } from './grants.ts'
-export { widgetFootprint, widgetFootprintCorners, widgetFootprintCovers, widgetFootprintKey, widgetFootprintLabel, widgetFootprintPattern, widgetFootprintSpan, widgetFootprintsOverlap, isFootprintRange, type WidgetFootprintSpan } from './footprints.ts'
+export { widgetFootprint, widgetFootprintCorners, widgetFootprintCovers, widgetFootprintEntries, widgetFootprintKey, widgetFootprintLabel, widgetFootprintPattern, widgetFootprintSizes, widgetFootprintSpan, widgetFootprintSpans, widgetFootprintWithin, widgetFootprintsOverlap, isFootprintGroup, type WidgetFootprintSpan } from './footprints.ts'
 export { widgetDefaultPage, widgetGridScale, widgetLayoutFor, widgetPagePresets, widgetPageShapes, widgetPageSize, widgetPageSizeFloors, widgetPageSizes, widgetPageGeometry, widgetTileGeometry, type WidgetPageSize, type WidgetTileGeometry } from './targets.ts'
 export { amongIndex, conditionMatches, pinRank, rangeLimits, readBinding } from './bindings.ts'

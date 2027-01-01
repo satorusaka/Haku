@@ -62,7 +62,7 @@ import {
   v1DisplayScreenSchema,
   parseNotificationFeed,
   type V1DisplayRequestApprove,
-  v1LargestResourcePage, v1ResourcePageSchema,
+  v1LargestResourcePage, v1LargestWidgetPage, v1ResourcePageSchema,
   v1SessionListSchema,
   v1SpaceMemberPageSchema,
   v1SpaceResourcePageSchema,
@@ -192,7 +192,7 @@ export const studioApi = {
   draft: (displayId: string, signal?: AbortSignal) => apiV1(`/displays/${path(displayId)}/draft`, v1DisplayDraftSchema, { signal }),
   saveDraft: (displayId: string, expectedVersion: number, configuration: Configuration, parking: V1DraftParking) =>
     apiV1(`/displays/${path(displayId)}/draft`, v1DisplayDraftSchema, { method: "PUT", body: { expectedVersion, configuration, parking } }),
-  widgets: (signal?: AbortSignal) => all("/widgets", v1InstalledWidgetPageSchema, signal),
+  widgets: (signal?: AbortSignal) => all("/widgets", v1InstalledWidgetPageSchema, signal, v1LargestWidgetPage),
   /** The connected integrations and what each can feed a widget, for the Add widgets picker's groups. */
   widgetIntegrations: async (signal?: AbortSignal) => (await apiV1("/widget-integrations", v1WidgetIntegrationListSchema, { signal })).items,
   /** The capabilities installed extensions define, for drawing their widgets (HAK-362). */
@@ -335,7 +335,9 @@ export const studioApi = {
   rotateIntegrationCredential: (id: string, credential: string) =>
     apiV1(`${integrationPath(id)}/credential`, v1IntegrationSchema, { method: "PUT", body: { credential } }),
   integrationImpact: (id: string, signal?: AbortSignal) => apiV1(`${integrationPath(id)}/impact`, v1IntegrationImpactSchema, { signal }),
-  retireIntegration: (id: string) => apiNoContent(integrationPath(id), { method: "DELETE" }),
+  /** `allowRemoval` once the Owner saw what leaves their displays; without it, a connection in use is refused. */
+  retireIntegration: (id: string, { allowRemoval = false } = {}) =>
+    apiNoContent(integrationPath(id) + (allowRemoval ? "?allowRemoval=true" : ""), { method: "DELETE" }),
   about: (signal?: AbortSignal) => apiV1("/about", v1AboutSchema, { signal }),
   /** Haku's own releases, which the server reads from GitHub. */
   aboutReleases: (signal?: AbortSignal) => apiV1("/about/releases", v1AboutReleasesSchema, { signal }),

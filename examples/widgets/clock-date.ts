@@ -1,24 +1,25 @@
 import {
   type WidgetNode, type WidgetSceneMark, add, clock, clockWeekDay, compare, frame, glide, group, mul, overlay, scene, sceneText, select, text,
-  when, modify, scaleToFill, stack,
+  when, modify, scaleToFill, stack, surface,
 } from 'haku-sdk/widgets'
 
 // Shared parts of the Clock and Date widgets (HAK-273, approved mock round 12).
 
 /**
- * Palette (the month on the date faces paints `accentSecondary`, the key in a secondary tone): `warm` is the sun, `ink` and `quiet` are the primary and secondary
- * text colours for scenes (a scene's own `primary` is the key colour), and `onKey` is text on a key-colour band.
+ * Palette (the month on the date faces paints `accentSecondary`, the key in a secondary tone): `warm` is the sun, `ink` is the primary
+ * text colour for scenes (`secondary` is the host's, and a scene's own `primary` is the key colour), and `onKey` is text on a key-colour band.
  */
 export const palette = {
   warm: { light: '#c9771a', dark: '#f2b45a' },
   ink: { light: '#101214', dark: '#fafafc' },
-  quiet: { light: '#44464e', dark: '#bac0c9' },
   groove: { light: '#d0d0cc', dark: '#38393d' },
   onKey: { light: '#fafafc', dark: '#0d1514' },
 }
 
 /** Tertiary text in a scene: the secondary colour at the strength the layout's tertiary level uses. */
 export const TERTIARY = 0.58
+/** The same, firmer with the tile's background off, where the text sits right on the page. */
+export const tertiary = select(surface('bare'), 0.8, TERTIARY)
 /** Advance of one Google Sans Code character, in ems. */
 export const MONO_ADVANCE = 0.6
 
@@ -42,8 +43,8 @@ export function weekColumn(height: number, size: number, letters: 2 | 3, gap: nu
   const font = { family: 'mono', weight: 600, anchor: 'start', case: 'upper' } as const
   const name = (i: typeof days[number]) => letters === 2 ? clockWeekDay(i).weekdayMin : clockWeekDay(i).weekday
   const marks: WidgetSceneMark[] = [
-    ...days.map(i => group([sceneText([0, y(i)], name(i), size, 'quiet', font)],
-      { opacity: select(clockWeekDay(i).weekend, TERTIARY * 0.6, TERTIARY) })),
+    ...days.map(i => group([sceneText([0, y(i)], name(i), size, 'secondary', font)],
+      { opacity: select(clockWeekDay(i).weekend, select(surface('bare'), 0.62, TERTIARY * 0.6), tertiary) })),
     ...days.map(i => glide(group([sceneText([0, y(i)], name(i), size, 'ink', font)],
       { opacity: select(clockWeekDay(i).today, 1, 0) }))),
     // The date sits on today's row, so at midnight it glides to the new day.

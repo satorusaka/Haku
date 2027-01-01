@@ -5,7 +5,7 @@ import type { WidgetAction, WidgetChoiceOptions, WidgetFieldPredicate, WidgetDia
 import { checkScene, sceneCost } from './scene-semantics.ts'
 import { checkFont } from './fonts.ts'
 import { widgetTimelineItems, widgetTimelineMarks } from './timeline.ts'
-import { widgetFootprintSpan, widgetFootprintsOverlap } from './footprints.ts'
+import { widgetFootprintSpans, widgetFootprintsOverlap } from './footprints.ts'
 import { clockField } from './clock.ts'
 import { sunField } from './sun.ts'
 import { checkChart, isHistoryCapability } from './chart-semantics.ts'
@@ -290,14 +290,14 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
     keys.forEach(key => seen.add(key))
     // Doc 36: no two tile layouts cover the same size, so the layout a size shows never depends on their order. An
     // author who wants another design at some size makes another widget.
-    const span = widgetFootprintSpan(footprint)
-    if (span) {
+    const spans = widgetFootprintSpans(footprint)
+    if (spans.length) {
       const other = manifest.layouts.findIndex((item, at) => at < index && item.footprint !== footprint && widgetFootprintsOverlap(item.footprint, footprint))
       if (other >= 0) fail('FOOTPRINT_OVERLAP',base+'/footprint','sizes no other layout covers',`${footprint} overlaps ${manifest.layouts[other]!.footprint}`,
-        'Give each size one layout: shrink the range so it stops before the other layout, or make a separate widget for the other design.')
+        'Give each size one layout: take the size out of one of them, or make a separate widget for the other design.')
     }
-    if (layout.shape === 'capsule' && !(span && (span.rows[1] === 1 || span.cols[1] === 1)))
-      fail('CAPSULE_FOOTPRINT',base+'/shape','a one-row or one-column footprint',footprint,'Use a standard shape at this size, or declare the capsule only on 1-row or 1-column layouts (a range stays one row or one column).')
+    if (layout.shape === 'capsule' && !(spans.length && spans.every(({ cols, rows }) => rows[1] === 1 || cols[1] === 1)))
+      fail('CAPSULE_FOOTPRINT',base+'/shape','a one-row or one-column footprint',footprint,'Use a standard shape at this size, or declare the capsule only on 1-row or 1-column layouts (a range or list stays one row or one column).')
     // Doc 36: a scaleToFill node grows into its stack and scales its content, so it is the node's outermost modifier
     // (an outer one would keep its authored size) and never sits inside another (both would scale the same type).
     function scaled(value: unknown, path: string, inside: boolean): void {
@@ -772,10 +772,11 @@ export function checkBindings(manifest: WidgetManifest, registry: WidgetRegistry
           n.children.forEach((child,i) => visit(child,path+'/children/'+i,scope,copies,depth+1))
           break
         case 'image': {
-          const picture = read(n.source,'source',['string'])
+          // An extension's own image, by name: the release check makes sure it is the extension's and that it ships it.
+          const picture = typeof n.source === 'string' ? undefined : read(n.source,'source',['string'])
           // Displays load a picture only through the server, which serves the fields a capability marks as pictures.
           if (picture && !(picture.type === 'string' && picture.format === 'picture'))
-            fail('PICTURE_FIELD',path+'/source',"a string field with format: 'picture'",n.source.ref,"Add format: 'picture' to the field in its capability.")
+            fail('PICTURE_FIELD',path+'/source',"a string field with format: 'picture'",(n.source as WidgetRef).ref,"Add format: 'picture' to the field in its capability.")
           visit(n.fallback,path+'/fallback',{...scope,decoration:true},copies,depth+1)
           break
         }

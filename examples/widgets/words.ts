@@ -26,7 +26,7 @@ export default widget('haku.words', '1.0.0', 'Word clock', [], {
     words(28, 340, 3, clock.wordsSentence)),
   // Wider and taller (doc 36): the time and date stay on top; the sentence grows to fill the rest, sitting at the
   // bottom, and a long one shrinks to fit.
-  '5x2..8x4': stack(fill,
+  '5x2, 6x2, 8x2, 6x3, 7x3, 8x3': stack(fill,
     stack({ axis: 'horizontal', justify: 'between', align: 'start' }, caption(clock.shortTime), date),
     modify(words(28, 340, 3, clock.wordsSentence), scaleToFill({ min: 0.6, max: 3, align: 'start', vertical: 'end' }))),
   // Full Page: the 4x2's sentence large, the time and date in mono capitals over it.

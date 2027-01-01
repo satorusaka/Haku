@@ -345,8 +345,8 @@ test('Light declares axes and relative drag in its public artifact', () => {
   assert.deepEqual(validateManifest(light),[])
   const axes = Object.fromEntries(light.layouts.filter(layout=>layout.root.type==='range')
     .map(({footprint,root})=>[footprint,[root.axis,root.drag]]))
-  assert.deepEqual(axes,{'1x2..1x4':['vertical','relative'],'2x2':['vertical','relative'],
-    '3x1..6x1':['horizontal','relative'],'3x2..6x3':['horizontal','relative']})
+  assert.deepEqual(axes,{'1x2, 1x3, 1x4':['vertical','relative'],'2x2':['vertical','relative'],
+    '3x1, 4x1, 5x1, 6x1':['horizontal','relative'],'3x2, 4x2, 5x2, 6x2':['horizontal','relative']})
   assert.equal(validateManifest(withRoot(light,{...control,axis:'diagonal'}))[0].code,'INVALID_SHAPE')
   const {tap,...withoutTap} = control
   assert.equal(validateManifest(withRoot(light,withoutTap))[0].code,'ACTION_INPUT')
@@ -554,7 +554,7 @@ test('a capsule is declared per layout, only on one-row or one-column footprints
   assert.deepEqual(validateManifest({...light,layouts:[{footprint:'2x2',shape:'standard',root}]}),[])
   assert.equal(validateManifest({...light,layouts:[{footprint:'2x1',shape:'pill',root}]})[0].phase,'structural')
   // The examples that used to rely on the renderer guessing from the root now say so themselves.
-  assert.deepEqual(light.layouts.filter(layout=>layout.shape==='capsule').map(layout=>layout.footprint),['1x1','2x1','1x2..1x4','3x1..6x1'])
+  assert.deepEqual(light.layouts.filter(layout=>layout.shape==='capsule').map(layout=>layout.footprint),['1x1','2x1','1x2, 1x3, 1x4','3x1, 4x1, 5x1, 6x1'])
   assert.equal(dimmer.layouts.find(layout=>widgetFootprintCovers(layout.footprint,'1x1')).shape,'capsule')
 })
 
@@ -759,4 +759,36 @@ test('range layouts cover every size between their corners, and no two layouts s
   const sampled = { ...good, preview: { settings: {}, reports: {}, footprints: { '3x2..8x3': { settings: {} }, '5x3': { settings: {} } } } }
   assert.deepEqual(validateManifest(sampled), [])
   assert.ok(previewData(sampled, '4x2', standardRegistry))
+})
+
+test('a list layout covers only the sizes it names (HAK-814)', async () => {
+  const { widget, text, capsule } = await import('haku-sdk/widgets')
+  const { widgetLayoutFor, widgetFootprintCorners, widgetFootprintLabel, widgetFootprintSizes, widgetFootprintWithin, placedGrants, previewData } = await import('@haku/contracts/widgets')
+  const face = label => text(label, 'body')
+  const made = layouts => widget('demo.list', '1.0.0', 'List', [], layouts)
+  const good = made({ '2x2': face('small'), '2x3, 3x4': face('tall'), '4x2, 6x3, 8x3..9x4': face('wide'), '3x1, 1x3': capsule(face('capsule')) })
+  assert.deepEqual(validateManifest(good), [])
+  assert.equal(good.layouts.length, 4)
+  const pick = footprint => widgetLayoutFor(good.layouts, footprint)?.root.text
+  assert.deepEqual(['2x2', '2x3', '3x4', '4x2', '6x3', '9x3', '1x3', '3x3', '6x2', '8x2', '5x3'].map(pick),
+    ['small', 'tall', 'tall', 'wide', 'wide', 'wide', 'capsule', undefined, undefined, undefined, undefined])
+  assert.deepEqual(widgetFootprintCorners('4x2, 6x3, 8x3..9x4'), ['4x2', '6x3', '8x3', '9x3', '8x4', '9x4'])
+  assert.equal(widgetFootprintLabel('4x2, 8x3..9x4'), '4×2, 8×3 to 9×4')
+  assert.deepEqual(widgetFootprintSizes('2x3, 3x4..4x4'), [{ cols: 2, rows: 3 }, { cols: 3, rows: 4 }, { cols: 4, rows: 4 }])
+  assert.deepEqual(widgetFootprintSizes('page'), [])
+  const codes = layouts => validateManifest(made(layouts)).map(d => [d.code, d.path])
+  assert.deepEqual(codes({ '4x2, 6x3': face('a'), '6x3': face('b') }), [['FOOTPRINT_OVERLAP', '/layouts/1/footprint']])
+  assert.deepEqual(codes({ '4x2, 6x3': face('a'), '5x2..5x4, 7x3': face('b') }), [])
+  assert.deepEqual(codes({ '3x1, 3x2': capsule(face('a')) }), [['CAPSULE_FOOTPRINT', '/layouts/0/shape']])
+  for (const key of ['4x2,6x3', '4x2, ', '4x2, page', '4x2, 4x2', '4x2, 4x2..6x3', '4x2, 6x3..5x3'])
+    assert.equal(codes({ [key]: face('a') })[0]?.[0], 'INVALID_SHAPE', key)
+  // A preview sample may be keyed by the whole list or by one of its sizes.
+  const sampled = { ...good, preview: { settings: {}, reports: {}, footprints: { '4x2, 6x3, 8x3..9x4': { settings: {} }, '3x4': { settings: {} } } } }
+  assert.deepEqual(validateManifest(sampled), [])
+  assert.ok(previewData(sampled, '6x3', standardRegistry))
+  // A size that went shrinks to the largest left inside it.
+  const year = ['2x2', '2x3, 3x4', '4x2, 6x3, 8x3', 'page']
+  const within = (cols, rows) => { const at = widgetFootprintWithin(year, { cols, rows }); return at && `${at.cols}x${at.rows}` }
+  assert.deepEqual([[3, 3], [6, 2], [8, 2], [8, 4], [3, 6], [4, 4], [1, 1]].map(size => within(...size)), ['2x3', '4x2', '4x2', '8x3', '3x4', '3x4', undefined])
+  assert.deepEqual(placedGrants(good, ['5x3'], standardRegistry), {})
 })

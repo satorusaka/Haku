@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { arcPath, pathData, sceneNumber, transformMatrix } from '../src/widgets/scene-geometry.ts'
+import { arcPath, dotPaths, pathData, sceneNumber, transformMatrix } from '../src/widgets/scene-geometry.ts'
 import { deriveSceneClock, clockWords, deriveSun, shortDuration, deriveSweepAngles, sweepPeriods } from '../src/widgets/scene-time.ts'
 import { scenePaletteColors } from '../src/widgets/model.ts'
 
@@ -232,4 +232,12 @@ test('a trim draws part of a stroke, and nothing of it when no part is left (HAK
   assert.equal(trimStroke([0,0],none),null)
   assert.equal(trimStroke([0.6,0.4],none),null)
   assert.equal(trimStroke([0,{ref:'missing'}],none),null)
+})
+
+test('a dot pattern draws one path per fill, each dot in the middle of its place',()=>{
+  assert.deepEqual(dotPaths('.2a\nb',10,20,4,3),['M16 22h0M20 22h0','M12 26h0',undefined])
+  // Letters without a fill are left out, and a pattern that can't be read draws nothing.
+  assert.deepEqual(dotPaths('ab',0,0,1,1),['M0.5 0.5h0'])
+  assert.deepEqual(dotPaths('a?',0,0,1,1),[])
+  assert.deepEqual(dotPaths('a'.repeat(4097),0,0,1,1),[])
 })

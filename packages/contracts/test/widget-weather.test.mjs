@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { mappedTint, validateManifest, weatherConditionColors, weatherConditions, weatherSlate } from '../src/widgets/index.ts'
 import weather from '../../../examples/widgets/weather.ts'
+import today from '../../../examples/widgets/weather-today.ts'
 import hourly from '../../../examples/widgets/hourly.ts'
 import daily from '../../../examples/widgets/daily.ts'
 import forecast from '../../../examples/widgets/forecast.ts'
@@ -18,19 +19,21 @@ const find = (node, test, out = []) => {
 const days = (item, options = {}) => ({ type: 'repeat', source: { ref: 'weather.daily' }, limit: 8, ahead: true, scale: { low: 'low', high: 'high' }, item, ...options })
 const bar = { type: 'span', from: { ref: '$item.low' }, to: { ref: '$item.high' }, min: { ref: '$list.low' }, max: { ref: '$list.high' } }
 
-test('the four weather widgets keep v2 footprints, now in ranges (doc 36), and validate (HAK-313)', () => {
-  const sizes = { weather: ['2x1..3x1', '2x2..3x3', '4x1..6x1', '4x2..6x2'], hourly: ['2x2', '2x4..3x7', '3x2..10x2', '4x3..10x4'],
-    daily: ['2x2', '2x4..3x7', '3x2..10x2', '4x3..10x4'], forecast: ['4x4..8x8'] }
-  for (const [name, manifest] of Object.entries({ weather, hourly, daily, forecast })) {
+test('the five weather widgets come in their chosen sizes (HAK-837) and validate (HAK-313)', () => {
+  const sizes = { weather: ['2x1', '2x2', '3x1', '3x2', '4x1', '4x2'], today: ['2x2', '3x2', '4x2', '5x2', '6x2'],
+    hourly: ['2x2', '2x4', '2x5', '2x6', '3x2', '4x2', '5x2', '6x2'], daily: ['2x2', '2x4', '2x5', '3x2', '4x2', '5x2', '6x2'],
+    forecast: [4, 5, 6].flatMap(rows => [4, 5, 6, 7, 8].map(columns => `${columns}x${rows}`)).sort() }
+  for (const [name, manifest] of Object.entries({ weather, today, hourly, daily, forecast })) {
     assert.deepEqual(validateManifest(manifest), [], name)
-    assert.deepEqual(manifest.layouts.map(layout => layout.footprint).sort(), sizes[name], name)
+    assert.deepEqual(manifest.layouts.flatMap(layout => layout.footprint.split(', ')).sort(), sizes[name], name)
     // Every size takes the condition's colour.
     for (const layout of manifest.layouts) assert.deepEqual(layout.tint, { map: 'weather', value: { ref: 'weather.condition' } }, name)
   }
   // Day lists show the days ahead; Forecast's bars share one scale.
   for (const node of find(daily.layouts, node => node.type === 'repeat')) assert.equal(node.ahead, true)
-  // One bar per alternative day list: Forecast fits from nine days down to three (doc 36).
-  assert.equal(find(forecast.layouts, node => node.type === 'span').length, 7)
+  // Every Forecast has one list of days with bars; Today draws one curve, or the hours ahead without a whole day.
+  assert.equal(find(forecast.layouts, node => node.type === 'span').length, forecast.layouts.length)
+  assert.equal(find(today.layouts, node => node.type === 'chart').length, today.layouts.length * 2)
 })
 
 test('a repeat keeps days ahead only over timed items, and scales only numeric fields', () => {

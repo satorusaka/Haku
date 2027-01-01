@@ -1,5 +1,5 @@
 import {
-  Add01Icon, Calendar01Icon, Calendar03Icon, Clock01Icon, ComputerIcon, FingerPrintIcon, Globe02Icon, Location01Icon, LockPasswordIcon, MusicNote01Icon, PartyIcon,
+  Calendar01Icon, Calendar03Icon, Clock01Icon, ComputerIcon, FingerPrintIcon, Globe02Icon, Location01Icon, LockPasswordIcon, MusicNote01Icon, PartyIcon,
   Rocket01Icon, RulerIcon, SunCloud01Icon, TranslateIcon,
 } from "@hugeicons/core-free-icons"
 import type { ReactNode } from "react"
@@ -37,29 +37,35 @@ export function SettingsSectionsSkeleton() {
 }
 
 const DefaultRows = () => <Rows title="Defaults" rows={[
-  [Calendar01Icon, "Calendars", { kind: "link" }], [PartyIcon, "Holidays"], [SunCloud01Icon, "Weather"], [MusicNote01Icon, "Media player"],
+  [Calendar01Icon, "Calendars", { kind: "link" }], [SunCloud01Icon, "Weather"], [MusicNote01Icon, "Media player"],
 ]} />
 export const DefaultsSkeleton = () => <Loading label="defaults"><DefaultRows /></Loading>
 
 export function CalendarsSkeleton() {
   return <>
-    <header className="px-4 pt-4 pb-3 sm:px-6 lg:px-10 lg:pt-7 lg:pb-6">
-      <ParentCrumb to="/settings" label="Settings" className="lg:hidden" />
-      <h1 className="text-2xl leading-8 font-normal">Calendars</h1>
-    </header>
+    <CalendarsHeader action={<ButtonSkeleton className="h-8 w-32 sm:h-7" />} />
     <div className={body}><CalendarListSkeleton /></div>
   </>
 }
 
+/** The Calendars page's title, with its Add calendar button. */
+export function CalendarsHeader({ action }: { action?: ReactNode }) {
+  return <header className="px-4 pt-4 pb-5 sm:px-6 lg:px-10 lg:pt-7 lg:pb-6">
+    <ParentCrumb to="/settings" label="Settings" className="lg:hidden" />
+    <div className="flex min-h-8 items-center gap-4 sm:max-w-[39rem] lg:max-w-[37rem]">
+      <h1 className="me-auto text-2xl leading-8 font-normal">Calendars</h1>{action}
+    </div>
+    <p className="mt-1 text-sm text-haku-secondary">Set the default calendars for widgets.</p>
+  </header>
+}
+
 export function CalendarListSkeleton() {
   return <Loading label="calendars" className="grid gap-6"><div className="grid gap-2">
-    <div className="flex items-center justify-between gap-3 px-0.5">
-      <h3 className="font-mono text-xs tracking-[0.1em] text-haku-tertiary uppercase">Household</h3><ButtonSkeleton className="h-8 w-16 sm:h-7" />
-    </div>
-    <Card>{times(3, index => <div key={index} className="flex min-h-14 items-center gap-3 px-2 py-2" style={fainter(index, 3)}>
-      <span className="size-8" /><Skeleton className="size-4 rounded-full" /><div><TextSkeleton className={nameWidth(index)} /><TextSkeleton line="text-xs" /></div>
+    <h3 className="px-0.5 font-mono text-xs tracking-[0.1em] text-haku-tertiary uppercase">Your calendars</h3>
+    <Card>{times(3, index => <div key={index} className="flex min-h-14 items-center gap-3 px-3.5 py-2" style={fainter(index, 3)}>
+      <Skeleton className="size-3 rounded-full" /><div className="me-auto"><TextSkeleton className={nameWidth(index)} /><TextSkeleton line="text-xs" /></div><Skeleton className="h-4.5 w-7.5 rounded-full" />
     </div>)}</Card></div>
-    <Rows title="New calendars" rows={[[Add01Icon, "Add new calendars", { kind: "link" }]]} />
+    <Rows title="Holidays" rows={[[PartyIcon, "Public holidays"]]} />
   </Loading>
 }
 

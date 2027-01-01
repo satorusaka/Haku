@@ -17,6 +17,8 @@ Keys marked * are needed. [Settings and secrets](../modules/settings.md) and [Re
 | `haku` * | `string` | The oldest Haku it works on. `haku build` says when it needs a newer one |
 | `icon` | `IconName` | A Material Symbol |
 | `iconFile` | `string` | Its own icon: a 512×512 PNG, up to 256 KB, in place of `icon` |
+| `icons` | `string` | A folder of SVGs its widgets use as icons, named `<extension id>:<name>` |
+| `images` | `string` | A folder of pictures only its own widgets show, named `<extension id>:<name>` |
 | `credit` | `{ label: string; url: string }` | A service that asks for a credit, linked in Studio |
 | `widgets` | `WidgetManifest[]` | Up to 24, from `widget` |
 | `complications` | `ComplicationManifest[]` | Up to 24, from `defineComplication`. Needs Haku 0.3.0 |
@@ -47,6 +49,7 @@ Keys marked * are needed. [Settings and secrets](../modules/settings.md) and [Re
 | `unit` | `string` | For a number, such as `min` |
 | `placeholder` | `string` | For an address or `choices`: an example, or what to search for |
 | `maxItems` | `number` | Needed for `choices`, up to 50, and `addresses`, up to 20 |
+| `sorted` | `boolean` | For `choices`: Studio keeps the list in the order of its values, such as dates |
 | `allowNone` | `boolean` | For a location: whether None is a choice. True unless you say |
 | `addresses` | [object](#links) | For `addresses`: what a link is and where to find it |
 

@@ -240,3 +240,25 @@ export const v1DisplayActivityPageSchema = z.object({
   nextCursor: z.string().nullable(),
 })
 export type V1DisplayActivity = z.infer<typeof v1DisplayActivitySchema>
+
+/** A browser's short name: "Chrome 131" on "Android 14". `touch` is for callers that can see the screen. */
+export function describeBrowser(userAgent: string | undefined, touch = false): Pick<V1ScreenClient, 'browser' | 'os'> {
+  const agent = userAgent ?? ''
+  const version = (pattern: RegExp) => agent.match(pattern)?.[1]?.split('.')[0]
+  const browser = /Edg\//.test(agent) ? `Edge ${version(/Edg\/([\d.]+)/)}`
+    : /Firefox\//.test(agent) ? `Firefox ${version(/Firefox\/([\d.]+)/)}`
+      : /SamsungBrowser\//.test(agent) ? `Samsung Internet ${version(/SamsungBrowser\/([\d.]+)/)}`
+        : /(?:Chrome|CriOS)\//.test(agent) ? `${/Chromium\//.test(agent) ? 'Chromium' : 'Chrome'} ${version(/(?:Chrome|CriOS)\/([\d.]+)/)}`
+          : /Safari\//.test(agent) && /Version\//.test(agent) ? `Safari ${version(/Version\/([\d.]+)/)}`
+            : 'Browser'
+  const os = /iPad/.test(agent) ? 'iPadOS'
+    : /iPhone/.test(agent) ? 'iOS'
+      : /Android/.test(agent) ? `Android${agent.match(/Android ([\d]+)/) ? ' ' + agent.match(/Android ([\d]+)/)![1] : ''}`
+        : /CrOS/.test(agent) ? 'ChromeOS'
+          : /Windows/.test(agent) ? 'Windows'
+            // iPadOS asks for desktop pages as a Mac; a touch screen is the only tell, and a server can't see it.
+            : /Mac OS X|Macintosh/.test(agent) ? touch ? 'iPadOS' : 'macOS'
+              : /Linux|X11/.test(agent) ? 'Linux'
+                : 'Unknown'
+  return { browser: browser.replace(/ undefined$/, ''), os }
+}

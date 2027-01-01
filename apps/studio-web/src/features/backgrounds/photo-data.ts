@@ -4,7 +4,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { useEffect, useMemo } from "react"
 import { studioApi } from "@/api/client"
 import { fallbackPollMs } from "@/api/queries"
-import { choosePhoto } from "./photos"
+import { choosePhoto, previewPhotoUrl } from "./photos"
 
 const photoKeys = {
   sources: ["photo-sources"] as const,
@@ -67,7 +67,10 @@ function useSelectionPreview(photos: Pick<PhotoSelection, "source"> | null) {
 
 /** The photo standing in for a Photos background wherever Studio draws a page. */
 export function useBackgroundPhoto(background: V1Background | null | undefined, screen: { widthCssPx: number; heightCssPx: number }) {
-  return useSelectionPhoto(background?.type === "photos" ? background : null, { width: screen.widthCssPx, height: screen.heightCssPx })
+  const photos = background?.type === "photos" ? background : null
+  const photo = useSelectionPhoto(photos, { width: screen.widthCssPx, height: screen.heightCssPx })
+  const src = photo && photos ? previewPhotoUrl(photo.src, photos) : undefined
+  return useMemo(() => photo && src ? { ...photo, src } : photo, [photo, src])
 }
 
 /** The photo standing in for what a Photos widget shows, chosen for the shape of its tile. */

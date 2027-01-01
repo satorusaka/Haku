@@ -50,7 +50,7 @@ async function mockIntegrations(page: Page) {
     untrustedCertificates: [{ origin: "https://192.168.1.40:5001", fingerprint: nasFingerprint, at: "2026-12-15T00:40:02Z" }], startedAt: "2026-12-15T00:05:12Z", lastRefreshAt: "2026-12-15T00:41:30Z",
     calls: { catalog: 1, refresh: 146, invoke: 0, message: 0 }, failedCalls: 2, budgetHits: 0, requests: 149, refused: 3,
     refusedBy: { "tracker.example.net": 3 }, bytesIn: 1_843_200, openConnections: 0, droppedMessages: 0,
-    usage: { rss: 61_865_984, engineBytes: 4_194_304, cpuPercent: 0.4 }, restarts: 2,
+    usage: { memoryBytes: 19_922_944, engineBytes: 4_194_304, cpuPercent: 0.4 }, restarts: 2,
     logs: [
       { at: "2026-12-15T00:05:13Z", level: "info", message: "Listed 20 stops near home" },
       { at: "2026-12-15T00:21:04Z", level: "warn", message: "Analytics beacon refused: tracker.example.net is not a declared host" },
@@ -76,7 +76,7 @@ async function mockIntegrations(page: Page) {
       status, contentType: "application/problem+json",
       body: JSON.stringify({ type: "about:blank", title: "Request failed", status, code, requestId: "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e99" }),
     })
-    if (path === "/auth/state") return ok({ bootstrapRequired: false, setupOpen: false, encrypted: true, account: owner, oidcAvailable: false })
+    if (path === "/auth/state") return ok({ bootstrapRequired: false, setupOpen: false, encrypted: true, account: owner, oidcAvailable: false, oidcOnly: false })
     if (path === "/spaces") return ok(paged([home]))
     if (path === "/extensions/installed") return ok(paged(state.installed))
     if (path === "/integration-providers") {
@@ -421,7 +421,7 @@ test("a connection that runs extension code shows its status and recent log (HAK
   await expect(section.getByText("Running", { exact: true })).toBeVisible()
   await expect(section.getByText("2 failed calls", { exact: true })).toBeVisible()
   await expect(section.getByText("tracker.example.net (3)")).toBeVisible()
-  await expect(section.getByText("59 MB")).toBeVisible()
+  await expect(section.getByText("19 MB")).toBeVisible()
   await expect(section.getByRole("link", { name: "Download log" })).toHaveAttribute("href", `/api/v1/owner/logs?integrationId=${buses}`)
   await section.getByRole("button", { name: "Show log" }).click()
   const log = section.getByRole("list", { name: "Recent log, newest first" })
@@ -1074,6 +1074,36 @@ test("one connection replaces another across displays, and can be undone (HAK-51
   await expect(page.getByText("10 widgets moved, and Home Assistant · Cabin is retired.")).toBeVisible()
   await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0)
   expect(retired).toBe(1)
+})
+
+test("retiring a connection in use says what leaves the displays, then takes it along", async ({ page }, info) => {
+  await mockIntegrations(page)
+  const loss = (index: number, name: string, widgetCount: number, photoBackground = false) => ({ id: `b4ffb968-75ff-40f1-ad0f-6219840000a${index}`, name, widgetCount, complicationCount: 0, photoBackground })
+  let displays = [loss(1, "Kitchen", 2), loss(2, "Hallway", 1)]
+  const retired: string[] = []
+  await page.route(`**/api/v1/integrations/${incumbent}/impact`, route => route.fulfill({ json: { resourceCount: 12, displays } }))
+  await page.route(`**/api/v1/integrations/${incumbent}?*`, route => {
+    if (route.request().method() !== "DELETE") return route.fallback()
+    retired.push(new URL(route.request().url()).search)
+    return route.fulfill({ status: 204 })
+  })
+  const open = async () => {
+    await page.goto(`integrations/${incumbent}`)
+    await page.getByRole("button", { name: "Integration actions" }).click()
+    await page.getByRole("menuitem", { name: "Retire connection" }).click()
+    return page.getByRole("dialog", { name: "Retire connection for Home Assistant · Home?" })
+  }
+  const dialog = await open()
+  await expect(dialog).toContainText("3 widgets will be removed from 2 displays.")
+  await expect(dialog.getByRole("listitem")).toHaveText([/Kitchen\s+· 2 widgets/, /Hallway\s+· 1 widget/])
+  await capture(page, info, "I9-retire-in-use")
+  displays = []
+  const unused = await open()
+  await expect(unused).toContainText("No displays")
+  await expect(unused).not.toContainText("will be removed")
+  await unused.getByRole("button", { name: "Retire connection" }).click()
+  await expect(page).toHaveURL(/integrations$/)
+  expect(retired).toEqual(["?allowRemoval=true"])
 })
 
 test("a connection nothing uses has nothing to replace", async ({ page }) => {

@@ -23,6 +23,8 @@ import type { ExternalEnrollment, IntegrationConfiguration, IntegrationUpdate } 
 import { integrationCredentialCipher } from './credentials.ts'
 import { isRuntimeEndpoint, runtimeEndpointProtocol } from '@haku/extension-host/registry'
 import type { RuntimeModuleDefinition } from '@haku/extension-host/registry'
+import { clearFromDisplays } from '../displays/extension-removal.ts'
+import { refreshHouseholdFollowersLater } from '../displays/household-followers.ts'
 import type { ProviderEvent, ProviderSessionOutcome } from './provider-events.ts'
 import { connectHakuStatus } from './providers/haku/session.ts'
 import type { HakuStatusOptions } from './providers/haku/session.ts'
@@ -92,7 +94,7 @@ type Session = {
   applySettings?: (values: Record<string, string>) => Promise<boolean>
 }
 type PhotoSourceSession = NonNullable<Awaited<ReturnType<typeof connectRuntimeModule>>['photos']>
-type SettingOption = { value: string; label: string; detail?: string; meta?: string; group?: string }
+type SettingOption = { value: string; label: string; detail?: string; meta?: string; group?: string; code?: string }
 /** Searches one connection runs at once: the Owner types faster than a module answers. */
 const maximumSearches = 2
 type InvocationOutcome = Extract<ProviderEvent, { type: 'result' }>['outcome'] | 'unavailable'
@@ -1157,10 +1159,21 @@ export function createIntegrationLifecycle(
       changed(id)
       wake(id)
     },
-    async retire(id: string, audit: AuditActor) {
+    /**
+     * With `allowRemoval`, what uses the connection leaves every display and draft first. Without it, a connection in
+     * use is refused. Returns the displays that changed.
+     */
+    async retire(id: string, audit: AuditActor, allowRemoval = false) {
       const retired = await beforeRetire(id)
-      await auditedChange(pool, audit, 'integration.retire', [id], db => retireIntegration(db, id))
+      const displayIds = await auditedChange(pool, audit, 'integration.retire', [id], async db => {
+        const cleared = allowRemoval ? await clearFromDisplays(db, null, [id], audit) : []
+        await retireIntegration(db, id)
+        // A widget that follows the household moves on to the next calendar, weather source or player.
+        refreshHouseholdFollowersLater(db)
+        return cleared
+      })
       retired()
+      return displayIds
     },
     beforeRetire,
     async setEnabled(id: string, enabled: boolean, audit: AuditActor) {

@@ -85,6 +85,13 @@ export const rect = (x:WidgetSceneNumber,y:WidgetSceneNumber,width:WidgetSceneNu
 /** A filled circle. */
 export const circle = (center:Point,radius:WidgetSceneNumber,fill:string):WidgetSceneMark =>
   record({type:'circle',center:[...center],radius,fill}) as WidgetSceneMark
+/**
+ * Dots on an even grid, from rows of text: maps, pixel art, heat maps. `a` to `i` is a dot in the first to ninth `fill`,
+ * `.` or a space is an empty place, and a number repeats what follows it. `at` is the grid's top left and `spacing` the side of a place.
+ */
+export const dots = (at:Point,pattern:string|string[]|WidgetRef,spacing:WidgetSceneNumber,fill:string|string[]='primary',
+  options:{size?:WidgetSceneNumber;shape?:'square'}={}):WidgetSceneMark =>
+  record({type:'dots',at:[...at],pattern:Array.isArray(pattern) ? pattern.join('\n') : pattern,spacing,fill:Array.isArray(fill) ? [...fill] : fill,...options}) as WidgetSceneMark
 /** Text or a number, centred on the height of `at`. */
 export const sceneText = (at:Point,text:string|WidgetSceneNumber,size:WidgetSceneNumber,paint='primary',
   options:WidgetFont&{anchor?:'start'|'middle'|'end';digits?:number|WidgetRef;suffix?:string;grouping?:false;case?:'upper';maxWidth?:WidgetSceneNumber}={}):WidgetSceneMark =>

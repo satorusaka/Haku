@@ -42,7 +42,7 @@ test('an extension this Haku can no longer draw updates right away, with the dis
   const { id } = await call('POST', `/spaces/${spaceId}/displays`, { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Kitchen' }, 201)
   const { configuration } = await call('GET', `/displays/${id}/draft`)
   const instanceId = randomUUID()
-  const definitionId = (await call('GET', '/widgets?limit=100')).items.find(item => item.key === 'example.buses.next').id
+  const definitionId = (await call('GET', '/widgets?limit=1000')).items.find(item => item.key === 'example.buses.next').id
   configuration.pages[0].widgets.push({ id: instanceId, definitionId, settings: {}, bindings: {} })
   configuration.pages[0].layouts.landscape.placements.push({ instanceId, col: 0, row: 0, cols: 4, rows: 2 })
   await call('PUT', `/displays/${id}/draft`, { expectedVersion: 0, configuration })

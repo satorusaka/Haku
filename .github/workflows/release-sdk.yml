@@ -26,14 +26,14 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - name: Check the commit is on main
-        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Check the commit is on main or a release branch
+        run: git branch --remotes --contains "$GITHUB_SHA" --format='%(refname:lstrip=3)' | grep -Ex 'main|release/[0-9]+\.[0-9]+'
       - name: Choose the version, and check the Haku it needs is released
         run: |
           haku=$(gh release view --json tagName --jq .tagName)

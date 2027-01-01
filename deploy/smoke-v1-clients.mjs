@@ -124,7 +124,7 @@ try {
   })
   const resource = readyResources.find(item => item.label === 'Fixture front light')
   const rebind = readyResources.find(item => item.label === secondLabel)
-  const { items: definitions } = await (await api('/widgets?limit=100')).json()
+  const { items: definitions } = await (await api('/widgets?limit=1000')).json()
   const light = definitions.find(item => item.key === 'haku.light')
   assert.ok(light)
   const display = await (await api('/spaces/' + spaceId + '/displays', 'POST', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Browser fixture' }, 201)).json()

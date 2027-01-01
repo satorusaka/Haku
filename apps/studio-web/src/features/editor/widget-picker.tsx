@@ -48,7 +48,7 @@ export function extensionsOf(entries: CatalogEntry[]) {
 }
 
 /** A connected integration, or an installed extension with widgets, as the picker groups by it. */
-type WidgetIntegration = Pick<V1WidgetIntegration, "id" | "title" | "icon" | "iconUrl"> & Partial<V1WidgetIntegration>
+type WidgetIntegration = Pick<V1WidgetIntegration, "id" | "title" | "icon" | "iconUrl"> & Partial<Omit<V1WidgetIntegration, "id" | "title" | "icon" | "iconUrl">>
 
 /**
  * Whether a widget goes under an integration: an extension's own widgets under that extension, and a built-in one under
@@ -258,8 +258,9 @@ function PickerContents({ catalog, connected, pageName, onAdd, close }: {
   // An integration that is disconnected while picked falls back to every widget.
   const picked = groups.flatMap(group => group.items).find(item => item.id === category) ?? groups[0]!.items[0]!
   const term = query.trim().toLowerCase()
+  // A category's name finds its widgets too, so "weather" finds Now, Today and the forecasts.
   const visible = picked.entries.filter(entry => !term
-    || `${entry.title} ${entry.preset?.widget ?? ""} ${entry.extension?.title ?? ""}`.toLowerCase().includes(term) || entry.key.includes(term))
+    || `${entry.title} ${entry.preset?.widget ?? ""} ${entry.extension?.title ?? ""} ${categories.find(item => item.id === categoryOf(entry))?.label ?? ""}`.toLowerCase().includes(term) || entry.key.includes(term))
   // Extension widgets come first, one section per extension (K20); built-in widgets follow by category.
   const sections = [
     ...extensionsOf(entries).map(item => ({ id: item.id, label: `${item.title} · Extension ${item.version}` })),

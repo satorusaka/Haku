@@ -275,9 +275,13 @@ Each style and colour pair is its own scene, chosen with `when`. Numerals and th
 
 ## Current slice and limits
 
-The public builders currently cover line, arc, rectangle, circle, path, text, transformed group, repeat and the Watch clock helpers, plus numeric expressions and local gradient/clip definitions. Static declarations lower to the same mark records. Repeat and expression work are bounded in the contract and validated by the host.
+The public builders currently cover line, arc, rectangle, circle, path, dots, text, transformed group, repeat and the Watch clock helpers, plus numeric expressions and local gradient/clip definitions. Static declarations lower to the same mark records. Repeat and expression work are bounded in the contract and validated by the host.
 
 Image scene marks are outside this slice. The Watch's visible caption is still a normal UI text node outside the scene. Linear gradients and expanded invalid-scene diagnostics need further conformance coverage. D3 evaluation is private and no dependency choice is made. Production cost thresholds require calibrated kiosk measurements; see [Scene cost and kiosk measurement](scene-measurement.md) for what the lab records and the kiosk checklist.
+
+## Dots
+
+`dots` draws a pattern of rows on an even grid: maps, pixel art, heat maps. The pattern is text, so a report can hold one: up to 4,096 characters and 128 places each way, with a number repeating what follows it (`12.3a`). Each fill is one SVG path of zero-length strokes with round or square ends. A literal pattern is charged one segment per 8 dots, and one from data as a full grid. A pattern that can't be read fails validation when literal and draws nothing when it comes from data.
 
 ## Lit dial example
 

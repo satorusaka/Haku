@@ -66,14 +66,15 @@ The marks of a chart. `source` is a name from the chart's `sources`, and `x` and
 
 | Name | |
 | --- | --- |
-| `line(source: string, x: string, y: string, options)` | A line. `gaps: 'break'` stops it where data is missing, and `endDot` marks the latest point |
+| `line(source: string, x: string, y: string, options)` | A line. `gaps: 'break'` stops it where data is missing, and `endDot` marks the latest point. `nowDot` marks where it is now, and `past: 'faint'` draws what came before now fainter |
 | `area(source: string, x: string, y: string, options)` | The room under a line |
 | `point(source: string, x: string, y: string, options)` | A dot for each item |
 | `bar(source: string, options)` | A bar for each item, or from `y` to `y2` for a range |
 | `interval(source: string, options)` | A block from `x` to `x2`, for when something was open or on |
 | `rect(source: string, options)` | A cell for each item, coloured by the chart's `color` scale. For a heatmap |
 | `rule(value: number \| WidgetRef \| WidgetChartStat, paint: string, label?: string, options?)` | A line across at a value: a number, a number setting, or `plot.mean`, `plot.min` or `plot.max`. `{value}` in the label is that number: `plot.rule(plot.mean('e', 'delta'), 'secondary', '{value} AVG')` |
-| `label(source: string, stat: 'max' \| 'min' \| 'latest', field: string, paint?: string)` | The lowest, highest or latest value, written at its point |
+| `now(paint: string)` | An upright line at the time now |
+| `label(source: string, stat: 'max' \| 'min' \| 'latest', field: string, paint?: string, options?)` | The lowest, highest or latest value, written at its point, with a `unit` and `digits` if you set them |
 | `max(source: string, field: string)` | A field's highest value, for `plot.rule` |
 | `min(source: string, field: string)` | A field's lowest value, for `plot.rule` |
 | `mean(source: string, field: string)` | A field's average, for `plot.rule` |
@@ -84,11 +85,13 @@ The marks of a chart. `source` is a name from the chart's `sources`, and `x` and
 | Option | Type | |
 | --- | --- | --- |
 | `paint` * | `string` | Its colour |
+| `past` | `'faint'` | `faint` draws the part of the line before now fainter, on a time scale |
 | `pattern` | `'solid' \| 'dash' \| 'dot'` | Solid, dashed or dotted |
 | `gaps` | `'break'` | `break` stops at missing data |
 | `curve` | `'linear' \| 'stepAfter' \| 'monotone'` | How to join the points |
 | `stroke` | `number` | How thick it is |
 | `endDot` | `boolean` | A dot on the latest point |
+| `nowDot` | `boolean` | On a time scale: a dot where the line is now |
 
 #### plot.area
 
@@ -151,6 +154,13 @@ The marks of a chart. `source` is a name from the chart's `sources`, and `x` and
 | Option | Type | |
 | --- | --- | --- |
 | `align` | `'start' \| 'end'` | Where its label sits |
+
+#### plot.label
+
+| Option | Type | |
+| --- | --- | --- |
+| `unit` | `string` | Written after the number |
+| `digits` | `0 \| 1 \| 2` | How many decimals |
 
 #### plot.parts
 
@@ -225,7 +235,7 @@ One column for each item, named by a field.
 fit(unit?: string, options?)
 ```
 
-Fits the values, without reaching zero. `minSpan` keeps small changes small, and `fixed` lets the Owner set the scale.
+Fits the values, without reaching zero. `minSpan` keeps small changes small, `fixed` lets the Owner set the scale, and `room` keeps pixels free above and under the values, such as for labels.
 
 | Option | Type | |
 | --- | --- | --- |
@@ -233,6 +243,7 @@ Fits the values, without reaching zero. `minSpan` keeps small changes small, and
 | `fixed` | `{ when: WidgetRef; min: number \| WidgetRef; max: number \| WidgetRef }` | The Owner's own scale: from `min` to `max` while `when` is on |
 | `resolution` | `number` | The smallest change worth showing |
 | `minSpan` | `number` | The scale covers at least this much, so small changes look small |
+| `room` | `{ top?: number; bottom?: number }` | Pixels kept free above the highest value and under the lowest, such as for labels, or for words laid over the foot of the chart. Areas still reach the foot of the plot |
 
 ### zeroBased
 
@@ -245,6 +256,7 @@ Fits the values and always reaches zero, for bars.
 | Option | Type | |
 | --- | --- | --- |
 | `fixed` | `{ when: WidgetRef; min: number \| WidgetRef; max: number \| WidgetRef }` | The Owner's own scale: from `min` to `max` while `when` is on |
+| `room` | `{ top?: number; bottom?: number }` | Pixels kept free above the highest value and under the lowest, such as for labels, or for words laid over the foot of the chart. Areas still reach the foot of the plot |
 
 ### fixedDomain
 

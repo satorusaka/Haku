@@ -11,6 +11,10 @@ describe("what an update changes", () => {
   it("lists what is left when sizes go", () => {
     expect(releaseChanges([widget("Lines", "2x2..3x8", "4x2")], [widget("Lines", "2x2", "2x4", "4x2")])).toEqual(["Lines now comes in 2×2, 2×4, 4×2"])
   })
+  it("names only the sizes that differ in a list", () => {
+    expect(releaseChanges([widget("Year", "4x2, 6x3")], [widget("Year", "4x2, 6x3, 8x3")])).toEqual(["Year adds 8×3"])
+    expect(releaseChanges([widget("Year", "2x2", "4x2..8x4")], [widget("Year", "2x2", "4x2, 6x3")])).toEqual(["Year now comes in 2×2, 4×2, 6×3"])
+  })
   it("names widgets that come and go", () => {
     expect(releaseChanges([widget("Old", "2x2")], [widget("New", "2x2")])).toEqual(["Adds New", "Removes Old"])
   })

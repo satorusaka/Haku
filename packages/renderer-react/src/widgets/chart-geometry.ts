@@ -3,14 +3,17 @@
 import { knownZone, local } from './chart-text.ts'
 import { historyTime, isChartStat, type HistoryReport, type WidgetDrawnChart, type WidgetChartLinear as Linear, type WidgetDrawnMark } from '@haku/contracts/widgets'
 
-export type Plot = { width: number; height: number }
+/** `head` and `foot`: room kept above the scale's maximum and under its minimum, such as for labels or a line at the tile's own edge. */
+export type Plot = { width: number; height: number; head?: number; foot?: number }
 /** `label`: the legend's name for a source drawn per list entry (HAK-481), its entry's name. */
 export type ChartSourceData = { items: Record<string, unknown>[]; report?: HistoryReport; label?: string }
 export type Point = [number, number]
 /** `tone` and `index`: a part painted `entry` takes its list entry's colour, else the palette by position (HAK-486). */
 type Toned = { tone?: string; index?: number }
 export type ChartShape =
-  | { kind: 'path'; mark: number; d: string; paint: string; fill: boolean; stroke?: number; pattern?: 'solid' | 'dash' | 'dot' }
+  | { kind: 'path'; mark: number; d: string; paint: string; fill: boolean; stroke?: number; pattern?: 'solid' | 'dash' | 'dot'
+      /** Where now is on x: what lies before it is drawn fainter (HAK-837). */
+      faintTo?: number }
   /** `faint`: a placeholder for a bucket still to come (HAK-485). */
   | { kind: 'dot'; mark: number; at: Point; radius: number; paint: string; faint?: boolean
       /** A dot cell's opacity by its colour step (P-HAK-18). */
@@ -23,7 +26,11 @@ export type ChartShape =
       radius?: number; base?: 'top' | 'bottom'; muted?: boolean } & Toned)
   /** A rule's `value` fills `{value}` in its label. */
   | { kind: 'rule'; mark: number; y: number; value: number; paint: string; label?: string; labelAlign?: 'start' | 'end'; offScale?: 'above' | 'below' }
-  | { kind: 'label'; mark: number; at: Point; text: number; paint: string }
+  | { kind: 'label'; mark: number; at: Point; text: number; paint: string; unit?: string; digits?: number }
+  /** An upright line at now, from the top of the plot to `to` (HAK-837). */
+  | { kind: 'now'; mark: number; x: number; to: number; paint: string }
+  /** Where a line is now. */
+  | { kind: 'nowDot'; mark: number; at: Point; paint: string }
   /** Time the report could not observe: drawn behind the marks so a blank never reads as a known value. */
   | { kind: 'unknown'; mark: -1; x: number; width: number }
   /** The full lane under a state timeline, or the full-height track behind a bar (HAK-484). */
@@ -57,8 +64,8 @@ export const linearScale = ([min, max]: [number, number], height: number) => (v:
 /** Band edges are shared and snapped to whole pixels, so neighbouring cells never overlap or leave hairlines. */
 export const bandEdge = (index: number, count: number, size: number) => Math.round(size * index / count)
 
-/** The plot size and the domains its pixels map from: time on x when the chart is windowed, values on y. */
-export type ChartView = { width: number; height: number; x?: [number, number]; y?: [number, number] }
+/** The size the domains map to, the room above it, and those domains: time on x when the chart is windowed, values on y. */
+export type ChartView = { width: number; height: number; head?: number; x?: [number, number]; y?: [number, number] }
 
 /**
  * The move that carries a path drawn in the old view to the new one, as CSS transform lists, or undefined when the axes
@@ -68,12 +75,12 @@ export type ChartView = { width: number; height: number; x?: [number, number]; y
  * paths sits at the same point at every moment of the move.
  */
 export function rescale(from: ChartView | undefined, to: ChartView): { from: string; to: string } | undefined {
-  if (!from || from.width !== to.width || from.height !== to.height) return undefined
+  if (!from || from.width !== to.width || from.height !== to.height || (from.head ?? 0) !== (to.head ?? 0)) return undefined
   const axis = (a?: [number, number], b?: [number, number]) => a && b && b[1] !== b[0] ? { scale: (a[1] - a[0]) / (b[1] - b[0]), shift: a[0] - b[0], span: b[1] - b[0] } : undefined
   const x = axis(from.x, to.x), y = axis(from.y, to.y)
   const ax = x?.scale ?? 1, bx = x ? to.width * x.shift / x.span : 0
   // y counts down from the maximum, so it shifts by the change in maximum.
-  const ay = y?.scale ?? 1, by = y && from.y && to.y ? to.height * (to.y[1] - from.y[1]) / y.span : 0
+  const ay = y?.scale ?? 1, by = (y && from.y && to.y ? to.height * (to.y[1] - from.y[1]) / y.span : 0) + (to.head ?? 0) * (1 - ay)
   if (![ax, bx, ay, by].every(Number.isFinite) || ax <= 0 || ay <= 0) return undefined
   if (Math.abs(ax - 1) < 1e-6 && Math.abs(ay - 1) < 1e-6 && Math.abs(bx) < 0.05 && Math.abs(by) < 0.05) return undefined
   return { from: `translate(${-bx / ax}px, ${-by / ay}px) scale(${1 / ax}, ${1 / ay})`, to: `translate(${bx}px, ${by}px) scale(${ax}, ${ay})` }
@@ -199,6 +206,16 @@ const fixed = (value: number) => Math.round(value * 100) / 100
  */
 export function monotonePath(p: Point[]): string {
   if (p.length < 3) return pathOf(p)
+  const m = slopes(p)
+  let out = 'M' + fixed(p[0]![0]) + ' ' + fixed(p[0]![1])
+  for (let i = 0; i < p.length - 1; i++) {
+    const [x0, y0] = p[i]!, [x1, y1] = p[i + 1]!, h = (x1 - x0) / 3
+    out += ' C' + fixed(x0 + h) + ' ' + fixed(y0 + m[i]! * h) + ' ' + fixed(x1 - h) + ' ' + fixed(y1 - m[i + 1]! * h) + ' ' + fixed(x1) + ' ' + fixed(y1)
+  }
+  return out
+}
+/** The curve's slope at each point. */
+function slopes(p: Point[]): number[] {
   const n = p.length, d: number[] = [], m: number[] = []
   for (let i = 0; i < n - 1; i++) d.push((p[i + 1]![1] - p[i]![1]) / ((p[i + 1]![0] - p[i]![0]) || 1))
   m.push(d[0]!)
@@ -209,12 +226,16 @@ export function monotonePath(p: Point[]): string {
     const a = m[i]! / d[i]!, b = m[i + 1]! / d[i]!, h = a * a + b * b
     if (h > 9) { const t = 3 / Math.sqrt(h); m[i] = t * a * d[i]!; m[i + 1] = t * b * d[i]! }
   }
-  let out = 'M' + fixed(p[0]![0]) + ' ' + fixed(p[0]![1])
-  for (let i = 0; i < n - 1; i++) {
-    const [x0, y0] = p[i]!, [x1, y1] = p[i + 1]!, h = (x1 - x0) / 3
-    out += ' C' + fixed(x0 + h) + ' ' + fixed(y0 + m[i]! * h) + ' ' + fixed(x1 - h) + ' ' + fixed(y1 - m[i + 1]! * h) + ' ' + fixed(x1) + ' ' + fixed(y1)
-  }
-  return out
+  return m
+}
+/** The point of a drawn line at `at` on x, or none where the line doesn't reach. */
+export function pointAt(p: Point[], at: number, monotone = false): Point | undefined {
+  const i = p.findIndex((point, k) => k < p.length - 1 && at >= point[0] && at <= p[k + 1]![0])
+  if (i < 0) return undefined
+  const [x0, y0] = p[i]!, [x1, y1] = p[i + 1]!, h = x1 - x0, t = h ? (at - x0) / h : 0
+  if (!monotone || p.length < 3) return [at, y0 + (y1 - y0) * t]
+  const m = slopes(p), u = 1 - t
+  return [at, u ** 3 * y0 + 3 * u * u * t * (y0 + m[i]! * h / 3) + 3 * u * t * t * (y1 - m[i + 1]! * h / 3) + t ** 3 * y1]
 }
 const pathOf = (points: Point[]) => points.map(([x, y], i) => (i ? 'L' : 'M') + fixed(x) + ' ' + fixed(y)).join(' ')
 function stepped(points: Point[]): Point[] {
@@ -246,7 +267,7 @@ function statOf(items: Record<string, unknown>[], field: string, stat: 'min' | '
  * min(asOf, now, window end), and the current bar is the partial bucket or the one containing now.
  */
 export function chartGeometry(chart: WidgetDrawnChart, sources: Record<string, ChartSourceData>, plot: Plot, now: number): ChartGeometry {
-  const { width: W, height: H } = plot
+  const { width: W, height: H, head = 0, foot = 0 } = plot
   const shapes: ChartShape[] = []
   let clipped = 0
 
@@ -275,7 +296,8 @@ export function chartGeometry(chart: WidgetDrawnChart, sources: Record<string, C
       if (mark.type === 'rule' && typeof mark.value === 'number' && !Array.isArray(chart.scales.y.domain)) values.push(mark.value)
     }
     yInfo = linearDomain(chart.scales.y, values)
-    yScale = linearScale(yInfo.domain, H)
+    const scale = linearScale(yInfo.domain, H - head - foot)
+    yScale = v => head + scale(v)
   }
   const [low, high] = yInfo?.domain ?? [0, 1]
   const inDomain = (v: number) => {
@@ -309,7 +331,8 @@ export function chartGeometry(chart: WidgetDrawnChart, sources: Record<string, C
         const source = sources[mark.source]
         if (!source || !yScale) return
         const value = (item: Record<string, unknown>) => num(read(item, mark.y))
-        let last: Point | undefined
+        let last: Point | undefined, nowAt: Point | undefined
+        const current = domain && now >= start && now <= end ? x(now) : undefined
         for (const run of runs(source, item => xAt(item, mark.x), value, mark.x)) {
           const points = run.map(({ t, v }) => [x(t), y(v)] as Point)
           if (mark.type === 'point' || points.length === 1) {
@@ -321,13 +344,16 @@ export function chartGeometry(chart: WidgetDrawnChart, sources: Record<string, C
           const drawn = mark.curve === 'stepAfter' ? stepped(points) : points
           last = points.at(-1)
           const trace = mark.curve === 'monotone' ? monotonePath(drawn) : pathOf(drawn)
-          if (mark.type === 'line') shapes.push({ kind: 'path', mark: index, d: trace, paint: mark.paint, fill: false, stroke: mark.stroke ?? 2, pattern: mark.pattern ?? 'solid' })
+          if (mark.type === 'line' && mark.nowDot && current !== undefined) nowAt ??= pointAt(drawn, current, mark.curve === 'monotone')
+          if (mark.type === 'line') shapes.push({ kind: 'path', mark: index, d: trace, paint: mark.paint, fill: false, stroke: mark.stroke ?? 2, pattern: mark.pattern ?? 'solid',
+            ...(mark.past && domain && now > start ? { faintTo: x(Math.min(now, end)) } : {}) })
           else {
-            const base = mark.baseline === undefined || mark.baseline === 'plotMin' ? H : y(mark.baseline)
+            const base = mark.baseline === undefined || mark.baseline === 'plotMin' || mark.baseline <= low ? H : y(mark.baseline)
             const close = ' L' + fixed(drawn.at(-1)![0]) + ' ' + fixed(base) + ' L' + fixed(drawn[0]![0]) + ' ' + fixed(base) + ' Z'
             shapes.push({ kind: 'path', mark: index, d: trace + close, paint: mark.paint, fill: true })
           }
         }
+        if (nowAt) shapes.push({ kind: 'nowDot', mark: index, at: nowAt, paint: mark.paint })
         if (mark.type === 'line' && mark.endDot && last) shapes.push({ kind: 'endDot', mark: index, at: last, paint: mark.paint })
         return
       }
@@ -550,12 +576,17 @@ export function chartGeometry(chart: WidgetDrawnChart, sources: Record<string, C
         if (mark.center) shapes.push({ kind: 'total', mark: index, at: center, radius, value: total, ...(unit ? { unit } : {}) })
         return
       }
+      case 'now': {
+        if (domain && now >= start && now <= end) shapes.push({ kind: 'now', mark: index, x: x(now), to: H - foot, paint: mark.paint })
+        return
+      }
       case 'label': {
         const source = sources[mark.source]
         const xField = chart.marks.find((other): other is Extract<WidgetDrawnMark, { x: string }> => 'x' in other && 'source' in other && other.source === mark.source)?.x
         const best = source && statOf(source.items, mark.field, mark.stat, xField)
         if (!best || !yScale || best.t === undefined) return
-        shapes.push({ kind: 'label', mark: index, at: [x(best.t), y(best.value)], text: best.value, paint: mark.paint ?? 'primary' })
+        shapes.push({ kind: 'label', mark: index, at: [x(best.t), y(best.value)], text: best.value, paint: mark.paint ?? 'primary',
+          ...(mark.unit ? { unit: mark.unit } : {}), ...(mark.digits === undefined ? {} : { digits: mark.digits }) })
         return
       }
     }
@@ -599,4 +630,33 @@ export function arcPath([cx, cy]: [number, number], r: number, start: number, en
   }
   const [x0, y0] = at(start), [x1, y1] = at(end)
   return `M${f(x0)} ${f(y0)}A${f(r)} ${f(r)} 0 ${end - start > 180 ? 1 : 0} 1 ${f(x1)} ${f(y1)}`
+}
+
+/**
+ * How far line and dot ink reaches past its points. A line at the plot's highest or lowest value is centred on the plot
+ * edge, so the plot clip opens by this much above and below to keep its full stroke. One pixel more covers a clip the
+ * browser snaps to whole pixels at a fractional zoom.
+ */
+export function inkReach(shapes: ChartShape[]): number {
+  const reach = Math.max(0, ...shapes.map(shape => shape.kind === 'path' && !shape.fill ? (shape.stroke ?? 2) / 2
+    : shape.kind === 'dot' ? shape.radius : shape.kind === 'label' ? 2.5 : shape.kind === 'rule' ? 0.5 : 0))
+  return reach && reach + 1
+}
+
+/** How far a dot at the plot's first or last moment reaches past its side. A line starts flush with the plot instead. */
+export function dotReach(shapes: ChartShape[]): number {
+  const reach = Math.max(0, ...shapes.map(shape => shape.kind === 'dot' ? shape.radius : shape.kind === 'label' ? 2.5 : 0))
+  return reach && reach + 1
+}
+
+/**
+ * Room under the minimum when the plot's foot is the tile's bottom edge (HAK-831). A fitted scale leaves its own, but a
+ * line resting on a fixed, zero or unpadded minimum would be cut by the tile. Bars still stand on the edge.
+ */
+export function footRoom(chart: WidgetDrawnChart, halo: number): number {
+  const y = chart.scales.y, lines = chart.marks.filter(mark => mark.type === 'line' || mark.type === 'point')
+  if (y?.kind !== 'linear' || !lines.length || chart.marks.some(mark => mark.type === 'bar')) return 0
+  if (y.domain === 'fit' && y.padding !== 'none') return 0
+  // Two pixels more than the ink reaches, so it also clears the tile's rim.
+  return 2 + Math.max(...lines.map(mark => mark.type === 'point' ? mark.radius ?? 2 : mark.endDot ? halo : (mark.stroke ?? 2) / 2))
 }

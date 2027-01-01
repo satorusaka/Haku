@@ -34,8 +34,8 @@ const layout = (size: number, inset: Inset, gap: number) => ({ root: stack({ axi
   tasks({ limit: 60, flow: { gap }, filter: openOnly, row: pill(size, inset), empty: basket(size * 1.6) }), bar) })
 
 const shopping = widget('haku.shopping', '1.0.0', 'Shopping', [lists], {
-  '3x2..8x3': layout(13.5, { horizontal: 12, vertical: 6 }, 6),
-  '3x4..8x8': layout(15, { horizontal: 14, vertical: 8 }, 7),
+  '3x2..6x3': layout(13.5, { horizontal: 12, vertical: 6 }, 6),
+  '3x4..6x8': layout(15, { horizontal: 14, vertical: 8 }, 7),
 }, settings, palette)
 
 const items = ['6 bananas', 'Spinach', '4 limes', 'Sourdough', '2 oat milk', 'Greek yoghurt', 'Eggs', 'Salmon', 'Basil', 'Olive oil', 'Dish soap', 'Coffee', 'Rice', 'Tofu', 'Butter', 'Garlic', 'Tea']

@@ -220,7 +220,24 @@ Proposed on 6 December 2026 and accepted by the project owner on 7 December 2026
 
 - **What.** A widget may let an Owner remove its background. It declares a `background` setting ([ADR-035 amendment](ADR-035-declared-settings.md#amendment-11-december-2026-removable-background)); with it off the tile is **bare**: no satin fill, glass blur, rim or shadow, in Solid and Glass alike. Its content stays at the shape's inset (`--hd2-pad`, or `--hd2-pad-capsule`), so turning the background off moves nothing and it still lines up with the tiles beside it. A Full Page layout was already bare and is unchanged.
 - **Shapes.** A bare tile keeps its corner shape for focus and Studio outlines. A bare capsule skips the continuous capsule clip and its shadow element: there is nothing to clip, and the clip would cut the text halo at the ends.
-- **Legibility.** Bare text sits on the page background, not on a surface, so it follows that background rather than the appearance. The grid works out a backdrop tone, light or dark (`backdropTone`): a solid colour by its luminance, a shader by the average of its colours, an image by its average colour darkened by the page's dim, and no background by the appearance. An image not yet read counts as dark under a dim of 40% or more. A bare tile takes the Solid text colours of that tone (`--hd2-bare-*`) with a soft halo of the opposite tone under its text for busy patches of an image; Low power keeps one layer of the halo. The Display Runtime passes the page's background to the grid even where it draws it behind the pages.
+- **Legibility.** _Replaced on 30 December 2026, see the amendment below._ Bare text sits on the page background, not on a surface, so it follows that background rather than the appearance. The grid works out a backdrop tone, light or dark (`backdropTone`): a solid colour by its luminance, a shader by the average of its colours, an image by its average colour darkened by the page's dim, and no background by the appearance. An image not yet read counts as dark under a dim of 40% or more. A bare tile takes the Solid text colours of that tone (`--hd2-bare-*`) with a soft halo of the opposite tone under its text for busy patches of an image; Low power keeps one layer of the halo. The Display Runtime passes the page's background to the grid even where it draws it behind the pages.
 - **Read-only faces only.** Lit, attention, a warmth tint, a widget background, a surface control and the More drawer all rely on the surface, so a package that declares a `background` setting may declare none of them. These may be relaxed one at a time later.
 - **Studio.** A bare tile is still its whole cell area for selection, drag and resize. While it is neither hovered nor selected its ring shows as a faint dashed line, so a tile with no surface can still be found.
 - **First widgets.** Clock 3.2.0 and Date 3.2.0 (migration 0086). Their background starts on, so placed widgets don't change.
+
+## Amendment, 30 December 2026: text on page backgrounds
+
+**Status** · Chosen by the project owner on 30 December 2026 from mocks (HAK-827). Replaces **Legibility** in the bare tiles amendment.
+
+- **What.** Dark text with a white halo looked outlined. Text right on a shader or an image, in a bare tile or a Full Page, is now always white over a soft shadow.
+- **Shade.** `backdropTone` still reads the background's lightness. A light one is `shaded`: the host draws a 25% black layer over it (`BackgroundShade`). Only a page that shows such text gets the layer (`showsTextOnBackground`); a page of ordinary tiles keeps its background as it is. A Full Page widget that brings its own background is unchanged.
+- **Colour.** On a shaded background the key colour is a pale tint of its hue (`paleKey`), and secondary text is nearly white. Tertiary text is firmer on every bare tile.
+- **Flat colours.** A solid colour takes the text that reads best on it, dark on a light one and white on a dark one, and is never shaded. The plain canvas without a background follows the appearance. Dark text has no halo.
+
+## Amendment, 31 December 2026: raised slider levels
+
+**Status** · Chosen by the project owner on 31 December 2026 after four rounds of mocks drawn by the real renderer (HAK-832). It replaces the edge-lit level in the table above.
+
+- **Ruler.** Its gap is the same from every edge it is near. The tick at the level stands tall and stays shown at the lowest and highest level, where the level clears or fills the tile. The start, middle and end ticks are brighter.
+- **Level.** A raised, lit piece lies on the tile. A lit tile keeps a deep shade of its own colour, so the level is what looks lit. Words are drawn in the ink of whichever they are on.
+- **Warmth** keeps its gradient tile, with the same ruler. A dot in the selected colour marks the level, and grows to the middle of the tile while it is dragged. The gradient runs the length of the ruler, so each tick stands on its own colour.

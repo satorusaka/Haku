@@ -59,8 +59,12 @@ layout's charts and summaries are checked against its own request, and hosts rea
 | `plot.interval` | spans of a state timeline, optionally `where` a field equals a value | State history only. An open last end needs `openEnd: 'asOf'`. `emphasis: 'current'` gives the ongoing span the full paint and earlier spans its muted mix; `cornerRadius` (pixels or `'capsule'`) rounds the spans and the lane, and a capsule span is never narrower than the lane is tall. |
 | `plot.rect` | band cells colored by the color scale | Needs band x and y and a steps color scale. `shape: 'dot'` draws each cell as a dot centred in it: the lowest step is a faint pin, each step up a larger and stronger dot. |
 | `plot.rule` | a horizontal threshold at a value or at `plot.max`/`plot.min`/`plot.mean` of a field | `{value}` in the label is the rule's value: `'{value} AVG'` reads "10.8 AVG". `{ align: 'start' }` puts the label at the leading edge. Drawn as a fine dashed line. Keep to one per chart. |
-| `plot.label` | the min, max or latest value of a field | |
+| `plot.now` | an upright line at the time now (HAK-837) | Needs a time scale, and is drawn only while now is on it. It gives way to labels in its path. |
+| `plot.label` | the min, max or latest value of a field | `{ unit: '°', digits: 0 }` says how the number reads (HAK-837) |
 | `plot.parts` | each item's `value` as a part of the whole, `shape: 'bar'` (a split bar) or `'ring'` (a donut) | See [Parts of a whole](#parts-of-a-whole). |
+
+`plot.line(…, { nowDot: true, past: 'faint' })` (HAK-837) is for a line that runs past now, such as a day's forecast: a dot
+sits on the line at now, and the part before now is faint.
 
 `plot.line(…, { endDot: true })` (HAK-485) puts a dot with a soft halo on the line's latest point. The plot stops 8 px
 short of its right edge (and of a bled edge's inset) so the halo stays inside the tile; the dot is drawn above the clip.
@@ -226,6 +230,9 @@ The chart fills its box and draws once the box is measured (`packages/renderer-r
   1, 2 or 5 × 10^k step of at least span / 4 (never finer than `resolution`) and moves each edge out to the next step
   multiple; an edge already on a step moves out a whole step. A constant `c` spans `c ± resolution` (1 when undeclared).
   An all-null series keeps a finite empty domain.
+- `fit(unit, { room: { top: 18, bottom: 34 } })` (HAK-837), also on `zeroBased`: keeps that many pixels above and below
+  the values free, for labels at the peaks or a row of hours over the chart's foot. An area still fills down to the foot.
+  On a small plot the room shrinks to at most two thirds of its height.
 - `fit(unit, { minSpan })` (HAK-462): a fit narrower than `minSpan` widens to it, centred on the data's middle, before
   the step and edges. Use it where the values sit close together, such as a day's temperatures: `minSpan: 10` keeps a
   1° wobble small instead of filling the plot.
@@ -235,6 +242,9 @@ The chart fills its box and draws once the box is measured (`packages/renderer-r
   gap. Only the last bucket, when it is partial, contains now or reaches the end of a window that ends now, is current.
 - Intervals keep their true widths. An open last interval ends at `min(asOf, now, window end)`.
 - Band cells share snapped edges. Color bins use inclusive lower edges.
+- A line or dot at the plot's highest or lowest value keeps its full ink: the clip opens above and below by its reach.
+- A line on a chart bled to the tile's bottom edge rests a little above that edge at the minimum of a fixed, zero-based or
+  unpadded scale, so the tile never cuts it. The area under it still reaches the edge.
 - A fixed domain clips values and counts them (`data-clipped`). A rule outside it sits on the edge with an off-scale cue.
 - A malformed history report, or one whose unit differs from the y scale's, fails the chart's tile only. An unavailable
   source draws an Unavailable chart; an empty complete window draws an empty plot.

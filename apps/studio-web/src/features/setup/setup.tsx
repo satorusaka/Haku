@@ -33,9 +33,11 @@ import { SettingsForm } from "@/features/settings/household-settings"
 import { useSession } from "@/session/session"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { AccountStep } from "./account-step"
-import { CalendarRow, isCalendar, SkippedCalendarRow } from "./calendar-row"
+import { isCalendar } from "@/features/integrations/add-calendar"
+import { CalendarRow, SkippedCalendarRow } from "./calendar-row"
 import { SetupLayout, SetupRow, setupCard, setupSteps, type SetupStep } from "./setup-layout"
-import { plannedHome, starterConfiguration, type Sources, type Starter, type Tile } from "./starters"
+import { plannedHome, type Sources, type Starter, type Tile } from "./starters"
+import { useStarter } from "./use-starter"
 import { setupLook, WaitingScreen, Wall } from "./wall"
 import { isWeather, WeatherRow } from "./weather-row"
 
@@ -370,8 +372,8 @@ function PageStep({ display: found, sources, go, frame }: StepProps) {
   const [picked, setPicked] = useState<Starter | "mine" | null>(null)
   const starter = picked ?? (begun ? "mine" : integrations.data?.length ? "home" : "clock")
   const current = draft.data?.configuration
-  // Built once per choice, so what is previewed is exactly what gets saved.
-  const configuration = useMemo(() => !current || !sources ? undefined : starter === "mine" ? current : starterConfiguration(current, starter, sources), [current, sources, starter])
+  // What is previewed is exactly what gets saved.
+  const configuration = useStarter(current, starter, sources)
   const save = useMutation({
     mutationFn: async () => {
       let saved = draft.data!

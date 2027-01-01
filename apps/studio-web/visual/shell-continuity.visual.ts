@@ -18,7 +18,7 @@ async function mockSlowStudio(page: Page, { role = "owner", api = 150, code = 80
     await wait(api)
     const ok = (json: unknown) => route.fulfill({ json })
     const list = (items: unknown[]) => ok({ items, nextCursor: null })
-    if (path === "/auth/state") return ok({ bootstrapRequired: false, setupOpen: false, encrypted: true, account: { ...owner, role }, oidcAvailable: false })
+    if (path === "/auth/state") return ok({ bootstrapRequired: false, setupOpen: false, encrypted: true, account: { ...owner, role }, oidcAvailable: false, oidcOnly: false })
     if (path === "/spaces") return list([space])
     if (path === `/spaces/${space.id}/displays`) return list(displays)
     if (path === "/accounts") return list([owner])

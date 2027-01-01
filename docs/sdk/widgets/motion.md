@@ -73,6 +73,21 @@ Text in a widget, its More drawer and its notices can't be selected, so a drag o
 A plain glyph that takes another's place, as pause does for play, fades in from 90% over 180 ms.
 `packages/renderer-react/visual/widget-press.mjs` checks each of these in a browser.
 
+## Slider levels (HAK-832)
+
+A tile that is one slider draws a ruler and a raised, lit piece up to its level. The host draws both; a widget declares nothing.
+
+| Change | Full | Reduced and Off |
+| --- | --- | --- |
+| The level passes ticks | The tick at the level stands tall at once; each one it leaves settles back over 260 ms, those passed first a little ahead | Instant |
+| The raised piece follows | From tick to tick over 90 ms; over the last stretch to an end, 320 ms | Instant |
+| Warmth's dot is dragged | It grows from the ruler to the middle of the tile over 240 ms, and settles back when let go | Instant |
+
+* The first and last tick are only for the lowest and highest level, where the piece clears or fills the tile. The tall tick stays.
+* The piece covers the words, so they are drawn again on it in its ink and cut at its edge. That copy is hidden from assistive technology and never measured; it drops the same optional content as the words under it.
+* Warmth has no raised piece, as its tile is the scale. A dot in the level's own colour takes the tall tick's place. While dragged it covers the words it passes. The colours run the length of the ruler, so each tick stands on its own.
+* `packages/renderer-react/visual/widget-level.mjs` checks this in Chromium, and in Safari's engine with `LEVEL_BROWSER=webkit`.
+
 ## On and off (HAK-783)
 
 A tile, chip, switch or segment that lights or goes out changes its surface, rim and glow together over 320 ms (`--hw-dur-state`) with `--hw-ease-state`, which is gentle at both ends. A strong ease-out covers most of the way from dark to pale in its first two frames, which reads as a jump. The ink goes the opposite way, so it turns within 100 ms (`--hw-dur-ink`), 60 ms in, around the moment the surface is mid-tone; slower ink would vanish into it.
@@ -136,7 +151,7 @@ In the examples:
 | A line or area changes | The new path is drawn at full opacity and the old one fades out beneath it, base duration. Paths never morph, because a morph would draw readings that were never reported. | Same | Instant |
 | A line's axes move (a fitted y range, or a time window that slid) | The line moves with its axes, move duration, ease-in-out. The old and new paths are the same readings under a change of scale, so they travel together and only the old tail fades. Areas keep the plain fade, because moving one would lift its floor. | The new line is drawn in place; the old one fades | Instant |
 | Legend or summary text changes | Fades in | Fades in | Instant |
-| `reveal: true`, first appearance | One clip sweeps every line and area in from the left over `--hw-dur-reveal` (600 ms), ease-in-out, so all series reach each moment together. Ease-in-out keeps the sweep's speed even across the middle of the plot, where ease-out would rush the early readings. An end dot fades in as the sweep reaches it. | Fades in | Instant |
+| `reveal: true`, first appearance | One clip sweeps every line and area in from the left over `--hw-dur-reveal` (600 ms), ease-in-out, so all series reach each moment together. Ease-in-out keeps the sweep's speed even across the middle of the plot, where ease-out would rush the early readings. Its end dot and now dot fade in as the sweep ends. | Fades in | Instant |
 
 * A reveal waits, with the lines unseen, until the first readings are in and about a third of the chart is on screen, so a page drawn beside the current one still plays it when swiped to. Low power never waits.
 * A reveal plays once per mount and never on a data update. It survives the relayouts that follow mounting, such as fonts loading.

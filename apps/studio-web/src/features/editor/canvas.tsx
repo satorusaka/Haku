@@ -21,7 +21,7 @@ import { DisplayBezel } from "@/components/haku/display-bezel"
 import { fitBottomInset, fitSideShare, minCanvasZoom, openingViewport, PAGE_BEZEL_SIZE, pageLabelSpace, pageOrigins, pageStyle, pageTop, pageTopInset, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
 import { findPlacement, findWidget, parkedFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
-import { showsBackground, resizeTransition, StillWidgets, WidgetResize } from "@haku/renderer-react/widgets"
+import { showsBackground, showsTextOnBackground, resizeTransition, StillWidgets, WidgetResize } from "@haku/renderer-react/widgets"
 import { dotsTransform, WorkspaceDots } from "./workspace-dots"
 import { defaultFootprint, footprintsFor, fullPageWidgetOf, needsSetup, PageGrid, presentedInput, unplacedSize, unplacedSpots, useOwnResources, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import "./editor.css"
@@ -127,6 +127,8 @@ type PageNode = Node<{
   /** The display's look with the page's overrides; the reference style without display settings. */
   style?: DisplayStyle
   background: V1Background | null
+  /** Whether the page shows text right on its background, so a light one is shaded behind it. */
+  shade: boolean
   /** The page's Full Page widget, whose own background replaces the page's. */
   fullPage?: { widget: DraftWidget; entry?: CatalogEntry }
   resources: readonly BindableLight[]
@@ -245,7 +247,7 @@ function PageFrame({ data }: NodeProps<PageNode>) {
       <div className="editor-page-actions nodrag nopan ms-auto">{data.actions}</div>
     </PageLabel>
     <DisplayBezel size={PAGE_BEZEL_SIZE} selected={data.selected} style={{ marginInline: PAGE_BEZEL_SIZE, top: PAGE_BEZEL_SIZE }}>
-      <DisplaySurface style={data.style}><PageGrid page={page} fullPage={data.fullPage} resources={data.resources} layout={undefined} profile={profile} background={data.background}
+      <DisplaySurface style={data.style}><PageGrid page={page} fullPage={data.fullPage} resources={data.resources} layout={undefined} profile={profile} background={data.background} shade={data.shade}
         imageUrl={backgroundImageUrl} photo={photo} blurInBrowser renderWidget={() => null}
         // Only the page being worked on runs its shader: one moving full-screen shader per page is too much at once.
         backgroundStill={!data.selected} /></DisplaySurface>
@@ -614,6 +616,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
           rename: !readOnly && onRenamePage ? name => onRenamePage(page.id, name) : undefined,
           editName: editName?.id === page.id ? editName.token : undefined,
           style: styleFor(page), background: page.background ?? displayBackground,
+          shade: showsTextOnBackground(page, page.layouts[orientation]?.placements, id => catalog.get(id)?.manifest),
           fullPage: fullPageWidgetOf(page, catalog), resources },
       })
       const spots = unplacedSpots(configuration, parking, page, orientation, catalog)

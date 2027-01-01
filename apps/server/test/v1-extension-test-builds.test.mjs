@@ -80,7 +80,7 @@ test('a test build changes freely under one version, until that version is publi
   const guide = async () => (await call('GET', '/integration-providers')).items.find(item => item.extensionId === id).guide
   assert.equal(await guide(), null, 'Its repository may not be there yet.')
   v1ExtensionDetailSchema.parse(await call('GET', '/extensions/installed/' + id))
-  assert.deepEqual((await call('GET', '/widgets?limit=100')).items.map(item => item.extension), [{ id, title: 'Buses', version: '1.0.0' }])
+  assert.deepEqual((await call('GET', '/widgets?limit=1000')).items.map(item => item.extension), [{ id, title: 'Buses', version: '1.0.0' }])
   assert.deepEqual(await call('GET', `/extensions/installed/${id}/update`), { update: null }, 'Its repository has no release, or doesn’t exist.')
   assert.equal((await call('POST', `/extensions/installed/${id}/rollback`, { expectedVersion: '1.0.0' }, 409)).code, 'EXTENSION_NO_ROLLBACK')
 
@@ -91,7 +91,7 @@ test('a test build changes freely under one version, until that version is publi
   await upload(second, { allow: false })
   assert.equal((await rows('SELECT version FROM haku_v1.extension_releases')).length, 1, 'Earlier test builds aren’t kept.')
   assert.equal((await call('GET', '/capabilities')).items[0].report.properties.count.maximum, 99)
-  assert.equal((await call('GET', '/widgets?limit=100')).items[0].title, 'Next buses')
+  assert.equal((await call('GET', '/widgets?limit=1000')).items[0].title, 'Next buses')
   assert.deepEqual((await check(release({ from: 'someone/else' }), 409)).code, 'EXTENSION_SOURCE_CONFLICT')
 
   // Published as the same version, with a schema neither test build had.
@@ -101,7 +101,7 @@ test('a test build changes freely under one version, until that version is publi
   assert.deepEqual([result.extension.activeVersion, result.extension.githubId, result.extension.testBuild, result.extension.previousVersion], ['1.0.0', '404', null, null])
   assert.equal(await guide(), `https://github.com/${repository}#set-it-up`)
   assert.equal((await call('GET', '/capabilities')).items[0].report.properties.count.maximum, 20)
-  assert.equal((await call('GET', '/widgets?limit=100')).items[0].title, 'Published')
+  assert.equal((await call('GET', '/widgets?limit=1000')).items[0].title, 'Published')
   assert.deepEqual(await rows('SELECT version FROM haku_v1.extension_releases'), [{ version: '1.0.0' }])
 
   // A test build may change a published schema too.
@@ -109,9 +109,9 @@ test('a test build changes freely under one version, until that version is publi
   // A test build identical to the published widget and one that isn't share its version number.
   await upload(release({ widgets: [widget({ label: 'Published' })], capabilities: [arrivals(20)] }))
   await upload(release({ widgets: [widget({ label: 'Changed' })], capabilities: [arrivals(20)] }))
-  assert.equal((await call('GET', '/widgets?limit=100')).items[0].title, 'Changed')
+  assert.equal((await call('GET', '/widgets?limit=1000')).items[0].title, 'Changed')
   await call('POST', `/extensions/installed/${id}/rollback`, { expectedVersion: '1.0.0' })
-  assert.equal((await call('GET', '/widgets?limit=100')).items[0].title, 'Published')
+  assert.equal((await call('GET', '/widgets?limit=1000')).items[0].title, 'Published')
   // Removing a test build leaves the published version installable again.
   await upload(release({ version: '1.3.0', capabilities: [arrivals(20)] }))
   await call('DELETE', '/extensions/installed/' + id, undefined, 204)
@@ -211,7 +211,7 @@ test('a test build changes displays right away, and is refused when one can’t 
   const { call, check, upload, developer, rows } = await server(t)
   await developer()
   const { extension } = await upload(release())
-  const [definition] = (await call('GET', '/widgets?limit=100')).items
+  const [definition] = (await call('GET', '/widgets?limit=1000')).items
   const spaceId = (await call('GET', '/spaces')).items[0].id
   const display = await call('POST', `/spaces/${spaceId}/displays`, { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Kitchen' }, 201)
   const { configuration } = await call('GET', `/displays/${display.id}/draft`)
@@ -240,7 +240,7 @@ test('a test build changes displays right away, and is refused when one can’t 
 
 /** Publishes a display that shows the extension's widget once, 4×2. */
 async function place(call, { settings = {}, bindings = {} } = {}) {
-  const [definition] = (await call('GET', '/widgets?limit=100')).items
+  const [definition] = (await call('GET', '/widgets?limit=1000')).items
   const spaceId = (await call('GET', '/spaces')).items[0].id
   const display = await call('POST', `/spaces/${spaceId}/displays`, { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Kitchen' }, 201)
   const { configuration } = await call('GET', `/displays/${display.id}/draft`)

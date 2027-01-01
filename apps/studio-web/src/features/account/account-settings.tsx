@@ -43,6 +43,7 @@ export default function AccountSettings() {
   const trigger = useRef<HTMLButtonElement | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const linked = auth.data?.account?.oidcLinked ?? false
+  const oidcOnly = auth.data?.oidcOnly ?? false
 
   function show(next: Action, button: HTMLButtonElement) {
     trigger.current = button
@@ -71,7 +72,8 @@ export default function AccountSettings() {
         </SettingsRow>
         <SettingsRow icon={FingerPrintIcon} label="OpenID Connect">
           {!linked && !auth.data?.oidcAvailable && <span className="text-haku-secondary">Unavailable</span>}
-          {(linked || auth.data?.oidcAvailable) && <Button variant={linked ? "destructive-outline" : "outline"} size="sm"
+          {linked && oidcOnly && <span className="text-haku-secondary">Linked</span>}
+          {(linked ? !oidcOnly : auth.data?.oidcAvailable) && <Button variant={linked ? "destructive-outline" : "outline"} size="sm"
             onClick={event => show({ kind: linked ? "unlink" : "link" }, event.currentTarget)}>
             {linked ? "Unlink…" : "Link…"}
           </Button>}
@@ -179,7 +181,7 @@ function SecurityDialog({ action, open, setOpen, phone, onDismissed, finalFocus,
     },
     onSuccess: result => {
       if (result) window.location.assign(result.redirectUrl)
-      else onSignOut(action === "password" ? "Password changed. Sign in with your new password." : "OpenID Connect unlinked. Sign in with your local password.")
+      else onSignOut(action === "password" ? "Password changed. Sign in again." : "OpenID Connect unlinked. Sign in with your local password.")
     },
     onError: () => { pending.current = false; expectSessionEnd(false) },
   })

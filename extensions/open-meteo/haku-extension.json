@@ -9,12 +9,12 @@
     "url": "https://open-meteo.com/"
   },
   "repository": "satorusaka/haku",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "compatibility": {
     "serverMajor": 1,
     "haku": "0.2.0"
   },
-  "sdk": "0.8.1",
+  "sdk": "0.8.0",
   "widgets": [],
   "connection": {
     "household": true,
@@ -32,7 +32,7 @@
   "runtime": {
     "module": {
       "path": "release/runtime.js",
-      "sha256": "677670512993e0e016993bcdb26683a6be1d7c844bc26da64b7d95d7630e453a"
+      "sha256": "3891f950eebc92ccab16437312f654b73fbcb24fa44f463a83a1a09425c340b0"
     },
     "refreshSeconds": 900,
     "network": [

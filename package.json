@@ -21,10 +21,10 @@
     "haku": "node packages/sdk/src/cli/main.ts"
   },
   "devDependencies": {
-    "@types/node": "22.20.1",
-    "fake-indexeddb": "6.2.8",
-    "jsdom": "27.0.1",
+    "@types/node": "22.20.8",
+    "fake-indexeddb": "6.2.9",
+    "jsdom": "27.4.0",
     "typescript": "5.9.3",
-    "vite": "8.3.8"
+    "vite": "8.4.6"
   }
 }

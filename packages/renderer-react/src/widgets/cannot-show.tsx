@@ -28,7 +28,8 @@ export function CannotShowTile({ title, footprint, env: supplied, children }: { 
   const env = environment(footprint, supplied)
   const page = footprint === 'page'
   return <article className="hw" aria-label={title} data-fallback="true" data-footprint={footprint} data-bare={page || undefined}
-    data-theme={page ? env.backdrop ?? env.theme : env.theme} data-surface={env.surface ?? 'solid'} data-tinted={env.tinted} data-quiet={env.lowPower || env.reducedMotion}
+    data-shaded={(page && env.backdrop === 'shaded') || undefined}
+    data-theme={!page ? env.theme : env.backdrop === 'shaded' ? 'dark' : env.backdrop ?? env.theme} data-surface={env.surface ?? 'solid'} data-tinted={env.tinted} data-quiet={env.lowPower || env.reducedMotion}
     data-font={env.font} dir={env.direction} lang={env.locale}
     style={{ width: env.width, height: env.height, '--hw-unit': env.zoom / 100 + 'px', '--hw-corner-scale': env.cornerScale ?? 1, '--hw-color': env.keyColor } as CSSProperties}>
     <CannotShow title={title} footprint={footprint}>{children}</CannotShow>

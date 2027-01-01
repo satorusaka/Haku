@@ -50,12 +50,12 @@ export default widget('haku.stacked', '1.0.0', 'Stacked clock', [], {
   // A 2x1 is only 44 units inside the regular inset, so the digits take a shallower one top and bottom: their ink then
   // sits as far from the top and bottom edges as from the sides.
   '2x1': { padding: { vertical: 8, start: 14, end: 14 }, root: face(line(60, 5, light), weekColumn(46, 6.5, 3, 2)) },
-  '2x2..3x3': face(stack({ axis: 'vertical', justify: 'center', gap: 8 },
+  '2x2, 2x3': face(stack({ axis: 'vertical', justify: 'center', gap: 8 },
     hours(78), modify(minutes(78), dayPeriod(13, 3.9))), weekColumn(124, 9, 3, 3)),
+  '4x2, 5x3': face(line(168, 8, light), weekColumn(126, 11, 3, 5)),
   // The 2x2 drawn at the 4x4's inside (256 units against 124) with a 28-unit inset: hours over minutes, the week down the right.
-  '4x4..6x6': { padding: 28, root: face(stack({ axis: 'vertical', justify: 'center', gap: 17 },
+  '4x4': { padding: 28, root: face(stack({ axis: 'vertical', justify: 'center', gap: 17 },
     hours(161), modify(minutes(161), dayPeriod(27, 8.1))), weekColumn(256, 19, 3, 6), 12) },
-  '4x2..6x3': face(line(168, 8, light), weekColumn(126, 11, 3, 5)),
   ...pageLayouts({ padding: pageInset(32, 48), root: over(stack({ axis: 'horizontal', align: 'stretch', gap: 48, fill: true },
     numerals(time([W, H], [W / 2 - G, H / 2, 'end'], [W / 2 + G, H / 2, 'start'])), pageWeek(22, 10)), complicationDials(4, { justify: 'between', gap: 24 })) },
   { padding: pageInset(48, 36), root: over(stack({ axis: 'horizontal', align: 'stretch', gap: 28, fill: true },

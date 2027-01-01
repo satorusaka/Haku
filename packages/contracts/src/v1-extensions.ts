@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { iconNameSchema } from './icons.ts'
+import { iconNameSchema, localIconNamePattern } from './icons.ts'
+import { extensionImageLimits } from './extension-images.ts'
 import { runtimeIssues, runtimeOAuthIssues, v1ExtensionRuntimeSchema } from './v1-extension-runtime.ts'
 
 export const extensionRepositorySchema = z.string().max(140)
@@ -91,6 +92,8 @@ export function v1ExtensionConnectionSettingSchema() {
     visibleWhen: z.strictObject({ key: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/), equals: z.union([z.string().max(64), z.boolean()]) }).optional(),
     /** For `choices` and `addresses`: the most items the Owner may add, 1 to 50, or 20 addresses. */
     maxItems: z.int().min(1).max(choicesMaxItems).optional(),
+    /** For `choices`: Studio keeps the list in the order of its values, such as dates, instead of the Owner's own. */
+    sorted: z.boolean().optional(),
     /** For `choices`: the search box's placeholder, such as "Add a bus stop by name or code". For `address`: an example. */
     placeholder: extensionLabelSchema.max(64).optional(),
     /** For `addresses`: what one is, and how to find it. */
@@ -113,6 +116,7 @@ export function v1ExtensionConnectionSettingSchema() {
     const type = setting.type
     if (setting.secret && type !== 'text') issue('secret', 'Only a text setting can be secret.')
     if (setting.maxItems !== undefined && type !== 'choices' && type !== 'addresses') issue('maxItems', 'Only a choices or addresses setting has maxItems.')
+    if (setting.sorted !== undefined && type !== 'choices') issue('sorted', 'Only a choices setting is sorted.')
     if (setting.placeholder !== undefined && type !== 'choices' && type !== 'address') issue('placeholder', 'Only a choices or address setting has a placeholder.')
     if ((setting.addresses !== undefined) !== (type === 'addresses')) issue('addresses', type === 'addresses' ? 'Say what one address is and where to find it.' : 'Only an addresses setting has addresses.')
     if (type === 'addresses' && (setting.maxItems ?? 0) > addressesMaxItems) issue('maxItems', `At most ${addressesMaxItems} addresses.`)
@@ -238,8 +242,12 @@ export function parseConnectionSettingValue(setting: { type?: V1ExtensionConnect
 export const choicesMaxItems = 50
 const choicesValueBytes = 16_384
 const choiceText = (max: number) => z.string().min(1).max(max).refine(text => !/[\p{Cc}\p{Cs}]/u.test(text) && text.trim() === text)
-/** One item of a `choices` setting: the value the module gets, and the label and detail Studio shows. */
-export const settingChoiceSchema = z.strictObject({ value: choiceText(64), label: choiceText(120), detail: choiceText(120).optional() })
+/** The longest short code of a `choices` item. */
+export const choiceCodeMax = 12
+/** One item of a `choices` setting: the value the module gets, and the label, detail and short code Studio shows. */
+export const settingChoiceSchema = z.strictObject({
+  value: choiceText(64), label: choiceText(120), detail: choiceText(120).optional(), code: choiceText(choiceCodeMax).optional(),
+})
 export type V1SettingChoice = z.infer<typeof settingChoiceSchema>
 /** A `choices` value, a JSON list of items with distinct values, or undefined when it isn't one. */
 export function readChoices(value: string): V1SettingChoice[] | undefined {
@@ -329,6 +337,10 @@ const artifact = z.strictObject({
   path: z.string().max(180).regex(/^(?:[a-z0-9][a-z0-9_-]*\/)*[a-z0-9][a-z0-9_.-]*\.json$/),
   sha256: extensionDigestSchema,
 })
+const imageArtifact = z.strictObject({
+  path: z.string().max(180).regex(/^(?:[a-z0-9][a-z0-9_-]*\/)*[a-z0-9][a-z0-9_.-]*\.(?:png|webp)$/),
+  sha256: extensionDigestSchema,
+})
 /** The side in pixels of an extension's square icon file, and the most bytes it may have. */
 export const extensionIconPixels = 512
 export const extensionIconMaxBytes = 256 * 1024
@@ -365,6 +377,17 @@ export const v1ExtensionManifestSchema = z.strictObject({
   complications: z.array(artifact).max(extensionPartsMax).optional(),
   /** Capability definitions (ADR-031) the extension adds; each name starts with the extension id. */
   capabilities: z.array(artifact).max(extensionPartsMax).optional(),
+  /**
+   * The icons the extension adds (doc 34): an icons.json that haku-sdk builds from SVG files. Any widget may use them,
+   * as `<extension id>:<icon>`.
+   */
+  icons: artifact.optional(),
+  /**
+   * Pictures for the extension's own widgets (HAK-840), by name: a PNG or WebP, and a version for dark screens when it
+   * has one. They keep their colours, and no other widget may show them.
+   */
+  images: z.record(z.string().regex(localIconNamePattern), z.strictObject({ file: imageArtifact, dark: imageArtifact.optional() }))
+    .refine(images => Object.keys(images).length <= extensionImageLimits.images, `At most ${extensionImageLimits.images} images.`).optional(),
   /**
    * What a connection to this extension gives its module: the household location, and the values of
    * the settings the Owner fills in when adding the connection, such as a service's API key. Secret values are stored

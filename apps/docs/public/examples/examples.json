@@ -30,7 +30,7 @@
     "height": 200
   },
   "columns": {
-    "digest": "0f8895074b20949d",
+    "digest": "ae82319ea94df13c",
     "width": 768,
     "height": 368
   },
@@ -70,7 +70,7 @@
     "height": 200
   },
   "grid": {
-    "digest": "e62af53962ed69f7",
+    "digest": "73085b21d3552570",
     "width": 360,
     "height": 200
   },
@@ -115,7 +115,7 @@
     "height": 200
   },
   "repeat-list": {
-    "digest": "8bffcbef665badd1",
+    "digest": "2efa93d99417e517",
     "width": 360,
     "height": 360
   },
@@ -127,6 +127,11 @@
   "scene-data": {
     "digest": "d39d017a539de37c",
     "width": 528,
+    "height": 200
+  },
+  "scene-dots": {
+    "digest": "845a03bed954f4ef",
+    "width": 200,
     "height": 200
   },
   "scene-gradient": {
@@ -185,12 +190,12 @@
     "height": 200
   },
   "values": {
-    "digest": "d6c1de0c4a3329f5",
+    "digest": "a4d2fe848f4c4eed",
     "width": 360,
     "height": 280
   },
   "weather": {
-    "digest": "223a862d251bd278",
+    "digest": "4c5e07d4073b990f",
     "width": 200,
     "height": 200
   },

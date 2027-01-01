@@ -3,12 +3,13 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import pg from 'pg'
-import { v1RuntimeSettingsSchema, v1RuntimeSnapshotSchema } from '@haku/contracts'
+import { v1LargestWidgetPage, v1RuntimeSettingsSchema, v1RuntimeSnapshotSchema } from '@haku/contracts'
 import { sunAt } from '@haku/contracts/widgets'
 import dateComplication from '../../../examples/widgets/date.ts'
 import sunsetComplication from '../../../examples/widgets/sunset.ts'
 import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
+import { syncBundledExtensions } from '../src/v1/modules/extensions/bundled.ts'
 import { activeCatalogIdentities, beginCatalogConnection, registerIntegration, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
 import { integrationCredentialCipher } from '../src/v1/modules/integrations/credentials.ts'
 import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
@@ -111,7 +112,7 @@ async function install(call, manifest) {
 }
 
 async function catalog(call) {
-  const { items } = await call('GET', '/widgets?limit=100')
+  const { items } = await call('GET', '/widgets?limit=1000')
   return Object.fromEntries(items.map(item => [item.key, item]))
 }
 
@@ -129,6 +130,16 @@ async function publish(call, display, widgets, status = 201) {
 const readout = (key, root) => ({
   formatVersion: 1, kind: 'widget', key, release: '1.0.0', title: 'Reading', inputs: { sensor: { capability: 'sensor.number.v1' } }, settings: {},
   layouts: [{ footprint: '1x1', root }],
+})
+
+test('one page lists every widget Haku comes with, though there are over 100', { skip: !database }, async t => {
+  const { pool, call } = await server(t, { format: 1 })
+  await syncBundledExtensions(pool, (_id, error) => { throw error })
+  const { rows } = await pool.query('SELECT key FROM haku_v1.widget_definitions WHERE NOT retired ORDER BY key')
+  assert.ok(rows.length > 100, `Haku comes with ${rows.length} widgets.`)
+  const { items, nextCursor } = await call('GET', '/widgets?limit=' + v1LargestWidgetPage)
+  assert.deepEqual(items.map(item => item.key).sort(), rows.map(row => row.key).sort())
+  assert.equal(nextCursor, null)
 })
 
 test('a server shakes hands, seeds built-ins and refuses other clients', { skip: !database }, async t => {
@@ -277,6 +288,37 @@ test('a Haku update that changes a built-in republishes the displays that show i
   const again = await seedBuiltins(pool, needsInput)
   assert.deepEqual([again.affectedDisplayIds, again.heldDisplayIds], [[], []])
   assert.deepEqual(await holds(), [hold])
+})
+
+test('a tile at a size a Haku update dropped shrinks to the largest size left inside it (HAK-814)', { skip: !database }, async t => {
+  const { pool, call, display } = await server(t, { format: 1 })
+  const widgets = await catalog(call)
+  const builtins = JSON.parse(readFileSync(new URL('../src/v1/modules/widgets/builtins.json', import.meta.url), 'utf8'))
+  const year = (release, ...footprints) => builtins.map(item => {
+    if (item.key !== 'haku.year') return item
+    const [tile, page] = [item.layouts.find(({ footprint }) => footprint === '2x2'), item.layouts.filter(({ footprint }) => footprint === 'page')]
+    return { ...item, release, layouts: [...footprints.map(footprint => ({ ...tile, footprint })), ...page] }
+  })
+  await seedBuiltins(pool, year('9.9.8-test', '2x2..8x4'))
+  const ids = [randomUUID(), randomUUID(), randomUUID()]
+  await publish(call, display, [
+    { id: ids[0], definitionId: widgets['haku.year'].id, bindings: {}, at: { col: 0, row: 0, cols: 8, rows: 2 } },
+    { id: ids[1], definitionId: widgets['haku.year'].id, bindings: {}, at: { col: 0, row: 2, cols: 3, rows: 3 } },
+    { id: ids[2], definitionId: widgets['haku.stacked'].id, bindings: {}, at: { col: 4, row: 2, cols: 4, rows: 2 } },
+  ])
+  const path = '/displays/' + display.id
+  const placed = ({ configuration }) => configuration.pages[0].layouts.landscape.placements.map(({ instanceId, ...at }) => [ids.indexOf(instanceId), ...Object.values({ col: at.col, row: at.row, cols: at.cols, rows: at.rows })])
+  const shown = async () => placed(await call('GET', path + '/publications/' + (await call('GET', path)).activeRevisionId))
+
+  const result = await seedBuiltins(pool, year('9.9.9-test', '2x2, 2x3', '4x2, 6x3'))
+  assert.deepEqual([result.affectedDisplayIds, result.heldDisplayIds], [[display.id], []])
+  const after = [[0, 0, 0, 4, 2], [1, 0, 2, 2, 3], [2, 4, 2, 4, 2]]
+  assert.deepEqual([await shown(), placed(await call('GET', path + '/draft'))], [after, after])
+
+  // Nothing left fits inside a 2×2: the display keeps what it was published with.
+  const held = await seedBuiltins(pool, year('9.9.10-test', '6x3'))
+  assert.deepEqual([held.affectedDisplayIds, held.heldDisplayIds], [[], [display.id]])
+  assert.deepEqual(await shown(), after)
 })
 
 test('a publication goes through when a widget overflows', { skip: !database }, async t => {

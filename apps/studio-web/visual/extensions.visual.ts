@@ -77,14 +77,14 @@ type Computer = { id: string; name: string; live: boolean; waiting: object | nul
 async function mockExtensions(page: Page, { installed: isInstalled = false, officialStatus = "ready", codeNoticeSeen = false,
   busWidening = undefined as Widening | undefined, extensions = undefined as unknown[] | undefined, householdPolicy = "notify",
   notifications = [] as unknown[], rcFrom = {}, testBuilds = undefined as TestBuilds | undefined,
-  losses = [] as { id: string; name: string; widgets: string[]; photos: boolean }[], tooLarge = [] as string[],
+  losses = [] as { id: string; name: string; widgets: string[]; photos: boolean; complications?: string[]; icons?: string[] }[], tooLarge = [] as string[],
   removal = { connections: [{ id: integration.id, name: integration.name }], displays: [{ id: display.id, name: display.name, widgetCount: 2, complicationCount: 0, photoBackground: false }] } } = {}) {
   const list = (items: unknown[]) => ({ items, nextCursor: null })
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
   await page.route("**/api/v1/**", route => {
     const url = new URL(route.request().url())
     const path = url.pathname.slice("/api/v1".length)
-    if (path === "/auth/state") return route.fulfill({ json: { bootstrapRequired: false, setupOpen: false, encrypted: true, oidcAvailable: true, account: owner } })
+    if (path === "/auth/state") return route.fulfill({ json: { bootstrapRequired: false, setupOpen: false, encrypted: true, oidcAvailable: true, oidcOnly: false, account: owner } })
     if (path === "/spaces") return route.fulfill({ json: list([{ id: uuid("11"), name: "Home", archived: false, isDefault: true }]) })
     if (path === `/spaces/${uuid("11")}/displays`) return route.fulfill({ json: list([display]) })
     if (path === "/extensions/catalog") return route.fulfill({ json: { officialStatus, community: { enabled: false, offered: false, status: null }, items: [
@@ -602,7 +602,7 @@ test("Installed shows updates and the update, rollback and removal previews", as
 
 test("An update names what it removes from displays before it runs (HAK-659)", async ({ page }, info) => {
   const loses = (index: string, name: string, widgets: string[], photos = false, complications: string[] = []) => ({ id: uuid(index), name, widgets, complications, photos })
-  const open = async (losses: ReturnType<typeof loses>[]) => {
+  const open = async (losses: (ReturnType<typeof loses> & { icons?: string[] })[]) => {
     await page.unrouteAll({ behavior: "ignoreErrors" })
     await mockExtensions(page, { installed: true, losses })
     await page.goto("extensions/installed")
@@ -631,6 +631,12 @@ test("An update names what it removes from displays before it runs (HAK-659)", a
 
   const photos = await open([loses("21", "Kitchen", [], true)])
   await expect(photos.getByRole("alert")).toHaveText("Photos on Kitchen will stop updating.")
+
+  // An icon the release no longer adds goes back to the widget's own; the update still runs (doc 34).
+  const icons = await open([{ ...loses("21", "Kitchen", []), icons: ["Double-decker bus"] }])
+  await expect(icons.getByRole("alert")).toHaveText("The Double-decker bus icon on Kitchen will go back to the widget’s default.")
+  await icons.getByRole("alert").scrollIntoViewIfNeeded()
+  await capture(page, info, "HAK-337-icon-leaving")
 })
 
 test("An update names a display it would make too big, with a way to its editor (HAK-709)", async ({ page }, info) => {
@@ -844,6 +850,38 @@ test("Update all updates what needs nothing decided and leaves the rest (HAK-775
   await expect(page.getByText("1 extension updated.")).toBeVisible()
 })
 
+test("Update all says once that GitHub's limit is reached and links to Connect GitHub (HAK-825)", async ({ page }, info) => {
+  const named = (suffix: string, title: string) => ({ ...installed, id: uuid(suffix), packageKey: `example.${suffix}`,
+    repository: `example-public/haku-${suffix}`, manifest: { ...manifest("1.0.0"), title }, update: updateState({ candidate: { version: "1.1.0", seenAt: date, waiting: null, appliesAfter: null } }) })
+  await mockExtensions(page, { installed: true, extensions: [named("63", "Plex"), named("64", "Seerr"), named("65", "Synology")] })
+  let account: { login: string } | null = null
+  await page.route("**/api/v1/extensions/github", route => route.fulfill({ json: { configured: true, account, rejected: false } }))
+  await page.route("**/api/v1/extensions/installed/*/update-impact?*", route => route.fulfill({ json: { displays: [] } }))
+  await page.route("**/api/v1/extensions/installed/*/release", route => route.fulfill({ status: 429, contentType: "application/problem+json",
+    body: JSON.stringify({ type: "about:blank", status: 429, title: "Too Many Requests", code: "GITHUB_RATE_LIMITED", requestId: uuid("99"),
+      retryAt: "2026-12-30T02:20:00.000Z", githubConnected: Boolean(account) }) }))
+  const dialog = page.getByRole("dialog", { name: "Update all extensions?" })
+  const run = async () => {
+    await page.goto("extensions/updates")
+    await page.getByRole("button", { name: "Update all" }).click()
+    await dialog.getByRole("button", { name: "Update 3 extensions" }).click()
+    await expect(dialog.getByText("Not updated")).toHaveCount(3)
+    await expect(dialog.getByRole("alert")).toHaveCount(1)
+    await expect(dialog.getByRole("alert")).toContainText(/Try again after 10:20/)
+  }
+  await run()
+  await capture(page, info, "HAK-825-limit")
+  await dialog.getByRole("link", { name: "Connect GitHub" }).click()
+  await expect(page).toHaveURL(/extensions\/sources#github-account$/)
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole("button", { name: "Connect GitHub" })).toBeInViewport()
+  await capture(page, info, "HAK-825-sources")
+  // With an account connected there is nothing to connect.
+  account = { login: "kai" }
+  await run()
+  await expect(dialog.getByRole("link", { name: "Connect GitHub" })).toHaveCount(0)
+})
+
 test("an extension's page shows its update rule, the waiting update and skipped versions (HAK-399)", async ({ page }, info) => {
   const temperature = { ...installed, previousVersion: "0.9.0", update: updateState({ policy: "notify", override: "notify",
     skipped: ["1.0.5"], lastEvent: { kind: "updated", from: "0.9.0", to: "1.0.0", at: new Date(Date.now() - 5 * 3_600_000).toISOString() } }) }
@@ -875,16 +913,16 @@ test("an extension's page shows the memory and CPU its connections use (HAK-516)
   const connection = (id: string, name: string) => ({ ...integration, id, name, kind: "extension", extensionId: busInstalled.id })
   const home = connection(uuid("a1"), "Bus arrivals"), office = connection(uuid("a2"), "Office bus arrivals")
   await page.route("**/api/v1/integrations", route => route.fulfill({ json: { items: [integration, home, office], nextCursor: null } }))
-  const usage = (rss: number, cpuPercent: number) => ({ running: true, restarts: 0, location: { asked: "none", approximate: false },
+  const usage = (memoryBytes: number, cpuPercent: number) => ({ running: true, restarts: 0, location: { asked: "none", approximate: false },
     trustedCertificates: [], untrustedCertificates: [], module: "example.bus", startedAt: date, lastRefreshAt: date,
     calls: { catalog: 1, refresh: 9, invoke: 0, message: 0 }, failedCalls: 0, budgetHits: 0, requests: 9, refused: 0, refusedBy: {},
-    bytesIn: 0, openConnections: 0, droppedMessages: 0, usage: { rss, engineBytes: 1, cpuPercent }, logs: [] })
-  await page.route(`**/api/v1/integrations/${home.id}/runtime`, route => route.fulfill({ json: usage(61_865_984, 0.4) }))
-  await page.route(`**/api/v1/integrations/${office.id}/runtime`, route => route.fulfill({ json: usage(58_720_256, 0.2) }))
+    bytesIn: 0, openConnections: 0, droppedMessages: 0, usage: { memoryBytes, engineBytes: 1, cpuPercent }, logs: [] })
+  await page.route(`**/api/v1/integrations/${home.id}/runtime`, route => route.fulfill({ json: usage(19_922_944, 0.4) }))
+  await page.route(`**/api/v1/integrations/${office.id}/runtime`, route => route.fulfill({ json: usage(17_825_792, 0.2) }))
   await page.goto(`extensions/${busRepository}`)
   const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "Connections", exact: true }) })
-  await expect(section.getByText("59 MB RAM · 0.4% CPU")).toBeVisible()
-  await expect(section.getByText("115 MB RAM · 0.6% CPU")).toBeVisible()
+  await expect(section.getByText("19 MB RAM · 0.4% CPU")).toBeVisible()
+  await expect(section.getByText("36 MB RAM · 0.6% CPU")).toBeVisible()
   await expect(section.getByRole("link", { name: "Office bus arrivals" })).toBeVisible()
   await capture(page, info, "K30-extension-usage")
 })

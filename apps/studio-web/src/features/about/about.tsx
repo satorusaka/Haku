@@ -1,4 +1,4 @@
-import type { V1About, V1AboutReleases } from "@haku/contracts"
+import { describeBrowser, type V1About, type V1AboutReleases } from "@haku/contracts"
 import { ArrowUpRight01Icon, BookOpen01Icon, Bug01Icon, Copy01Icon, Download01Icon, GithubIcon, LegalDocument01Icon, SourceCodeIcon, Tick02Icon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 import { useEffect, useState, type ReactNode } from "react"
@@ -20,9 +20,17 @@ import mark from "@/shell/haku-mark.svg"
 import { useAbout, useReleases } from "./data"
 
 const repository = "https://github.com/satorusaka/Haku"
-const links: { label: string; detail: string; icon: IconSvgElement; href: string }[] = [
+/** The bug report form, with what Studio knows filled in. The names are the field ids in `.github/ISSUE_TEMPLATE/bug.yml`. */
+function problemReport(about?: V1About) {
+  const { browser, os } = describeBrowser(navigator.userAgent, navigator.maxTouchPoints > 1)
+  const form = new URLSearchParams({ template: "bug.yml", device: `Studio in ${browser} on ${os}` })
+  if (about) form.set("version", about.version)
+  if (about?.server) form.set("server", lines(publicFacts(about.server)))
+  return `${repository}/issues/new?${form}`
+}
+const links = (about?: V1About): { label: string; detail: string; icon: IconSvgElement; href: string }[] => [
   { label: "Documentation", detail: "Set up, back up, update", icon: BookOpen01Icon, href: "https://docs.hakudisplay.dev/docs/use" },
-  { label: "Report a problem", detail: "Opens a GitHub issue", icon: Bug01Icon, href: `${repository}/issues/new` },
+  { label: "Report a problem", detail: "Opens a GitHub issue", icon: Bug01Icon, href: problemReport(about) },
   { label: "Source code", detail: "satorusaka/Haku", icon: GithubIcon, href: repository },
   { label: "Licences", detail: "MIT, artwork and fonts", icon: LegalDocument01Icon, href: `${repository}/blob/main/THIRD_PARTY_NOTICES.md` },
   // The build writes this list, so it is on the server and not in the repository.
@@ -44,10 +52,11 @@ function serverFacts(server: NonNullable<V1About["server"]>) {
   ].filter((fact): fact is [string, string] => Boolean(fact[1]))
 }
 
-/** For a bug report, so without the server's address. */
+/** For a public bug report, so without the server's address. */
+const publicFacts = (server: NonNullable<V1About["server"]>) => serverFacts(server).filter(([label]) => label !== "Address")
+const lines = (facts: string[][]) => facts.map(([label, value]) => `${label}: ${value}`).join("\n")
 function details(about: V1About) {
-  const facts = about.server ? serverFacts(about.server).filter(([label]) => label !== "Address") : []
-  return [["Haku", about.version], ...facts].map(([label, value]) => `${label}: ${value}`).join("\n")
+  return lines([["Haku", about.version], ...(about.server ? publicFacts(about.server) : [])])
 }
 
 /** About Haku: its version over a screen, then what's new, this server, and where to read more. */
@@ -84,7 +93,7 @@ export default function About() {
     {about.data?.server && <Band title="Server"><Facts facts={serverFacts(about.data.server)} connection={auth.data?.encrypted === false && <>Not encrypted. <HttpsGuide /></>} /></Band>}
     <nav aria-label="More about Haku" className={cn("border-b", line)}>
       <ul className="grid overflow-hidden sm:grid-cols-2 xl:grid-cols-5 sm:max-xl:[&>li:last-child]:col-span-2 xl:[&>li:first-child>a]:ps-10">
-        {links.map(link => <li key={link.label} className={cn("-mr-px -mb-px border-r border-b", line)}>
+        {links(about.data).map(link => <li key={link.label} className={cn("-mr-px -mb-px border-r border-b", line)}>
           <a href={link.href} {...newTab} className="group flex h-full items-start gap-3 px-4 py-5 outline-none transition-colors hover:bg-haku-raised focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-6">
             <StudioIcon icon={link.icon} strokeWidth={1.5} aria-hidden className="mt-0.5 size-[18px] shrink-0 text-haku-secondary" />
             <span className="min-w-0 flex-1"><span className="block text-sm">{link.label}</span><span className="mt-0.5 block text-xs text-haku-secondary">{link.detail}</span></span>

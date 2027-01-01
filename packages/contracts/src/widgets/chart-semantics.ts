@@ -177,7 +177,9 @@ export function checkChart(
         axisField(source, mark.y, 'y', at + '/y', breaks)
         if (mark.type === 'line' || mark.type === 'area') {
           // A stepped curve draws two segments per item; an area closes each run back to its baseline. An end dot is a dot and its halo.
-          charge('expandedMarks', 1 + (mark.type === 'line' && mark.endDot ? 2 : 0), at)
+          if (mark.type === 'line' && (mark.nowDot || mark.past) && x?.kind !== 'time')
+            fail('SCALE_KIND', at + (mark.nowDot ? '/nowDot' : '/past'), 'time x scale', x?.kind ?? 'none', 'Mark now on a time scale.')
+          charge('expandedMarks', 1 + (mark.type === 'line' ? (mark.endDot ? 2 : 0) + (mark.nowDot ? 1 : 0) : 0), at)
           charge('expandedSegments', items * (mark.curve === 'stepAfter' ? 2 : 1) + (mark.type === 'area' ? items : 0), at)
         } else charge('expandedMarks', items, at)
         return
@@ -264,6 +266,11 @@ export function checkChart(
           if (source) axisField(source, mark.value.field, 'y', at + '/value/field', true)
         }
         charge('expandedMarks', mark.label ? 2 : 1, at)
+        return
+      }
+      case 'now': {
+        if (x?.kind !== 'time') fail('SCALE_KIND', at, 'time x scale', x?.kind ?? 'none', 'Mark now on a time scale.')
+        charge('expandedMarks', 1, at)
         return
       }
       case 'label': {

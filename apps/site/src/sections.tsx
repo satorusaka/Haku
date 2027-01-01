@@ -96,7 +96,7 @@ function InstallLine() {
           </span>
         </code>
         <Copy text={fetchCompose + '\n' + up} label="Copy both commands" />
-        <span className="mono">v0.3.0</span>
+        <span className="mono">v0.3.2</span>
         <span className="mono wide">MIT license</span>
         <a href="#install">All install steps</a>
       </div>

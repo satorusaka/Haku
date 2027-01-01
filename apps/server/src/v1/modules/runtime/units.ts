@@ -44,7 +44,8 @@ export function convertReport(capability: string, value: unknown, units: Units):
       ...value, unit: to,
       temperature: reading(value.temperature, from, to), high: reading(value.high, from, to), low: reading(value.low, from, to),
       ...('feelsLike' in value ? { feelsLike: reading(value.feelsLike, from, to) } : {}),
-      ...(Array.isArray(value.hourly) ? { hourly: value.hourly.map(hour => isRecord(hour) ? { ...hour, temperature: reading(hour.temperature, from, to) } : hour) } : {}),
+      ...Object.fromEntries(['hourly', 'today'].flatMap(key => Array.isArray(value[key])
+        ? [[key, value[key].map(hour => isRecord(hour) ? { ...hour, temperature: reading(hour.temperature, from, to) } : hour)]] : [])),
       ...(Array.isArray(value.daily) ? { daily: value.daily.map(day => isRecord(day) ? { ...day, high: reading(day.high, from, to), low: reading(day.low, from, to) } : day) } : {}),
     }
     case 'climate.control.v1': return { ...value, unit: to, current: reading(value.current, from, to), ...range(value, from, to, 'target') }

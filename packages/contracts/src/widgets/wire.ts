@@ -1,5 +1,6 @@
 import { iconNameSchema } from '../icons.ts'
-import { widgetFootprintPattern, widgetFootprintSpan, isFootprintRange } from './footprints.ts'
+import { extensionImageNameSchema } from '../extension-images.ts'
+import { widgetFootprintEntries, widgetFootprintPattern, widgetFootprintSpan, widgetFootprintsOverlap } from './footprints.ts'
 import { z } from 'zod'
 import { v2CapabilityNameSchema, v2ActionNameSchema } from '../v2-capabilities.ts'
 import { sceneSchema } from './scene-wire.ts'
@@ -13,7 +14,7 @@ import type { ComplicationIcon, ComplicationManifest, WidgetTextPart, WidgetDiag
 export const developmentEnvelope = { bytes: 256 * 1024, depth: 12, expanded: 1600, items: 400 } as const
 const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/).refine(key => !Object.hasOwn(Object.prototype, key))
 // A single-digit segment indexes a fixed host list, such as `$clock.week.3.day` (HAK-302).
-const ref = z.strictObject({ ref: z.string().max(512).regex(/^\$?[A-Za-z]\w*(?:\.(?:[A-Za-z]\w*|\d))+$/) })
+const ref = z.strictObject({ ref: z.string().max(512).regex(/^\$?[A-Za-z]\w*(?:\.(?:[A-Za-z]\w*|\d{1,2}))+$/) })
 const expr = z.union([z.string(), z.boolean(), z.number(), ref])
 const action = z.strictObject({ input: name, name: v2ActionNameSchema })
 const title = z.string().max(120).refine(value => value.trim().length > 0)
@@ -129,7 +130,7 @@ const node: z.ZodType<WidgetNode> = z.lazy(() => z.discriminatedUnion('type', [
     shape:z.enum(['round','pill','wide']).optional(), look:z.enum(['accent','regular','quiet','danger']).optional(), size:z.literal('small').optional(),
     color:name.optional(), confirm:z.union([z.literal(true), z.string().min(1).max(64)]).optional(), busy:conditions.optional(), disabled:conditions.optional(),
   }).refine(n => n.sendValue === undefined ? n.arg === undefined : n.args === undefined && !!n.arg && !!n.value),
-  z.strictObject({ ...common, type:z.literal('image'), source:ref, label:title.optional(), fallback:node, aspect:aspect.optional() }),
+  z.strictObject({ ...common, type:z.literal('image'), source:z.union([ref, extensionImageNameSchema]), label:title.optional(), fallback:node, aspect:aspect.optional() }),
   z.strictObject({ ...control, type: z.literal('stepper'), plain:z.boolean().optional(), controls:z.enum(['leading','trailing']).optional(), axis:z.enum(['horizontal','vertical']).optional(), decrement:node.optional(), increment:node.optional(),
     domain:z.union([z.strictObject({choices:ref}),z.strictObject({
       min:z.union([z.number(),ref]),max:z.union([z.number(),ref]),step:z.union([z.number().positive(),ref]),
@@ -256,7 +257,7 @@ const settingValue = z.union([scalar, z.null(), z.array(z.string().max(64)).max(
 const previewSample = { reports: z.record(name, z.record(z.string(), z.unknown())).optional(), settings: z.record(name, settingValue).optional() }
 const preview = z.strictObject({
   ...previewSample, at: z.string().max(19).optional(), zone: z.string().max(64).optional(),
-  footprints: z.record(z.string().max(12), z.strictObject(previewSample)).optional(),
+  footprints: z.record(z.string().max(200), z.strictObject(previewSample)).optional(),
 })
 /** Presets (HAK-491): how many a package may offer, and how many hints of each kind one may give. */
 export const widgetPresetBudgets = { maxPresets: 16, maxHints: 12 } as const
@@ -286,11 +287,13 @@ export const manifestSchema: z.ZodType<WidgetManifest> = z.strictObject({
   preview: preview.optional(),
   presets: presets.optional(),
   layouts: z.array(z.strictObject({
-    footprint: z.string().regex(widgetFootprintPattern).refine(key => {
+    footprint: z.string().regex(widgetFootprintPattern).max(200).refine(key => widgetFootprintEntries(key).every(entry => {
       // A range runs from its smaller corner to a larger one (doc 36).
-      const span = isFootprintRange(key) ? widgetFootprintSpan(key) : undefined
+      const span = entry.includes('..') ? widgetFootprintSpan(entry) : undefined
       return !span || span.cols[0] <= span.cols[1] && span.rows[0] <= span.rows[1] && (span.cols[0] < span.cols[1] || span.rows[0] < span.rows[1])
-    }, 'A range runs from its smaller corner to a larger one, such as 4x4..6x8.'),
+    }), 'A range runs from its smaller corner to a larger one, such as 4x4..6x8.')
+      .refine(key => widgetFootprintEntries(key).every((entry, at, all) => !all.slice(0, at).some(other => widgetFootprintsOverlap(other, entry))),
+        'List each size once, such as 4x2, 6x3.'),
     orientation: z.enum(['landscape','portrait']).optional(),
     size: z.enum(['compact','regular','expanded']).optional(),
     shape:z.enum(['standard','capsule']).optional(), surface:z.literal('brand').optional(), padding:z.union([length, z.enum(['tight','regular','loose']), z.strictObject({vertical:length,start:length,end:length})]).optional(),

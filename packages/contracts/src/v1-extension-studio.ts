@@ -1,3 +1,4 @@
+import { v1ExtensionImageSchema } from './extension-images.ts'
 import { z } from 'zod'
 import {
   extensionDigestSchema, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema, extensionSummarySchema,
@@ -5,6 +6,7 @@ import {
 } from './v1-extensions.ts'
 import { v2CapabilityDefinitionSchema } from './v2-capabilities.ts'
 import { v1StoredPackageSchema } from './v1-runtime.ts'
+import { v1DisplayLossSchema } from './v1-studio.ts'
 
 const repository = extensionRepositorySchema
 const version = extensionVersionSchema
@@ -203,14 +205,7 @@ export const v1ExtensionImpactSchema = z.object({
 /** What removing an extension takes with it (HAK-643): its connections, and what each display loses, published or in its draft. */
 export const v1ExtensionRemovalSchema = z.object({
   connections: z.array(z.object({ id: z.uuid(), name: extensionLabelSchema })).max(16),
-  displays: z.array(z.object({
-    id: z.uuid(), name: z.string(),
-    widgetCount: z.int().nonnegative(),
-    /** Complications that leave a page which stays. */
-    complicationCount: z.int().nonnegative(),
-    /** Its background, or a page's, shows photos from one of the connections. */
-    photoBackground: z.boolean(),
-  })),
+  displays: z.array(v1DisplayLossSchema),
 })
 export type V1ExtensionRemoval = z.infer<typeof v1ExtensionRemovalSchema>
 
@@ -224,6 +219,11 @@ export const v1ExtensionUpdateImpactSchema = z.object({
     complications: z.array(z.string()),
     /** It shows photos the new release can't bring up to date. */
     photos: z.boolean(),
+    /**
+     * The labels of the extension's icons it shows that the new release no longer has (doc 34). The update still goes
+     * ahead; each place then shows its widget's default icon.
+     */
+    icons: z.array(z.string()).default([]),
   })),
 })
 export type V1ExtensionUpdateImpact = z.infer<typeof v1ExtensionUpdateImpactSchema>
@@ -233,3 +233,20 @@ export const v1ExtensionUpdateCheckSchema = z.object({ update: v1ExtensionPrevie
 
 export type V1ExtensionPreview = z.infer<typeof v1ExtensionPreviewSchema>
 export type V1ExtensionReleaseList = z.infer<typeof v1ExtensionReleaseListSchema>
+
+/** The icons installed extensions add, for Studio's icon picker (doc 34, HAK-337). Path data only. */
+export const v1ExtensionIconListSchema = z.object({
+  items: z.array(z.object({
+    /** `<extension id>:<icon>`. */
+    name: z.string(),
+    label: z.string(),
+    keywords: z.array(z.string()),
+    extension: z.object({ id: z.uuid(), title: z.string() }),
+    regular: z.array(z.string()),
+    fill: z.array(z.string()),
+  })),
+})
+export type V1ExtensionIconList = z.infer<typeof v1ExtensionIconListSchema>
+
+/** Where installed extensions' own images are, by full name, for Studio's previews (HAK-840). */
+export const v1ExtensionImageListSchema = z.object({ images: z.record(z.string(), v1ExtensionImageSchema) })

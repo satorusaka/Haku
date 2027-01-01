@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { sceneBlurLimit, sceneCoordinateLimit, sceneDevelopmentEnvelope } from './scene-expression.ts'
+import { sceneBlurLimit, sceneCoordinateLimit, sceneDotLimits, sceneDevelopmentEnvelope } from './scene-expression.ts'
 import { fontFamilySchema, fontWeightSchema, fontWidthSchema, numeralsSchema, roundnessSchema } from './fonts.ts'
 import type { WidgetSceneClip, WidgetSceneEquivalent, WidgetSceneMark, WidgetSceneNumber } from './scene-types.ts'
 
 const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/).refine(key => !Object.hasOwn(Object.prototype, key))
-const reference = z.strictObject({ ref: z.string().max(512).regex(/^\$index$|^\$?[A-Za-z]\w*(?:\.(?:[A-Za-z]\w*|\d))+$/) })
+const reference = z.strictObject({ ref: z.string().max(512).regex(/^\$index$|^\$?[A-Za-z]\w*(?:\.(?:[A-Za-z]\w*|\d{1,2}))+$/) })
 const literal = z.number().min(-sceneCoordinateLimit).max(sceneCoordinateLimit)
 function numberSchema(): z.ZodType<WidgetSceneNumber> {
   const binary = z.tuple([numberValue,numberValue])
@@ -51,6 +51,8 @@ const mark: z.ZodType<WidgetSceneMark> = z.lazy(() => z.discriminatedUnion('type
   z.strictObject({type:z.literal('group'),transition,children:z.array(mark).min(1),transforms:z.array(transform).min(1).max(sceneDevelopmentEnvelope.transforms).optional(),
     rotate:z.tuple([numberValue,numberValue,numberValue]).optional(),clip:name.optional(),opacity:numberValue.optional(),
     sweep:z.enum(['hour','minute','second']).optional(),shadow:z.literal('soft').optional(),blur:z.number().gt(0).max(sceneBlurLimit).optional()}),
+  z.strictObject({type:z.literal('dots'),at:point,pattern:z.union([z.string().min(1).max(sceneDotLimits.text),reference]),spacing:numberValue,
+    fill:z.union([name,z.array(name).min(1).max(sceneDotLimits.fills)]),size:numberValue.optional(),shape:z.literal('square').optional()}),
   z.strictObject({type:z.literal('repeat'),count:z.union([z.int().min(1),numberValue.refine(value => typeof value !== 'number')]),max:z.int().min(1).optional(),body:mark}),
 ]))
 const ratio = z.number().min(0).max(1)

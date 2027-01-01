@@ -1,10 +1,20 @@
 # haku-sdk changelog
 
-## 0.8.1
+## 0.9.0
+
+Widgets that use these need Haku 0.4.0.
 
 ### What’s new
 
-- **Charts that draw themselves in:** a chart with `reveal` now waits for its own readings and until it is on screen, so nobody misses it. Its `endDot` comes in at the end of the sweep.
+- **A layout for chosen sizes:** list the sizes a layout is for, such as `'4x2, 6x3, 8x3'`, and people can place the widget only at those. The layout is stored once, and `haku verify` checks each size.
+- **Dots on a grid:** `dots` draws rows of text as evenly spaced dots or squares, in up to nine colours, for maps, pixel art and heat maps. The text can come from data.
+- **Lists that sort themselves:** `sorted: true` on a `choices` setting keeps it in the order of its values, such as by date. A search result can have a short `code` to show instead of its value.
+- **Charts that know the time:** `plot.now` draws an upright line at now. On a line, `nowDot` puts a dot at now and `past: 'faint'` quiets what came before.
+- **Charts that draw themselves in:** a chart with `reveal` now waits for its own readings and until it is on screen, so nobody misses it. Its `endDot` and `nowDot` come in at the end of the sweep.
+- **Room in a chart:** `fit('°', { room: { top: 18, bottom: 34 } })` keeps space above and below the values, such as for a row of hours over an area.
+- **Chart labels with a unit:** `plot.label('day', 'max', 'temperature', 'primary', { unit: '°', digits: 0 })`.
+- **The whole of today’s weather:** `weather.forecast.v1` has an optional `today`, every hour from midnight to midnight.
+- **Items past the tenth:** a field can name any item of a list up to number 99, such as `weather.field('today.12.time')`.
 
 ## 0.8.0
 

@@ -102,8 +102,8 @@ export type GitHubExtensionOptions = {
   raw?: GitHubRawReader
   /** The token of a GitHub account the Owner connected, if any, sent only to api.github.com. */
   token?: () => string | undefined | Promise<string | undefined>
-  /** GitHub refused `token` (401): Haku forgets it and reads anonymously from then on. */
-  tokenRejected?: (token: string) => void | Promise<void>
+  /** GitHub refused `token` (401). Answers with a renewed one to read with instead, or none to read anonymously. */
+  tokenRejected?: (token: string) => string | undefined | Promise<string | undefined>
   /** Where release lists and releases are kept between reads. In memory when left out. */
   store?: GitHubReadStore
   /** Something shown from the store turned out to have changed on GitHub. */
@@ -166,17 +166,17 @@ export function createGitHubExtensions({ serverVersion = 'dev', officialReposito
     return unavailable()
   }
 
-  async function get(path: string, limit: number, signal: AbortSignal, useToken = true): Promise<unknown> {
-    const current = useToken ? await token?.() || undefined : undefined
+  async function get(path: string, limit: number, signal: AbortSignal, replacement?: { token?: string }): Promise<unknown> {
+    const current = (replacement ? replacement.token : await token?.()) || undefined
     const scope = current ? 'account' : 'anonymous'
     if (Date.now() < limitedUntil[scope]) throw rateLimited(limitedUntil[scope], Boolean(current))
     if (signal.aborted) throw unavailable()
     try { return await read(path, limit, signal, current) }
     catch (error) {
       if (current && error instanceof HttpReadError && error.status === 401) {
-        // A revoked or expired token: forget it and read as before it was connected.
-        await tokenRejected?.(current)
-        return get(path, limit, signal, false)
+        // A revoked or expired token: read with the one that replaces it, or as before it was connected.
+        const renewed = await tokenRejected?.(current)
+        return get(path, limit, signal, { token: renewed === current ? undefined : renewed })
       }
       if (error instanceof HttpReadError && error.retryAt) limitedUntil[scope] = error.retryAt
       throw failure(error, Boolean(current))

@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test"
 // The complication picker (HAK-794): a place is filled from the page itself or from its row, by what each reading says.
 const id = (group: number, index: number) => `00000000-0000-4000-8000-000000${group}${String(index).padStart(4, "0")}`
 async function open(page: Page, query = "") {
-  await page.route("**/api/v1/household/defaults", route => route.fulfill({ json: { calendars: [id(72, 2)], addNewCalendars: true, holidayCalendar: null, weather: null, mediaPlayer: null,
+  await page.route("**/api/v1/household/defaults", route => route.fulfill({ json: { calendars: [id(72, 2)], holidayCalendar: null, weather: null, mediaPlayer: null,
     sources: { calendars: [], weather: [], mediaPlayer: [] }, resolved: { calendars: [id(72, 2)], holidayCalendar: null, weather: id(72, 1), mediaPlayer: id(72, 3) } } }))
   await page.goto(`__editor?complications${query}`)
   await page.getByRole("complementary", { name: "Display inspector" }).getByText("Clock").first().click()
@@ -53,8 +53,9 @@ test("the gear renames a complication and chooses its calendars", async ({ page 
   await expect(place(page, "third")).toContainText("Lounge")
   await page.keyboard.press("Escape")
   await page.getByRole("button", { name: "Options for Next event" }).click()
-  await page.getByRole("radio", { name: "Choose" }).click()
-  await expect(page.getByRole("dialog").getByText("Family")).toBeVisible()
+  await page.getByRole("combobox", { name: "Calendars Household" }).click()
+  await page.getByRole("option", { name: /^Household:/ }).press("Escape")
+  await expect(page.getByRole("dialog").getByRole("status").getByText("Family")).toBeVisible()
 })
 
 test("a home with hundreds of devices opens at once and shows them all by scrolling", async ({ page }) => {

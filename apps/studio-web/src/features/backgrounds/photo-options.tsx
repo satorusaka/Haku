@@ -14,13 +14,14 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { useIsOwner } from "@/session/session"
-import { BackdropImage } from "./backdrop-image"
+import { BackdropImage, type FilterInk } from "./backdrop-image"
 import { describeBackground } from "./backgrounds"
 import { CollectionPicker } from "./collection-picker"
+import { FilterOptions } from "./filter-options"
 import { Level } from "./level"
 import { PhotoPicker } from "./photo-picker"
 import { usePhotoPreview, usePhotoSources } from "./photo-data"
-import { choosePhoto, intervalItems, missingLabels, orderItems, photosOf, samePick, type PhotosBackground, type Show } from "./photos"
+import { choosePhoto, intervalItems, missingLabels, orderItems, photosOf, previewPhotoUrl, samePick, type PhotosBackground, type Show } from "./photos"
 
 const percent = (value: number) => `${value}%`
 
@@ -28,9 +29,11 @@ const percent = (value: number) => `${value}%`
  * What a Photos background shows and how it plays: rows of a settings card, or stacked fields in the page inspector.
  * Without a value it only offers the source and what to pick from it; picking some makes the background.
  */
-export function PhotoOptions({ value, readOnly, onChange, rows, widget }: {
+export function PhotoOptions({ value, readOnly, onChange, ink, rows, widget }: {
   value: PhotosBackground | null; readOnly?: boolean; onChange: (value: PhotosBackground) => void; rows?: boolean
-  /** For a Photos widget: the canvas shows its photo already, and it has no dim or blur. */
+  /** What a filter is drawn with. Without it there is no filter to choose. */
+  ink?: FilterInk
+  /** For a Photos widget: the canvas shows its photo already, and it has no dim, blur or filter. */
   widget?: boolean
 }) {
   const owner = useIsOwner()
@@ -80,9 +83,11 @@ export function PhotoOptions({ value, readOnly, onChange, rows, widget }: {
   const shown = draft ?? kept
   const picture = kept && (preview.isPending || preview.data) && <div className="relative grid aspect-video w-full overflow-hidden rounded-md border border-haku-divider bg-haku-raised">
     {preview.isPending ? <Skeleton className="size-full rounded-none" />
-      : photo ? <BackdropImage key={photo.image} src={photo.image} fit="fill" focus={photo.focus} dim={shown!.dim} blur={shown!.blur} />
+      : photo ? <BackdropImage key={photo.image} src={previewPhotoUrl(photo.image, shown!)} fit="fill" focus={photo.focus} dim={shown!.dim} blur={shown!.filter ? 0 : shown!.blur}
+          filter={shown!.filter} ink={ink} />
       : <p className="place-self-center text-sm text-haku-secondary">No photos</p>}
   </div>
+  const filters = kept && ink && !widget && <FilterOptions value={kept} src={photo?.image} focus={photo?.focus} readOnly={readOnly} onChange={onChange} onDraft={setDraft} ink={ink} wide={rows} />
   const names = kept ? describeBackground(kept) : "Choose"
   const level = (label: string, key: "dim" | "blur", max: number) => kept && <Level inline label={label} min={0} max={max} step={5} value={kept[key]}
     readOnly={readOnly} className={rows ? "max-sm:w-48" : "w-full"} format={percent}
@@ -111,6 +116,7 @@ export function PhotoOptions({ value, readOnly, onChange, rows, widget }: {
       <SettingsSelectRow label="Order" value={kept.order} items={orderItems} disabled={readOnly} onChange={order => set({ order })} />
       <SettingsSubRow label="Prefer photos that fit">{fits}</SettingsSubRow>
     </>}
+    {filters && <SettingsBlock>{filters}</SettingsBlock>}
     {kept && <>
       <SettingsSubRow label="Dim">{level("Dim", "dim", 80)}</SettingsSubRow>
       <SettingsSubRow label="Blur">{level("Blur", "blur", 100)}</SettingsSubRow>
@@ -131,6 +137,7 @@ export function PhotoOptions({ value, readOnly, onChange, rows, widget }: {
       <Pick label="Order" value={kept.order} items={orderItems} disabled={readOnly} onChange={order => set({ order })} />
       <div className="flex items-center justify-between gap-3 text-sm"><span>Prefer photos that fit</span>{fits}</div>
     </>}
+    {filters}
     {kept && !widget && <>
       <div className="flex items-center gap-3 text-sm"><span className="w-10 shrink-0">Dim</span>{level("Dim", "dim", 80)}</div>
       <div className="flex items-center gap-3 text-sm"><span className="w-10 shrink-0">Blur</span>{level("Blur", "blur", 100)}</div>

@@ -327,7 +327,10 @@ type RuntimeResource = {
   label: string
   /** What it reports, such as `sensor.number.v1`. */
   capabilities: string[]
-  /** A Material Symbol. */
+  /**
+   * A Material Symbol, or one of the extension's own icons as `'<extension id>:<icon>'`. Widgets with an icon
+   * setting start with it.
+   */
   icon?: string
   /** The service's own icon when Haku has no drawing for it, such as `mdi:ray-vertex`. Studio names it beside `icon`. */
   requestedIcon?: string
@@ -485,7 +488,7 @@ type RuntimeConnectionEvent = {
 One item of a `choices` setting, as the Owner saved it.
 
 ```ts
-type RuntimeSettingChoice = { value: string; label: string; detail?: string }
+type RuntimeSettingChoice = { value: string; label: string; detail?: string; code?: string }
 ```
 
 ### RuntimeSettingAddress
@@ -528,10 +531,10 @@ type RuntimeAddressCheck = { label?: string | null; detail?: string | null }
 
 ### RuntimeSettingOption
 
-One search result for a `choices` setting. `group` heads a run of results, such as "Nearest first". At most 50.
+One search result for a `choices` setting. `group` heads a run of results, such as "Nearest first". `code` is what Studio shows before the label, up to 12 characters; without one it shows the value. At most 50.
 
 ```ts
-type RuntimeSettingOption = { value: string; label: string; detail?: string; meta?: string; group?: string }
+type RuntimeSettingOption = { value: string; label: string; detail?: string; meta?: string; group?: string; code?: string }
 ```
 
 ### RuntimeAnswer

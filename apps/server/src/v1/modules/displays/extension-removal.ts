@@ -1,5 +1,5 @@
 import { v1BoundResourceIds, withoutRemovedWidgets } from '@haku/contracts'
-import type { V1Binding, V1Configuration } from '@haku/contracts'
+import type { V1Binding, V1Configuration, V1DisplayLoss } from '@haku/contracts'
 import type { PoolClient } from 'pg'
 import { recordAudit } from '../operations/audit.ts'
 import type { AuditActor } from '../operations/audit.ts'
@@ -12,12 +12,12 @@ import type { RevisionBindings } from './revision-bindings.ts'
 import { readSettingsRow } from './settings.ts'
 
 // Removing an extension takes what used it off every display (HAK-643): its own widgets, and other widgets left with
-// nothing to show once its connections go. The published revision and the draft change alike, so publishing the draft
+// nothing to show once its connections go. Retiring one connection does the same for that connection. The published revision and the draft change alike, so publishing the draft
 // later doesn't bring anything back.
 
 type Inputs = Record<string, { optional?: boolean }>
 type Leaving = {
-  /** Every widget the extension ever had here, so a display held on an older version is covered too. */
+  /** Every widget the extension ever had here, or none when only a connection goes, so a display held on an older version is covered too. */
   definitions: ReadonlySet<string>
   resources: ReadonlySet<string>
   integrations: ReadonlySet<string>
@@ -102,9 +102,9 @@ function remainingBindings(current: RevisionBindings, configuration: V1Configura
   }
 }
 
-/** What each display would lose. Displays nothing changes on are left out. */
-export async function planExtensionRemoval(db: PoolClient, extensionId: string, integrationIds: string[], lock = false): Promise<DisplayPlan[]> {
-  const ids = async (sql: string, value: unknown) => new Set((await db.query<{ id: string }>(sql, [value])).rows.map(row => row.id))
+/** What each display would lose with an extension, or with only connections when `extensionId` is null. Displays nothing changes on are left out. */
+export async function planRemoval(db: PoolClient, extensionId: string | null, integrationIds: string[], lock = false): Promise<DisplayPlan[]> {
+  const ids = async (sql: string, value: string | string[] | null) => new Set((await db.query<{ id: string }>(sql, [value])).rows.map(row => row.id))
   const leaving: Leaving = {
     definitions: await ids('SELECT id FROM haku_v1.widget_definitions WHERE extension_id = $1', extensionId),
     resources: await ids('SELECT id FROM haku_v1.resources WHERE integration_id = ANY($1::uuid[])', integrationIds),
@@ -148,14 +148,19 @@ export async function planExtensionRemoval(db: PoolClient, extensionId: string, 
   return plans
 }
 
+/** The displays that visibly lose something, for the Owner to confirm. */
+export const displayLosses = (plans: DisplayPlan[]): V1DisplayLoss[] => plans
+  .filter(plan => plan.widgetCount || plan.complicationCount || plan.photoBackground)
+  .map(({ display, widgetCount, complicationCount, photoBackground }) => ({ id: display.id, name: display.name, widgetCount, complicationCount, photoBackground }))
+
 /**
- * Takes an extension and its connections off every display, in the caller's transaction, and answers which displays
+ * Takes an extension and its connections, or only connections, off every display, in the caller's transaction, and answers which displays
  * changed. A display is published again with what its revision already pins, less what goes, so nothing unrelated on it
  * can refuse the removal.
  */
-export async function clearExtensionFromDisplays(db: PoolClient, extensionId: string, integrationIds: string[], audit: AuditActor) {
+export async function clearFromDisplays(db: PoolClient, extensionId: string | null, integrationIds: string[], audit: AuditActor) {
   await lockSpaces(db)
-  const plans = await planExtensionRemoval(db, extensionId, integrationIds, true)
+  const plans = await planRemoval(db, extensionId, integrationIds, true)
   for (const { display, published, draft, settingsBackground, bindings } of plans) {
     if (settingsBackground) {
       await db.query(`

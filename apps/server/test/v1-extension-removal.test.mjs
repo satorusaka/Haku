@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { test } from 'node:test'
-import { v1ExtensionRemovalSchema } from '@haku/contracts'
+import { v1ExtensionRemovalSchema, v1IntegrationImpactSchema } from '@haku/contracts'
 import { packExtensionFile } from '@haku/extension-host/extension-file'
 import { sha256 } from '@haku/extension-host/release'
 import pg from 'pg'
@@ -126,7 +126,7 @@ test('one removal clears displays, drafts and connections together, and leaves t
   const home = Object.fromEntries((await inV1Transaction(pool, db => activeCatalogIdentities(db, other.id))).map(item => [item.key, item.id]))
 
   const spaceId = (await call('GET', '/spaces')).items[0].id
-  const definitions = new Map((await call('GET', '/widgets?limit=100')).items.map(item => [item.key, item.id]))
+  const definitions = new Map((await call('GET', '/widgets?limit=1000')).items.map(item => [item.key, item.id]))
   const photos = { source: { integrationId: connection.id, show: 'collections', picks: [{ kind: 'album', id: 'a1', label: 'Holidays' }] }, order: 'newest' }
   async function draw(id, widgets, background = null) {
     const { version, configuration } = await call('GET', `/displays/${id}/draft`)
@@ -199,4 +199,28 @@ test('one removal clears displays, drafts and connections together, and leaves t
   await publish(kitchen)
   await call('POST', '/extensions/test-builds?' + new URLSearchParams({ file: 'buses.haku', manifestDigest: sha256(files.get('haku-extension.json')), allowRuntime: 'true' }),
     packExtensionFile(files), 201, { 'content-type': 'application/octet-stream' })
+
+  // Retiring one connection takes what needs it too, and leaves its extension and the rest.
+  const again = await call('POST', '/integrations', { name: 'New stop', kind: 'extension', endpoint: 'haku-runtime://example.buses', extensionId: extension.id, settings: { key: 'made-up' } }, 201)
+  const next = Object.fromEntries((await until(async () => { const { items } = await call('GET', `/integrations/${again.id}/resources`); return items.length === 3 && items }, 'its new resources')).map(item => [item.key, item.id]))
+  await draw(kitchen, [['example.buses.next', { buses: next.stop }], ['haku.readout', { sensor: next.temp }], hall])
+  await publish(kitchen)
+  await draw(study, [['haku.readout', { sensor: next.temp }], hall])
+  await call('PUT', '/household/defaults', { calendars: [], holidayCalendar: null, mediaPlayer: null, weather: next.sky })
+  await until(async () => String((await live(landing)).bound) === next.sky, 'the household’s weather is the new connection’s')
+  const single = '/integrations/' + again.id
+  const impact = v1IntegrationImpactSchema.parse(await call('GET', single + '/impact'))
+  assert.deepEqual([impact.resourceCount, impact.displays.map(({ name, widgetCount }) => [name, widgetCount]).sort()], [3, [['Kitchen', 2], ['Study', 1]]])
+  // Refused unless the Owner agreed to lose them.
+  const refused = await call('DELETE', single, undefined, 409)
+  assert.deepEqual([refused.code, refused.affectedDisplayIds.toSorted()], ['INTEGRATION_IN_USE', [kitchen, landing].sort()])
+  assert.equal((await live(kitchen)).bound.length, 3)
+  await call('DELETE', single + '?allowRemoval=true', undefined, 204)
+  assert.deepEqual((await live(kitchen)).bound, [[home.hall]])
+  assert.deepEqual([(await drafted(kitchen)).widgets.length, (await drafted(study)).widgets.map(widget => widget.bindings)], [1, [{ sensor: home.hall }]])
+  assert.deepEqual(await live(untouched), before)
+  await until(async () => String((await live(landing)).bound) === home.sky, 'the household’s weather moves on again')
+  await call('GET', single, undefined, 404)
+  assert.equal((await call('GET', '/extensions/installed')).items.length, 1)
+  await publish(kitchen)
 })

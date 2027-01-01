@@ -50,12 +50,13 @@ const integrations: [name: string, page: string, picture?: typeof Cloud][] = [
 const code = `const sensor = input('sensor', 'sensor.number.v1')
 const reading = sensor.field('value')
 
-export default widget('demo.humidity', '1.0.0', 'Humidity', [sensor], {
-  '2x2': stack(
-    { axis: 'vertical', align: 'stretch', gap: 6, fill: true },
-    caption('Humidity'),
-    gauge(reading, { in: [0, 100], style: 'arc',
-      center: { digits: 0 } })),`
+export default widget('demo.humidity', '1.0.0',
+  'Humidity', [sensor], {
+    '2x2': stack(
+      { axis: 'vertical', align: 'stretch' },
+      caption('Humidity'),
+      gauge(reading, { in: [0, 100], style: 'arc',
+        center: { digits: 0 } })),`
 
 const commands = ['curl -fLO https://github.com/satorusaka/Haku/releases/latest/download/compose.yaml', 'docker compose up -d --wait']
 
@@ -94,7 +95,7 @@ function Install() {
   return (
     <div className="border-y bg-fd-background">
       <div className={`${wide} flex items-center gap-x-6 gap-y-3 py-4 max-lg:flex-wrap`}>
-        <pre tabIndex={0} className="min-w-0 flex-1 overflow-x-auto font-mono text-[0.8125rem] leading-6">
+        <pre tabIndex={0} className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] font-mono text-[0.8125rem] leading-6">
           {commands.map(command => <code key={command} className="block"><span className="text-tertiary select-none">$ </span>{command}</code>)}
         </pre>
         <button type="button" onClick={copy} aria-label={copied ? 'Copied' : 'Copy both commands'}
@@ -155,7 +156,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         <Guide name={guides.extend.title} text="Write widgets and integrations in TypeScript." href="/docs/extend"
           links={[['Make an extension', '/docs/extend/make-an-extension'], ['Widgets', '/docs/extend/widgets'], ['Modules', '/docs/extend/modules'], ['Reference', '/docs/extend/reference/widgets']]}>
           <div className="flex h-full flex-col">
-            <pre tabIndex={0} className="min-h-0 flex-1 overflow-auto px-6 pt-5 font-mono text-xs leading-[1.125rem] md:px-7"><code>{coloured(code)}</code></pre>
+            <pre className="min-h-0 flex-1 overflow-hidden mask-r-from-85% mask-b-from-80% px-6 pt-5 font-mono text-xs leading-[1.125rem] md:px-7"><code>{coloured(code)}</code></pre>
             <Themed src="/examples/gauges" width={584} height={200} alt="The humidity widget as a round gauge and as a row of ticks" className="mx-auto mb-2 h-auto w-full max-w-md shrink-0 px-2" />
           </div>
         </Guide>

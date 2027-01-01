@@ -106,6 +106,24 @@ try {
   const last = spans.at(-1)
   assert.ok(Math.abs(last.x + last.width - drawn.door.plot[2]) < 1, 'the open span reaches the cutoff at the plot edge')
 
+  // Without padding the highest and lowest readings sit on the plot's edges, and the line keeps its full stroke there.
+  charts.edges = ['4x2', [indoor], chart({ sources: { a: indoor.series }, scales: { x: windowTime(), y: fit('°C', { padding: 'none' }) }, axes: ['x'], summary: 'extrema' },
+    plot.line('a', 'at', 'value', { paint: 'accent', gaps: 'break' }))]
+  for (const zoom of [100, 75]) {
+    const [footprint, inputs, root] = charts.edges
+    const manifest = widget('proof.edges', '1.0.0', 'edges', inputs, { [footprint]: root })
+    const [width, height] = size[footprint]
+    await page.evaluate(json => window.mountChart(json, true), JSON.stringify({ manifest, footprint, resources: bind(inputs, ['indoor-history']),
+      env: { width: width * zoom / 100, height: height * zoom / 100, zoom, theme: 'dark', now, timeZone: 'Asia/Singapore' } }))
+    const room = await page.evaluate(() => {
+      const clip = document.querySelector('svg[data-chart] clipPath[id$="-plot"] rect').getBBox()
+      const lines = [...document.querySelectorAll('svg[data-chart] path[data-kind="path"]')].map(path => ({ box: path.getBBox(), half: parseFloat(getComputedStyle(path).strokeWidth) / 2 }))
+      return { above: Math.min(...lines.map(({ box, half }) => box.y - half)) - clip.y, below: clip.y + clip.height - Math.max(...lines.map(({ box, half }) => box.y + box.height + half)) }
+    })
+    assert.ok(room.above >= 0 && room.below >= 0, `the clip keeps the whole stroke at the plot's edges at ${zoom}%: ${JSON.stringify(room)}`)
+  }
+  delete charts.edges
+
   // Doc 24: a chart that bleeds to every tile edge draws its plot there, but its legend and axis text stay at the 14 px inset.
   for (const zoom of [100, 75]) {
     const [footprint, inputs, root] = charts.comparison

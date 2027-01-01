@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { gridProfileSchema } from './display.ts'
 import { v2ActionNameSchema } from './v2-capabilities.ts'
 import { providerCapabilityNameSchema, providerMaxResources } from './v1-provider.ts'
-import { apiKeyCreateSchema, connectionSettingsMax, extensionCreditSchema, v1ExtensionConnectionSettingSchema } from './v1-extensions.ts'
+import { apiKeyCreateSchema, choiceCodeMax, connectionSettingsMax, extensionCreditSchema, v1ExtensionConnectionSettingSchema } from './v1-extensions.ts'
 import { iconNameSchema } from './icons.ts'
 import { calendarColors } from './widgets/calendar-range.ts'
 import { v1ConfigurationSchema, v1DraftParkingSchema } from './v1-publication.ts'
@@ -15,6 +15,8 @@ const name = z.string().min(1).max(120)
 
 /** A connection can list 10,000 resources (HAK-561), so the server sends them and Studio reads them in larger pages than other lists. */
 export const v1LargestResourcePage = 1000
+/** The longest page of installed widgets: Haku and the extensions that come with it already bring over 100. */
+export const v1LargestWidgetPage = 1000
 
 function page<T>(item: z.ZodType<T>, largest = 100) {
   return z.object({ items: z.array(item).max(largest), nextCursor: z.string().min(1).max(512).nullable() })
@@ -75,7 +77,7 @@ export const v1InstalledWidgetPageSchema = page(z.object({
   id, key: z.string(), title: name, activeVersionId: id, retired: z.literal(false),
   // Older servers omit it; Studio treats a missing extension as built-in.
   extension: z.object({ id, title: name, version: z.string().min(1).max(64) }).nullable().default(null),
-}))
+}), v1LargestWidgetPage)
 /** Where this server serves the logo an extension ships (HAK-592). Its `icon` symbol stands in when it has none. */
 const iconUrl = z.string().startsWith('/api/v1/').max(500).nullable()
 /**
@@ -95,9 +97,19 @@ export const v1IntegrationWriteImpactPageSchema = page(z.object({
   id, displayName: name, spaceName: name,
   controls: z.array(z.object({ instanceId: id, inputKey: z.string(), resourceId: id, resourceLabel: name, action: v2ActionNameSchema })),
 }))
-export const v1IntegrationImpactSchema = z.object({
-  displayIds: z.array(id).max(500), resourceCount: z.int().nonnegative(),
+/** What a display loses, published or in its draft, when an extension or a connection goes (HAK-643). */
+export const v1DisplayLossSchema = z.object({
+  id, name: z.string(),
+  widgetCount: z.int().nonnegative(),
+  /** Complications that leave a page which stays. */
+  complicationCount: z.int().nonnegative(),
+  /** Its background, or a page's, shows photos from one of the connections. */
+  photoBackground: z.boolean(),
 })
+export type V1DisplayLoss = z.infer<typeof v1DisplayLossSchema>
+/** What retiring a connection takes with it. */
+export const v1IntegrationImpactSchema = z.object({ resourceCount: z.int().nonnegative(), displays: z.array(v1DisplayLossSchema) })
+export type V1IntegrationImpact = z.infer<typeof v1IntegrationImpactSchema>
 export const v1IntegrationSchema = z.object({
   id, name, kind: z.literal('extension'), enabled: z.boolean(), allowDeviceControl: z.boolean(), lastGoodAt: date.nullable(),
   status: z.enum(['connecting', 'ready', 'offline', 'invalidCredentials', 'incompatible', 'disabled']),
@@ -199,7 +211,7 @@ export const v1IntegrationConnectionSchema = z.object({
 /** A runtime module's search results for a list setting (doc 12): at most 50, with an optional group heading. */
 export const v1IntegrationSettingOptionsSchema = z.object({ options: z.array(z.object({
   value: z.string().max(64), label: z.string().max(120), detail: z.string().max(120).optional(),
-  meta: z.string().max(32).optional(), group: z.string().max(40).optional(),
+  meta: z.string().max(32).optional(), group: z.string().max(40).optional(), code: z.string().max(choiceCodeMax).optional(),
 })).max(50) })
 export type V1IntegrationSettingOption = z.infer<typeof v1IntegrationSettingOptionsSchema>['options'][number]
 /** Owner-only diagnostics for a connection that runs an extension's code on the Haku server (HAK-207). */
@@ -288,7 +300,8 @@ export const v1IntegrationRuntimeSchema = z.union([
     calls: z.object({ catalog: count, refresh: count, invoke: count, message: count }),
     failedCalls: count, budgetHits: count, requests: count, refused: count,
     refusedBy: z.record(z.string().max(253), count), bytesIn: count, openConnections: count, droppedMessages: count,
-    usage: z.object({ rss: count, engineBytes: count, cpuPercent: z.number().nonnegative() }).nullable(),
+    /** `memoryBytes` is what only this connection's process uses, without the Node program every process shares. */
+    usage: z.object({ memoryBytes: count, engineBytes: count, cpuPercent: z.number().nonnegative() }).nullable(),
     logs: z.array(z.object({ at: date, level: z.string().max(16), message: z.string().max(600) })).max(50),
   }),
 ])

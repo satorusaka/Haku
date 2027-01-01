@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { releaseHighlights } from '../apps/server/src/v1/modules/operations/releases.ts'
-import { noteProblems, parseVersion, releaseNotes, releasePlan, releaseProblems, releasedCompose, sdkProblems, settingChanges, settings } from './release.mjs'
+import { noteProblems, parseVersion, publishedVersions, releaseBranch, releaseNotes, releasePlan, releaseProblems, releasedCompose, sdkProblems, settingChanges, settings } from './release.mjs'
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const versions = (...list) => list.map(parseVersion)
@@ -23,6 +23,24 @@ test('image tags only move forward, and a candidate moves none', () => {
   assert.deepEqual(plan('0.1.2', '0.1.1', '0.2.0'), { previous: '0.1.1', latest: false, tags: ['0.1.2', '0.1'] })
   assert.deepEqual(plan('0.1.1', '0.1.0', '0.1.2'), { previous: '0.1.0', latest: false, tags: ['0.1.1'] })
   assert.deepEqual(plan('0.2.0-rc.2', '0.1.0', '0.2.0-rc.1'), { previous: '0.1.0', latest: false, tags: ['0.2.0-rc.2'] })
+})
+
+test('a tag whose release failed is not a release to upgrade from', () => {
+  const published = (tags, ...names) => publishedVersions(tags, names.join('\n')).map(item => item.text)
+  assert.deepEqual(published(['v0.3.0', 'v0.3.1'], 'v0.3.0', 'haku-sdk-v0.8.0'), ['0.3.0'])
+  assert.deepEqual(published(['v0.3.0'], ''), [])
+  assert.deepEqual(publishedVersions(['v0.3.0', 'v0.3.1', 'vnext']).map(item => item.text), ['0.3.0', '0.3.1'])
+})
+
+test('a patch can come from its own release branch, and any other version only from main', () => {
+  const from = (version, ...branches) => releaseBranch(parseVersion(version), branches)
+  assert.equal(from('0.3.1', 'claude/x', 'release/0.3'), 'release/0.3')
+  assert.equal(from('0.3.1-rc.1', 'release/0.3'), 'release/0.3')
+  assert.equal(from('0.3.1', 'release/0.3', 'main'), 'main')
+  assert.equal(from('0.4.0', 'main'), 'main')
+  assert.throws(() => from('0.3.1', 'release/0.2'), /main or release\/0\.3/)
+  assert.throws(() => from('0.4.0', 'release/0.4'), /isn’t on main\./)
+  assert.throws(() => from('0.3.1'), /main or release\/0\.3/)
 })
 
 test('a release takes its own section of the changelog', () => {

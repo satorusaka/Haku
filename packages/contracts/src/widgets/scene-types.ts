@@ -66,7 +66,19 @@ export type WidgetSceneText = WidgetFont & {
   /** The widest the drawn text may be, in scene units: a longer text is set smaller to fit, never larger than `size`. */
   maxWidth?: WidgetSceneNumber
 }
+/**
+ * Dots on an even grid, from a pattern of rows: maps, pixel art, heat maps. In `pattern`, `a` to `i` is a dot in the
+ * first to ninth `fill`, `.` or a space an empty place and a line break the next row. A number repeats what follows it.
+ * Data the pattern can't be read from draws nothing. `at` is the top left of the grid and `spacing` the side of a place.
+ */
+export type WidgetSceneDots = {
+  type: 'dots'; at: WidgetScenePoint; pattern: string | WidgetRef; spacing: WidgetSceneNumber; fill: string | string[]
+  /** How wide a dot is, two thirds of `spacing` if left out. */
+  size?: WidgetSceneNumber
+  shape?: 'square'
+}
 export type WidgetSceneMark =
+  | WidgetSceneDots
   | (WidgetSceneText & Animated)
   | ({ type: 'line'; from: WidgetScenePoint; to: WidgetScenePoint } & Stroke & Animated)
   | ({ type: 'arc'; center: WidgetScenePoint; radius: WidgetSceneNumber; start: WidgetSceneNumber; sweep: WidgetSceneNumber } & Stroke & Animated)

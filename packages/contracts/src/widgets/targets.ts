@@ -98,7 +98,7 @@ export const widgetPagePresets = [
 export const widgetDefaultPage = { width: 1180, height: 820 } as const
 
 /**
- * The layout a footprint shows (doc 32). A tile takes the layout covering its placed size, one size or a range (doc 36). A page takes, in order: the layout for its
+ * The layout a footprint shows (doc 32). A tile takes the layout covering its placed size (doc 36). A page takes, in order: the layout for its
  * size class, one without a size, then the next smaller declared class; at each step one for its orientation before
  * one without.
  */

@@ -61,7 +61,7 @@ export function Sources({ catalog, query, installed, addButton }: {
           </SourceRow>)}
         </Source>
         {remove.isError && <div className={cn("border-b border-haku-divider-subtle py-4", inset)}><Alert variant="error" role="alert">{problemMessage(remove.error)}</Alert></div>}
-        <GitHubAccount />
+        <GitHubAccount settled={!catalog.isPending} />
         <Developer installed={installed ?? []} />
       </div>}
   </>

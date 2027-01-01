@@ -13,7 +13,7 @@ const kinds: [id: string, name: string, widgets: string[]][] = [
   ['time', 'Clocks and dates', ['stacked', 'day-dial', 'words', 'dress-clock', 'rail-clock', 'drift-clock', 'duet-clock', 'ceramic-clock', 'sweep-clock', 'big-date', 'date-page', 'this-week', 'serif-date', 'year']],
   ['calendar', 'Calendar', ['up-next', 'month', 'week', 'three-days', 'up-next-month', 'two-months']],
   ['tasks', 'To-do lists', ['to-do', 'shopping']],
-  ['weather', 'Weather', ['forecast', 'hourly', 'daily', 'weather']],
+  ['weather', 'Weather', ['forecast', 'weather-today', 'hourly', 'daily', 'weather']],
   ['media', 'Media and photos', ['media', 'photos']],
   ['lights', 'Lights', ['lamp', 'light', 'warmth']],
   ['controls', 'Controls', ['climate', 'fan', 'blind', 'slider', 'stepper', 'cover', 'garage', 'segmented-control', 'button', 'switch', 'icon-switch']],

@@ -1,10 +1,41 @@
 # Changelog
 
-## 0.3.1
+## 0.4.0
+
+### New or changed settings
+
+- `HAKU_OIDC_ONLY` is new and optional: `true` turns off passwords, so Studio signs in with your OpenID Connect provider only.
 
 ### What’s new
 
+- **New weather widgets:** they all share one heading and even edges. **Today** is new: the whole day’s temperature as a curve, with the high, the low and a line at now. Weather is now called **Now**, and Daily forecast no longer comes three rows tall.
+- **Image filters:** an image or Photos background can have a **Filter**: Paper, Fluted glass, Halftone or Dither. Halftone and Dither can also use the key colour.
 - **Lines that draw in:** the lines of Sensor graph and Compare draw themselves from left to right when they first come on screen.
+- **Clearer sliders:** a light, fan or slider’s level is now a raised, lit piece of the tile. Its marker stays visible at the lowest and highest level, and stands tall as you drag. The warmth slider marks its level with a dot in the selected colour.
+- **Sizes that look right:** the widgets that came in a range of sizes, such as Year and Stacked clock, no longer offer the awkward ones. One on a display at a size that went shrinks to the largest that fits in its place, so check your pages after the update.
+- **Starter pages:** guided setup fills larger screens with more widgets instead of stretching a few.
+- **Text on backgrounds:** Full Pages and widgets with their background off now show white text with a soft shadow on images and animated backgrounds, and a light one is dimmed a little behind it. Light solid colours keep dark text. The white outline around dark text is gone.
+- **Problem reports:** **Report a problem** on About opens GitHub's form with your Haku version, server details and browser filled in.
+- **Calendars page:** switch each calendar on or off, choose the one for public holidays and add a calendar, all in **Settings › Calendars**. New calendars always start on.
+- **Retire a connection in use:** its resources and the widgets that need them leave your displays with it. Studio lists them first.
+- **Single sign-on only:** with `HAKU_OIDC_ONLY=true`, Studio goes straight to your provider and Haku refuses passwords. It takes effect once the Owner has linked OpenID Connect in **Account settings**.
+- **Less memory:** Haku itself uses about 120 MB less. Studio now counts only each integration’s own memory, so those numbers drop to about a third.
+- **Single sign-on:** Studio opens the page you asked for after you sign in, instead of always the Overview.
+
+### Fixes
+
+- **GitHub account:** stays connected instead of signing out after some hours. If you connected one before this version, reconnect it once.
+- **Update all:** when GitHub’s limit is reached, the window says so once and links to **Connect GitHub**.
+- **Sensor graph:** the line is no longer cut flat at its highest and lowest points, and with **Fixed scale** on it stays above the tile’s edge.
+- **Letters:** the tails of g, p and y are drawn whole in every widget, including Big date’s “Aug”.
+- **Searching in an integration’s settings:** when an extension needs more from you, such as a date, Studio shows what it asks for instead of `SETTING_SEARCH_FAILED`.
+
+## 0.3.2
+
+### Fixes
+
+- **First page in setup:** the preview no longer blinks or stays empty while your home’s values change.
+- **Location:** Studio no longer offers to find your location over plain HTTP, where browsers don’t allow it. Enter the coordinates instead.
 
 ## 0.3.0
 

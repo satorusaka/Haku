@@ -22,7 +22,7 @@ settings: [
 | `number` | A number | `min`, `max`, `step`, `unit`, `default` |
 | `toggle` | `true` or `false` | `default` |
 | `address` | Text | `placeholder` |
-| `choices` | A list of `{ value, label, detail }` | `maxItems`, `placeholder` |
+| `choices` | A list of `{ value, label, detail, code }` | `maxItems`, `placeholder`, `sorted` |
 | `location` | `{ latitude, longitude }` or null | `allowNone`, `default` |
 | `addresses` | A list of `{ id, label, host }` | `maxItems`, `addresses`. See [Private links](sign-in.md#private-links). |
 
@@ -55,7 +55,13 @@ export const { catalog, refresh, options } = defineRuntimeModule<{ stops: Runtim
 
 `query` is empty when the list opens. Return up to 50 results; `group` puts a heading over a run of them, and `meta` is short text at the end of a row.
 
-Haku saves the value, label and detail, so the module has them without asking again.
+When you can't search yet, throw an `Error`. The Owner reads its message under the search box, so say what to type, such as `Add the day it leaves, such as 8 Jan.`
+
+Studio shows the value before the label. Give `code`, up to 12 characters, to show that instead, such as `SQ322` for the value `2027-01-08 SQ322`.
+
+The Owner drags the list into order. With `sorted: true`, Studio keeps it in the order of the values instead, so start them with a date, such as `2027-01-08`, to list what comes first at the top. Give your resources an `order` to list them the same way when a widget asks for one.
+
+Haku saves the value, label, detail and code, so the module has them without asking again.
 
 ## A place
 
