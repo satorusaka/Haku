@@ -11,6 +11,7 @@ import { moveDuration, revealDuration } from './motion-tokens.ts'
  *    (a fitted y range or a sliding time window), the line moves with them instead: both paths are the same readings
  *    under an affine change of scale, so they travel together and only the old tail fades;
  *  - with `reveal`, lines and areas sweep in from the left once when the chart first appears, never on data updates.
+ *    The renderer holds the shapes back until the chart has its readings and is on screen.
  *    One sweep clips every series, so they all reach a moment in time together.
  * Reduced motion turns growth into fades: a bar that grew fades its new height in over the old one, which stays until
  * it is covered, and a bar that shrank fades its old height out from under the new one. Low power snaps. Updates within `motionQuietGap` of the last one

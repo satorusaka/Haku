@@ -22,7 +22,7 @@ Draws marks over shared scales. `summary` says which words a screen reader gets.
 | `legend` | `'latest'` | Names each series, with its latest value |
 | `paints` | `Record<string, WidgetChartPaint>` | Gradients, by a name of your own. `[0, 0]` is the top left and `[1, 1]` the bottom right |
 | `currentLabel` | `'pill'` | Puts the label of the current period in a pill |
-| `reveal` | `boolean` | Draws the lines in when the page first appears |
+| `reveal` | `boolean` | Draws the lines in from the left when the chart first comes on screen |
 
 ### sparkline
 

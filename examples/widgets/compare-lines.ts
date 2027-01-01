@@ -21,7 +21,7 @@ const series = historyInput('series', 'history.sample.v1', { window: setting(set
 const lines = chart({
   sources: { a: series.series },
   scales: { x: windowTime(), y: fit(undefined, { resolution: 0.1, ...fixedScale(settings) }) },
-  axes: ['x'], summary: 'compare',
+  axes: ['x'], summary: 'compare', reveal: true,
 }, plot.line('a', 'at', 'value', { paint: 'entry', gaps: 'break', curve: 'monotone', endDot: true }))
 
 const base = widget('haku.compare', '1.0.0', 'Compare', [series], {
