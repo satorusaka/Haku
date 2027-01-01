@@ -1,4 +1,4 @@
-import type { V1Background } from '@haku/contracts'
+import type { V1Background, V1ImageFilter } from '@haku/contracts'
 import { hexToOklch, type Appearance, type Backdrop } from './style.ts'
 // Background maths (ADR-005, HAK-127): which image rendition to load, the colours a shader uses and the frame it
 // shows. Pure functions, so they are testable in Node.
@@ -82,7 +82,7 @@ export function backdropTone(background: V1Background | null | undefined, appear
     return tone(colors.reduce((sum, color) => sum + luminance(color), 0) / colors.length > lightAbove)
   }
   const read = sampled && /^#[0-9a-f]{6}$/i.test(sampled) ? sampled : undefined
-  const color = background.type === 'image' && background.filter ? filteredColor(background.filter, read, keyHex, appearance) : read
+  const color = background.filter ? filteredColor(background.filter, read, keyHex, appearance) : read
   if (!color) return tone(background.dim < 40 && appearance === 'light')
   const keep = 1 - background.dim / 100
   return tone(luminance(mapChannels(color, value => value * keep)) > lightAbove)
@@ -109,7 +109,7 @@ export function filteredColor(filter: ImageFilter, sampled: string | undefined, 
   return mapChannels(sampled, value => value * (0.82 - 0.0015 * filter.amount))
 }
 
-export type ImageFilter = NonNullable<Extract<V1Background, { type: 'image' }>['filter']>
+export type ImageFilter = V1ImageFilter
 
 /** The two colours a filter in the key colour prints with, calm enough to sit behind widgets. */
 export function filterInk(keyHex: string, appearance: Appearance) {

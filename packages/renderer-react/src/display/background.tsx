@@ -2,7 +2,7 @@ import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from '
 import { v1ImageBlurSigma, type V1Background } from '@haku/contracts'
 import { backdropTone, coverSize, type ImageFilter, type ImageSize, keyRamp, paintedWidth, shaderAnimates, shaderColors, shaderFallback, type ShaderBackground } from './background.ts'
 import type { Backdrop, DisplayStyle } from './style.ts'
-import type { FilteredImageProps } from './image-filter.tsx'
+import type { FilteredImageProps, FilteredPhotoProps } from './image-filter.tsx'
 import { useImageColor } from './image-color.ts'
 import { useDisplayStyle } from './surface.tsx'
 
@@ -13,6 +13,7 @@ import { useDisplayStyle } from './surface.tsx'
 export type BackgroundImageUrl = (imageId: string, size: ImageSize, blur?: number) => string
 /** The photo a Photos background shows now, and the point of it to keep in view. */
 export type BackgroundPhoto = {
+  /** With a filter, the blurred copy, since the filter goes over the blur. */
   src: string; focus?: { x: number; y: number }
   /** A display playing its photos: the copy at `src` has its blur already, and a new photo fades in over the last. */
   playing?: boolean
@@ -50,8 +51,8 @@ export function DisplayBackground({ background, screenCssPx, imageUrl, photo, pa
   if (background.type === 'solid') return <div className="hd-background" style={{ backgroundColor: background.color }} />
   if (background.type === 'image') return <ImageBackground background={background} screenCssPx={screenCssPx} imageUrl={imageUrl} blurInBrowser={blurInBrowser} />
   if (background.type === 'photos') return photo?.playing
-    ? <PlayingPhotos photo={photo} dim={background.dim} />
-    : photo ? <Picture kind="photos" src={photo.src} fit="fill" focus={photo.focus ?? { x: 0.5, y: 0.5 }} dim={background.dim} blur={background.blur} screenCssPx={screenCssPx} />
+    ? <PlayingPhotos photo={photo} filter={background.filter} dim={background.dim} />
+    : photo ? <Picture kind="photos" src={photo.src} fit="fill" focus={photo.focus ?? { x: 0.5, y: 0.5 }} filter={background.filter} dim={background.dim} blur={background.filter ? 0 : background.blur} screenCssPx={screenCssPx} />
     : <KeyColorBackground dim={background.dim} />
   return <ShaderLayer background={background} paused={paused} still={still} />
 }
@@ -59,10 +60,14 @@ export function DisplayBackground({ background, screenCssPx, imageUrl, photo, pa
 /** How long a photo's fade can take before the one under it goes anyway: the CSS transition's 1.2 s and some room. */
 const photoFadeMs = 1500
 
-function PlayingPhotos({ photo, dim }: { photo: BackgroundPhoto; dim: number }) {
-  const { lowPower } = useDisplayStyle()
+function PlayingPhotos({ photo, filter, dim }: { photo: BackgroundPhoto; filter?: ImageFilter; dim: number }) {
+  const { lowPower, keyColor, appearance } = useDisplayStyle()
+  const plain = <PhotoLayers photo={photo} cut={lowPower} />
   return <div className="hd-background" data-background="photos">
-    <PhotoLayers photo={photo} cut={lowPower} />
+    {filter ? <PhotoFilterLayer {...{ photo, filter, keyColor, appearance, lowPower }} plain={plain}>
+      {shown => shown ? <PhotoLayers photo={shown} cut={lowPower} />
+        : <div style={{ position: 'absolute', inset: 0, backgroundImage: shaderFallback(keyRamp(keyColor, appearance)) }} />}
+    </PhotoFilterLayer> : plain}
     {dim > 0 && <div className="hd-background-dim" style={{ opacity: dim / 100 }} />}
   </div>
 }
@@ -170,6 +175,12 @@ export function ImageFilterLayer({ children, ...image }: FilteredImageProps & { 
   return <ShaderBoundary instead={children}><Suspense fallback={null}><FilteredImage {...image}>{children}</FilteredImage></Suspense></ShaderBoundary>
 }
 
+/** Photos drawn through a filter before they show (HAK-839), or `plain` where that can't be done. */
+function PhotoFilterLayer({ plain, ...photo }: FilteredPhotoProps & { plain: ReactNode }) {
+  if (!supportsWebGl2()) return plain
+  return <ShaderBoundary instead={plain}><Suspense fallback={photo.children(undefined)}><FilteredPhoto {...photo} /></Suspense></ShaderBoundary>
+}
+
 let webGl2: boolean | undefined
 function supportsWebGl2() {
   if (webGl2 === undefined) {
@@ -199,6 +210,7 @@ const ShaderCanvas = lazy(() => import('./shader-canvas.tsx'))
 
 const ShaderStill = lazy(() => import('./shader-still.tsx'))
 const FilteredImage = lazy(() => import('./image-filter.tsx'))
+const FilteredPhoto = lazy(() => import('./image-filter.tsx').then(module => ({ default: module.FilteredPhoto })))
 
 function ShaderLayer({ background, paused, still }: { background: ShaderBackground; paused?: boolean; still?: boolean }) {
   const style = useDisplayStyle()

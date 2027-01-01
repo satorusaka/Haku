@@ -80,6 +80,10 @@ test('text on a filtered image is chosen for the colours the filter leaves', asy
   assert.equal(backdropTone(image('dither', 'key', 50, 80), 'light', '#54d8f4', pale), 'dark')
   // Until the image is read, its own colours follow the dim and the appearance as without a filter.
   assert.equal(backdropTone(image('paper', 'image'), 'light', '#54d8f4'), 'shaded')
+  // Photos the same.
+  const photos = { type: 'photos', dim: 0, blur: 0, filter: { preset: 'halftone', amount: 100, colors: 'image' } }
+  assert.equal(backdropTone(photos, 'dark', '#54d8f4', middling), 'dark')
+  assert.equal(backdropTone({ ...photos, filter: undefined }, 'dark', '#54d8f4', middling), 'shaded')
 })
 
 test('a page shows text on its background with a Full Page or a placed bare widget', async () => {

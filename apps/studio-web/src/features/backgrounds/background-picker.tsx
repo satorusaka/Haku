@@ -18,16 +18,14 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/c
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import { BackdropImage, type FilterInk } from "./backdrop-image"
+import { FilterOptions, tileRing } from "./filter-options"
 import { Level } from "./level"
 import { PhotoOptions } from "./photo-options"
 import {
-  backgroundOf, filterOf, focusFromPoint, imageFilters, labelFromFile, shaderPresets, solidColors, uploadProblem, uploadTypes, usageLabel, type BackgroundKind, type FilterPreset,
+  backgroundOf, focusFromPoint, labelFromFile, shaderPresets, solidColors, uploadProblem, uploadTypes, usageLabel, type BackgroundKind,
 } from "./backgrounds"
 
-/** The selection ring on a picture tile, and the focus ring keyboard users see while moving between tiles. */
-const tileRing = "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-checked:ring-2 data-checked:ring-foreground data-checked:ring-offset-2 data-checked:ring-offset-background data-disabled:cursor-not-allowed"
 const fitOptions = [{ value: "fill", label: "Fill" }, { value: "fit", label: "Fit" }] as const
-const filterColourOptions = [{ value: "image", label: "Image" }, { value: "key", label: "Key colour" }] as const
 const colourOptions = [{ value: "key", label: "Key colour" }, { value: "custom", label: "Custom" }] as const
 
 type Image = Extract<V1Background, { type: "image" }>
@@ -79,7 +77,7 @@ export function BackgroundPicker({ value, onChange, noneLabel, keyColor, appeara
     </SettingsBlock>}
     {kind === "image" && <SettingsBlock><ImageOptions value={value?.type === "image" ? value : null} readOnly={readOnly} onChange={onChange} ink={{ keyColor, appearance }} wide /></SettingsBlock>}
     {kind === "shader" && value?.type === "shader" && <ShaderOptions value={value} keyColor={keyColor} appearance={appearance} readOnly={readOnly} onChange={onChange} rows />}
-    {kind === "photos" && <PhotoOptions value={value?.type === "photos" ? value : null} readOnly={readOnly} onChange={onChange} rows />}
+    {kind === "photos" && <PhotoOptions value={value?.type === "photos" ? value : null} readOnly={readOnly} onChange={onChange} ink={{ keyColor, appearance }} rows />}
   </>
 
   return <div className="grid gap-4">
@@ -90,7 +88,7 @@ export function BackgroundPicker({ value, onChange, noneLabel, keyColor, appeara
     {kind === "solid" && value?.type === "solid" && <SolidOptions value={value.color} readOnly={readOnly} onChange={color => onChange({ type: "solid", color })} />}
     {kind === "image" && <ImageOptions value={value?.type === "image" ? value : null} readOnly={readOnly} onChange={onChange} ink={{ keyColor, appearance }} />}
     {kind === "shader" && value?.type === "shader" && <ShaderOptions value={value} keyColor={keyColor} appearance={appearance} readOnly={readOnly} onChange={onChange} />}
-    {kind === "photos" && <PhotoOptions value={value?.type === "photos" ? value : null} readOnly={readOnly} onChange={onChange} />}
+    {kind === "photos" && <PhotoOptions value={value?.type === "photos" ? value : null} readOnly={readOnly} onChange={onChange} ink={{ keyColor, appearance }} />}
   </div>
 }
 
@@ -145,7 +143,7 @@ function ImageOptions({ value, readOnly, onChange, ink, wide }: {
         <ChoiceSegments aria-label="Image fit" value={value.fit} disabled={readOnly} size="sm" options={fitOptions}
           onChange={fit => onChange({ ...value, fit })} />
       </div>
-      <FilterOptions value={value} readOnly={readOnly} onChange={onChange} onDraft={setDraft} ink={ink} wide={wide} />
+      <FilterOptions value={value} src={backgroundImageUrl(value.imageId, { width: 640, height: 0 })} focus={value.focus} readOnly={readOnly} onChange={onChange} onDraft={setDraft} ink={ink} wide={wide} />
       <Level label="Dim" min={0} max={80} step={5} value={value.dim} readOnly={readOnly} format={dim => `${dim}%`}
         onDraft={dim => setDraft(dim === null ? null : { ...value, dim })} onCommit={dim => onChange({ ...value, dim })} />
       <Level label="Blur" min={0} max={100} step={5} value={value.blur} readOnly={readOnly} format={blur => `${blur}%`}
@@ -178,41 +176,6 @@ function ImageOptions({ value, readOnly, onChange, ink, wide }: {
     <input ref={file} type="file" accept={uploadTypes.join(",")} className="hidden" onChange={picked} />
     {problem && <Alert variant="error">{problem}</Alert>}
     {images.data?.length === 0 && !readOnly && <p className="text-xs text-haku-secondary">JPEG, PNG, WebP or AVIF, up to 20 MB.</p>}
-  </div>
-}
-
-/** The filters as pictures of the chosen image, then the chosen filter's colours and its one slider (HAK-838). */
-function FilterOptions({ value, readOnly, onChange, onDraft, ink, wide }: {
-  value: Image; readOnly?: boolean; onChange: (value: V1Background) => void; onDraft: (value: Image | null) => void; ink: FilterInk; wide?: boolean
-}) {
-  const labelId = useId()
-  const { filter, ...plain } = value
-  const chosen = imageFilters.find(item => item.id === filter?.preset)
-  const src = backgroundImageUrl(value.imageId, { width: 640, height: 0 })
-  return <div className="grid gap-3">
-    <span id={labelId} className="text-sm">Filter</span>
-    <RadioGroup aria-labelledby={labelId} value={chosen?.id ?? "none"} disabled={readOnly} className={cn("grid gap-2", wide ? "grid-cols-3 sm:grid-cols-5 sm:gap-1.5" : "grid-cols-3")}
-      onValueChange={id => {
-        if (id === (chosen?.id ?? "none")) return
-        onChange(id === "none" ? plain : { ...plain, filter: filterOf(id as FilterPreset, filter) })
-      }}>
-      {[{ id: "none", label: "None" } as const, ...imageFilters].map(item => <RadioPrimitive.Root key={item.id} value={item.id} nativeButton render={<button type="button" />}
-        className={cn("grid cursor-pointer gap-1.5 rounded-md border border-haku-divider p-1.5 text-start text-xs outline-none", wide && "sm:p-1", tileRing)}>
-        <span aria-hidden className="relative block aspect-video overflow-hidden rounded-sm">
-          <BackdropImage src={src} fit="fill" focus={value.focus} dim={0} blur={0} ink={ink}
-            filter={item.id === "none" ? undefined : { ...filterOf(item.id, filter), amount: item.thumbnail }} />
-        </span>
-        <span className="truncate">{item.label}</span>
-      </RadioPrimitive.Root>)}
-    </RadioGroup>
-    {filter && chosen?.colours && <div className="flex items-center justify-between gap-3">
-      <span className="text-sm">Colours</span>
-      <ChoiceSegments aria-label="Filter colours" value={filter.colors} disabled={readOnly} size="sm" options={filterColourOptions}
-        onChange={colors => onChange({ ...value, filter: { ...filter, colors } })} />
-    </div>}
-    {filter && chosen && <Level label={chosen.slider} min={0} max={100} step={5} value={filter.amount} readOnly={readOnly} format={amount => `${amount}%`}
-      onDraft={amount => onDraft(amount === null ? null : { ...value, filter: { ...filter, amount } })}
-      onCommit={amount => onChange({ ...value, filter: { ...filter, amount } })} />}
   </div>
 }
 

@@ -1,4 +1,4 @@
-import type { V1Background } from "@haku/contracts"
+import type { V1Background, V1ImageFilter } from "@haku/contracts"
 
 // Backgrounds in Studio (ADR-005, HAK-126): a colour, an uploaded image or a Paper shader, for the whole display or
 // one page. They're part of the draft, so they reach the display when it's published. Pure helpers.
@@ -13,7 +13,7 @@ export const shaderPresets: { id: ShaderPreset; label: string }[] = [
   { id: "dotOrbit", label: "Dot orbit" },
 ]
 
-export type ImageFilter = NonNullable<Extract<V1Background, { type: "image" }>["filter"]>
+export type ImageFilter = V1ImageFilter
 export type FilterPreset = ImageFilter["preset"]
 
 /**

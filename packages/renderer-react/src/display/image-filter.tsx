@@ -42,6 +42,40 @@ export default function FilteredImage({ children, ...props }: FilteredImageProps
   </div>
 }
 
+export type FilteredPhotoProps = Pick<FilteredImageProps, 'filter' | 'keyColor' | 'appearance' | 'lowPower'> & {
+  photo: Photo
+  /** Draws what to show now: the last photo's picture until the next one's is there, and nothing before the first. */
+  children: (shown: Photo | undefined) => ReactNode
+}
+type Photo = { src: string; focus?: { x: number; y: number }; quick?: boolean }
+
+// A slideshow seldom comes back to a photo soon, so it keeps few: enough for the pages beside the one that shows.
+const photoStills = createStills(6, picture => URL.revokeObjectURL(picture))
+
+/**
+ * A playing photo with a filter (HAK-839). A new photo is drawn out of sight and handed on as a picture, so it can fade in over
+ * the last like a plain one. A photo whose filter can't be drawn is handed on as it is.
+ */
+export function FilteredPhoto({ photo, filter, keyColor, appearance, lowPower, children }: FilteredPhotoProps) {
+  const box = useRef<HTMLDivElement>(null)
+  const size = useBoxSize(box)
+  const focus = photo.focus ?? { x: 0.5, y: 0.5 }
+  const inked = filter.colors === 'key' ? [keyColor, appearance] : null
+  const key = parseInt(size) > 0 ? JSON.stringify([photo.src, filter, focus, inked, lowPower, size, devicePixelRatio]) : undefined
+  const { failed, draws, drawn } = usePicture(photoStills, key)
+  const [shown, setShown] = useState<Photo>()
+  const picture = key === undefined ? undefined : photoStills.picture(key)
+  const next = picture !== undefined ? { src: picture, quick: photo.quick } : failed && drawn.key === key ? photo : undefined
+  if (next && next.src !== shown?.src) setShown(next)
+  return <div ref={box} data-image-filter={!next ? 'drawing' : picture !== undefined ? 'drawn' : 'failed'} style={fill}>
+    {draws && <DrawOnce key={drawn.key} take={pictureOf} onDrawn={drawn.done}>
+      <Loaded src={photo.src} onError={() => drawn.done(undefined)}>{image =>
+        <Filter {...{ src: photo.src, filter, fit: 'fill', focus, keyColor, appearance, lowPower }} image={image} width={parseInt(size)} />}</Loaded>
+    </DrawOnce>}
+    {children(shown)}
+  </div>
+}
+
 /** Loads the image first, so one that can't load is known to have failed. */
 function Loaded({ src, onError, children }: { src: string; onError: () => void; children: (image: HTMLImageElement) => ReactNode }) {
   const [image, setImage] = useState<HTMLImageElement>()

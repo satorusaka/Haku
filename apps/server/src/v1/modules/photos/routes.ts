@@ -12,6 +12,7 @@ import type { PhotoService } from './service.ts'
 
 const sourceParams = z.strictObject({ integrationId: z.uuid().toLowerCase() })
 const imageParams = sourceParams.extend({ key: z.string().regex(/^[\w-]{43}$/) })
+const previewQuery = renditionQuery.pick({ blur: true })
 const browseQuery = z.strictObject({ path: photoPathSchema.optional(), cursor: photoCursorSchema.optional() })
 const searchQuery = z.strictObject({ query: z.string().trim().min(1).max(200), cursor: photoCursorSchema.optional() })
 const playlistParams = z.strictObject({ playlistId: z.uuid().toLowerCase() })
@@ -56,7 +57,8 @@ export function registerPhotoRoutes(app: FastifyInstance, pool: Pool, photos: Ph
   app.get('/api/v1/photo-sources/:integrationId/previews/:key', async (request, reply) => {
     await requireSession(pool, request)
     const { integrationId, key } = validate(imageParams, request.params)
-    return reply.header('Cache-Control', 'private, max-age=3600').type('image/webp').send(await photos.previewImage(integrationId, key))
+    const { blur } = validate(previewQuery, request.query)
+    return reply.header('Cache-Control', 'private, max-age=3600').type('image/webp').send(await photos.previewImage(integrationId, key, blur))
   })
 
   app.get('/api/v1/runtime/photo-playlists/:playlistId', async request => {
