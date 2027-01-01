@@ -40,6 +40,13 @@ it("shows any other failure at once", async () => {
   await screen.findByText("Haku is busy. Wait a moment, then try again.")
 })
 
+it("shows the extension’s own words when it can’t search", async () => {
+  vi.spyOn(studioApi, "searchIntegrationSettingOptions").mockRejectedValue(new RequestError(422,
+    { code: "SETTING_SEARCH_FAILED", message: "Unprocessable Content", testMessage: "Add the day it leaves, such as 8 Jan." }))
+  search()
+  await screen.findByText("Add the day it leaves, such as 8 Jan.")
+})
+
 it("offers this device’s location only over HTTPS, where browsers share it", async () => {
   const place = { key: "place", label: "Place", type: "location" as const, secret: false, required: false, maxLength: 256 }
   const open = async () => {
