@@ -206,3 +206,73 @@ it("asks a new connection only for what its choices need", () => {
   expect(neededSettings(settings, { version: "3" }).map(({ key }) => key)).toEqual(["version", "apiKey"])
   expect(asksFor({ signsInAtAddress: false, apiKey: null, token: null, address: null, settings })).toBe("Nothing")
 })
+
+// A form with everything a flight picker needs (HAK-842).
+const airport = (key: string, label: string) => ({ ...field, key, label, type: "choice" as const, search: true, placeholder: "City or airport" })
+const date = { ...field, key: "date", label: "Leaves on", type: "date" as const, min: "today" as const }
+const picker = { key: "flights", label: "Flights", type: "choices" as const, maxItems: 50, item: "flight", find: "auto" as const, forms: [
+  { key: "number", label: "By number", fields: [{ ...field, key: "number", label: "Flight number", maxLength: 8 }, date] },
+  { key: "route", label: "Route", fields: [airport("from", "From"), airport("to", "To"), date], swap: ["from", "to"] as [string, string] },
+] }
+const sin = { value: "SIN", label: "Singapore", code: "SIN" }, kix = { value: "KIX", label: "Osaka", detail: "Kansai", code: "KIX" }
+const asText = JSON.stringify
+
+it("looks up by itself once the form is filled in, and offers values to try when there is no match", async () => {
+  const search = vi.spyOn(studioApi, "searchIntegrationSettingOptions")
+    .mockResolvedValueOnce({ options: [], message: "TR805 doesn’t leave that day.", try: [{ date: "2027-01-12" }] }).mockResolvedValueOnce({ options: [taipei] })
+  await open(picker)
+  await press("Add a flight")
+  const dialog = await screen.findByRole("dialog", { name: "Add a flight" })
+  const box = within(dialog).getByRole("textbox", { name: /Flight number/ })
+  // The calendar is in the form itself, and typing alone asks nothing.
+  expect(within(dialog).getByRole("grid")).toBeInTheDocument()
+  expect(within(dialog).getByRole("button", { name: "Add flight" })).toBeDisabled()
+  fireEvent.change(box, { target: { value: "TR805" } })
+  await pickDay(/January 11th/)
+  expect(search.mock.calls.map(call => call[2])).toEqual([{ form: "number", fields: { number: "TR805", date: "2027-01-11" } }])
+  expect(await within(dialog).findByText("TR805 doesn’t leave that day.")).toBeInTheDocument()
+  expect(within(dialog).queryByRole("grid")).toBeNull()
+  await press(/^Tue,? 12 Jan$/)
+  expect(search).toHaveBeenCalledTimes(2)
+  expect(await within(dialog).findByRole("radio", { name: /Taipei to Singapore/ })).toBeChecked()
+  // A changed number waits until it is left; the same one again isn't looked up twice.
+  fireEvent.change(box, { target: { value: "TR80" } })
+  expect(within(dialog).queryByRole("radio", { name: /Taipei/ })).toBeNull()
+  fireEvent.change(box, { target: { value: "TR805" } })
+  fireEvent.blur(box)
+  expect(await within(dialog).findByRole("radio", { name: /Taipei to Singapore/ })).toBeChecked()
+  expect(search).toHaveBeenCalledTimes(2)
+  await press("Add TR805")
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+})
+
+it("finds by another form with searched fields, swaps them, and carries on with the way back", async () => {
+  const back = { label: "Add the way back", detail: "Osaka to Singapore", form: "route", fields: { from: asText(kix), to: asText(sin) } }
+  const match = { value: "2027-01-12 TR880", code: "TR880", note: "Scoot", label: "Singapore to Osaka", start: { text: "03:05", note: "SIN" }, end: { text: "10:15", note: "KIX" }, length: "6h 10m", next: back }
+  const search = vi.spyOn(studioApi, "searchIntegrationSettingOptions").mockImplementation(async (_id, _key, request) =>
+    ({ options: "query" in request ? [request.field === "from" ? kix : sin] : [match] }))
+  const save = saves()
+  await open(picker)
+  await press("Add a flight")
+  await act(async () => { fireEvent.click(await screen.findByRole("radio", { name: "Route" })) })
+  for (const name of ["From", "To"]) {
+    const box = screen.getByRole("combobox", { name })
+    await act(async () => { box.focus(); fireEvent.input(box, { target: { value: "s" } }); fireEvent.keyDown(box, { key: "ArrowDown" }) })
+    await act(async () => { fireEvent.click(await screen.findByRole("option")) })
+  }
+  expect(search.mock.calls.map(call => call[2])).toContainEqual({ query: "", form: "route", field: "to" })
+  expect(screen.getByRole("combobox", { name: "From" })).toHaveValue("Osaka · KIX")
+  await press("Swap From and To")
+  expect(screen.getByRole("combobox", { name: "From" })).toHaveValue("Singapore · SIN")
+  await pickDay(/January 12th/)
+  expect(search.mock.calls.at(-1)![2]).toEqual({ form: "route", fields: { from: asText(sin), to: asText(kix), date: "2027-01-12" } })
+  expect(await screen.findByRole("radio", { name: /TR880.*Scoot.*03:05.*10:15/ })).toBeChecked()
+  await press("Add TR880")
+  const done = await screen.findByRole("dialog", { name: "Flight added" })
+  await act(async () => { fireEvent.click(within(done).getByRole("button", { name: /Add the way back/ })) })
+  expect(screen.getByRole("combobox", { name: "From" })).toHaveValue("Osaka · KIX")
+  expect(screen.getByRole("grid")).toBeInTheDocument()
+  await press("Cancel")
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  expect(JSON.parse((await saved(save)).flights!)).toEqual([{ value: match.value, label: match.label, code: "TR880" }])
+})

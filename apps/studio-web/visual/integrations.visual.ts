@@ -1248,3 +1248,78 @@ for (const theme of ["light", "dark"] as const) test(`an extension's settings ta
   await expect(page.getByLabel(/Note for guests/)).toHaveValue(/fridge/)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
+
+// Several ways to find one thing, looked up without a button, with its ends and its way back (HAK-842).
+for (const theme of ["light", "dark"] as const) test(`a list adds by one of several forms, and offers what follows (${theme})`, async ({ page }, info) => {
+  await page.addInitScript(value => localStorage.setItem("haku.studio.theme", value), theme)
+  await page.clock.setFixedTime(new Date("2027-01-01T04:00:00Z"))
+  const state = await mockIntegrations(page)
+  const extension = structuredClone(busExtension)
+  const airport = (key: string, label: string) => ({ key, label, type: "choice", search: true, required: true, placeholder: "City or airport", maxLength: 256 })
+  const date = { key: "date", label: "Leaves on", type: "date", required: true, min: "today", max: { days: 360 }, maxLength: 256 }
+  extension.manifest.connection = { settings: [{ key: "trips", label: "Trips", type: "choices", secret: false, required: false, maxLength: 256, maxItems: 20, sorted: true, item: "trip", find: "auto", forms: [
+    { key: "number", label: "Trip number", fields: [{ key: "number", label: "Trip number", type: "text", required: true, placeholder: "SQ322", maxLength: 8 }, date] },
+    { key: "route", label: "Route", fields: [airport("from", "From"), airport("to", "To"), date], swap: ["from", "to"] },
+  ] }] } as unknown as typeof extension.manifest.connection
+  Object.assign(extension.manifest.runtime!, { location: undefined, sendTo: {} })
+  state.installed = [extension]
+  const place = (value: string, label: string, detail: string) => ({ value, label, detail, code: value })
+  const sin = place("SIN", "Singapore", "Changi"), osaka = [place("KIX", "Osaka", "Kansai"), place("ITM", "Osaka", "Itami"), place("UKB", "Osaka", "Kobe")]
+  const trip = (code: string, note: string, leaves: string, lands: string, length: string, from = "SIN", to = "KIX") => ({ value: `2027-02-12 ${code}`, code, note, label: `${from} to ${to}`, detail: `Fri 12 Feb · ${leaves}`,
+    start: { text: leaves, note: from }, end: { text: lands, note: to }, length, next: { label: "Add the way back", detail: "Osaka to Singapore", form: "route", fields: { from: JSON.stringify(osaka[0]), to: JSON.stringify(sin) } } })
+  const asked: { form?: string; field?: string; query?: string; fields?: Record<string, string> }[] = []
+  await page.route("**/api/v1/household", route => route.fulfill({ json: { version: 4, location: null, timeZone: "Asia/Singapore", timeZoneSet: true,
+    formats: { locale: "en-SG", hourCycle: "h23", units: "metric", weekStart: "monday" }, pinSet: false } }))
+  await page.route(`**/api/v1/integrations/${buses}**`, async route => {
+    const { pathname } = new URL(route.request().url())
+    const summary = { id: buses, name: "Trips", kind: "extension", enabled: true, status: "ready", allowDeviceControl: false, lastGoodAt, extensionId: extension.id }
+    if (pathname.endsWith("/connection")) return route.fulfill({ json: { ...summary, endpoint: "haku-runtime://example.bus", settings: {} } })
+    if (pathname.endsWith("/resources")) return route.fulfill({ json: { items: [], nextCursor: null } })
+    if (pathname.endsWith("/trips/options")) {
+      const { settings: _, ...request } = route.request().postDataJSON()
+      asked.push(request)
+      if (request.field) return route.fulfill({ json: { options: request.query ? osaka : [sin] } })
+      if (request.form === "route") return route.fulfill({ json: { options: [trip("SQ618", "Singapore Airlines", "01:30", "08:35", "6h 05m"), trip("MM774", "Peach", "02:15", "09:35", "6h 20m"), trip("TR880", "Scoot", "03:05", "10:15", "6h 10m"),
+        trip("SQ620", "Singapore Airlines", "08:25", "15:30", "6h 05m"), trip("SQ622", "Singapore Airlines", "14:25", "05:55 +1", "6h 00m")] } })
+      await new Promise(resolve => setTimeout(resolve, 300))
+      return route.fulfill({ json: request.fields.date === "2027-02-12" ? { options: [trip("TR805", "Scoot", "02:15", "08:40", "7h 25m", "HND", "SIN")] }
+        : { options: [], message: "TR805 doesn’t leave on Thu 11 Feb.", try: [{ date: "2027-02-12" }, { date: "2027-02-13" }] } })
+    }
+    return pathname.endsWith(buses) ? route.fulfill({ json: summary }) : route.fallback()
+  })
+  const shot = (name: string) => capture(page, info, `K16${name}-${theme}`, false)
+  await page.goto(`integrations/${buses}?tab=settings`)
+  await page.getByRole("button", { name: "Add a trip" }).click()
+  const dialog = page.getByRole("dialog", { name: "Add a trip" })
+  await dialog.getByLabel("Trip number", { exact: true }).last().fill("TR805")
+  await dialog.getByRole("button", { name: /next month/i }).click()
+  await shot("a-number")
+  await dialog.getByRole("button", { name: /February 11/ }).click()
+  await expect(dialog.getByRole("status", { name: "Looking it up" })).toBeVisible()
+  await expect(dialog.getByText("TR805 doesn’t leave on Thu 11 Feb.")).toBeVisible()
+  await shot("b-none")
+  await dialog.getByRole("button", { name: /^Fri,? 12 Feb$/ }).click()
+  await expect(dialog.getByRole("radio", { name: /TR805/ })).toBeChecked()
+  await shot("c-found")
+  expect(asked).toEqual(["2027-02-11", "2027-02-12"].map(date => ({ form: "number", fields: { number: "TR805", date } })))
+
+  await dialog.getByRole("radio", { name: "Route" }).click()
+  await dialog.getByRole("combobox", { name: "From" }).click()
+  await page.getByRole("option", { name: /Singapore/ }).click()
+  await dialog.getByRole("combobox", { name: "To" }).fill("osa")
+  await expect(page.getByRole("option")).toHaveCount(3)
+  await shot("d-places")
+  await page.getByRole("option", { name: /Kansai/ }).click()
+  await dialog.getByRole("radio", { name: /TR880/ }).click()
+  await shot("e-route")
+  expect(asked.at(-1)).toEqual({ form: "route", fields: { from: JSON.stringify(sin), to: JSON.stringify(osaka[0]), date: "2027-02-12" } })
+  await dialog.getByRole("button", { name: "Add TR880" }).click()
+  const added = page.getByRole("dialog", { name: "Trip added" })
+  await shot("f-added")
+  await added.getByRole("button", { name: /Add the way back/ }).click()
+  await expect(dialog.getByRole("combobox", { name: "From" })).toHaveValue("Osaka · KIX")
+  await expect(dialog.getByText("February 2027")).toBeVisible()
+  await shot("g-back")
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(page.getByRole("list", { name: "Trips" }).getByText("SIN to KIX")).toBeVisible()
+})

@@ -28,7 +28,7 @@ settings: [
 | `duration` | Minutes | `min`, `max`, `step`, `default` |
 | `color` | `#0e9f6e` | `default` |
 | `address` | Text | `placeholder` |
-| `choices` | A list of `{ value, label, detail, code }` | `maxItems`, `placeholder`, `sorted`, `item`, `fields`. See [A list to search](#a-list-to-search). |
+| `choices` | A list of `{ value, label, detail, code }` | `maxItems`, `placeholder`, `sorted`, `item`, `fields` or `forms`, `find`. See [A list to search](#a-list-to-search). |
 | `list` | A list of `{ id }` and your fields | `maxItems`, `item`, `fields`. See [A list to fill in](#a-list-to-fill-in). |
 | `location` | `{ latitude, longitude }` or null | `allowNone`, `default` |
 | `addresses` | A list of `{ id, label, host }` | `maxItems`, `addresses`. See [Private links](sign-in.md#private-links). |
@@ -84,7 +84,7 @@ When one search box isn't enough, such as for a flight number and a date, give t
 
 ```ts
 {
-  key: 'flights', label: 'Flights', type: 'choices', sorted: true, required: false, item: 'flight',
+  key: 'flights', label: 'Flights', type: 'choices', maxItems: 50, sorted: true, required: false, item: 'flight',
   fields: [
     { key: 'number', label: 'Flight number', placeholder: 'SQ322', maxLength: 8 },
     { key: 'date', label: 'Leaves on', type: 'date', min: 'today', max: { days: 360 } },
@@ -112,11 +112,56 @@ export const { catalog, refresh, options } = defineRuntimeModule<{ flights: Runt
 })
 ```
 
-A form has up to six fields of any type but `address`, `addresses`, `location`, `choices` and `list`, and none can be `secret` or have `search`. They can use `visibleWhen` on each other.
+A form has up to six fields of any type but `address`, `addresses`, `location`, `choices` and `list`, and none can be `secret`. They can use `visibleWhen` on each other.
+
+Add `find: 'auto'` to look things up as soon as the form is filled in, without a **Find** button. A date then shows its calendar in the form, and the matches take its place. Studio waits until a typed field is left, and keeps an answer while its page is open, which helps when each lookup costs something.
+
+### Search inside a form
+
+A `choice` field with `search: true` finds its value in your service, such as an airport. `options` is then called with that field's key as `field` and the text as `query`. Answer as for a list. When the form itself is looked up, `fields` holds the whole match the Owner picked: `{ value, label, detail, code }`.
+
+### More than one way to find it
+
+Give `forms` instead of `fields` to offer several, as tabs. `options` gets the key of the one in use as `form`. `swap` puts a button between two fields that changes them over.
+
+```ts
+{
+  key: 'flights', label: 'Flights', type: 'choices', maxItems: 50, required: false, item: 'flight', find: 'auto',
+  forms: [
+    { key: 'number', label: 'Flight number', fields: [
+      { key: 'number', label: 'Flight number', placeholder: 'SQ322', maxLength: 8 },
+      { key: 'date', label: 'Leaves on', type: 'date', min: 'today' },
+    ] },
+    { key: 'route', label: 'Route', swap: ['from', 'to'], fields: [
+      { key: 'from', label: 'From', type: 'choice', search: true, placeholder: 'City or airport' },
+      { key: 'to', label: 'To', type: 'choice', search: true, placeholder: 'City or airport' },
+      { key: 'date', label: 'Leaves on', type: 'date', min: 'today' },
+    ] },
+  ],
+}
+```
+
+### Say more than a list of matches
+
+A match with a `start` and an `end` is drawn as a journey, with `note` under its code and `length` between the two. `next` offers to add another afterwards, with a form filled in:
+
+```ts
+{
+  value: '2027-02-12 TR880', code: 'TR880', note: 'Scoot', label: 'Singapore to Osaka', detail: 'Fri 12 Feb · 03:05',
+  start: { text: '03:05', note: 'SIN' }, end: { text: '10:15', note: 'KIX' }, length: '6h 10m',
+  next: { label: 'Add the way back', detail: 'Osaka to Singapore', form: 'route', fields: { from: osaka, to: singapore } },
+}
+```
+
+When nothing matches, answer with an object to say why and what would work. Each of up to four `try` is a button that changes those fields and looks again:
+
+```ts
+return { options: [], message: 'TR805 doesn’t leave on Thu 11 Feb.', try: [{ date: '2027-02-12' }, { date: '2027-02-13' }] }
+```
 
 ## A list to fill in
 
-A `list` holds things the Owner describes themselves, with the same `item` and `fields`. Nothing is searched.
+A `list` holds things the Owner describes themselves, with the same `item` and `fields`. The list itself isn't searched, but a field can be.
 
 ```ts
 {

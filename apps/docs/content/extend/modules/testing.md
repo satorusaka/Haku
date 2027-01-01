@@ -47,7 +47,8 @@ test('sends the key, and says when it is wrong', async t => {
 | `follow(keys)` | The resources in use |
 | `history(key, request)`, `calendar(key, start, end)` | |
 | `report(key, capability, settings)` | What one widget's settings call for |
-| `search(setting, query)`, `check(setting, id)` | The Owner searching, or pasting a link. For a setting with `fields`, pass those instead of the text: `search('flights', { number: 'SQ322', date: '2027-01-08' })`. |
+| `search(setting, query)`, `check(setting, id)` | The Owner searching, or pasting a link. For a search inside a form, add `{ form: 'route', field: 'to' }`. |
+| `find(setting, fields, form)` | The Owner filling in a form, such as `{ number: 'SQ322', date: '2027-01-08' }`. Leave out `form` when there is only one. |
 | `identify(setting)` | The Owner testing an address |
 | `photos.browse()`, `photos.search(query)`, `photos.resolve(picks)` | |
 

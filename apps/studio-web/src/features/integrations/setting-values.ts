@@ -48,6 +48,9 @@ export function durationText(minutes: number) {
 export function dayText(date: string, { locale }: SettingFormats, weekday = false) {
   return new Intl.DateTimeFormat(locale, { ...weekday ? { weekday: "short" } : {}, day: "numeric", month: "short", year: "numeric" }).format(dayOf(date))
 }
+/** A day for a narrow place: its weekday this year, or its year. */
+export const shortDayText = (date: string, { locale, today }: SettingFormats) => new Intl.DateTimeFormat(locale, {
+  day: "numeric", month: "short", ...date.slice(0, 4) === today.slice(0, 4) ? { weekday: "short" } : { year: "numeric" } }).format(dayOf(date))
 export const daysText = ({ start, end }: { start: string; end: string }, { locale }: SettingFormats) =>
   new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).formatRange(dayOf(start), dayOf(end))
 
@@ -68,6 +71,11 @@ export function valueText(setting: InputSetting, value: string, formats: Setting
     default: return value.split("\n")[0]!
   }
 }
+
+/** Some of a form's values in a few words, for a button that fills them in, such as "Fri 12 Feb". */
+export const changeText = (fields: readonly InputSetting[], changes: Record<string, string>, formats: SettingFormats) =>
+  fields.filter(field => changes[field.key]).map(field => connectionSettingType(field) === "date"
+    ? shortDayText(changes[field.key]!, formats) : valueText(field, changes[field.key]!, formats)).join(" · ")
 
 /** The row of a list's item: its first field as the name, the rest under it, and its first colour as a dot. */
 export function itemRow(fields: readonly InputSetting[], item: V1SettingListItem, noun: string, formats: SettingFormats) {

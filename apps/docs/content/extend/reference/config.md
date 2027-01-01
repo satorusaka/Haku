@@ -50,6 +50,8 @@ Keys marked * are needed. [Settings and secrets](../modules/settings.md) and [Re
 | `sorted` | `boolean` | For `choices`: Studio keeps the list in the order of its values, such as dates |
 | `item` | `string` | For a list with `fields`: what one is, such as `flight` for "Add a flight" |
 | `fields` | `list` | For `choices`: what to ask before searching. For `list`: what an item holds. Up to 6, declared like settings |
+| `forms` | `list` | For `choices`: up to 4 forms as tabs, instead of `fields`. Each has a `key`, a `label`, `fields`, and two of them to `swap` |
+| `find` | `'auto'` | For a form: `auto` looks things up once it is filled in, without a button |
 | `multiline` | `boolean` | For text: several lines |
 | `multiple` | `boolean` | For a choice: the Owner may pick several |
 | `search` | `boolean` | For a choice: the Owner searches your service for one thing, instead of `options` |

@@ -114,7 +114,7 @@ export function IntegrationSettings({ integration, declared, title, provider, sa
           }} />
       }
       // An extension's items lead with their code, such as a bus stop's; a built-in provider's IDs stay out of sight.
-      if (block.list && block.list.type === "list") return <FormListCard key={block.list.key} setting={block.list} phone={phone} resources={resources}
+      if (block.list && block.list.type === "list") return <FormListCard key={block.list.key} integration={integration} setting={block.list} phone={phone} resources={resources} search={plainDraft(declared, draft)}
         value={currentValue(block.list, draft, saved)} onChange={value => set(block.list!.key, value)} />
       if (block.list) return <ListSettingCard key={block.list.key} integration={integration} setting={block.list} phone={phone} codes={!provider.builtIn}
         value={currentValue(block.list, draft, saved)} onChange={value => set(block.list!.key, value)}

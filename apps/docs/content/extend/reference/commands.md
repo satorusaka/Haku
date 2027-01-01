@@ -56,7 +56,7 @@ Runs the module in Haku's sandbox against the real service. It prints what the m
 | `--household` | The home, as latitude, longitude and time zone |
 | `--refreshes` | How many times to refresh. 1 unless you say |
 | `--key` | Only this resource. Repeat it for more |
-| `--search` | Searches a setting: `--search stops:orchard`, or `--search 'flights:{"number":"SQ322","date":"2027-01-08"}'` for one with `fields` |
+| `--search` | Searches a setting: `--search stops:orchard`, or `--search 'flights:{"number":"SQ322","date":"2027-01-08"}'` for one with `fields`. Name one of several `forms` and a field with a search by their keys: `flights.route.to:osaka` |
 | `--history` | Asks for history, as kind, window, resolution and most items: `--history sample:6h:raw:72` |
 | `--calendar` | Asks for events between two dates: `--calendar 2026-12-01:2027-01-01` |
 | `--report` | Asks for the report a widget's settings call for: `--report 'demo.books.v1:{"sort":"added"}'` |

@@ -1,6 +1,6 @@
 // The inputs an extension's settings can ask for besides plain text and numbers (HAK-842). Each one takes and gives the
 // value as the text the server checks, so a setting, a list's form and the Connect dialog share them.
-import { useId, useState, type ReactNode } from "react"
+import { useId, useState, type ComponentProps, type ReactNode } from "react"
 import { Calendar03Icon, Cancel01Icon } from "@hugeicons/core-free-icons"
 import { connectionSettingType, dateLimit, readPicked, readSettingRange } from "@haku/contracts"
 import { clockTime } from "@haku/renderer-react"
@@ -16,7 +16,7 @@ import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroupPrimitive } from "@/components/ui/toggle-group"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { cn } from "@/lib/utils"
-import { dateText, dayOf, daysText, dayText, readTime, useSettingFormats, type InputSetting } from "./setting-values"
+import { dateText, dayOf, daysText, dayText, readTime, useSettingFormats, type InputSetting, type SettingFormats } from "./setting-values"
 
 type ControlProps = { setting: InputSetting; value: string; onChange: (value: string) => void; disabled?: boolean; invalid?: boolean; name?: string; className?: string }
 
@@ -48,30 +48,62 @@ export function SettingControl(props: ControlProps) {
   </div>
 }
 
-/** A button that shows the day, or the first and last day, and opens a calendar. */
+/** What a date's button says: the day, or the first and last day. Empty before one is chosen. */
+export function shownDate(setting: InputSetting, value: string, formats: SettingFormats) {
+  if (connectionSettingType(setting) !== "dateRange") return value && dayText(value, formats, true)
+  const range = readSettingRange("dateRange", value)
+  return range ? daysText(range, formats) : ""
+}
+
+/** The button a date is chosen with. */
+export function DateButton({ shown, empty, label, invalid, className, ...props }: Omit<ComponentProps<typeof Button>, "value"> & { shown: string; empty: string; label: string; invalid?: boolean }) {
+  return <Button type="button" variant="outline" aria-label={`${label}: ${shown || "not chosen"}`} aria-invalid={invalid || undefined}
+    className={cn("w-full min-w-0 shrink justify-between font-normal", className)} {...props}>
+    <span className={cn("truncate", !shown && "text-haku-tertiary")}>{shown || empty}</span>
+    <StudioIcon icon={Calendar03Icon} aria-hidden />
+  </Button>
+}
+
+/** A button that shows the date and opens its calendar over the page. */
 function DateInput({ setting, value, onChange, disabled, invalid, name, className }: ControlProps) {
-  const settingFormats = useSettingFormats()
-  const { locale, today, firstWeekday } = settingFormats
+  const formats = useSettingFormats()
   const [open, setOpen] = useState(false)
+  return <Popover open={open} onOpenChange={setOpen}>
+    <PopoverTrigger disabled={disabled} render={<DateButton name={name} label={setting.label} shown={shownDate(setting, value, formats)} invalid={invalid} className={className}
+      empty={connectionSettingType(setting) === "dateRange" ? "Choose dates" : "Choose a date"} />} />
+    <PopoverPopup align="start" aria-label={setting.label}>
+      <DateCalendar setting={setting} value={value} autoFocus onPick={date => { onChange(date); setOpen(false) }} />
+    </PopoverPopup>
+  </Popover>
+}
+
+/** The calendar of a date, or of a range: its first day, then its last. */
+export function DateCalendar({ setting, value, near, autoFocus = false, wide = false, onPick }: {
+  setting: InputSetting; value: string
+  /** The day to open at without a value. Today, or the nearest day allowed, without one. */
+  near?: string
+  autoFocus?: boolean
+  /** As wide as its place, instead of its own size. */
+  wide?: boolean
+  onPick: (value: string) => void
+}) {
+  const { locale, today, firstWeekday } = useSettingFormats()
   // The first day of a range, while the last one is still to be picked.
   const [first, setFirst] = useState<string>()
   const isRange = connectionSettingType(setting) === "dateRange"
   const range = isRange ? readSettingRange("dateRange", value) : undefined
   const limit = (edge: InputSetting["min"]) => edge === undefined || typeof edge === "number" ? undefined : dateLimit(edge, today)
   const min = limit(setting.min), max = limit(setting.max)
-  const shown = range ? daysText(range, settingFormats) : value && !isRange ? dayText(value, settingFormats, true) : ""
-  const start = range?.start ?? (isRange ? "" : value)
   const pick = (day: Date) => {
     const date = dateText(day)
     if (isRange && first === undefined) return setFirst(date)
-    onChange(isRange ? [first!, date].sort().join("/") : date)
     setFirst(undefined)
-    setOpen(false)
+    onPick(isRange ? [first!, date].sort().join("/") : date)
   }
   const picked = first ? { from: dayOf(first), to: undefined } : range && { from: dayOf(range.start), to: dayOf(range.end) }
-  const month = start || (min && min > today ? min : max && max < today ? max : today)
+  const month = (range?.start ?? (isRange ? "" : value)) || near || (min && min > today ? min : max && max < today ? max : today)
   const shared = {
-    autoFocus: true, today: dayOf(today), weekStartsOn: firstWeekday, defaultMonth: dayOf(month), onDayClick: (day: Date, modifiers: { disabled?: boolean }) => { if (!modifiers.disabled) pick(day) },
+    autoFocus, today: dayOf(today), weekStartsOn: firstWeekday, defaultMonth: dayOf(month), onDayClick: (day: Date, modifiers: { disabled?: boolean }) => { if (!modifiers.disabled) pick(day) },
     disabled: [...min ? [{ before: dayOf(min) }] : [], ...max ? [{ after: dayOf(max) }] : []],
     startMonth: min ? dayOf(min) : new Date(dayOf(today).getFullYear() - 100, 0), endMonth: max ? dayOf(max) : new Date(dayOf(today).getFullYear() + 20, 11),
     // Birthdays and the like are far away; a limited choice is only a few months.
@@ -81,19 +113,13 @@ function DateInput({ setting, value, onChange, disabled, invalid, name, classNam
       formatMonthDropdown: (day: Date) => new Intl.DateTimeFormat(locale, { month: "short" }).format(day),
       formatWeekdayName: (day: Date) => new Intl.DateTimeFormat(locale, { weekday: "short" }).format(day).slice(0, 3),
     },
+    ...wide ? { fixedWeeks: false, className: "w-full [&_table]:w-full", classNames: { day: "py-px text-center text-sm", day_button: "w-full", weekday: "h-8 p-0 text-xs font-medium text-haku-secondary" } } : {},
   }
-  return <Popover open={open} onOpenChange={next => { setOpen(next); setFirst(undefined) }}>
-    <PopoverTrigger disabled={disabled} render={<Button type="button" name={name} variant="outline" aria-label={`${setting.label}: ${shown || "not chosen"}`}
-      aria-invalid={invalid || undefined} className={cn("w-full min-w-0 shrink justify-between font-normal", className)} />}>
-      <span className={cn("truncate", !shown && "text-haku-tertiary")}>{shown || (isRange ? "Choose dates" : "Choose a date")}</span>
-      <StudioIcon icon={Calendar03Icon} aria-hidden />
-    </PopoverTrigger>
-    <PopoverPopup align="start" aria-label={setting.label}>
-      {isRange ? <Calendar mode="range" selected={picked} onSelect={() => {}} {...shared} />
-        : <Calendar mode="single" selected={value ? dayOf(value) : undefined} onSelect={() => {}} {...shared} />}
-      {first && <p role="status" className="pt-2 text-center text-xs text-haku-secondary">Now the last day</p>}
-    </PopoverPopup>
-  </Popover>
+  return <>
+    {isRange ? <Calendar mode="range" selected={picked} onSelect={() => {}} {...shared} />
+      : <Calendar mode="single" selected={value ? dayOf(value) : undefined} onSelect={() => {}} {...shared} />}
+    {first && <p role="status" className="pt-2 text-center text-xs text-haku-secondary">Now the last day</p>}
+  </>
 }
 
 /**

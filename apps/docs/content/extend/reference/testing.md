@@ -34,7 +34,8 @@ Builds the module and starts it in the sandbox Haku uses, with the same checks a
 | `follow(keys: string[])` |  | Says which resources are in use, for a module with `live: 'used'`, and reads those |
 | `deliver()` |  | Hands the module what arrived on its connections since the last call, and returns what it reports |
 | `invoke(request: { key: string; capability: string; action: string; args?: Record<string, unknown> })` |  | Sends an action, as when someone taps a control |
-| `search(setting: string, request?: string \| Record<string, unknown>)` |  | Searches a `choices` setting or a `choice` with `search`: as the Owner types, or with the fields of its form, such as `{ number: 'SQ322', date: '2027-02-12' }` |
+| `search(setting: string, query?: string, at?: { form?: string; field?: string })` |  | Searches a `choices` setting or a `choice` with `search` as the Owner types, and answers with the matches. For a search inside a form, name its `field`, and the `form` when there are several |
+| `find(setting: string, fields: RuntimeSettingValues, form?: string)` |  | Fills in the form of a `choices` setting, such as `{ number: 'SQ322', date: '2027-02-12' }`, and answers with `options` and any `message` and `try`. Name the `form` when there are several |
 | `check(setting: string, id: string)` |  | Asks the module what a link in an `addresses` setting is, as when the Owner pastes it |
 | `identify(setting: string)` |  | Asks the module what answers at an `address` setting, as the Test button does. Throws what the Owner would read when it isn't the service |
 | `signIn` | `{ start: () => Promise<SignInCode>; poll: (state: unknown) => Promise<{ token: string } \| 'waiting' \| 'denied' \| 'expired'>; end(): Promise<void> }` | The steps of a sign-in with `flow: 'module'`: `start`, `poll` and `end` |
