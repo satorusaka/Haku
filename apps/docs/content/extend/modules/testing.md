@@ -47,7 +47,7 @@ test('sends the key, and says when it is wrong', async t => {
 | `follow(keys)` | The resources in use |
 | `history(key, request)`, `calendar(key, start, end)` | |
 | `report(key, capability, settings)` | What one widget's settings call for |
-| `search(setting, query)`, `check(setting, id)` | The Owner searching, or pasting a link |
+| `search(setting, query)`, `check(setting, id)` | The Owner searching, or pasting a link. For a setting with `fields`, pass those instead of the text: `search('flights', { number: 'SQ322', date: '2027-01-08' })`. |
 | `identify(setting)` | The Owner testing an address |
 | `photos.browse()`, `photos.search(query)`, `photos.resolve(picks)` | |
 
@@ -65,7 +65,7 @@ It prints what the module lists and reports, marks what Haku would refuse, and s
 { "address": "https://nas.local", "apiKey": "…" }
 ```
 
-Keep that file out of git. For a private link, write `[{ "id": "family", "label": "Family", "url": "https://…" }]`.
+Keep that file out of git. Write each value as the module gets it, such as `{ "start": "22:00", "end": "07:00" }` for a `timeRange`. For a private link, write `[{ "id": "family", "label": "Family", "url": "https://…" }]`.
 
 [Commands](../reference/commands.md#haku-dev) has the options for history, calendars, photos and search.
 

@@ -15,6 +15,7 @@
 - **Starter pages:** guided setup fills larger screens with more widgets instead of stretching a few.
 - **Text on backgrounds:** Full Pages and widgets with their background off now show white text with a soft shadow on images and animated backgrounds, and a light one is dimmed a little behind it. Light solid colours keep dark text. The white outline around dark text is gone.
 - **Problem reports:** **Report a problem** on About opens GitHub's form with your Haku version, server details and browser filled in.
+- **Easier extension settings:** extensions can ask for dates, times, colours and more with a proper picker, and add to a list through a small form. Connecting one asks only for what fits your choices.
 - **Calendars page:** switch each calendar on or off, choose the one for public holidays and add a calendar, all in **Settings › Calendars**. New calendars always start on.
 - **Retire a connection in use:** its resources and the widgets that need them leave your displays with it. Studio lists them first.
 - **Single sign-on only:** with `HAKU_OIDC_ONLY=true`, Studio goes straight to your provider and Haku refuses passwords. It takes effect once the Owner has linked OpenID Connect in **Account settings**.

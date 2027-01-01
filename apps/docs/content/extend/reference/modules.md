@@ -74,10 +74,10 @@ A calendar's events for the dates a widget shows, which can be months away. Retu
 ### options
 
 ```ts
-options(ctx: RuntimeContext, key: string, request: { query: string }): RuntimeSettingOption[]
+options(ctx: RuntimeContext, key: string, request: { query: string; fields: Record<string, any> }): RuntimeSettingOption[]
 ```
 
-Answers the search for a `choices` setting. `ctx.settings` holds the Owner's unsaved values.
+Answers the search for a `choices` setting, or a `choice` with `search`: what the Owner typed in `query`, or for a setting with `fields`, the form's values in `fields`. `ctx.settings` holds the Owner's unsaved values. An error's message shows in Studio.
 
 ### check
 
@@ -194,6 +194,14 @@ ctx.keyRejected(reason?: string): Error
 ```
 
 An error to throw when the service refuses the Owner's API key, for an extension that declares `apiKey`. `reason` is one sentence the Owner can act on, such as the permission the key is missing. The connection stops until they replace the key, so throw an ordinary error when the service is only busy or down.
+
+### ctx.fieldError
+
+```ts
+ctx.fieldError(field: string, message: string): Error
+```
+
+An error to throw in `options` when one field of the form is wrong, such as a flight number nobody knows. Studio shows `message` at that field.
 
 ### ctx.settings
 
@@ -502,6 +510,30 @@ type RuntimeSettingAddress = {
 }
 ```
 
+### RuntimeSettingRange
+
+A `dateRange` setting, with its last day included, or a `timeRange`, which may cross midnight. Days are `2027-02-12` and times `07:30`.
+
+```ts
+type RuntimeSettingRange = { start: string; end: string }
+```
+
+### RuntimeSettingField
+
+A field of a form, in the shape a setting of its type has, or null when it is empty or doesn't show.
+
+```ts
+type RuntimeSettingField = string | number | boolean | null | readonly string[] | RuntimeSettingRange
+```
+
+### RuntimeSettingItem
+
+One item of a `list` setting: its fields by key. `id` stays the same when the Owner edits it, so use it in resource keys.
+
+```ts
+type RuntimeSettingItem = { id: string; [field: string]: RuntimeSettingField }
+```
+
 ### RuntimeSettingPlace
 
 A `location` setting at the precision Haku granted.
@@ -512,10 +544,10 @@ type RuntimeSettingPlace = { latitude: number; longitude: number }
 
 ### RuntimeSettingValue
 
-A setting's value: text, a number for a `number` setting, a boolean for a `toggle`, the saved items of a `choices` or `addresses` setting, a place (or null for None) for a `location` setting, or null when unset. Secrets are absent.
+A setting's value: text, a number for a `number`, minutes for a `duration`, a boolean for a `toggle`, the saved items of a `choices`, `list` or `addresses` setting, the picked values of a `choice` with `multiple`, the item of one with `search`, a start and end for a range, a place (or null for None) for a `location` setting, or null when unset. Secrets are absent.
 
 ```ts
-type RuntimeSettingValue = string | number | boolean | null | readonly RuntimeSettingChoice[] | readonly RuntimeSettingAddress[] | RuntimeSettingPlace
+type RuntimeSettingValue = string | number | boolean | null | readonly RuntimeSettingChoice[] | readonly RuntimeSettingAddress[] | readonly RuntimeSettingItem[] | readonly string[] | RuntimeSettingChoice | RuntimeSettingRange | RuntimeSettingPlace
 ```
 
 ### RuntimeAddressCheck

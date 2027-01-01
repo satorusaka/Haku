@@ -7,6 +7,8 @@ Widgets that use these need Haku 0.4.0.
 ### What’s new
 
 - **A layout for chosen sizes:** list the sizes a layout is for, such as `'4x2, 6x3, 8x3'`, and people can place the widget only at those. The layout is stored once, and `haku verify` checks each size.
+- **More ways to fill in settings:** new setting types `date`, `dateRange`, `time`, `timeRange`, `duration` and `color`. A `choice` can take several (`multiple`) or search your service (`search`), a `number` can be a `slider`, and a text can have several lines (`multiline`).
+- **Small forms in settings:** `fields` on a `choices` setting asks for more than one thing before it searches, such as a flight number and a date, and `ctx.fieldError` shows what is wrong at one of them. The new `list` type holds things people describe themselves, such as bins with a day and a colour.
 - **Dots on a grid:** `dots` draws rows of text as evenly spaced dots or squares, in up to nine colours, for maps, pixel art and heat maps. The text can come from data.
 - **Lists that sort themselves:** `sorted: true` on a `choices` setting keeps it in the order of its values, such as by date. A search result can have a short `code` to show instead of its value.
 - **Charts that know the time:** `plot.now` draws an upright line at now. On a line, `nowDot` puts a dot at now and `past: 'faint'` quiets what came before.

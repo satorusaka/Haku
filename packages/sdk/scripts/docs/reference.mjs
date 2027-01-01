@@ -71,7 +71,7 @@ function table(owner, symbols, heading = 'Option') {
   const rows = [...symbols].sort((a, b) => heading === 'Option' ? required(b) - required(a) : 0).map(symbol => {
     const type = ofProperty(symbol)
     const signature = type.getCallSignatures()[0]
-    if (signature && !declaredType(symbol)?.getText().includes('=>')) return [code(call(symbol.name, signature)), '', optionText(owner, symbol, heading)]
+    if (signature && !declaredType(symbol)?.getText().includes('=>')) return [code(cell(call(symbol.name, signature))), '', optionText(owner, symbol, heading)]
     return [code(symbol.name) + (heading === 'Option' && required(symbol) ? ' *' : ''), code(cell(typeText(type, declaredType(symbol)))).replace(/^.{250,}$/, ''), cell(optionText(owner, symbol, heading))]
   })
   // Haku's own values are all references, which their entry says.
