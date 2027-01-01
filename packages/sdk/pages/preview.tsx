@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { guidelineHints, isWidget, widgetFootprintCorners, previewComplication, previewData, previewHints, standardRegistry, worstCaseComplication, type ComplicationManifest, type WidgetManifest, type WidgetRegistry } from '@haku/contracts/widgets'
-import { HakuIcon, registerIcons, type IconData } from '@haku/renderer-react'
+import { HakuIcon, registerIcons, registerImages, type IconData } from '@haku/renderer-react'
 import { WidgetPreview } from '@haku/renderer-react/widgets'
 import '@haku/renderer-react/widgets.css'
 import type { PreviewState } from '../src/cli/preview.ts'
@@ -74,7 +74,12 @@ function Preview() {
   useEffect(() => {
     // The server sends the whole state on connect and after each edit.
     const updates = new EventSource('/updates')
-    updates.onmessage = event => setState(JSON.parse(event.data) as PreviewState)
+    updates.onmessage = event => {
+      const next = JSON.parse(event.data) as PreviewState
+      if (next.icons) registerIcons(next.icons)
+      if (next.images) registerImages(next.images)
+      setState(next)
+    }
     const follow = () => setChosen(decodeURIComponent(location.hash.slice(1)))
     addEventListener('hashchange', follow)
     return () => { updates.close(); removeEventListener('hashchange', follow) }

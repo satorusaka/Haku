@@ -7,6 +7,8 @@ const streams = new Set(['/api/v1/runtime/stream', '/api/v1/studio/stream'])
 const publicAuthorization = 'Public'
 const pairingAuthorization = 'Pairing'
 const computerAuthorization = 'Extension computer'
+// A picture both a paired display and Studio draw, such as an extension's own image (HAK-840).
+const eitherAuthorization = 'Pairing or Human'
 const securitySchemes = { [pairingAuthorization]: 'displaySession', [computerAuthorization]: 'extensionComputer' }
 const humanAuthorization = new Set([
   'Owner', 'Owner or Editor in the target Space', 'Current user', 'Human',
@@ -34,9 +36,10 @@ export async function verifyV1Authorization(server, actual, actors) {
   for (const { method, path, operation } of routes) {
     const label = method.toUpperCase() + ' ' + path
     const auth = operation['x-authorization']
-    const known = auth === publicAuthorization || auth in securitySchemes || humanAuthorization.has(auth)
+    const known = auth === publicAuthorization || auth === eitherAuthorization || auth in securitySchemes || humanAuthorization.has(auth)
     assert.ok(known, 'Declare an authorization policy for ' + label)
     assert.deepEqual(operation.security, auth === publicAuthorization ? []
+      : auth === eitherAuthorization ? [{ displaySession: [] }, { humanSession: [] }]
       : [{ [securitySchemes[auth] ?? 'humanSession']: [] }], label)
     const id = randomUUID()
     const url = path.replace(/\{[^}]+\}/g, id) + (path.endsWith('/runtime/snapshot') ? '?revisionId=' + id : '')
@@ -63,6 +66,7 @@ export async function verifyV1Authorization(server, actual, actors) {
     if (method !== 'get') await refuse(undefined, 403, 'https://foreign-origin.test')
     if (auth === publicAuthorization) continue
     await refuse(undefined, 401)
+    if (auth === eitherAuthorization) continue
     if (auth === computerAuthorization) {
       for (const actor of [actors.owner, actors.editor, actors.pairing]) await refuse(actor, 401)
     } else if (auth === pairingAuthorization) {

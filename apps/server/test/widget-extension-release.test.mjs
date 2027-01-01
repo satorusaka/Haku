@@ -122,3 +122,31 @@ test('an icon must be a 512 px PNG that matches its digest, and is not an extens
   await rejected(withIcon(png(512, 512), undefined, []), 'INVALID_EXTENSION_MANIFEST')
   await rejected(withIcon(png(512, 512), undefined, undefined, 'release/icon.svg'), 'INVALID_EXTENSION_MANIFEST')
 })
+
+// Icons (doc 34, HAK-334): the release checks its icons.json and that its widgets draw only icons it has.
+async function iconRelease(icons, widget) {
+  const files = new Map()
+  const manifest = { formatVersion: 1, id: 'example.bus', title: 'Bus', repository, version: '2.0.0', compatibility: { serverMajor: 1 }, widgets: [], capabilities: [] }
+  const add = (path, value) => { const bytes = Buffer.from(JSON.stringify(value)); files.set(path, bytes); return { path, sha256: sha256(bytes) } }
+  if (icons) manifest.icons = add('release/icons.json', icons)
+  if (widget) { manifest.widgets.push(add('release/widget.json', widget)); manifest.capabilities.push(add('release/capability.json', capability)) }
+  return validateExtensionRelease(Buffer.from(JSON.stringify(manifest)), repository, '2.0.0', async path => files.get(path))
+}
+const glyph = 'M4 4h16v16H4Z'
+const iconWidget = name => releaseWidget({ layouts: [{ footprint: '2x1', root: { type: 'icon', name } }] })
+
+test('a release may be only icons, and its widgets use them (HAK-334)', async () => {
+  const { icons } = await iconRelease({ formatVersion: 1, icons: { bus_double_deck: { label: 'Double-decker bus', regular: [glyph] } } })
+  assert.deepEqual(Object.keys(icons), ['bus_double_deck'])
+  const used = await iconRelease({ formatVersion: 1, icons: { bus_double_deck: { label: 'Double-decker bus', regular: [glyph] } } }, iconWidget('example.bus:bus_double_deck'))
+  assert.equal(used.widgets.length, 1)
+  // Another extension's icon is checked against the installed ones, by the server.
+  await iconRelease(undefined, iconWidget('other.pack:robot'))
+})
+
+test('a widget that names an icon its own release lacks, or a bad icons.json, is refused (HAK-334)', async () => {
+  const error = await rejected(iconRelease(undefined, iconWidget('example.bus:tram')), 'INVALID_EXTENSION_ARTIFACT')
+  assert.match(error.issues[0].message, /example\.bus:tram/)
+  const bad = await rejected(iconRelease({ formatVersion: 1, icons: { tram: { label: 'Tram', regular: ['M0 0<svg/>'] } } }), 'INVALID_EXTENSION_ARTIFACT')
+  assert.equal(bad.issues[0].path, '/release/icons.json/icons/tram/regular/0')
+})

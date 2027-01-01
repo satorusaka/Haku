@@ -374,10 +374,10 @@ A round chip behind its content. `lit` lights it. `ring` draws progress around i
 ### image
 
 ```ts
-image(source: WidgetRef, fallback: WidgetNode, label?: string, aspect?: number | string)
+image(source: WidgetRef | string, fallback: WidgetNode, label?: string, aspect?: number | string)
 ```
 
-A picture, what to show without one, a description, and a ratio such as `1` or `'16:9'`.
+A picture, what to show without one, a description, and a ratio such as `1` or `'16:9'`. `source` is a report's picture field, or one of the extension's own images: `image('<extension id>:<name>', fallback)`.
 
 ### strip
 

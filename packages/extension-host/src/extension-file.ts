@@ -4,15 +4,15 @@
 import { gunzip, gzipSync } from 'node:zlib'
 import { ExtensionReleaseError, manifestMaxBytes, manifestPath, validateExtensionRelease } from './release.ts'
 
-/** The largest file, and the largest it may unpack to. A release at every limit is about 4 MB. */
-export const extensionFileMaxBytes = 6 * 1024 * 1024
+/** The largest file, and the largest it may unpack to. A release at every limit is about 15 MB, 11 of them images. */
+export const extensionFileMaxBytes = 16 * 1024 * 1024
 /** A file that isn't a .haku file has problems of its own; what is wrong inside one keeps the release check's codes. */
 const invalid = (message: string, path = '') => new ExtensionReleaseError('INVALID_EXTENSION_FILE', undefined, [{ path: path && ('/' + path).slice(0, 512), code: 'INVALID', message: message.slice(0, 512) }])
-const tooLarge = () => invalid('The file is larger than 6 MB.')
+const tooLarge = () => invalid('The file is larger than 16 MB.')
 const notOurs = () => invalid('This isn’t an extension packed with haku pack.')
 
-/** Icons are the only files that aren't text. */
-const encoding = (path: string) => path.endsWith('.png') ? 'base64' as const : 'utf8' as const
+/** Icons and images are the only files that aren't text. */
+const encoding = (path: string) => /\.(?:png|webp)$/.test(path) ? 'base64' as const : 'utf8' as const
 
 export function packExtensionFile(files: ReadonlyMap<string, Buffer>) {
   const contents = Object.fromEntries([...files].sort(([a], [b]) => a < b ? -1 : 1).map(([path, bytes]) => [path, bytes.toString(encoding(path))]))

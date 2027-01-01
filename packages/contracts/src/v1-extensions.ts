@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { iconNameSchema } from './icons.ts'
+import { iconNameSchema, localIconNamePattern } from './icons.ts'
+import { extensionImageLimits } from './extension-images.ts'
 import { addDays, isCivilDate } from './widgets/calendar.ts'
 import { runtimeIssues, runtimeOAuthIssues, v1ExtensionRuntimeSchema } from './v1-extension-runtime.ts'
 
@@ -578,6 +579,10 @@ const artifact = z.strictObject({
   path: z.string().max(180).regex(/^(?:[a-z0-9][a-z0-9_-]*\/)*[a-z0-9][a-z0-9_.-]*\.json$/),
   sha256: extensionDigestSchema,
 })
+const imageArtifact = z.strictObject({
+  path: z.string().max(180).regex(/^(?:[a-z0-9][a-z0-9_-]*\/)*[a-z0-9][a-z0-9_.-]*\.(?:png|webp)$/),
+  sha256: extensionDigestSchema,
+})
 /** The side in pixels of an extension's square icon file, and the most bytes it may have. */
 export const extensionIconPixels = 512
 export const extensionIconMaxBytes = 256 * 1024
@@ -614,6 +619,17 @@ export const v1ExtensionManifestSchema = z.strictObject({
   complications: z.array(artifact).max(extensionPartsMax).optional(),
   /** Capability definitions (ADR-031) the extension adds; each name starts with the extension id. */
   capabilities: z.array(artifact).max(extensionPartsMax).optional(),
+  /**
+   * The icons the extension adds (doc 34): an icons.json that haku-sdk builds from SVG files. Any widget may use them,
+   * as `<extension id>:<icon>`.
+   */
+  icons: artifact.optional(),
+  /**
+   * Pictures for the extension's own widgets (HAK-840), by name: a PNG or WebP, and a version for dark screens when it
+   * has one. They keep their colours, and no other widget may show them.
+   */
+  images: z.record(z.string().regex(localIconNamePattern), z.strictObject({ file: imageArtifact, dark: imageArtifact.optional() }))
+    .refine(images => Object.keys(images).length <= extensionImageLimits.images, `At most ${extensionImageLimits.images} images.`).optional(),
   /**
    * What a connection to this extension gives its module: the household location, and the values of
    * the settings the Owner fills in when adding the connection, such as a service's API key. Secret values are stored

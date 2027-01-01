@@ -7,6 +7,7 @@ import { queryOptions, skipToken, useMutation, useQueries, useQuery, useQueryCli
 import { widgetFootprint, widgetFootprintCovers, widgetFootprintEntries, widgetFootprintLabel, widgetFootprintSizes, type WidgetManifest } from "@haku/contracts/widgets"
 import { counted } from "@/components/haku/display-losses"
 import { studioApi } from "@/api/client"
+import { reloadExtensionAssets } from "./extension-assets"
 
 export type ExtensionPreview = V1ExtensionPreview
 export type ExtensionRemoval = V1ExtensionRemoval
@@ -85,6 +86,7 @@ export function refreshExtensions(client: QueryClient) {
     client.invalidateQueries({ queryKey: extensionKeys.all }),
     client.invalidateQueries({ queryKey: ["editor", "widgets"] }),
     client.invalidateQueries({ queryKey: ["editor", "capabilities"] }),
+    reloadExtensionAssets(),
   ])
 }
 

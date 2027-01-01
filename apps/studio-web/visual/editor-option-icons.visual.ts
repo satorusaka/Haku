@@ -84,3 +84,26 @@ test("unbound asks for a resource", async ({ page }) => {
   await expect(icons.getByText("Choose a resource first")).toBeVisible()
   await expect(icons.getByRole("combobox")).toHaveCount(0)
 })
+
+// Icons an installed extension adds (doc 34, HAK-337): a chip and a group of their own, found by their label, named
+// with the extension they come from, and drawn on the tile like any other.
+test("an extension's icons have their own chip, search by label and draw on the tile", async ({ page }, info) => {
+  const extension = { id: "11111111-1111-4111-8111-111111111111", title: "SG Bus Arrivals" }
+  const drawing = ["M7 2h10a3 3 0 0 1 3 3v15H4V5a3 3 0 0 1 3-3Zm0 2a1 1 0 0 0-1 1v3h12V5a1 1 0 0 0-1-1Z"]
+  await page.route("**/api/v1/extensions/icons", route => route.fulfill({ json: { items: [
+    { name: "satorusaka.sgbus:bus_double_deck", label: "Double-decker bus", keywords: ["sbs"], extension, regular: drawing, fill: drawing },
+    { name: "satorusaka.sgbus:bus_stop", label: "Bus stop", keywords: [], extension, regular: ["M11 2h2v5h6l-2 3 2 3h-6v9h-2z"], fill: ["M11 2h2v5h6l-2 3 2 3h-6v9h-2z"] },
+  ] } }))
+  await page.route("**/api/v1/extensions/images", route => route.fulfill({ json: { images: {} } }))
+  const icons = await open(page)
+  await icons.getByRole("combobox", { name: "Icons Boost" }).click()
+  await expect(page.getByText("From SG Bus Arrivals · 2", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "SG Bus Arrivals", exact: true }).click()
+  await page.getByRole("combobox", { name: "Search icons" }).fill("sbs")
+  await expect(page.getByText("1 icon", { exact: true })).toBeVisible()
+  await page.locator('[aria-label="Double-decker bus"]').hover()
+  await expect(page.getByText("From SG Bus Arrivals", { exact: true })).toBeVisible()
+  if (info.project.name === "desktop-1440") await expect(page.locator(".w-88").last()).toHaveScreenshot("extension-icons.png")
+  await page.locator('[aria-label="Double-decker bus"]').click()
+  await expect(icons.getByRole("combobox", { name: "Icons Boost" })).toHaveAttribute("aria-description", "Icon: Double-decker bus")
+})

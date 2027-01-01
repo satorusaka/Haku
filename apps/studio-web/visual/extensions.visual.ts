@@ -77,7 +77,7 @@ type Computer = { id: string; name: string; live: boolean; waiting: object | nul
 async function mockExtensions(page: Page, { installed: isInstalled = false, officialStatus = "ready", codeNoticeSeen = false,
   busWidening = undefined as Widening | undefined, extensions = undefined as unknown[] | undefined, householdPolicy = "notify",
   notifications = [] as unknown[], rcFrom = {}, testBuilds = undefined as TestBuilds | undefined,
-  losses = [] as { id: string; name: string; widgets: string[]; photos: boolean }[], tooLarge = [] as string[],
+  losses = [] as { id: string; name: string; widgets: string[]; photos: boolean; complications?: string[]; icons?: string[] }[], tooLarge = [] as string[],
   removal = { connections: [{ id: integration.id, name: integration.name }], displays: [{ id: display.id, name: display.name, widgetCount: 2, complicationCount: 0, photoBackground: false }] } } = {}) {
   const list = (items: unknown[]) => ({ items, nextCursor: null })
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
@@ -602,7 +602,7 @@ test("Installed shows updates and the update, rollback and removal previews", as
 
 test("An update names what it removes from displays before it runs (HAK-659)", async ({ page }, info) => {
   const loses = (index: string, name: string, widgets: string[], photos = false, complications: string[] = []) => ({ id: uuid(index), name, widgets, complications, photos })
-  const open = async (losses: ReturnType<typeof loses>[]) => {
+  const open = async (losses: (ReturnType<typeof loses> & { icons?: string[] })[]) => {
     await page.unrouteAll({ behavior: "ignoreErrors" })
     await mockExtensions(page, { installed: true, losses })
     await page.goto("extensions/installed")
@@ -631,6 +631,12 @@ test("An update names what it removes from displays before it runs (HAK-659)", a
 
   const photos = await open([loses("21", "Kitchen", [], true)])
   await expect(photos.getByRole("alert")).toHaveText("Photos on Kitchen will stop updating.")
+
+  // An icon the release no longer adds goes back to the widget's own; the update still runs (doc 34).
+  const icons = await open([{ ...loses("21", "Kitchen", []), icons: ["Double-decker bus"] }])
+  await expect(icons.getByRole("alert")).toHaveText("The Double-decker bus icon on Kitchen will go back to the widget’s default.")
+  await icons.getByRole("alert").scrollIntoViewIfNeeded()
+  await capture(page, info, "HAK-337-icon-leaving")
 })
 
 test("An update names a display it would make too big, with a way to its editor (HAK-709)", async ({ page }, info) => {

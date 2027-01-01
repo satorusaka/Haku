@@ -283,8 +283,11 @@ export const shader = (preset: 'meshGradient' | 'grainGradient' | 'warp' | 'dotO
 export const imageColors = (image: WidgetRef): WidgetShaderColors => ({ image })
 /** A shader's colours, made from one colour a field holds. `map: 'weather'` makes them from a weather condition. */
 export const colorFrom = (value: WidgetRef, options: { map?: 'weather' } = {}): WidgetShaderColors => ({ color: value, ...(options.map ? { map: options.map } : {}) })
-/** A picture, what to show without one, a description, and a ratio such as `1` or `'16:9'`. */
-export const image = (source:WidgetRef,fallback:WidgetNode,label?:string,aspect?:WidgetAspect):WidgetNode =>
+/**
+ * A picture, what to show without one, a description, and a ratio such as `1` or `'16:9'`. `source` is a report's
+ * picture field, or one of the extension's own images: `image('<extension id>:<name>', fallback)`.
+ */
+export const image = (source:NodeOf<'image'>['source'],fallback:WidgetNode,label?:string,aspect?:WidgetAspect):WidgetNode =>
   record({type:'image',source,fallback,...(label ? {label} : {}),...(aspect ? {aspect} : {})})
 /** Joins texts with a separator, leaving out the ones that are missing. */
 export const joined = (separator: string, ...parts: WidgetExpr[]) => ({ join: separator, parts })

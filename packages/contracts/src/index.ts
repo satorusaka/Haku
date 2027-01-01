@@ -15,10 +15,14 @@ export {
 export type { ProviderFrame, ProviderInvocation, ProviderResource } from './v1-provider.ts'
 export { v2SettingDeclaration, v2SettingDefaults, v2SettingValueIssue } from './v2-settings.ts'
 export type { V2Choices, V2FixedChoice, V2SettingDeclaration, V2SettingValue } from './v2-settings.ts'
-export { iconNames, iconNameSchema, isIconName } from './icons.ts'
+export { extensionIconParts, iconNameMaxLength, iconNames, iconNameSchema, iconNamesIn, isExtensionIconName, isIconName, isMaterialIconName, localIconNamePattern } from './icons.ts'
+export { extensionIconLimits, extensionIconSchema, extensionIconSetSchema, iconDrawingOf, pathCommandCount, pathDataIssue } from './extension-icons.ts'
+export type { ExtensionIcon, ExtensionIconSet } from './extension-icons.ts'
+export { extensionImageLimits, extensionImageNameSchema, extensionImageParts, extensionImageWidths, imageNamesIn, isExtensionImageName, localImageNamePattern, v1ExtensionImageSchema, v1ExtensionImagesSchema } from './extension-images.ts'
+export type { ExtensionImageName, V1ExtensionImage, V1ExtensionImages } from './extension-images.ts'
 export { climateOptionIcons } from './climate-option-icons.ts'
 export { materialForMdi, mdiCuratedIcons } from './mdi-icons.ts'
-export type { IconName } from './icons.ts'
+export type { ExtensionIconName, IconName, MaterialIconName } from './icons.ts'
 export {
   v2ActionNameSchema, v2CapabilityDefinitionSchema, v2CapabilityLimits, v2StandardCapabilities, v2CapabilityNameSchema, v2CapabilityRegistry, v2CapabilityReportMaxBytes, v2ReportValidator,
   v2ControlArgument, v2ResolveField, v2SampleValue, v2StandardCapabilityDefinitions, v2ValueValidator, v2WeatherConditions, v2WorstCaseValue, v2GroupMembersSchema, v2CombinableCapabilities,
@@ -91,14 +95,14 @@ export { pageProfile, pageZoomAvailable, remapPages, setPageZoom } from './page-
 export type { LeftOut } from './page-grid.ts'
 export {
   v1ExtensionActivationSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema, v1ReleaseNoteSchema, v1ExtensionUpdateCheckSchema, v1ExtensionTestBuildCheckSchema, v1ExtensionDeveloperModeSchema, v1ExtensionCommunitySchema, v1ExtensionUpdateStateSchema, v1ExtensionUpdateWaitingSchema, v1ExtensionUpdatePolicySchema, v1ExtensionHouseholdPolicySchema,
-  v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1ExtensionSummarySchema, v1GitHubAccountSchema, v1GitHubDeviceFlowSchema, v1GitHubDeviceStatusSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1ExtensionRemovalSchema, v1ExtensionUpdateImpactSchema,
+  v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1ExtensionSummarySchema, v1GitHubAccountSchema, v1GitHubDeviceFlowSchema, v1GitHubDeviceStatusSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1ExtensionRemovalSchema, v1ExtensionUpdateImpactSchema, v1ExtensionIconListSchema, v1ExtensionImageListSchema,
 } from './v1-extension-studio.ts'
 export {
   extensionComputerCodeSchema, v1ExtensionComputerBuildSchema, v1ExtensionComputerCodeSchema, v1ExtensionComputerFoundSchema, v1ExtensionComputerInstallSchema,
   v1ExtensionComputerListSchema, v1ExtensionComputerRequestSchema, v1ExtensionComputerRequestedSchema, v1ExtensionComputerSchema, v1ExtensionComputerStatusSchema,
 } from './v1-extension-computers.ts'
 export type { V1ExtensionComputer, V1ExtensionComputerBuild, V1ExtensionComputerRequest, V1ExtensionComputerStatus } from './v1-extension-computers.ts'
-export type { V1ExtensionOrigin, V1ExtensionPreview, V1ExtensionReleaseList, V1ExtensionRemoval, V1ExtensionUpdateImpact, V1ExtensionTestBuildCheck, V1ExtensionSummary, V1ReleaseNote, V1ExtensionUpdateState } from './v1-extension-studio.ts'
+export type { V1ExtensionOrigin, V1ExtensionPreview, V1ExtensionReleaseList, V1ExtensionRemoval, V1ExtensionUpdateImpact, V1ExtensionIconList, V1ExtensionTestBuildCheck, V1ExtensionSummary, V1ReleaseNote, V1ExtensionUpdateState } from './v1-extension-studio.ts'
 
 export {
   defaultDisplaySettings, defaultHouseholdFormats, firstWeekday, isLocale, isTimeZone, v1AppearanceScheduleSchema, v1DisplaySettingsDocumentSchema, v1DisplaySettingsSchema,

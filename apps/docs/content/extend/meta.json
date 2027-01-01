@@ -4,7 +4,7 @@
   "pages": [
     "index", "make-an-extension", "releases", "community-catalog",
     "---Widgets---",
-    "widgets/index", "widgets/layout", "widgets/text-and-icons", "widgets/lists", "widgets/controls", "widgets/charts", "widgets/drawing", "widgets/time-and-weather", "widgets/settings", "widgets/full-page", "widgets/preview-data",
+    "widgets/index", "widgets/layout", "widgets/text-and-icons", "widgets/own-icons-and-images", "widgets/lists", "widgets/controls", "widgets/charts", "widgets/drawing", "widgets/time-and-weather", "widgets/settings", "widgets/full-page", "widgets/preview-data",
     "---Modules---",
     "modules/index", "modules/requests", "modules/settings", "modules/sign-in", "modules/live", "modules/history-and-calendars", "modules/pictures", "modules/capabilities", "modules/testing",
     "---Reference---",

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react"
+import { loadExtensionAssets } from "@/features/extensions/extension-assets"
 import { iconsVersion, registerIcons, subscribeIcons, suggestedIcons, type IconData } from "@haku/renderer-react"
 
 /** Every Material Symbols Rounded glyph and Material's categories, built from the pinned package (vite.config.ts). */
@@ -12,6 +13,7 @@ let loading: Promise<void> | undefined
  * so the picker can offer any icon and previews draw what the Owner picks (HAK-299).
  */
 export function loadIconCatalog() {
+  void loadExtensionAssets()
   loading ??= import("virtual:haku-icon-catalog").then(module => {
     catalog = module.default as Catalog
     registerIcons(catalog.icons)

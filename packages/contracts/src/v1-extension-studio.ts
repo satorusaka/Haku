@@ -1,3 +1,4 @@
+import { v1ExtensionImageSchema } from './extension-images.ts'
 import { z } from 'zod'
 import {
   extensionDigestSchema, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema, extensionSummarySchema,
@@ -218,6 +219,11 @@ export const v1ExtensionUpdateImpactSchema = z.object({
     complications: z.array(z.string()),
     /** It shows photos the new release can't bring up to date. */
     photos: z.boolean(),
+    /**
+     * The labels of the extension's icons it shows that the new release no longer has (doc 34). The update still goes
+     * ahead; each place then shows its widget's default icon.
+     */
+    icons: z.array(z.string()).default([]),
   })),
 })
 export type V1ExtensionUpdateImpact = z.infer<typeof v1ExtensionUpdateImpactSchema>
@@ -227,3 +233,20 @@ export const v1ExtensionUpdateCheckSchema = z.object({ update: v1ExtensionPrevie
 
 export type V1ExtensionPreview = z.infer<typeof v1ExtensionPreviewSchema>
 export type V1ExtensionReleaseList = z.infer<typeof v1ExtensionReleaseListSchema>
+
+/** The icons installed extensions add, for Studio's icon picker (doc 34, HAK-337). Path data only. */
+export const v1ExtensionIconListSchema = z.object({
+  items: z.array(z.object({
+    /** `<extension id>:<icon>`. */
+    name: z.string(),
+    label: z.string(),
+    keywords: z.array(z.string()),
+    extension: z.object({ id: z.uuid(), title: z.string() }),
+    regular: z.array(z.string()),
+    fill: z.array(z.string()),
+  })),
+})
+export type V1ExtensionIconList = z.infer<typeof v1ExtensionIconListSchema>
+
+/** Where installed extensions' own images are, by full name, for Studio's previews (HAK-840). */
+export const v1ExtensionImageListSchema = z.object({ images: z.record(z.string(), v1ExtensionImageSchema) })

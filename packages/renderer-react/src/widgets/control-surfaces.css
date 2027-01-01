@@ -157,6 +157,9 @@
   color:var(--hw-secondary);
 }
 .hw-image img { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:cover }
+/* An extension's own image, such as a logo, shows whole on the tile, with nothing drawn behind it (HAK-840). */
+.hw .hw-image[data-own] { background:none }
+.hw-image[data-own] img { object-fit:contain }
 .hw-cell:has(> .hw-modifier[data-image]) { container-type:size }
 .hw-cell > .hw-modifier[data-image] { align-self:start; width:min(100%,100cqh); aspect-ratio:1; min-height:0 }
 .hw > .hw-choice:has(> .hw-grid) { flex:1 }

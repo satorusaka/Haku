@@ -335,7 +335,10 @@ type RuntimeResource = {
   label: string
   /** What it reports, such as `sensor.number.v1`. */
   capabilities: string[]
-  /** A Material Symbol. */
+  /**
+   * A Material Symbol, or one of the extension's own icons as `'<extension id>:<icon>'`. Widgets with an icon
+   * setting start with it.
+   */
   icon?: string
   /** The service's own icon when Haku has no drawing for it, such as `mdi:ray-vertex`. Studio names it beside `icon`. */
   requestedIcon?: string

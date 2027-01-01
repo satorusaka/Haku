@@ -1,6 +1,6 @@
 // The testing kit runs modules under the rules Haku applies, so what passes here passes there.
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -8,13 +8,17 @@ import { WebSocketServer } from 'ws'
 import { ModuleError, startModule } from '../src/testing.ts'
 
 /** Starts a module from its code. `about` is the rest of its haku.config.ts, `options` the rest of `startModule`. */
-async function start(t, code, { settings, runtime = {} } = {}, options = {}) {
+async function start(t, code, { settings, runtime = {}, icons } = {}, options = {}) {
   const root = await mkdtemp(join(tmpdir(), 'haku-kit-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   await writeFile(join(root, 'module.js'), code)
+  if (icons) {
+    await mkdir(join(root, 'icons'))
+    for (const name of icons) await writeFile(join(root, 'icons', name + '.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>')
+  }
   const module = await startModule({
     ...options, root,
-    extension: { id: 'demo.kit', title: 'Kit', repository: 'demo/kit', version: '1.0.0', haku: '0.4.0', settings, runtime: { module: 'module.js', ...runtime } },
+    extension: { id: 'demo.kit', title: 'Kit', repository: 'demo/kit', version: '1.0.0', haku: '0.4.0', settings, ...(icons ? { icons: 'icons' } : {}), runtime: { module: 'module.js', ...runtime } },
   })
   t.after(() => module.stop())
   return module
@@ -370,4 +374,12 @@ test('asks for one widget’s report, and refuses what Haku would (HAK-723)', as
   assert.deepEqual(await module.report('a', 'sensor.number.v1', { most: 5 }), { value: 5 })
   assert.equal(await module.report('a', 'sensor.number.v1'), null)
   await assert.rejects(module.report('a', 'sensor.number.v1', { most: 'five' }), /Haku would refuse a: value/)
+})
+
+test('a resource may suggest one of the extension\'s own icons, but only one it has (HAK-338)', async t => {
+  const suggesting = icon => `export const catalog = () => [{ key: 'a', label: 'A', icon: '${icon}', capabilities: ['sensor.number.v1'] }]\n`
+  const own = await start(t, suggesting('demo.kit:bus_stop'), { icons: ['bus_stop'] })
+  assert.equal((await own.catalog())[0].icon, 'demo.kit:bus_stop')
+  const missing = await start(t, suggesting('demo.kit:tram'), { icons: ['bus_stop'] })
+  await assert.rejects(missing.catalog(), error => error instanceof ModuleError && /demo\.kit:tram, which the extension's icons don't have/.test(error.message))
 })
