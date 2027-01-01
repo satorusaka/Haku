@@ -102,5 +102,6 @@ export type { Appearance, Backdrop, DisplayStyle, RenderingMode, Surface, TypeRo
 /** The Material Symbols the renderer bundles, by name, and Studio's suggested icons (ADR-037). */
 export { iconData, iconsVersion, namedIcons as bundledIcons, registerIcons, subscribeIcons } from './display/icons.ts'
 export { suggestedIcons } from './display/icon-sources.ts'
+export { extensionImage, registerImages, subscribeImages } from './display/extension-images.ts'
 export type { BundledIconName, IconData, IconWeight } from './display/icons.ts'
 export { HakuIcon } from './display/haku-icon.tsx'

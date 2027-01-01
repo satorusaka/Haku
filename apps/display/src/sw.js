@@ -7,6 +7,11 @@ const assets = /* HAKU_ASSETS */ []
 const images = 'haku-display-images'
 const imagePath = /^\/api\/v1\/runtime\/background-images\/[0-9a-f-]{36}\/renditions\/\d+$/
 const imageLimit = 48
+// An extension's own images (HAK-840), by digest and width. They never change either, and are kept apart so they never
+// push out a background.
+const extensionImages = 'haku-display-extension-images'
+const extensionImageLimit = 96
+const extensionImagePath = /^\/api\/v1\/runtime\/extension-images\/[0-9a-f]{64}$/
 // The photos of Photos backgrounds (HAK-546), and the lists they come from. The page keeps what it plays next and drops the rest.
 const photos = 'haku-display-photos'
 const photoPath = /^\/api\/v1\/runtime\/photos\/[0-9a-f-]{36}\/renditions\/\d+$/
@@ -44,16 +49,17 @@ self.addEventListener('fetch', (event) => {
       } catch { /* The last installed shell supports offline startup. */ }
       return (await (await caches.open(version)).match(shell)) ?? Response.error()
     })())
-  } else if (imagePath.test(url.pathname)) {
+  } else if (imagePath.test(url.pathname) || extensionImagePath.test(url.pathname)) {
+    const [name, limit] = imagePath.test(url.pathname) ? [images, imageLimit] : [extensionImages, extensionImageLimit]
     event.respondWith((async () => {
-      const cache = await caches.open(images)
+      const cache = await caches.open(name)
       const saved = await cache.match(request.url)
       if (saved) return saved
       const response = await fetch(request)
       if (response.ok) {
         await cache.put(request.url, response.clone())
         const keys = await cache.keys()
-        await Promise.all(keys.slice(0, Math.max(0, keys.length - imageLimit)).map(key => cache.delete(key)))
+        await Promise.all(keys.slice(0, Math.max(0, keys.length - limit)).map(key => cache.delete(key)))
       }
       return response
     })())

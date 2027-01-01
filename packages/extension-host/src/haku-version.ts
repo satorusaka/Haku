@@ -1,4 +1,5 @@
 // The oldest Haku an extension names (HAK-604): whether a server is new enough, and what in a release needs a newer one.
+import { iconNamesIn, isExtensionIconName } from '@haku/contracts'
 import type { V1ExtensionManifest, V2CapabilityDefinition } from '@haku/contracts'
 import type { WidgetManifest } from '@haku/contracts/widgets'
 
@@ -62,6 +63,9 @@ export const hakuFeatures: HakuFeature[] = [
   { since: '0.4.0', name: 'A chart scale with room', used: ({ widgets }) => holds(widgets, part => part.kind === 'linear' && !!part.room) },
   { since: '0.4.0', name: 'A chart label with a unit or digits',
     used: ({ widgets }) => holds(widgets, part => part.type === 'label' && !!part.stat && (part.unit !== undefined || part.digits !== undefined)) },
+  { since: '0.4.0', name: 'Icons of its own (icons.json)', used: ({ manifest }) => !!manifest.icons },
+  { since: '0.4.0', name: 'Images of its own', used: ({ manifest }) => !!manifest.images },
+  { since: '0.4.0', name: 'An extension icon', used: ({ manifest, widgets }) => [...iconNamesIn([manifest.icon, widgets])].some(isExtensionIconName) },
   { since: '0.4.0', name: 'An item past the tenth of a list, by its number', used: ({ widgets }) => holds(widgets, part => typeof part.ref === 'string' && /\.\d\d(?:\.|$)/.test(part.ref)) },
 ]
 

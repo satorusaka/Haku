@@ -18,6 +18,7 @@ import { PhotoSourceError, householdDate, readPhotoPage, resolvePhotos } from '@
 import { createResourceList } from '@haku/extension-host/resources'
 import { runtimeDeclarationFromManifest } from '@haku/extension-host/registry'
 import { checkSettings } from '@haku/extension-host/settings'
+import { ownIconsMissing } from '@haku/extension-host/release'
 import { ExtensionProblem, buildRelease, configPath } from './release-files.ts'
 import type { CapabilityDefinition, ExtensionConfig } from './extension.ts'
 import type { RuntimeReport, RuntimeResource, RuntimeSettingOption } from './runtime-module.ts'
@@ -153,7 +154,15 @@ export async function startModule(options: StartModuleOptions = {}) {
     if (error !== undefined) throw new ModuleError(`${handler}: ${error}`, keyRejected)
     return value
   }
+  // The extension's own icons, which a resource or report may name as `<extension id>:<icon>` (HAK-338).
+  const iconsFile = release.manifest.icons && release.files.get(release.manifest.icons.path)
+  const ownIcons = iconsFile ? (JSON.parse(iconsFile.toString()) as { icons: Record<string, unknown> }).icons : undefined
   function accept<T>(handler: string, checked: Checked<Record<string, unknown>>[]) {
+    // Haku would draw the widget's own icon instead, but the author meant one of theirs, so it is a mistake to say.
+    for (const item of checked) {
+      const missing = !item.problem && ownIconsMissing(release.manifest, item.value, ownIcons)
+      if (missing && missing.length) item.problem = `it names ${missing.join(', ')}, which the extension's icons don't have`
+    }
     const refused = checked.filter(({ problem }) => problem)
     if (refused.length) throw new ModuleError(refused.map(({ value, problem }) => `${handler}: Haku would refuse ${String(value.key ?? 'the answer')}: ${problem}`).join('\n'))
     return checked.map(({ value }) => value as T)

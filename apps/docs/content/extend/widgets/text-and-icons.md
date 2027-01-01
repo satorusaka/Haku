@@ -107,7 +107,7 @@ export default widget('demo.icons', '1.0.0', 'Icons', [lamp], {
 })
 ```
 
-`disc` puts a round chip behind it, lit while its second argument is true. `icon(weatherCondition(field))` draws the weather.
+`disc` puts a round chip behind it, lit while its second argument is true. `icon(weatherCondition(field))` draws the weather. To add your own icons, see [Your own icons and images](./own-icons-and-images.md).
 
 ## Pictures
 
@@ -130,3 +130,5 @@ export default widget('demo.cover', '1.0.0', 'Cover', [player], {
 Haku fetches the picture and sizes it for the display. A module reports it as an address: see [Pictures and photos](../modules/pictures.md).
 
 A picture in a stack that is only as wide as its content needs a `frame` with a width.
+
+For a logo or other picture that ships with your extension, see [Your own icons and images](./own-icons-and-images.md).

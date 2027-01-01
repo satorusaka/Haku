@@ -23,7 +23,10 @@
     "@haku/extension-host": "*",
     "@haku/renderer-react": "*",
     "esbuild": "0.28.2",
-    "playwright-core": "1.66.1"
+    "playwright-core": "1.66.1",
+    "sharp": "0.35.6",
+    "svgo": "4.1.0",
+    "svgpath": "2.8.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "6.4.0",

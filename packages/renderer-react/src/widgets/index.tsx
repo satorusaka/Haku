@@ -20,6 +20,7 @@ import { Repeat, Span } from './repeat.tsx'
 import { entryIntent, entryResource } from './list-entries.ts'
 import { entryList, isListInput } from '@haku/contracts/widgets'
 import { iconData, iconsVersion, subscribeIcons, transportIconViewBoxes } from '../display/icons.ts'
+import { extensionImage, extensionImageSource, imagesVersion, subscribeImages } from '../display/extension-images.ts'
 import { NamedIconSvg } from '../display/haku-icon.tsx'
 import { PhotoLayers } from '../display/background.tsx'
 import { StyleContext, useDisplayStyle } from '../display/surface.tsx'
@@ -106,6 +107,24 @@ class Boundary extends Component<{ children: ReactNode; fallback: ReactNode },{ 
  * An image's picture, or its fallback while there is no source or the source fails to load. A picture that failed is asked
  * for again a few times while it is the one to show, and afresh when it comes back (HAK-537).
  */
+/**
+ * One of the extension's own images (HAK-840). It measures its box first, so the display loads it at about the size it
+ * is drawn, and draws the widget's fallback while the server hasn't said where the image is.
+ */
+function OwnImage({ name, theme, alt, fallback }: { name: string; theme: 'light' | 'dark'; alt: string; fallback: ReactNode }) {
+  useSyncExternalStore(subscribeImages, imagesVersion, imagesVersion)
+  const probe = useRef<HTMLSpanElement>(null)
+  const [pixels, setPixels] = useState<number>()
+  useLayoutEffect(() => {
+    const box = probe.current?.parentElement?.getBoundingClientRect()
+    if (box) setPixels(Math.max(box.width, box.height) * (globalThis.devicePixelRatio || 1))
+  }, [])
+  const image = extensionImage(name)
+  if (!image) return <>{fallback}</>
+  if (pixels === undefined) return <span ref={probe} hidden />
+  return <ImageOrFallback src={extensionImageSource(image, theme, pixels)} alt={alt} fallback={fallback} />
+}
+
 function ImageOrFallback({ src, alt, fallback }: { src: string | undefined; alt: string; fallback: ReactNode }) {
   const [failed, setFailed] = useState<string>()
   // A new picture, such as the next song's artwork, fades in over the old one as it settles from a slight zoom.
@@ -251,15 +270,17 @@ function render(node: WidgetNode, scope: Scope, context: Context, key: number|st
       </div>
     }
     case 'image': {
-      const src = context.resolveAsset?.(read(node.source,scope))
+      const ownImage = typeof node.source === 'string' ? node.source : undefined
+      const src = ownImage ? undefined : context.resolveAsset?.(read(node.source,scope))
       const ratio = widgetAspectRatio(node.aspect)
       // The picture morphs itself, with or without modifiers, so the moving box is always the picture's own.
       const morph = morphName(context,node)
       const own = (common as {style?:CSSProperties}).style
       const style = {...own, ...(ratio ? {'--hw-aspect':ratio} : {}), ...(morph ? {viewTransitionName:morph, viewTransitionClass:'hw-morph'} : {})} as CSSProperties
       return <div key={key} className={redacts(context.redaction,node,node.source) ? 'hw-image hw-redact-block' : 'hw-image'} {...common}
-        {...(ratio ? {'data-aspect':true} : {})} style={style}>
-        <ImageOrFallback src={src} alt={node.label ?? ''} fallback={child(node.fallback,0,path+'/fallback')}/>
+        {...(ratio ? {'data-aspect':true} : {})} {...(ownImage ? {'data-own':true} : {})} style={style}>
+        {ownImage ? <OwnImage name={ownImage} theme={context.env.theme} alt={node.label ?? ''} fallback={child(node.fallback,0,path+'/fallback')}/>
+          : <ImageOrFallback src={src} alt={node.label ?? ''} fallback={child(node.fallback,0,path+'/fallback')}/>}
       </div>
     }
     case 'icon': {
