@@ -33,7 +33,7 @@ const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 /** Paper Shaders presets offered as backgrounds (HAK-126). */
 export const v1ShaderPresets = ['meshGradient', 'grainGradient', 'warp', 'dotOrbit'] as const
 /** Paper Shaders image filters offered for image and Photos backgrounds (HAK-838, HAK-839). */
-const v1ImageFilterPresets = ['paper', 'glass', 'halftone', 'dither'] as const
+const v1ImageFilterPresets = ['paper', 'glass', 'halftone', 'dither', 'cmyk'] as const
 /** Drawn over a background's blur and under its dim. Missing means none. */
 const v1ImageFilterSchema = z.strictObject({
   preset: z.enum(v1ImageFilterPresets),

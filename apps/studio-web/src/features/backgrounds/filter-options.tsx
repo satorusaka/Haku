@@ -24,7 +24,7 @@ export function FilterOptions<T extends { filter?: ImageFilter }>({ value, src, 
   const chosen = imageFilters.find(item => item.id === filter?.preset)
   return <div className="grid gap-3">
     <span id={labelId} className="text-sm">Filter</span>
-    <RadioGroup aria-labelledby={labelId} value={chosen?.id ?? "none"} disabled={readOnly} className={cn("grid gap-2", wide ? "grid-cols-3 sm:grid-cols-5 sm:gap-1.5" : "grid-cols-3")}
+    <RadioGroup aria-labelledby={labelId} value={chosen?.id ?? "none"} disabled={readOnly} className={cn("grid gap-2", wide ? "grid-cols-3 sm:grid-cols-6 sm:gap-1.5" : "grid-cols-3")}
       onValueChange={id => {
         if (id === (chosen?.id ?? "none")) return
         const { filter: _, ...plain } = value

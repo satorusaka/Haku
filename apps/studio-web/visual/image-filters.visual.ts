@@ -22,8 +22,8 @@ test("the filter choice shows the image through each filter, and the page takes 
   await inspector.getByRole("radio", { name: "Bay" }).click()
 
   const filters = inspector.getByRole("radiogroup", { name: "Filter", exact: true })
-  await expect(filters.getByRole("radio")).toHaveText(["None", "Paper", "Fluted glass", "Halftone", "Dither"])
-  await expect(filters.locator("[data-image-filter=drawn]")).toHaveCount(4, { timeout: 20_000 })
+  await expect(filters.getByRole("radio")).toHaveText(["None", "Paper", "Fluted glass", "Halftone", "Dither", "CMYK print"])
+  await expect(filters.locator("[data-image-filter=drawn]")).toHaveCount(5, { timeout: 20_000 })
   await expect(home.locator("[data-image-filter]")).toHaveCount(0)
 
   await filters.getByRole("radio", { name: "Fluted glass" }).click()
@@ -65,7 +65,7 @@ test("a Photos background has the same filters, over the photo Studio shows for 
   await dialog.getByRole("button", { name: "Done" }).click()
 
   const filters = inspector.getByRole("radiogroup", { name: "Filter", exact: true })
-  await expect(filters.locator("[data-image-filter=drawn]")).toHaveCount(4, { timeout: 20_000 })
+  await expect(filters.locator("[data-image-filter=drawn]")).toHaveCount(5, { timeout: 20_000 })
   await filters.getByRole("radio", { name: "Halftone" }).click()
   await expect(home.locator("[data-background=photos] [data-image-filter=drawn]")).toHaveCount(1, { timeout: 20_000 })
   // The filter goes over the blur, so both the preview and the canvas load the blurred photo.
