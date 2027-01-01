@@ -18,7 +18,7 @@ const backgrounds: { name: string; background: V1Background }[] = [
   { name: 'Solid', background: { type: 'solid', color: '#14324a' } },
   { name: 'Image, fill, 30% dim', background: { type: 'image', imageId: '00000000-0000-4000-8000-0000000000a1', fit: 'fill', focus: { x: 0.7, y: 0.6 }, dim: 30, blur: 0 } },
   { name: 'Image, fill, 40% blur (Studio preview)', background: { type: 'image', imageId: '00000000-0000-4000-8000-0000000000a1', fit: 'fill', focus: { x: 0.7, y: 0.6 }, dim: 0, blur: 40 } },
-  ...(['paper', 'glass', 'halftone', 'dither'] as const).map(preset => ({ name: `Image, ${preset}`, background: filtered({ preset, amount: 50, colors: 'image' }) })),
+  ...(['paper', 'glass', 'halftone', 'dither', 'cmyk'] as const).map(preset => ({ name: `Image, ${preset}`, background: filtered({ preset, amount: 50, colors: 'image' }) })),
   ...(['halftone', 'dither'] as const).map(preset => ({ name: `Image, ${preset} in the key colour`, background: filtered({ preset, amount: 50, colors: 'key' }) })),
   { name: 'Mesh gradient', background: { type: 'shader', preset: 'meshGradient', colors: null, speed: 1 } },
   { name: 'Grain gradient', background: { type: 'shader', preset: 'grainGradient', colors: null, speed: 1 } },

@@ -18904,7 +18904,8 @@
                       "paper",
                       "glass",
                       "halftone",
-                      "dither"
+                      "dither",
+                      "cmyk"
                     ]
                   },
                   "amount": {
@@ -19080,7 +19081,8 @@
                       "paper",
                       "glass",
                       "halftone",
-                      "dither"
+                      "dither",
+                      "cmyk"
                     ]
                   },
                   "amount": {

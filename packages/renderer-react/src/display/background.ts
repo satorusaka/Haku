@@ -95,7 +95,7 @@ const mapChannels = (hex: string, change: (value: number, offset: number) => num
 
 /**
  * An image's average colour once filtered, from its own (`sampled`, once read). Measured on photos: Halftone's dark
- * ground takes 18 to 33% off as its dots grow, and the others keep the average. In the key colour, the brighter the
+ * ground takes 18 to 33% off as its dots grow, and the others keep about the average (CMYK print's paper lifts a pale photo a little). In the key colour, the brighter the
  * image, the more of the lighter of the two colours shows.
  */
 export function filteredColor(filter: ImageFilter, sampled: string | undefined, keyHex: string, appearance: Appearance) {
@@ -117,6 +117,21 @@ export function filterInk(keyHex: string, appearance: Appearance) {
   return appearance === 'dark'
     ? { ink: oklchToHex({ l: 0.56, c: Math.min(key.c, 0.1), h: key.h }), back: keyRamp(keyHex, 'dark')[0]! }
     : { ink: oklchToHex({ l: 0.72, c: Math.min(key.c, 0.09), h: key.h }), back: oklchToHex({ l: 0.95, c: 0.02, h: key.h }) }
+}
+
+/** Fewer drawn pixels than this from one dot to the next, and the four inks' grids turn into blotches. */
+const printDotPixels = 5.5
+
+/**
+ * The CMYK print shader's `size` for dots `dot` CSS pixels apart, in an image cropped to fill `box` and drawn at `ratio`
+ * pixels to a CSS pixel. The shader counts dots from the top of the image to its bottom, so the same size would be finer on a
+ * smaller screen. Dots too fine for the pixels there are become larger.
+ */
+export function printSize(dot: number, box: ImageSize, image: ImageSize, ratio: number) {
+  const height = paintedWidth(box, image, 'fill') * (image.height / image.width)
+  const dots = Math.min(400, Math.max(7, height / Math.max(dot, printDotPixels / ratio)))
+  // The shader's own count is mix(400, 7, size ^ 0.7).
+  return ((400 - dots) / 393) ** (1 / 0.7)
 }
 
 /** A CSS gradient of the same colours, for displays without WebGL 2. */

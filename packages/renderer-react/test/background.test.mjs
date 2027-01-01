@@ -63,13 +63,28 @@ test('a bare tile takes white text on a shader or image, shaded where it is ligh
   assert.equal(backdropTone(image(0), 'light', '#54d8f4'), 'shaded')
 })
 
+test('the dots of a CMYK print are as far apart on any screen, and never finer than its pixels can draw', async () => {
+  const { printSize } = await import('../src/display/background.ts')
+  const apart = (size, height) => height / (400 + (7 - 400) * size ** 0.7)
+  const photo = { width: 1500, height: 1000 }
+  assert.equal(Math.round(apart(printSize(5, { width: 1200, height: 700 }, photo, 2), 800) * 100), 500)
+  assert.equal(Math.round(apart(printSize(5, { width: 600, height: 300 }, photo, 2), 400) * 100), 500)
+  // Low power on a large screen draws fewer pixels than the screen has.
+  assert.equal(Math.round(apart(printSize(3, { width: 1920, height: 1080 }, photo, 0.5), 1280) * 100), 1100)
+  // The shader takes a size from 0 to 1.
+  for (const [dot, height] of [[1, 4000], [500, 400]]) {
+    const size = printSize(dot, { width: height * 1.5, height }, photo, 100)
+    assert.ok(size >= 0 && size <= 1)
+  }
+})
+
 test('text on a filtered image is chosen for the colours the filter leaves', async () => {
   const { backdropTone } = await import('../src/display/background.ts')
   const image = (preset, colors, amount = 50, dim = 0) =>
     ({ type: 'image', imageId: '00000000-0000-4000-8000-000000000000', fit: 'fill', focus: { x: 0.5, y: 0.5 }, dim, blur: 0, filter: { preset, amount, colors } })
   const pale = '#d8d4c8', night = '#202428', middling = '#8a9094'
   // Paper, glass and dither keep the image's average; large halftone dots show their dark ground.
-  for (const preset of ['paper', 'glass', 'dither']) assert.equal(backdropTone(image(preset, 'image'), 'dark', '#54d8f4', middling), 'shaded')
+  for (const preset of ['paper', 'glass', 'dither', 'cmyk']) assert.equal(backdropTone(image(preset, 'image'), 'dark', '#54d8f4', middling), 'shaded')
   assert.equal(backdropTone(image('halftone', 'image', 100), 'dark', '#54d8f4', middling), 'dark')
   assert.equal(backdropTone(image('halftone', 'image', 100), 'dark', '#54d8f4', pale), 'shaded')
   // In the key colour a pale photo is dark on a dark display, and a night photo light on a light one, read or not.

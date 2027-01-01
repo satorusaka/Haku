@@ -25,6 +25,7 @@ export const imageFilters: { id: FilterPreset; label: string; slider: string; st
   { id: "glass", label: "Fluted glass", slider: "Size", start: 70, thumbnail: 100 },
   { id: "halftone", label: "Halftone", slider: "Size", start: 50, thumbnail: 125, colours: true },
   { id: "dither", label: "Dither", slider: "Size", start: 20, thumbnail: 100, colours: true },
+  { id: "cmyk", label: "CMYK print", slider: "Size", start: 10, thumbnail: 150 },
 ]
 
 /** The filter a preset starts as. It keeps the last one's colours where it has a choice of them. */

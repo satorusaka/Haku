@@ -19,6 +19,7 @@ describe("backgrounds in Studio", () => {
     expect(filterOf("dither")).toEqual({ preset: "dither", amount: 20, colors: "image" })
     expect(filterOf("halftone", { preset: "dither", amount: 80, colors: "key" })).toEqual({ preset: "halftone", amount: 50, colors: "key" })
     expect(filterOf("paper", { preset: "dither", amount: 80, colors: "key" }).colors).toBe("image")
+    expect(filterOf("cmyk", { preset: "dither", amount: 80, colors: "key" })).toEqual({ preset: "cmyk", amount: 10, colors: "image" })
   })
 
   it("checks uploads before sending them", () => {
