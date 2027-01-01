@@ -5,7 +5,8 @@
    fades while the line moves, from a mask that never changes. The leading edge fades only while the line is under way:
    that mask sits on .hw-marquee-edge, parked one fade's width outside the box and slid in and out by a transform, with
    the track moving the other way inside it. Only transforms animate, so the compositor runs the whole loop with no
-   restyle or repaint per frame. */
+   restyle or repaint per frame. Neither part asks for a layer itself: the running animations bring one, and a line that
+   waits on a page beside the current one is drawn with its tile (HAK-846). */
 .hw .hw-text[data-marquee] { display: block; min-width: 0; overflow: hidden; }
 .hw .hw-marquee { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .hw .hw-marquee > .hw-marquee-edge { display: contents; }
@@ -17,13 +18,12 @@
   mask-image: linear-gradient(to left, #000 calc(100% - var(--hw-marquee-fade)), transparent); }
 .hw .hw-marquee[data-moving] > .hw-marquee-edge {
   display: block; margin-inline-start: calc(-1 * var(--hw-marquee-fade)); padding-inline-start: var(--hw-marquee-fade);
-  will-change: transform;
   -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--hw-marquee-fade));
   mask-image: linear-gradient(to right, transparent, #000 var(--hw-marquee-fade)); }
 .hw .hw-marquee[data-moving]:dir(rtl) > .hw-marquee-edge {
   -webkit-mask-image: linear-gradient(to left, transparent, #000 var(--hw-marquee-fade));
   mask-image: linear-gradient(to left, transparent, #000 var(--hw-marquee-fade)); }
-.hw .hw-marquee[data-moving] > .hw-marquee-edge > .hw-marquee-track { display: inline-flex; will-change: transform; }
+.hw .hw-marquee[data-moving] > .hw-marquee-edge > .hw-marquee-track { display: inline-flex; }
 .hw .hw-marquee[data-moving] > .hw-marquee-edge > .hw-marquee-track > span { flex: none; padding-inline-end: var(--hw-marquee-gap); }
 
 /* The track position: a 4-unit bar, the times 4 units under it in the caption size; a 44-unit band scrubs it. */

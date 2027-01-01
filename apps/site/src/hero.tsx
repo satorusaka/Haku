@@ -3,7 +3,7 @@ import { MeshGradient } from '@paper-design/shaders-react'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { ArrowLeft01Icon, ArrowRight01Icon, ChefHatIcon, Home01Icon, MusicNote03Icon, ServerStack01Icon } from '@hugeicons/core-free-icons'
 import { keyRamp } from '@haku/renderer-react'
-import { Pager, useMoving, usePaging, type Motion } from '../../display/src/pager.tsx'
+import { Pager, useHeading, useMoving, usePaging, type Heading, type Motion } from '../../display/src/pager.tsx'
 import { useImagePalette } from '../../../packages/renderer-react/src/display/image-color.ts'
 import {
   Active,
@@ -104,8 +104,9 @@ function useLight(page: PageSpec, look: Look) {
   return four
 }
 
-/** Haku's own page shader, behind the hero. Its colours ease to the page's, and it leans toward the cursor. */
-function Light({ colors, running }: { colors: string[]; running: boolean }) {
+/** Haku's own page shader, behind the hero. Its colours ease to the page's, and it leans toward the cursor. It
+ * holds still while the pages move, which need every frame. */
+function Light({ colors, running, motion }: { colors: string[]; running: boolean; motion: Motion }) {
   const [state, setState] = useState({ colors, frame: 24000, x: 0, y: 0 })
   const goal = useRef(colors)
   goal.current = colors
@@ -125,7 +126,7 @@ function Light({ colors, running }: { colors: string[]; running: boolean }) {
     }
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop)
-      if (t - drawn < 32) return
+      if (t - drawn < 32 || motion.get()) return
       const k = kept.current,
         dt = Math.min(100, t - last),
         ease = 1 - Math.exp(-dt / 420)
@@ -147,7 +148,7 @@ function Light({ colors, running }: { colors: string[]; running: boolean }) {
       cancelAnimationFrame(raf)
       removeEventListener('pointermove', point)
     }
-  }, [running, reducedMotion ? colors.join() : ''])
+  }, [running, motion, reducedMotion ? colors.join() : ''])
   return (
     <div className="light" aria-hidden style={{ background: `linear-gradient(120deg, ${colors.join(', ')})` }}>
       <MeshGradient
@@ -196,20 +197,31 @@ function MovingBackground({
   )
 }
 
-/** The tab that was tapped lights up at once. The page itself is drawn a moment later, once its slide has started. */
-function PageTabs({ at, go }: { at: number; go: (target: number) => boolean }) {
-  const [picked, setPicked] = useState<number | null>(null)
-  useEffect(() => setPicked(null), [at])
+/** The arrows and tabs follow the page that is coming in, at once; the page change itself is applied once it has slid in. */
+function PageControls({ heading, go }: { heading: Heading; go: (target: number) => void }) {
+  const at = useHeading(heading)
   return (
-    <Choices
-      label="Pages on the display"
-      value={order[picked ?? at]!}
-      options={pages.map(p => [p.id, p.name, icons[p.id]])}
-      onChange={id => {
-        const target = order.indexOf(id)
-        if (go(target)) setPicked(target)
-      }}
-    />
+    <div className="tabs">
+      <Button variant="ghost" size="icon-lg" className="arrow" aria-label="Previous page" disabled={at === 0} onClick={() => go(at - 1)}>
+        <HugeiconsIcon icon={ArrowLeft01Icon} />
+      </Button>
+      <Choices
+        label="Pages on the display"
+        value={order[at]!}
+        options={pages.map(p => [p.id, p.name, icons[p.id]])}
+        onChange={id => go(order.indexOf(id))}
+      />
+      <Button
+        variant="ghost"
+        size="icon-lg"
+        className="arrow"
+        aria-label="Next page"
+        disabled={at === pages.length - 1}
+        onClick={() => go(at + 1)}
+      >
+        <HugeiconsIcon icon={ArrowRight01Icon} />
+      </Button>
+    </div>
   )
 }
 
@@ -222,7 +234,7 @@ export function Hero({ look, setLook, children }: { look: Look; setLook: (look: 
   const display = useDisplay(width, cols, rows, pad),
     height = display.height * display.scale
   const zoomAt = (width: number) => Math.round(width / 11)
-  const { pager, motion, panes, goTo, settled, handlers } = usePaging({ order, position: at, live: true, reducedMotion, navigate: setAt })
+  const { pager, motion, panes, heading, move, drop, settled, handlers } = usePaging({ order, position: at, live: true, reducedMotion, navigate: setAt })
   const page = pages[at]!,
     light = useLight(page, look)
   useEffect(() => {
@@ -230,16 +242,20 @@ export function Hero({ look, setLook, children }: { look: Look; setLook: (look: 
   }, [light.join()])
   // One page at a time slides; a tab further along goes there directly.
   const go = (target: number) => {
-    if (Math.abs(target - at) === 1) return goTo(target)
-    if (target < 0 || target >= order.length) return false
+    const from = heading.get()
+    if (target === from || target < 0 || target >= order.length) return
+    if (Math.abs(target - from) === 1) {
+      move(target > from ? 1 : -1)
+      return
+    }
+    drop()
     setAt(target)
-    return true
   }
   const keys = (event: React.KeyboardEvent) => {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
     if (!step || (event.target as HTMLElement).closest('.screen [role="slider"], .screen input, [role="radiogroup"]')) return
     event.preventDefault()
-    go(at + step)
+    go(heading.get() + step)
   }
   const drawn = useMemo(
     () => (id: string, current: boolean) => {
@@ -257,7 +273,7 @@ export function Hero({ look, setLook, children }: { look: Look; setLook: (look: 
                 zoom={zoomAt(display.width)}
               />
             ) : (
-              <Tiles page={p} tiles={p.tiles} cols={cols} rows={rows} look={look} width={display.width} pad={pad} />
+              <Tiles page={p} tiles={p.tiles} cols={cols} rows={rows} look={look} width={display.width} pad={pad} behind />
             )}
           </Scaled>
         </Active.Provider>
@@ -267,32 +283,10 @@ export function Hero({ look, setLook, children }: { look: Look; setLook: (look: 
   )
   return (
     <header className="hero" id="top">
-      <Light colors={light} running={near} />
+      <Light colors={light} running={near} motion={motion} />
       {children}
       <div className="w stage" onKeyDown={keys}>
-        <div className="tabs">
-          <Button
-            variant="ghost"
-            size="icon-lg"
-            className="arrow"
-            aria-label="Previous page"
-            disabled={at === 0}
-            onClick={() => go(at - 1)}
-          >
-            <HugeiconsIcon icon={ArrowLeft01Icon} />
-          </Button>
-          <PageTabs at={at} go={go} />
-          <Button
-            variant="ghost"
-            size="icon-lg"
-            className="arrow"
-            aria-label="Next page"
-            disabled={at === pages.length - 1}
-            onClick={() => go(at + 1)}
-          >
-            <HugeiconsIcon icon={ArrowRight01Icon} />
-          </Button>
-        </div>
+        <PageControls heading={heading} go={go} />
         <div className="bezel">
           <div
             className="screen"

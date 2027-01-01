@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { releaseStep, releaseVelocity } from '../src/pager-gesture.ts'
+import { releaseStep, releaseVelocity, settle } from '../src/pager-gesture.ts'
 
 test('a quick flick advances a page however short it is', () => {
   assert.equal(releaseStep({ dx: -40, velocity: -0.6, width: 800 }), 1)
@@ -60,4 +60,45 @@ test('a swipe from rest goes by the release rule', async () => {
   const { releaseTarget } = await import('../src/pager-gesture.ts')
   assert.equal(releaseTarget({ position: 1, total: -40, fingerDx: -40, velocity: -0.6, width: 800 }), 2)
   assert.equal(releaseTarget({ position: 1, total: -60, fingerDx: -60, velocity: -0.05, width: 800 }), 1)
+})
+
+/** The speed a settle starts at, in px/ms. */
+const startSpeed = (distance, velocity) => {
+  const { ms, progress } = settle({ distance, velocity })
+  return progress(1e-6) * Math.abs(distance) / (1e-6 * ms)
+}
+
+test('a released page carries on at the speed of the finger', () => { // HAK-846
+  for (const [distance, velocity] of [[-700, -0.5], [-700, -2], [60, 0.1]]) {
+    const speed = Math.abs(velocity)
+    assert.ok(Math.abs(startSpeed(distance, velocity) - speed) < speed * 0.05, `${distance} px at ${velocity}`)
+  }
+  // Let go at a standstill, or moving the other way, it starts from rest.
+  assert.ok(startSpeed(60, 0) < 0.01)
+  assert.ok(startSpeed(60, -0.2) < 0.01)
+})
+
+test('a settle never runs past the page, and takes 230 to 320 ms', () => {
+  for (const distance of [1, 40, 300, 900, 2000]) for (const velocity of [undefined, 0, 0.3, 2, 8, 40]) {
+    const { ms, progress } = settle({ distance, velocity })
+    assert.ok(ms >= 230 && ms <= 320, `${distance} px at ${velocity}: ${ms} ms`)
+    assert.equal(progress(0), 0)
+    assert.equal(progress(1), 1)
+    for (let step = 1; step <= 50; step++) {
+      assert.ok(progress(step / 50) >= progress((step - 1) / 50) && progress(step / 50) <= 1, `${distance} px at ${velocity}, step ${step}`)
+    }
+  }
+})
+
+test('a flick is most of the way there in the first half, however lightly it was thrown', () => {
+  for (const velocity of [0.4, 0.7, 1, 2, 5]) {
+    const { ms, progress } = settle({ distance: 800, velocity })
+    assert.ok(progress(0.5) > 0.85, `at ${velocity}`)
+    assert.ok(progress(150 / ms) > 0.8, `at ${velocity}: ${progress(150 / ms)} after 150 ms`)
+  }
+})
+
+test('a faster flick gets there sooner', () => {
+  assert.ok(settle({ distance: 800, velocity: 1 }).ms < settle({ distance: 800, velocity: 0.4 }).ms)
+  assert.ok(settle({ distance: 800, velocity: 0.4 }).ms < settle({ distance: 800, velocity: 0 }).ms)
 })

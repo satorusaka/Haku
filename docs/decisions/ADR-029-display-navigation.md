@@ -1,6 +1,6 @@
 # ADR-029 · Display navigation: settings page and edge controls
 
-**Status** · Accepted by the project owner on 29 November 2026. Decided in [HAK-109](https://linear.app/haku-displays/issue/HAK-109); implemented in HAK-127 and HAK-128. Supersedes the top-edge swipe to device settings in the [Display Runtime design](../design/display-runtime.md) and settles the navigation questions [ADR-004](ADR-004-page-navigation.md) left open. Amended on 6 December 2026: Unpair needs a confirmation but no long press. Amended on 18 December 2026 (HAK-414): edge taps no longer show the controls; a swipe up from the bottom edge does. Amended on 22 December 2026 (HAK-556): one PIN for the household instead of one per display.
+**Status** · Accepted by the project owner on 29 November 2026. Decided in [HAK-109](https://linear.app/haku-displays/issue/HAK-109); implemented in HAK-127 and HAK-128. Supersedes the top-edge swipe to device settings in the [Display Runtime design](../design/display-runtime.md) and settles the navigation questions [ADR-004](ADR-004-page-navigation.md) left open. Amended on 6 December 2026: Unpair needs a confirmation but no long press. Amended on 18 December 2026 (HAK-414): edge taps no longer show the controls; a swipe up from the bottom edge does. Amended on 22 December 2026 (HAK-556): one PIN for the household instead of one per display. Amended on 2 January 2027 (HAK-846): a page change is applied once its slide has ended; details are in the [Display Runtime design](../design/display-runtime.md).
 
 ## Context
 

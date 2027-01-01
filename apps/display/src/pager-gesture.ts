@@ -46,3 +46,31 @@ export function releaseTarget({ position, total, fingerDx, velocity, width }: {
   if (flick) return position + (velocity < 0 ? 1 : -1)
   return Math.round(position - total / width)
 }
+
+/** How long a page change takes from a slow release, a button or a key, and from a quick flick. */
+const slideMs = 320
+const flickMs = 230
+/** A flick this fast, in px/ms, takes `flickMs`. */
+const quickSpeed = 1.2
+/** A snap back covers less than this, in px, and takes `snapMs`. */
+const shortPx = 160
+const snapMs = 260
+/** How many of the spring's time constants a settle runs for: under 1% of the way is left, spread over the whole of it. */
+const springSpan = 7
+
+/**
+ * How the track gets from where a finger let go to rest, as a spring without bounce: it leaves at the finger's speed,
+ * picks up within a few frames and eases to a stop, never past it. Most of the way is done in the first half, so a
+ * flick feels quick however lightly it was thrown. `progress` gives how far along it is, 0 to 1, for a time from 0 to
+ * 1. `distance` is how far it has to go and `velocity` the finger's, both signed the same way; a button or key has none.
+ */
+export function settle({ distance, velocity = 0 }: { distance: number; velocity?: number }): { ms: number; progress: (time: number) => number } {
+  const length = Math.max(1, Math.abs(distance))
+  const speed = Math.max(0, velocity * Math.sign(distance))
+  const quick = Math.min(1, Math.max(0, (speed - flickSpeed) / (quickSpeed - flickSpeed)))
+  const ms = Math.round((length < shortPx ? snapMs : slideMs) * (1 - quick) + flickMs * quick)
+  // In settles per settle. Faster than the spring itself, it would run past the end.
+  const start = Math.min(springSpan, speed * ms / length)
+  const left = (time: number) => (1 + (springSpan - start) * time) * Math.exp(-springSpan * time)
+  return { ms, progress: time => time <= 0 ? 0 : time >= 1 ? 1 : (1 - left(time)) / (1 - left(1)) }
+}

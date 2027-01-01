@@ -32,7 +32,9 @@
 .hw-columns-cell { display:flex; flex-direction:column; align-items:center; min-width:0; }
 /* A list that scrolls (HAK-347): pinned rows stay, the rest loop in a clip that takes the space left. The bottom edge
    fades while rows overflow, from a fixed mask; the top only while they move, from a mask on .hw-list-edge parked
-   one fade's height above the clip and slid in by a transform, as the marquee's leading edge is (media.css). */
+   one fade's height above the clip and slid in by a transform, as the marquee's leading edge is (media.css).
+   Neither part asks for a layer of its own: the running animations bring one, and a list waiting on a page beside the
+   current one is drawn with its tile (HAK-846). */
 .hw .hw-list[data-scroll] { flex:1 1 auto; overflow:hidden; }
 .hw-list[data-scroll] > .hw-entry { flex:none; }
 .hw-list-scroll { flex:1 1 0; min-height:0; overflow:hidden; }
@@ -40,10 +42,8 @@
   -webkit-mask-image:linear-gradient(to bottom, #000 calc(100% - var(--hw-list-fade)), transparent);
   mask-image:linear-gradient(to bottom, #000 calc(100% - var(--hw-list-fade)), transparent); }
 .hw-list[data-scroll="moving"] .hw-list-edge { margin-block-start:calc(-1 * var(--hw-list-fade)); padding-block-start:var(--hw-list-fade);
-  will-change:transform;
   -webkit-mask-image:linear-gradient(to bottom, transparent, #000 var(--hw-list-fade));
   mask-image:linear-gradient(to bottom, transparent, #000 var(--hw-list-fade)); }
-.hw-list[data-scroll="moving"] .hw-list-track { will-change:transform; }
 .hw-list[data-scroll="moving"] .hw-list-copy { padding-block-end:var(--hw-list-gap); }
 /* A hairline under the pinned rows while the rest move, so the still rows read as held. */
 .hw-list > .hw-entry[data-pinned-end] { padding-block-end:calc(3 * var(--u)); margin-block-end:calc(3 * var(--u));

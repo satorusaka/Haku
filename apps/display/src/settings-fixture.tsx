@@ -4,7 +4,7 @@ import { DisplayBackground, DisplaySurface, defaultDisplayStyle } from '@haku/re
 import { SettingsPage } from './settings-page.tsx'
 import { usePaging } from './pager.tsx'
 import { DisplayToolbar } from './toolbar.tsx'
-import { useToolbar } from './toolbar-state.ts'
+import { createStore } from './pager.tsx'
 
 // /display/fixture?settings draws the Settings page (ADR-029, ADR-030) at the window's size with sample settings that
 // save locally; &light uses the light appearance, &dialog opens the Unpair confirmation, &paged puts the page under the
@@ -36,7 +36,7 @@ export function SettingsFixture({ light, dialog, paged, backdrop, zoom, pin }: {
   useEffect(() => {
     if (dialog) Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Unpair…')?.click()
   }, [dialog])
-  const toolbar = useToolbar({ pinned: true, swipeEnabled: false })
+  const [heading] = useState(() => createStore(3))
   const [verifier, setVerifier] = useState<V1RuntimeSettings['pin']>(null)
   useEffect(() => { if (pin) void verifierFor(pin).then(setVerifier) }, [pin])
   const runtime = { schedule: { source: 'custom', timeZone: 'UTC', days: [] }, pin: verifier } as unknown as V1RuntimeSettings
@@ -53,7 +53,7 @@ export function SettingsFixture({ light, dialog, paged, backdrop, zoom, pin }: {
       displayName="Hallway clock" revision="c63ba2e" live active server="haku.local:8443" appearance={appearance} bounds={bounds}
       profile={{ cols: 14, rows: 6, widthCssPx: bounds.width, heightCssPx: bounds.height, paddingCssPx: 12, gapCssPx: 8, ...(zoom ? { zoom } : {}) }}
       banners={banners} onBanners={setBanners} onCalibrate={() => undefined} onUnpair={() => new Promise(() => undefined)} /></div>
-    {pin && <DisplayToolbar toolbar={toolbar} live position={3} pages={['home', 'kitchen', 'media']} onSettings
+    {pin && <DisplayToolbar swipeEnabled={false} live heading={heading} pages={['home', 'kitchen', 'media']} onSettings
       onMove={() => undefined} onHome={() => undefined} onOpenSettings={() => undefined} />}
   </DisplaySurface>
 }

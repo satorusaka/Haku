@@ -419,6 +419,7 @@
 .hw .hw-spin svg { animation: hw-ring-spin 2.4s linear infinite; }
 /* In a still preview (StillWidgets) nothing turns. */
 .hw :is(.hw-ring, .hw-spin)[data-still] svg { animation-play-state: paused; }
+.hw :is(.hw-ring, .hw-spin)[data-waiting] svg { animation: none; }
 .hw[data-quiet="true"] .hw-spin svg { animation: none; }
 @media (prefers-reduced-motion: reduce) { .hw .hw-spin svg { animation: none; } }
 
