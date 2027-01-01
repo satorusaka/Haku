@@ -48,6 +48,8 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "This integration isn’t connected. Try again once it is."
     case "PHOTO_SOURCE_FAILED":
       return error.problem.testMessage ?? "The photo source couldn’t answer. Try again in a moment."
+    case "SETTING_SEARCH_FAILED":
+      return error.problem.testMessage ?? "The extension couldn’t search. Try again in a moment."
     case "IMAGE_IN_USE":
       return "A draft or a published display shows this image. Choose another background there first."
     case "INVALID_IMAGE":
