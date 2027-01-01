@@ -28,6 +28,7 @@
 - **Update all:** when GitHub’s limit is reached, the window says so once and links to **Connect GitHub**.
 - **Sensor graph:** the line is no longer cut flat at its highest and lowest points, and with **Fixed scale** on it stays above the tile’s edge.
 - **Letters:** the tails of g, p and y are drawn whole in every widget, including Big date’s “Aug”.
+- **Searching in an integration’s settings:** when an extension needs more from you, such as a date, Studio shows what it asks for instead of `SETTING_SEARCH_FAILED`.
 
 ## 0.3.2
 
