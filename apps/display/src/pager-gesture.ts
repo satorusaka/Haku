@@ -47,42 +47,30 @@ export function releaseTarget({ position, total, fingerDx, velocity, width }: {
   return Math.round(position - total / width)
 }
 
-/** How long a slide and a shorter snap back take at most. A quick flick gets there sooner. */
-const slideMs = 380
-const snapMs = 280
-/** A snap back covers less than this, in px. */
+/** How long a page change takes from a slow release, a button or a key, and from a quick flick. */
+const slideMs = 320
+const flickMs = 230
+/** A flick this fast, in px/ms, takes `flickMs`. */
+const quickSpeed = 1.2
+/** A snap back covers less than this, in px, and takes `snapMs`. */
 const shortPx = 160
-const shortestMs = 180
-/** Where the settle curve's two control points sit in time. */
-const lead = 0.25
-const tail = 0.4
-
-/** A CSS-style cubic Bézier from 0,0 to 1,1: its value at `time`. */
-function bezier(time: number, x1: number, y1: number, x2: number, y2: number) {
-  if (time <= 0) return 0
-  if (time >= 1) return 1
-  const along = (s: number, a: number, b: number) => 3 * (1 - s) ** 2 * s * a + 3 * (1 - s) * s * s * b + s ** 3
-  let low = 0
-  let high = 1
-  for (let turn = 0; turn < 24; turn++) {
-    const middle = (low + high) / 2
-    if (along(middle, x1, x2) < time) low = middle
-    else high = middle
-  }
-  return along((low + high) / 2, y1, y2)
-}
+const snapMs = 260
+/** How many of the spring's time constants a settle runs for: under 1% of the way is left, spread over the whole of it. */
+const springSpan = 7
 
 /**
- * How the track gets from where a finger let go to rest: it leaves at the finger's speed and eases to a stop, never
- * past it. `progress` gives how far along it is, 0 to 1, for a time from 0 to 1. `distance` is how far it has to go and `velocity` the finger's, both signed the same way; without a velocity
- * (a button or key) it starts briskly.
+ * How the track gets from where a finger let go to rest, as a spring without bounce: it leaves at the finger's speed,
+ * picks up within a few frames and eases to a stop, never past it. Most of the way is done in the first half, so a
+ * flick feels quick however lightly it was thrown. `progress` gives how far along it is, 0 to 1, for a time from 0 to
+ * 1. `distance` is how far it has to go and `velocity` the finger's, both signed the same way; a button or key has none.
  */
-export function settle({ distance, velocity }: { distance: number; velocity?: number }): { ms: number; progress: (time: number) => number } {
+export function settle({ distance, velocity = 0 }: { distance: number; velocity?: number }): { ms: number; progress: (time: number) => number } {
   const length = Math.max(1, Math.abs(distance))
-  const speed = velocity === undefined ? undefined : Math.max(0, velocity * Math.sign(distance))
-  const longest = length < shortPx ? snapMs : slideMs
-  // The curve's starting slope is the speed over the average speed. Above 1 / lead it would run past the end.
-  const ms = Math.round(speed ? Math.min(longest, Math.max(shortestMs, 2.5 * length / speed)) : longest)
-  const slope = speed === undefined ? 2 : Math.min(1 / lead, speed * ms / length)
-  return { ms, progress: time => bezier(time, lead, slope * lead, tail, 1) }
+  const speed = Math.max(0, velocity * Math.sign(distance))
+  const quick = Math.min(1, Math.max(0, (speed - flickSpeed) / (quickSpeed - flickSpeed)))
+  const ms = Math.round((length < shortPx ? snapMs : slideMs) * (1 - quick) + flickMs * quick)
+  // In settles per settle. Faster than the spring itself, it would run past the end.
+  const start = Math.min(springSpan, speed * ms / length)
+  const left = (time: number) => (1 + (springSpan - start) * time) * Math.exp(-springSpan * time)
+  return { ms, progress: time => time <= 0 ? 0 : time >= 1 ? 1 : (1 - left(time)) / (1 - left(1)) }
 }
