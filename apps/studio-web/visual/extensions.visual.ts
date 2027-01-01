@@ -631,6 +631,12 @@ test("An update names what it removes from displays before it runs (HAK-659)", a
 
   const photos = await open([loses("21", "Kitchen", [], true)])
   await expect(photos.getByRole("alert")).toHaveText("Photos on Kitchen will stop updating.")
+
+  // An icon the release no longer adds goes back to the widget's own; the update still runs (doc 34).
+  const icons = await open([{ ...loses("21", "Kitchen", []), icons: ["Double-decker bus"] }])
+  await expect(icons.getByRole("alert")).toHaveText("The Double-decker bus icon on Kitchen will go back to the widget’s default.")
+  await icons.getByRole("alert").scrollIntoViewIfNeeded()
+  await capture(page, info, "HAK-337-icon-leaving")
 })
 
 test("An update names a display it would make too big, with a way to its editor (HAK-709)", async ({ page }, info) => {

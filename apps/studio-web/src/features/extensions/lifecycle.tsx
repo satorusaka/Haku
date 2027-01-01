@@ -144,8 +144,14 @@ function UpdateWarning({ displays, active }: { displays: UpdateImpact["displays"
   const count = total("widgets") + total("complications")
   const photos = displays.filter(display => display.photos)
   const stopping = photos.length > 0 && `Photos on ${photos.length === 1 ? photos[0]!.name : `${photos.length} displays`} will stop updating.`
-  if (!count) return stopping && <Alert variant="warning" className="mt-4">
-    <StudioIcon icon={Alert02Icon} aria-hidden /><AlertTitle>{stopping}</AlertTitle>
+  // An icon the release no longer adds goes back to each widget's own (doc 34). The update still goes ahead.
+  const iconed = displays.filter(display => display.icons.length)
+  const icons = [...new Set(iconed.flatMap(display => display.icons))]
+  const resetting = iconed.length > 0 && `${icons.length === 1 ? `The ${icons[0]} icon` : `${icons.length} icons`} on ${iconed.length === 1 ? iconed[0]!.name : `${iconed.length} displays`} will go back to the widget’s default.`
+  const notes = [stopping, resetting].filter((note): note is string => Boolean(note))
+  if (!count) return notes.length > 0 && <Alert variant="warning" className="mt-4">
+    <StudioIcon icon={Alert02Icon} aria-hidden /><AlertTitle>{notes[0]}</AlertTitle>
+    {notes[1] && <AlertDescription><p>{notes[1]}</p></AlertDescription>}
   </Alert>
   return <Alert variant="warning" className="mt-4">
     <StudioIcon icon={Alert02Icon} aria-hidden />
@@ -155,7 +161,7 @@ function UpdateWarning({ displays, active }: { displays: UpdateImpact["displays"
         {losing.length > 1 && <span className="text-foreground">{display.name}: </span>}{tally(display.titles)}
       </li>)}</ul>}
       <p>Rolling back to {active} won’t bring {count === 1 ? "it" : "them"} back.</p>
-      {stopping && <p>{stopping}</p>}
+      {notes.map(note => <p key={note}>{note}</p>)}
     </AlertDescription>
   </Alert>
 }
