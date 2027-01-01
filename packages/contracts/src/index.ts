@@ -56,7 +56,7 @@ export {
   extensionDigestSchema, extensionIconMaxBytes, extensionIconPixels, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema, extensionVersionSchema, hakuVersionSchema,
   v1ExtensionConnectionSettingValueSchema, v1ExtensionCatalogSchema, v1CommunityCatalogSchema, v1ExtensionManifestSchema,
   v1ExtensionConnectionSettingTypes, connectionSettingType, connectionSettingDefault, connectionSettingValueIssue, parseConnectionSettingValue, readSettingAddress,
-  dateLimit, parseSettingFields, readFound, readListItems, readPicked, readSettingRange, settingFieldIssues, settingFieldsText, settingValueText, v1ExtensionSettingFieldSchema, visibleSettings,
+  dateLimit, parseSettingFields, readFound, readListItems, readPicked, readSettingRange, settingFieldIssues, settingFieldsText, settingProblem, settingValueText, v1ExtensionSettingFieldSchema, visibleSettings,
   apiKeyCreateSchema, apiKeyPage, apiKeyScheme, connectionSettingsMax, choiceCodeMax, choicesMaxItems, readChoices, readLocation, settingChoiceSchema,
   addressesMaxItems, readAddressAccounts, readAddressEdits, readAddresses, readGuideStep, readSecretAddress, shownAddressAccounts, shownAddresses,
 } from './v1-extensions.ts'

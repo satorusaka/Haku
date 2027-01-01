@@ -271,13 +271,18 @@ export function visibleSettings<Setting extends FieldRules>(declared: readonly S
 }
 /** What is known while a value is checked: date limits hold only with `today`, and only for what differs from `stored`, because a saved date may pass. */
 type CheckContext = { today?: string; stored?: string }
+/** What is wrong with one setting's or field's value, an empty one included, or undefined when it can be saved. */
+export function settingProblem(setting: FieldRules, value: string, context: CheckContext = {}) {
+  const text = value.trim()
+  if (text && !((setting.multiple || setting.type === 'list') && text === '[]')) return connectionSettingValueIssue(setting, text, context)
+  if (setting.required === false) return undefined
+  return ['text', 'address', 'number', 'duration'].includes(connectionSettingType(setting)) ? `Enter ${setting.label}.` : `Choose ${setting.label}.`
+}
 /** What is wrong with a form's values, field by field. Fields that don't show aren't asked for. */
 export function settingFieldIssues(fields: readonly FieldRules[], values: Record<string, string>, { today, stored }: { today?: string; stored?: Record<string, string> } = {}) {
   const issues: { key: string; message: string }[] = Object.keys(values).filter(key => !fields.some(field => field.key === key)).map(key => ({ key, message: `There is no field ${key}.` }))
   for (const field of visibleSettings(fields, values)) {
-    const value = values[field.key]?.trim() || connectionSettingDefault(field)
-    const message = !value || (field.multiple && value === '[]') ? field.required === false ? undefined : ['text', 'number', 'duration'].includes(connectionSettingType(field)) ? `Enter ${field.label}.` : `Choose ${field.label}.`
-      : connectionSettingValueIssue(field, value, { today, stored: stored?.[field.key] })
+    const message = settingProblem(field, values[field.key]?.trim() || connectionSettingDefault(field), { today, stored: stored?.[field.key] })
     if (message) issues.push({ key: field.key, message })
   }
   return issues
