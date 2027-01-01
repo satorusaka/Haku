@@ -104,8 +104,9 @@ function useLight(page: PageSpec, look: Look) {
   return four
 }
 
-/** Haku's own page shader, behind the hero. Its colours ease to the page's, and it leans toward the cursor. */
-function Light({ colors, running }: { colors: string[]; running: boolean }) {
+/** Haku's own page shader, behind the hero. Its colours ease to the page's, and it leans toward the cursor. It
+ * holds still while the pages move, which need every frame. */
+function Light({ colors, running, motion }: { colors: string[]; running: boolean; motion: Motion }) {
   const [state, setState] = useState({ colors, frame: 24000, x: 0, y: 0 })
   const goal = useRef(colors)
   goal.current = colors
@@ -125,7 +126,7 @@ function Light({ colors, running }: { colors: string[]; running: boolean }) {
     }
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop)
-      if (t - drawn < 32) return
+      if (t - drawn < 32 || motion.get()) return
       const k = kept.current,
         dt = Math.min(100, t - last),
         ease = 1 - Math.exp(-dt / 420)
@@ -147,7 +148,7 @@ function Light({ colors, running }: { colors: string[]; running: boolean }) {
       cancelAnimationFrame(raf)
       removeEventListener('pointermove', point)
     }
-  }, [running, reducedMotion ? colors.join() : ''])
+  }, [running, motion, reducedMotion ? colors.join() : ''])
   return (
     <div className="light" aria-hidden style={{ background: `linear-gradient(120deg, ${colors.join(', ')})` }}>
       <MeshGradient
@@ -272,7 +273,7 @@ export function Hero({ look, setLook, children }: { look: Look; setLook: (look: 
                 zoom={zoomAt(display.width)}
               />
             ) : (
-              <Tiles page={p} tiles={p.tiles} cols={cols} rows={rows} look={look} width={display.width} pad={pad} />
+              <Tiles page={p} tiles={p.tiles} cols={cols} rows={rows} look={look} width={display.width} pad={pad} behind />
             )}
           </Scaled>
         </Active.Provider>
@@ -282,7 +283,7 @@ export function Hero({ look, setLook, children }: { look: Look; setLook: (look: 
   )
   return (
     <header className="hero" id="top">
-      <Light colors={light} running={near} />
+      <Light colors={light} running={near} motion={motion} />
       {children}
       <div className="w stage" onKeyDown={keys}>
         <PageControls heading={heading} go={go} />

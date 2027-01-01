@@ -396,6 +396,13 @@ h3 {
   inset: 0;
   will-change: transform;
 }
+/* As on the display (react-runtime.css): a page beside the current one always reaches into view, so Safari keeps it drawn. */
+.react-display-pane::before {
+  content: '';
+  position: absolute;
+  inset: 0 -2px;
+  pointer-events: none;
+}
 .react-display-pane[data-slot='parked'] {
   visibility: hidden;
   transform: translateX(-300%);

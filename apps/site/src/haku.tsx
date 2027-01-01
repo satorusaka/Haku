@@ -398,6 +398,7 @@ export function Tiles({
   pad = 0,
   inert,
   tone,
+  behind,
 }: {
   page: Pick<PageSpec, 'id' | 'name' | 'background' | 'photo'>
   tiles: Tile[]
@@ -408,6 +409,7 @@ export function Tiles({
   pad?: number
   inert?: boolean
   tone?: 'dark' | 'light'
+  /** The page's background is already drawn behind the tiles. */ behind?: boolean
 }) {
   const { profile, pitch } = profileOf(cols, rows, width, pad)
   const named = tiles.map((tile, i) => ({ ...tile, id: page.id + '.' + (tile.id ?? tile.w + i) }))
@@ -429,7 +431,8 @@ export function Tiles({
         layout={layout as never}
         profile={profile}
         transparent
-        background={page.background}
+        background={behind ? null : page.background}
+        backdrop={page.background}
         photo={page.photo as never}
         renderWidget={(w: any, r: number, c: number) => {
           const tile = named.find(t => t.id === w.id)!

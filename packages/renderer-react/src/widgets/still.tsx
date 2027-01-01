@@ -18,7 +18,9 @@ const ScrollingHeldContext = createContext(false)
 export const useScrollingHeld = () => useContext(ScrollingHeldContext)
 /**
  * Keeps long titles and scrolling lists at their start while `held`, for a page that isn't shown (HAK-721). They look
- * as they do in the pause before they move, and letting go starts that pause. Everything else carries on.
+ * as they do in the pause before they move, and letting go starts that pause. Parts that turn wait as well: anything that
+ * moves gets a layer of its own in the browser, and a page beside the current one should be one layer, so it slides in
+ * whole (HAK-846). Everything else carries on.
  */
 export function HoldScrolling({ held, children }: { held: boolean; children: ReactNode }) {
   return <ScrollingHeldContext.Provider value={held}>{children}</ScrollingHeldContext.Provider>
@@ -33,7 +35,7 @@ export function StillWidgets({ still, children }: { still: boolean; children: Re
   return <StillContext.Provider value={still}>{children}</StillContext.Provider>
 }
 
-/** A part that turns for as long as it shows, and stands where it starts in a still preview. */
+/** A part that turns for as long as it shows, and stands where it starts in a still preview or on a page beside the one shown. */
 export function Turning({ className, children, ...rest }: { className: string; children: ReactNode; 'data-indeterminate'?: boolean }) {
-  return <span className={className} data-still={useStill() || undefined} {...rest}>{children}</span>
+  return <span className={className} data-still={useStill() || undefined} data-waiting={useScrollingHeld() || undefined} {...rest}>{children}</span>
 }
