@@ -225,7 +225,7 @@ export function createStore<T>(value: T): Store<T> {
 /** The position the pages are at or sliding to. It changes at release, before the page change itself is applied. */
 export type Heading = Store<number>
 export function useHeading(heading: Heading) {
-  return useSyncExternalStore(heading.subscribe, heading.get)
+  return useSyncExternalStore(heading.subscribe, heading.get, heading.get)
 }
 
 /** True while the pages move. */
