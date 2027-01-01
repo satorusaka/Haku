@@ -1,3 +1,4 @@
+import { readExtensionImages, viewImages } from './extension-images.ts'
 import { createHash } from 'node:crypto'
 import { hoistGroupMembers, v1ConfigurationSchema, v1SnapshotMaxBytes, v2StandardCapabilities } from '@haku/contracts'
 import type { V1DisplayEvent, V1IconDrawings, V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } from '@haku/contracts'
@@ -93,7 +94,7 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
     'SELECT document FROM haku_v1.display_revisions WHERE display_id = $1 AND id = $2', [displayId, revisionId],
   )
   // A setting that names an icon no installed extension draws falls back to the widget's own default (doc 34).
-  const extensionIcons = await readExtensionIcons(db)
+  const [extensionIcons, extensionImages] = [await readExtensionIcons(db), await readExtensionImages(db)]
   const configuration = withoutMissingIcons(v1ConfigurationSchema.parse(revision.document), extensionIcons)
   const packages = await readRevisionPackages(db, displayId, revisionId)
   const packageVersions = packages.map(({ version }) => version)
@@ -206,7 +207,8 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
     }
   }
   const capabilities = extensionNames.filter(name => Object.hasOwn(contracts, name)).map(name => ({ name, ...contracts[name]! }))
-  return { configuration, packages, packageVersions, bindings, widgets, capabilities, extensionIcons }
+  const images = viewImages(packages.map(({ definition }) => definition), extensionImages)
+  return { configuration, packages, packageVersions, bindings, widgets, capabilities, extensionIcons, images }
 }
 
 /** The drawings for every icon a snapshot's configuration, widgets and reports name (HAK-300). */
@@ -230,7 +232,7 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
       }
       if (!revisionId) return { session, snapshot: null, integrationIds: [], configurationDigest: '' }
       const events = displayEvents?.covers(displayId, revisionId) ?? []
-      const { configuration, packages, packageVersions, bindings, widgets, capabilities, extensionIcons } = await projectRevision(db, displayId, revisionId, observations, undefined, events)
+      const { configuration, packages, packageVersions, bindings, widgets, capabilities, extensionIcons, images } = await projectRevision(db, displayId, revisionId, observations, undefined, events)
       // Each group's members go once, not in every input bound to the group.
       const shared = hoistGroupMembers(configuration, packageVersions, widgets)
       const view = {
@@ -240,6 +242,7 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
         ...(events.length ? { events } : {}),
         definitions: packages.map(({ definition }) => definition),
         ...(capabilities.length ? { capabilities } : {}),
+        ...(Object.keys(images).length ? { images } : {}),
       }
       // A package is known by its version and digest, so a report doesn't write every package out again.
       const digest = createHash('sha256').update(JSON.stringify({ ...view, definitions: packageVersions.map(version => [version.id, version.digest]) })).digest('hex')
@@ -283,13 +286,14 @@ export async function readOwnerDisplaySnapshot(pool: Pool, displayId: string, ob
     )
     if (!display) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     if (!display.revisionId) return null
-    const { configuration, packages, widgets, capabilities, extensionIcons } = await projectRevision(db, displayId, display.revisionId, observations, ownerPictureRoute)
+    const { configuration, packages, widgets, capabilities, extensionIcons, images } = await projectRevision(db, displayId, display.revisionId, observations, ownerPictureRoute)
     const view = {
       // The Overview only looks: it offers no controls.
       revisionId: display.revisionId, projectionVersion: 0, configuration, navigation: null,
       widgets: widgets.map(({ commandIntervals: _, ...widget }) => ({ ...widget, availableActions: [] })),
       definitions: packages.map(({ definition }) => definition),
       ...(capabilities.length ? { capabilities } : {}),
+      ...(Object.keys(images).length ? { images } : {}),
     }
     const icons = viewIcons(view, packages, extensionIcons)
     return { ...view, ...(Object.keys(icons).length ? { icons } : {}) }

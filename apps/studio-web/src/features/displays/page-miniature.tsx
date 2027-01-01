@@ -1,7 +1,7 @@
 import { gridPitch, pageProfile, withGutter, type V1RuntimeSnapshot } from "@haku/contracts"
 import { chosenPhotos } from "@haku/contracts/widgets"
 import { complicationPackagesOf, packagesOf, serverAsset, slotFills, undrawnName, widgetResources } from "@haku/browser/widget-runtime"
-import { DisplayGrid, DisplaySurface, displayFirstWeekday, registerIcons } from "@haku/renderer-react"
+import { DisplayGrid, DisplaySurface, displayFirstWeekday, registerIcons, registerImages } from "@haku/renderer-react"
 import { showsTextOnBackground, StillWidgets, widgetBackground } from "@haku/renderer-react/widgets"
 import "@haku/renderer-react/style.css"
 import { memo, useEffect } from "react"
@@ -44,6 +44,7 @@ export const PageMiniature = memo(function PageMiniature({ displayId, snapshot, 
     { width: profile?.widthCssPx ?? 0, height: profile?.heightCssPx ?? 0 })
   // The snapshot carries the drawings its icons need, as the display gets them.
   useEffect(() => { if (snapshot.icons) registerIcons(snapshot.icons) }, [snapshot.icons])
+  useEffect(() => { if (snapshot.images) registerImages(snapshot.images) }, [snapshot.images])
   if (!profile || !page || !layout) return <div className="grid aspect-[5/3] place-items-center text-xs text-haku-secondary">No page for this orientation</div>
   const own = pageProfile(configuration, page, orientation) ?? profile
   const grid = page.fullPage || !settings.data ? own : withGutter(own, settings.data.settings.gutter)

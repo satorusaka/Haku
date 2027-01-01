@@ -1,7 +1,7 @@
 // Checks an extension release: the manifest, its file digests, widgets, capabilities and module. The server runs this
 // before it installs anything, and `haku-sdk` runs the same code for authors.
 import { createHash } from 'node:crypto'
-import { extensionIconLimits, extensionIconMaxBytes, extensionIconParts, extensionIconPixels, extensionIconSetSchema, fieldIssues, iconNamesIn, hakuVersionSchema, v1ExtensionManifestSchema, v2CapabilityDefinitionSchema, v2CapabilityRegistry, v2StandardCapabilities } from '@haku/contracts'
+import { extensionImageLimits, extensionImageParts, imageNamesIn, extensionIconLimits, extensionIconMaxBytes, extensionIconParts, extensionIconPixels, extensionIconSetSchema, fieldIssues, iconNamesIn, hakuVersionSchema, v1ExtensionManifestSchema, v2CapabilityDefinitionSchema, v2CapabilityRegistry, v2StandardCapabilities } from '@haku/contracts'
 import type { ExtensionIconSet, FieldIssue, V1ExtensionManifest, V2CapabilityDefinition } from '@haku/contracts'
 import { developmentEnvelope, isWidget, parseManifest, standardRegistry } from '@haku/contracts/widgets'
 import type { ComplicationManifest, WidgetDiagnostic, WidgetManifest, WidgetPackage } from '@haku/contracts/widgets'
@@ -141,7 +141,10 @@ export function readManifest(bytes: Uint8Array, repository: string, version: str
     ...manifest.widgets.map(widget => widget.path), ...(manifest.complications ?? []).map(complication => complication.path), ...(manifest.capabilities ?? []).map(capability => capability.path),
     ...(manifest.runtime ? [manifest.runtime.module.path] : []), ...(manifest.icons ? [manifest.icons.path] : []),
   ]
-  if (!paths.length || new Set(paths).size !== paths.length || paths.includes(manifestPath)
+  // Images alone aren't an extension either, but no two files may share a path.
+  const images = Object.values(manifest.images ?? {}).flatMap(image => [image.file.path, ...(image.dark ? [image.dark.path] : [])])
+  const every = [...paths, ...images]
+  if (!paths.length || new Set(every).size !== every.length || every.includes(manifestPath)
     || /^haku[.-]/.test(manifest.id) && manifest.repository !== hakuRepository) {
     throw new ExtensionReleaseError('INVALID_EXTENSION_MANIFEST')
   }
@@ -245,7 +248,62 @@ export async function validateExtensionRelease(
     throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined,
       fileIssue(manifest.icons?.path ?? manifestPath, `The release uses ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? '…' : ''}, which it doesn't draw. Add ${missing.length > 1 ? 'them' : 'it'} to icons.json.`))
   }
-  return { manifest, widgets, complications, capabilities, runtimeModule, iconFile, icons, manifestDigest: sha256(bytes) }
+  const images = await readImages(manifest, [...widgets, ...complications], verified)
+  return { manifest, widgets, complications, capabilities, runtimeModule, iconFile, icons, images, manifestDigest: sha256(bytes) }
+}
+
+/** An image file of a release, as it came: Haku draws its own copy (HAK-840). */
+export type ExtensionImageFile = { data: Uint8Array; width: number; height: number }
+export type ExtensionImageFiles = Record<string, { file: ExtensionImageFile; dark?: ExtensionImageFile }>
+
+/** A WebP's width and height from its header, or undefined when the bytes aren't a WebP Haku reads. */
+function webpSize(bytes: Uint8Array) {
+  const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  if (data.length < 30 || data.toString('latin1', 0, 4) !== 'RIFF' || data.toString('latin1', 8, 12) !== 'WEBP') return undefined
+  const chunk = data.toString('latin1', 12, 16)
+  if (chunk === 'VP8X') return { width: 1 + data.readUIntLE(24, 3), height: 1 + data.readUIntLE(27, 3) }
+  if (chunk === 'VP8L' && data[20] === 0x2f) {
+    const bits = data.readUInt32LE(21)
+    return { width: 1 + (bits & 0x3fff), height: 1 + ((bits >> 14) & 0x3fff) }
+  }
+  if (chunk === 'VP8 ' && data.readUIntBE(23, 3) === 0x9d012a) return { width: data.readUInt16LE(26) & 0x3fff, height: data.readUInt16LE(28) & 0x3fff }
+  return undefined
+}
+
+/**
+ * Reads and checks a release's images: PNG or WebP, at most 1 MB and 2048 pixels a side. Only the release's own widgets
+ * may name them, and each one they name must be there.
+ */
+async function readImages(manifest: V1ExtensionManifest, used: unknown, verified: (ref: { path: string; sha256: string }, limit: number) => Promise<Uint8Array>) {
+  const images: ExtensionImageFiles = {}
+  const readOne = async (ref: { path: string; sha256: string }): Promise<ExtensionImageFile> => {
+    const data = await verified(ref, extensionImageLimits.fileBytes)
+    const size = pngSize(data) ?? webpSize(data)
+    const { pixels, fileBytes } = extensionImageLimits
+    if (!size || data.length > fileBytes || !size.width || !size.height || size.width > pixels || size.height > pixels) {
+      throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined,
+        fileIssue(ref.path, `An image must be a PNG or WebP of at most ${fileBytes / 1024 / 1024} MB and ${pixels} pixels a side.`))
+    }
+    return { data, ...size }
+  }
+  let total = 0
+  for (const [name, { file, dark }] of Object.entries(manifest.images ?? {}).sort(([a], [b]) => a < b ? -1 : 1)) {
+    images[name] = { file: await readOne(file), ...(dark ? { dark: await readOne(dark) } : {}) }
+    total += images[name].file.data.length + (images[name].dark?.data.length ?? 0)
+    if (total > extensionImageLimits.releaseBytes) {
+      throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined,
+        fileIssue(file.path, `A release's images may have ${extensionImageLimits.releaseBytes / 1024 / 1024} MB in all.`))
+    }
+  }
+  const wrong = [...imageNamesIn(used)].filter(name => {
+    const parts = extensionImageParts(name)
+    return parts?.extension !== manifest.id || !Object.hasOwn(images, parts.image)
+  }).sort()
+  if (wrong.length) {
+    throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssue(manifestPath,
+      `The widgets show ${wrong.slice(0, 5).join(', ')}${wrong.length > 5 ? '…' : ''}. A widget may show only its own extension's images, and the release must include them.`))
+  }
+  return images
 }
 
 /** The release's own icon names that its widgets, complications or card use but its icons.json lacks. */

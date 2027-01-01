@@ -49,7 +49,9 @@ export function iconNamesIn(value: unknown, into = new Set<string>(), depth = 0)
   } else if (Array.isArray(value)) {
     for (const item of value) iconNamesIn(item, into, depth + 1)
   } else if (value && typeof value === 'object') {
-    for (const item of Object.values(value)) iconNamesIn(item, into, depth + 1)
+    // An image node's source names an extension's image, which has the same form (HAK-840).
+    const image = (value as { type?: unknown }).type === 'image'
+    for (const [key, item] of Object.entries(value)) if (!(image && key === 'source')) iconNamesIn(item, into, depth + 1)
   }
   return into
 }

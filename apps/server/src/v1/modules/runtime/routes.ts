@@ -24,6 +24,7 @@ import type { HistorySource } from './history.ts'
 import { calendarIds, calendarRangeQuery, createCalendarRangeCache, readCalendarRanges } from './calendar-range.ts'
 import type { CalendarRangeSource } from './calendar-range.ts'
 import { createReportCache, reportQuery } from './reports.ts'
+import { imageAtWidth, readImageFile } from './extension-images.ts'
 import type { ReportSource } from './reports.ts'
 import { convertReport, readHouseholdUnits } from './units.ts'
 import type { RuntimeChanges } from './changes.ts'
@@ -143,6 +144,19 @@ export function registerRuntimeRoutes(
         AND ${shownOnDisplay}
     `, [resourceId, ...shownParams(session.displayId, session.activeRevisionId)])
     return sendPicture(reply, resourceId, v, source)
+  })
+
+  // An extension's own image (HAK-840), for a paired display or a signed-in person: each is artwork from a release that
+  // is installed, named by its digest, so the address never changes and the browser can keep it.
+  app.get('/api/v1/runtime/extension-images/:digest', async (request, reply) => {
+    const cookie = readCookie(request, displayCookie)
+    if (!cookie || !await readDisplaySession(pool, cookie).then(() => true, () => false)) await requireSession(pool, request)
+    const { digest } = validate(z.strictObject({ digest: z.string().regex(/^[a-f0-9]{64}$/) }), request.params)
+    const { w } = validate(z.object({ w: z.coerce.number().int().positive().max(4096).optional() }), request.query)
+    const file = await readImageFile(pool, digest)
+    if (!file) throw notFound()
+    const data = await imageAtWidth(file, digest, w ?? file.width)
+    return reply.header('Cache-Control', 'private, max-age=31536000, immutable').type('image/webp').send(data)
   })
 
   type HistoryResource = { key: string; integrationId: string; generation: string | null }

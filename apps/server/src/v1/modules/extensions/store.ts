@@ -1,7 +1,7 @@
 import type { WidgetManifest } from '@haku/contracts/widgets'
 import type { V1ExtensionManifest, V1ExtensionOrigin, V1ExtensionRemoval, V1ExtensionUpdateImpact, V2CapabilityDefinition } from '@haku/contracts'
 import { hakuRepository } from '@haku/extension-host/release'
-import type { ExtensionRelease } from './icons.ts'
+import type { DrawnImage, ExtensionRelease } from './icons.ts'
 import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { activateExtensionWidgets, widgetUsage } from '../widgets/activation.ts'
@@ -392,6 +392,15 @@ async function stageRelease(db: PoolClient, id: string, version: string, staged:
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $9::text IS NULL THEN NULL ELSE statement_timestamp() END, $10, $11)
   `, [id, version, commit, staged.manifestDigest, staged.manifest, JSON.stringify(staged.capabilities), staged.runtimeModule ?? null, staged.icon ?? null, testFile, testComputer,
     staged.icons ? JSON.stringify(staged.icons) : null])
+  for (const [name, { file, dark }] of Object.entries(staged.images)) {
+    const variants: [DrawnImage, boolean][] = [[file, false], ...(dark ? [[dark, true] as [DrawnImage, boolean]] : [])]
+    for (const [image, isDark] of variants) {
+      await db.query(`
+        INSERT INTO haku_v1.extension_release_images (extension_id, release_version, name, dark, digest, width, height, webp)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `, [id, version, name, isDark, image.digest, image.width, image.height, image.webp])
+    }
+  }
   // A complication is stored beside widgets, as Haku's own are.
   const packages = [...staged.widgets, ...staged.complications as unknown as WidgetManifest[]]
   for (const widget of packages.sort((a, b) => a.key.localeCompare(b.key))) {

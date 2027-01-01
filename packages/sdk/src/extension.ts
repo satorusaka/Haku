@@ -26,6 +26,12 @@ export type ExtensionConfig = Pick<ManifestInput, 'id' | 'title' | 'description'
    * strokes, gradients, opacity, text and pictures: outline and flatten them first.
    */
   icons?: string
+  /**
+   * A folder of pictures for the extension's own widgets, relative to haku.config.ts: `<name>.png`, `.webp` or `.svg`,
+   * and `<name>.dark.<kind>` for dark screens. They keep their colours, such as a logo; `haku build` draws an SVG into a
+   * PNG. A widget shows one with `image('<extension id>:<name>', fallback)`. No other extension's widgets may.
+   */
+  images?: string
   /** Widgets built with `haku-sdk/widgets`. */
   widgets?: WidgetManifest[]
   /** Small readings for the places on Full Pages, made with `defineComplication`. */

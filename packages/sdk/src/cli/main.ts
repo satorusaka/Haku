@@ -10,6 +10,7 @@ import { standardRegistry } from '@haku/contracts/widgets'
 import type { WidgetPackage, WidgetRegistry } from '@haku/contracts/widgets'
 import { extensionFileName, packExtensionFile, readExtensionFile } from '@haku/extension-host/extension-file'
 import { releaseIconDrawings } from '../icons.ts'
+import { releaseImages } from '../images.ts'
 import { ExtensionProblem, buildRelease, manifestPath, openRelease, releaseFolder } from '../release-files.ts'
 import type { Release } from '../release-files.ts'
 import type { Bundled } from './live.ts'
@@ -137,7 +138,8 @@ async function describe(target: string, registry?: string) {
       state = { widgets: [widget], capabilities: registry ? JSON.parse(readFileSync(registry, 'utf8')) as WidgetRegistry : {}, problems: [] }
     } else {
       const release = await buildRelease(target)
-      state = { widgets: [...release.widgets, ...release.complications], problems: [], icons: releaseIconDrawings(release), capabilities: Object.fromEntries(Object.entries(release.registry).filter(([name]) => !Object.hasOwn(standardRegistry, name))) }
+      const { images, files } = await releaseImages(release)
+      state = { widgets: [...release.widgets, ...release.complications], problems: [], icons: releaseIconDrawings(release), images, imageFiles: files, capabilities: Object.fromEntries(Object.entries(release.registry).filter(([name]) => !Object.hasOwn(standardRegistry, name))) }
     }
   } catch (error) { state = { widgets: [], capabilities: {}, problems: reasons(error) } }
   process.send!(state, () => process.exit())

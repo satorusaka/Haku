@@ -12,6 +12,8 @@ import { hakuVersionProblems, oldestHaku } from '@haku/extension-host/haku-versi
 import { ExtensionReleaseError, manifestPath, validateExtensionRelease } from '@haku/extension-host/release'
 import type { ExtensionConfig } from './extension.ts'
 import { IconFolderProblem, readIconFolder } from './icons.ts'
+import { ImageFolderProblem, readImageFolder } from './images.ts'
+import type { ImageFolder } from './images.ts'
 import { runtimeModuleBuildOptions } from './runtime-module.ts'
 import { captureSources, sourceMap } from './widgets/sources.ts'
 import { sdkVersion } from './version.ts'
@@ -96,7 +98,7 @@ function widgetProblems(widget: WidgetPackage, registry: WidgetRegistry) {
 
 /** Builds and checks a release. Throws `ExtensionProblem` with everything Haku would refuse. */
 export async function buildRelease(root: string, given?: ExtensionConfig): Promise<Release> {
-  const { widgets = [], complications = [], capabilities = [], settings, apiKey, runtime, iconFile, icons, haku, ...about } = given ?? await loadConfig(root)
+  const { widgets = [], complications = [], capabilities = [], settings, apiKey, runtime, iconFile, icons, images, haku, ...about } = given ?? await loadConfig(root)
   const isPackage = (item: unknown): item is WidgetPackage => !!item && typeof item === 'object'
   const misplaced = [
     ...(widgets.every(item => isPackage(item) && isWidget(item)) ? [] : ['widgets: list only widgets made with haku-sdk/widgets. Complications go in complications.']),
@@ -129,10 +131,18 @@ export async function buildRelease(root: string, given?: ExtensionConfig): Promi
     try { iconSet = json(readIconFolder(root, icons)) }
     catch (error) { throw error instanceof IconFolderProblem ? new ExtensionProblem(error.problems) : error }
   }
+  let imageFiles: ImageFolder | undefined
+  if (images) {
+    try { imageFiles = await readImageFolder(root, images) }
+    catch (error) { throw error instanceof ImageFolderProblem ? new ExtensionProblem(error.problems) : error }
+  }
   const manifestBytes = json({
     formatVersion: 1, ...about, compatibility: { serverMajor: 1, haku }, sdk: sdkVersion,
     ...(iconFile ? { iconFile: add('icon.png', readFileSync(resolve(root, iconFile))) } : {}),
     ...(iconSet ? { icons: add('icons.json', iconSet) } : {}),
+    ...(imageFiles ? { images: Object.fromEntries(Object.entries(imageFiles).map(([name, { file, dark }]) => [name, {
+      file: add(`images/${name}.${file.extension}`, file.bytes), ...(dark ? { dark: add(`images/${name}.dark.${dark.extension}`, dark.bytes) } : {}),
+    }])) } : {}),
     widgets: listed.widgets, ...(complications.length ? { complications: listed.complications } : {}), ...(capabilities.length ? { capabilities: listed.capabilities } : {}),
     ...(settings?.length || apiKey || runtime?.location
       ? { connection: { ...(runtime?.location ? { household: true } : {}), ...(settings?.length ? { settings } : {}), ...(apiKey ? { apiKey } : {}) } } : {}),

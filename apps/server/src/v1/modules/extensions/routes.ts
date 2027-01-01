@@ -17,6 +17,7 @@ import { extensionFileMaxBytes, readExtensionFile } from '@haku/extension-host/e
 import { createGitHubExtensions, parseRepositoryUrl, releaseProblem } from './github.ts'
 import { databaseReadStore } from './github-reads.ts'
 import { withDrawnIcon } from './icons.ts'
+import { readExtensionImages } from '../runtime/extension-images.ts'
 import type { ExtensionRelease } from './icons.ts'
 import type { GitHubRawReader, GitHubReader, StagedExtension } from './github.ts'
 import {
@@ -292,6 +293,14 @@ export function registerExtensionRoutes(
     return { items: [...icons].sort(([a], [b]) => a.localeCompare(b)).map(([name, icon]) => ({
       name, label: icon.label, keywords: icon.keywords ?? [], extension: { id: icon.extensionId, title: icon.extensionTitle }, ...iconDrawingOf(icon),
     })) }
+  })
+
+  // Where the installed extensions' own images are, so Studio draws their widgets as displays do (HAK-840).
+  app.get(base + '/images', async request => {
+    await requireSession(pool, request)
+    const images = await readExtensionImages(pool)
+    return { images: Object.fromEntries([...images].sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, { src, dark, aspect }]) => [name, { src, ...(dark ? { dark } : {}), aspect }])) }
   })
 
   app.get(base + '/installed', async request => {

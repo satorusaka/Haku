@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { v1ConfigurationSchema, v1PageIdSchema } from './v1-publication.ts'
 import { v2ActionNameSchema, v2CapabilityDefinitionSchema } from './v2-capabilities.ts'
 import { iconNameMaxLength, isIconName } from './icons.ts'
+import { v1ExtensionImagesSchema } from './extension-images.ts'
 import type { WidgetPackage } from './widgets/types.ts'
 import { displayEventKindNames, type DisplayEventKind } from './widgets/events.ts'
 
@@ -165,6 +166,8 @@ export const v1RuntimeSnapshotSchema = z.strictObject({
   capabilities: z.array(v2CapabilityDefinitionSchema).optional(),
   /** Drawings for the icons the configuration, widgets and reports use. Absent when there are none. */
   icons: v1IconDrawingsSchema.optional(),
+  /** Where the extension images its widgets show are (HAK-840). Absent when there are none. */
+  images: v1ExtensionImagesSchema.optional(),
 })
 /**
  * `availableActions` are the binding's grants (the actions its placed footprints send) while the report is fresh and

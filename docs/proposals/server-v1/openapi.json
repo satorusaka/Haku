@@ -8929,6 +8929,80 @@
         }
       }
     },
+    "/api/v1/runtime/extension-images/{digest}": {
+      "get": {
+        "operationId": "getExtensionImage",
+        "summary": "Download an extension's own image at a width",
+        "tags": [
+          "runtime"
+        ],
+        "security": [
+          {
+            "displaySession": []
+          },
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Pairing or Human",
+        "parameters": [
+          {
+            "name": "digest",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "required": false,
+            "description": "The width to draw it at: 64, 128, 256, 512 or 1024. Another width gets the image as Haku keeps it.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An image an installed extension's active release ships, as Haku drew it: at most 1024 px a side. Cached as private and immutable.",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
     "/api/v1/spaces/{spaceId}/pictures/{resourceId}": {
       "get": {
         "operationId": "getSpacePicture",
@@ -12906,6 +12980,37 @@
           }
         }
       }
+    },
+    "/api/v1/extensions/images": {
+      "get": {
+        "operationId": "listExtensionImages",
+        "summary": "Where installed extensions' own images are",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Human",
+        "description": "Where the images each installed extension's active release ships for its own widgets are (HAK-840), so Studio draws those widgets as displays do.",
+        "responses": {
+          "200": {
+            "description": "The images, by full name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionImageList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -15693,6 +15798,13 @@
           },
           "icons": {
             "$ref": "#/components/schemas/IconDrawings"
+          },
+          "images": {
+            "type": "object",
+            "description": "Where the extension images its widgets show are (HAK-840).",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ExtensionImage"
+            }
           }
         },
         "required": [
@@ -24065,6 +24177,43 @@
                   "description": "SVG path data on a 24 × 24 grid (Fill 1)."
                 }
               }
+            }
+          }
+        }
+      },
+      "ExtensionImage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "src",
+          "aspect"
+        ],
+        "properties": {
+          "src": {
+            "type": "string",
+            "description": "The path of the image, without a width; add w from 64, 128, 256, 512 or 1024."
+          },
+          "dark": {
+            "type": "string"
+          },
+          "aspect": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Width over height."
+          }
+        }
+      },
+      "ExtensionImageList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "images"
+        ],
+        "properties": {
+          "images": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ExtensionImage"
             }
           }
         }

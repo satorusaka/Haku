@@ -2,6 +2,7 @@
 import type { V2CapabilityRegistry } from '../v2-capabilities.ts'
 
 import type { IconName } from '../icons.ts'
+import type { ExtensionImageName } from '../extension-images.ts'
 import type { PhotoSelection } from '../photos.ts'
 import type { WidgetScene } from './scene-types.ts'
 import type { WidgetChart } from './chart-types.ts'
@@ -258,9 +259,10 @@ export type WidgetNode = WidgetCommon & (
     outset?: boolean } & Omit<Control,'value'|'arg'>)
   /**
    * `aspect` keeps the image at that width-to-height ratio inside its box, as large as the box allows: a number (`1`,
-   * `16 / 9`) or a `"16:9"` ratio, between 1:10 and 10:1 (HAK-356). Media's album art is `1`.
+   * `16 / 9`) or a `"16:9"` ratio, between 1:10 and 10:1 (HAK-356). Media's album art is `1`. `source` is a report's
+   * picture field, or one of the extension's own images by name, `'<extension id>:<image>'` (HAK-840).
    */
-  | { type:'image'; source:WidgetRef; fallback:WidgetNode; label?:string; aspect?:WidgetAspect }
+  | { type:'image'; source:WidgetRef | ExtensionImageName; fallback:WidgetNode; label?:string; aspect?:WidgetAspect }
   | ({ type: 'stepper'; /** v2's surface stepper: the tile's halves are the targets, plain glyphs, a hairline between. */ plain?: boolean; controls?:'leading'|'trailing'; axis?:'horizontal'|'vertical'; domain: { min: number | WidgetRef; max: number | WidgetRef; step: number | WidgetRef } | { choices: WidgetRef }; decrement?: WidgetNode; increment?: WidgetNode } & Control)
   | ({ type: 'toggle'; /** Other arguments of the command, as a button's, such as which row of a list. */ args?: Record<string,WidgetScalar | WidgetRef>; plain?:boolean; emphasis?:'accent'|'muted'|'subdued'; /** As a button's. */ outset?: boolean } & Control)
   /**

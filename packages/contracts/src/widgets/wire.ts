@@ -1,4 +1,5 @@
 import { iconNameSchema } from '../icons.ts'
+import { extensionImageNameSchema } from '../extension-images.ts'
 import { widgetFootprintEntries, widgetFootprintPattern, widgetFootprintSpan, widgetFootprintsOverlap } from './footprints.ts'
 import { z } from 'zod'
 import { v2CapabilityNameSchema, v2ActionNameSchema } from '../v2-capabilities.ts'
@@ -129,7 +130,7 @@ const node: z.ZodType<WidgetNode> = z.lazy(() => z.discriminatedUnion('type', [
     shape:z.enum(['round','pill','wide']).optional(), look:z.enum(['accent','regular','quiet','danger']).optional(), size:z.literal('small').optional(),
     color:name.optional(), confirm:z.union([z.literal(true), z.string().min(1).max(64)]).optional(), busy:conditions.optional(), disabled:conditions.optional(),
   }).refine(n => n.sendValue === undefined ? n.arg === undefined : n.args === undefined && !!n.arg && !!n.value),
-  z.strictObject({ ...common, type:z.literal('image'), source:ref, label:title.optional(), fallback:node, aspect:aspect.optional() }),
+  z.strictObject({ ...common, type:z.literal('image'), source:z.union([ref, extensionImageNameSchema]), label:title.optional(), fallback:node, aspect:aspect.optional() }),
   z.strictObject({ ...control, type: z.literal('stepper'), plain:z.boolean().optional(), controls:z.enum(['leading','trailing']).optional(), axis:z.enum(['horizontal','vertical']).optional(), decrement:node.optional(), increment:node.optional(),
     domain:z.union([z.strictObject({choices:ref}),z.strictObject({
       min:z.union([z.number(),ref]),max:z.union([z.number(),ref]),step:z.union([z.number().positive(),ref]),

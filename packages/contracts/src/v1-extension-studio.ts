@@ -1,3 +1,4 @@
+import { v1ExtensionImageSchema } from './extension-images.ts'
 import { z } from 'zod'
 import {
   extensionDigestSchema, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema, extensionSummarySchema,
@@ -246,3 +247,6 @@ export const v1ExtensionIconListSchema = z.object({
   })),
 })
 export type V1ExtensionIconList = z.infer<typeof v1ExtensionIconListSchema>
+
+/** Where installed extensions' own images are, by full name, for Studio's previews (HAK-840). */
+export const v1ExtensionImageListSchema = z.object({ images: z.record(z.string(), v1ExtensionImageSchema) })

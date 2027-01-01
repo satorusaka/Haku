@@ -32,6 +32,9 @@ import { clearPhotos, useDisplayPhotos } from './photos.ts'
 const SettingsPage = lazy(() => import('./settings-page.tsx').then(module => ({ default: memo(module.SettingsPage) })))
 import './react-runtime.css'
 
+/** The caches of images kept for offline use (sw.js): backgrounds and extensions' own images. */
+const savedImages = ['haku-display-images', 'haku-display-extension-images']
+
 declare const __HAKU_BUILD_VERSION__: string
 const appVersion = typeof __HAKU_BUILD_VERSION__ === 'string' ? __HAKU_BUILD_VERSION__ : 'dev'
 
@@ -188,7 +191,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
     if (state.mode === 'retired') {
       store.clear()
       // Retiring clears the background images saved for offline use, with the pages.
-      if ('caches' in window) void caches.delete('haku-display-images').catch(() => undefined)
+      if ('caches' in window) for (const name of savedImages) void caches.delete(name).catch(() => undefined)
       void clearPhotos()
     }
     // Unpaired or retired, the browser goes back to the pairing screen to be added again.
@@ -218,7 +221,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
     await displayV1.unpair()
     store.clear()
     await clearV1Display().catch(() => undefined)
-    if ('caches' in window) await caches.delete('haku-display-images').catch(() => undefined)
+    if ('caches' in window) await Promise.all(savedImages.map(name => caches.delete(name).catch(() => undefined)))
     await clearPhotos()
     location.reload()
   }, [store])

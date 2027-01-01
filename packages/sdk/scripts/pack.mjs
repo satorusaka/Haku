@@ -23,9 +23,9 @@ const repository = JSON.parse(await readFile(join(packages, '../package.json'), 
 const entries = {
   widgets: 'src/widgets/index.ts', runtime: 'src/runtime-module.ts', extension: 'src/extension.ts', testing: 'src/testing.ts', cli: 'src/cli/main.ts',
 }
-const { esbuild, 'playwright-core': playwright, svgo, svgpath } = source.dependencies
+const { esbuild, 'playwright-core': playwright, sharp, svgo, svgpath } = source.dependencies
 const { '@haku/contracts': _, ...engine } = host.dependencies
-const dependencies = Object.fromEntries(Object.entries({ ...engine, esbuild, 'playwright-core': playwright, svgo, svgpath }).sort(([a], [b]) => a < b ? -1 : 1))
+const dependencies = Object.fromEntries(Object.entries({ ...engine, esbuild, 'playwright-core': playwright, sharp, svgo, svgpath }).sort(([a], [b]) => a < b ? -1 : 1))
 
 await rm(folder, { recursive: true, force: true })
 await mkdir(join(folder, 'lib/pages'), { recursive: true })
