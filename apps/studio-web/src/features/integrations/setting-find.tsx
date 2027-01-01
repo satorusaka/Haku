@@ -146,15 +146,16 @@ function FindDialog({ integration, setting, search, room, added, phone, codes, o
   const fieldsOf = (key: string | undefined) => settingForm(setting, key ?? null) ?? []
   const fields = fieldsOf(formKey)
   const form = useItemForm(fields, startValues(fields))
-  /** What was looked up last, until a field changes. */
+  /** What was looked up last, until a field changes, and the settings it went with: adding the match changes those. */
   const [asked, setAsked] = useState<{ form?: string; fields: Values }>()
+  const [askedWith, setAskedWith] = useState(search)
   const [pick, setPick] = useState<string>()
   /** The match just added, while the dialog offers what may follow it. */
   const [done, setDone] = useState<V1IntegrationSettingOption>()
   // A search can cost the household something, so its answer is kept for as long as the page is.
   const find = useQuery({
-    queryKey: [...integrationKeys.detail(integration.id), "setting-find", setting.key, JSON.stringify(asked), JSON.stringify(search)],
-    queryFn: () => studioApi.searchIntegrationSettingOptions(integration.id, setting.key, asked!, search),
+    queryKey: [...integrationKeys.detail(integration.id), "setting-find", setting.key, JSON.stringify(asked), JSON.stringify(askedWith)],
+    queryFn: () => studioApi.searchIntegrationSettingOptions(integration.id, setting.key, asked!, askedWith),
     enabled: asked !== undefined && !done,
     staleTime: Infinity, refetchOnWindowFocus: false, refetchOnReconnect: false, retryOnMount: false,
     ...waits,
@@ -178,6 +179,7 @@ function FindDialog({ integration, setting, search, room, added, phone, codes, o
     const next = { ...formKey === undefined ? {} : { form: formKey }, fields: filledOf(fields, values) }
     if (find.isError && JSON.stringify(next) === JSON.stringify(asked)) void find.refetch()
     setAsked(next)
+    setAskedWith(search)
   }
   const complete = form.issues().length === 0
   /** Takes changed values, and looks them up at once when nothing is missing and none is still being written. */

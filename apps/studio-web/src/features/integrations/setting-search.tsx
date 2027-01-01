@@ -79,14 +79,14 @@ export function SettingSearch({ integration, setting, search, at, label, placeho
     onValueChange={item => { if (item) { onPick(item); setQuery("") } }}>
     <ComboboxInput aria-label={label} placeholder={placeholder} disabled={disabled} showTrigger={false} aria-invalid={invalid || undefined} name={name}
       {...at ? {} : { startAddon: <StudioIcon icon={Search01Icon} />, size: "lg" }} />
-    <ComboboxPopup className="w-(--anchor-width) min-w-60">
+    <ComboboxPopup className="w-(--anchor-width) min-w-[min(20rem,var(--available-width))]">
       {options.isError ? <ComboboxStatus>{searchProblem(options.error)}</ComboboxStatus>
         : <ComboboxEmpty>{options.isFetching ? "Searching…" : "No matches"}</ComboboxEmpty>}
       <ComboboxList>
         {(group: OptionGroup) => <ComboboxGroup key={group.value || "results"} items={group.items}>
           {group.value && <ComboboxGroupLabel>{group.value}</ComboboxGroupLabel>}
           <ComboboxCollection>
-            {(option: V1IntegrationSettingOption) => <ComboboxItem key={option.value} value={option} className="py-2">
+            {(option: V1IntegrationSettingOption) => <ComboboxItem key={option.value} value={option} className="grid-cols-1 py-2 *:col-start-1">
               <OptionLine option={option} code={option.code ?? (codes ? option.value : undefined)} />
             </ComboboxItem>}
           </ComboboxCollection>
