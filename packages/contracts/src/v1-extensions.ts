@@ -276,7 +276,9 @@ export function settingProblem(setting: FieldRules, value: string, context: Chec
   const text = value.trim()
   if (text && !((setting.multiple || setting.type === 'list') && text === '[]')) return connectionSettingValueIssue(setting, text, context)
   if (setting.required === false) return undefined
-  return ['text', 'address', 'number', 'duration'].includes(connectionSettingType(setting)) ? `Enter ${setting.label}.` : `Choose ${setting.label}.`
+  const type = connectionSettingType(setting)
+  if (type === 'date' || type === 'dateRange') return type === 'date' ? 'Choose a date.' : 'Choose dates.'
+  return ['text', 'address', 'addresses', 'number', 'duration'].includes(type) ? `Enter ${setting.label}.` : `Choose ${setting.label}.`
 }
 /** What is wrong with a form's values, field by field. Fields that don't show aren't asked for. */
 export function settingFieldIssues(fields: readonly FieldRules[], values: Record<string, string>, { today, stored }: { today?: string; stored?: Record<string, string> } = {}) {

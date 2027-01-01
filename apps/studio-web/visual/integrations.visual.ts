@@ -406,12 +406,12 @@ test("a signed-in Home Assistant connection says so, and signs in again instead 
 })
 
 /** Review screenshots for the owner, outside the baselines, when HAKU_REVIEW_SHOTS names a folder. */
-async function capture(page: Page, info: TestInfo, name: string) {
+async function capture(page: Page, info: TestInfo, name: string, fullPage = true) {
   const folder = process.env.HAKU_REVIEW_SHOTS
   if (!folder) return
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.waitForTimeout(400) // let switches and drawers finish moving
-  await page.screenshot({ path: `${folder}/${name}-${info.project.name}.png`, fullPage: true })
+  await page.screenshot({ path: `${folder}/${name}-${info.project.name}.png`, fullPage })
 }
 
 test("a connection that runs extension code shows its status and recent log (HAK-207)", async ({ page }, info) => {
@@ -1126,4 +1126,125 @@ test("Settings opened by its address never shows Overview first, so a first pres
   await page.goto(`integrations/${incumbent}?tab=settings`)
   await expect(page.getByRole("dialog", { name: "Allow device control for Home Assistant · Home?" })).toBeVisible()
   await expect(page.getByRole("tab", { name: "Settings", includeHidden: true })).toHaveAttribute("aria-selected", "true")
+})
+
+// Every kind of setting an extension can ask for (HAK-842), saved and read back.
+for (const theme of ["light", "dark"] as const) test(`an extension's settings take dates, times, picks, forms and lists (${theme})`, async ({ page }, info) => {
+  await page.addInitScript(value => localStorage.setItem("haku.studio.theme", value), theme)
+  await page.clock.setFixedTime(new Date("2027-01-01T04:00:00Z"))
+  const state = await mockIntegrations(page)
+  const extension = structuredClone(busExtension)
+  const optional = { secret: false, required: false, maxLength: 256 }
+  const field = { type: "text", required: true, maxLength: 256 }
+  const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(label => ({ value: label.toLowerCase(), label }))
+  extension.manifest.connection = { settings: [
+    { ...optional, key: "trips", label: "Trips", type: "choices", maxItems: 20, sorted: true, item: "trip", fields: [
+      { ...field, key: "number", label: "Number", placeholder: "SQ322", maxLength: 8 }, { ...field, key: "date", label: "Leaves on", type: "date", min: "today", max: { days: 360 } }] },
+    { ...optional, key: "bins", label: "Bins", type: "list", maxItems: 12, item: "bin", fields: [
+      { ...field, key: "name", label: "Name" }, { ...field, key: "next", label: "Next collection", type: "date" },
+      { ...field, key: "every", label: "Every", type: "number", min: 1, max: 8, unit: "wk", default: 1 }, { ...field, key: "color", label: "Colour", type: "color", required: false }] },
+    { ...optional, key: "start", label: "Start day", section: "Dates and times", type: "date", icon: "event" },
+    { ...optional, key: "away", label: "Away", section: "Dates and times", type: "dateRange" },
+    { ...optional, key: "change", label: "Change at", section: "Dates and times", type: "time", required: true, default: "06:00" },
+    { ...optional, key: "quiet", label: "Quiet hours", section: "Dates and times", type: "timeRange", required: true, default: { start: "22:00", end: "07:00" } },
+    { ...optional, key: "ahead", label: "Remind before", section: "Dates and times", type: "duration", max: 1440, step: 5, default: 90 },
+    { ...optional, key: "speaker", label: "Speaker", section: "Picks", type: "choice", search: true, placeholder: "Find a speaker" },
+    { ...optional, key: "days", label: "Days", section: "Picks", type: "choice", multiple: true, options: days, default: ["mon", "wed"] },
+    { ...optional, key: "accent", label: "Colour", section: "Picks", type: "color", default: "#0e9f6e" },
+    { ...optional, key: "volume", label: "Volume", section: "Numbers and text", type: "number", slider: true, min: 0, max: 100, step: 5, unit: "%", default: 60 },
+    { ...optional, key: "note", label: "Note for guests", section: "Numbers and text", multiline: true, maxLength: 500 },
+  ] } as unknown as typeof extension.manifest.connection
+  Object.assign(extension.manifest.runtime!, { location: undefined, sendTo: {} })
+  state.installed = [extension]
+  const saved: Record<string, string> = {}
+  const asked: unknown[] = []
+  await page.route("**/api/v1/household", route => route.fulfill({ json: { version: 4, location: null, timeZone: "Asia/Singapore", timeZoneSet: true,
+    formats: { locale: "en-SG", hourCycle: "h23", units: "metric", weekStart: "monday" }, pinSet: false } }))
+  await page.route(`**/api/v1/integrations/${buses}**`, route => {
+    const { pathname } = new URL(route.request().url())
+    const summary = { id: buses, name: "Trips and bins", kind: "extension", enabled: true, status: "ready", allowDeviceControl: false, lastGoodAt, extensionId: extension.id }
+    if (pathname.endsWith("/connection")) return route.fulfill({ json: { ...summary, endpoint: "haku-runtime://example.bus", settings: Object.fromEntries(Object.entries(saved).map(([key, value]) => [key, { value: value || null }])) } })
+    if (pathname.endsWith("/resources")) return route.fulfill({ json: { items: [], nextCursor: null } })
+    if (pathname.endsWith("/trips/options")) {
+      const { fields } = route.request().postDataJSON()
+      asked.push(fields)
+      if (fields.number === "XX1") return route.fulfill({ status: 422, contentType: "application/problem+json", body: JSON.stringify({ type: "about:blank", title: "Unprocessable Content",
+        status: 422, requestId: buses, code: "SETTING_SEARCH_FAILED", testMessage: "No flight has this number.", field: "number" }) })
+      return route.fulfill({ json: { options: [
+        { value: "2027-02-12 TR805 A", code: "TR805", label: "Tokyo to Taipei", detail: "Fri 12 Feb · 09:30", meta: "3 h 35 min" },
+        { value: "2027-02-12 TR805 B", code: "TR805", label: "Taipei to Singapore", detail: "Fri 12 Feb · 14:05", meta: "4 h 40 min" }].slice(fields.number === "TR805" ? 0 : 1) } })
+    }
+    if (pathname.endsWith("/speaker/options")) return route.fulfill({ json: { options: [{ value: "s1", label: "Living room", detail: "Sonos Beam" }, { value: "s2", label: "Kitchen", detail: "Sonos One" }] } })
+    if (pathname.endsWith("/settings")) { Object.assign(saved, route.request().postDataJSON().settings); return route.fulfill({ json: summary }) }
+    return pathname.endsWith(buses) ? route.fulfill({ json: summary }) : route.fallback()
+  })
+  const shot = (name: string) => capture(page, info, `K15${name}-${theme}`, name.startsWith("e"))
+  await page.goto(`integrations/${buses}?tab=settings`)
+
+  // A form on a list: what is missing shows at its field before anything is sent.
+  await page.getByRole("button", { name: "Add a trip" }).click()
+  const trip = page.getByRole("dialog", { name: "Add a trip" })
+  await trip.getByLabel("Number").fill("XX1")
+  await trip.getByRole("button", { name: "Find trip" }).click()
+  await expect(trip.getByText("Choose a date.")).toBeVisible()
+  await shot("a-form-missing")
+  await trip.getByRole("button", { name: /Leaves on/ }).click()
+  await page.getByRole("button", { name: /next month/i }).click()
+  await shot("b-form-calendar")
+  await page.getByRole("button", { name: /February 12/ }).click()
+  await trip.getByRole("button", { name: "Find trip" }).click()
+  await expect(trip.getByText("No flight has this number.")).toBeVisible()
+  await trip.getByLabel("Number").fill("TR805")
+  await page.keyboard.press("Enter")
+  await expect(trip.getByRole("radio", { name: /Tokyo to Taipei/ })).toBeChecked()
+  await shot("c-form-found")
+  await trip.getByRole("radio", { name: /Taipei to Singapore/ }).click()
+  await trip.getByRole("button", { name: "Add trip" }).click()
+  await expect(page.getByRole("list", { name: "Trips" }).getByText("Taipei to Singapore")).toBeVisible()
+  expect(asked).toEqual([{ number: "XX1", date: "2027-02-12" }, { number: "TR805", date: "2027-02-12" }])
+
+  // A list of forms.
+  for (const [name, color] of [["Recycling", "#2563eb"], ["Food waste", "#16a34a"]]) {
+    await page.getByRole("button", { name: "Add a bin" }).click()
+    const bin = page.getByRole("dialog", { name: "Add a bin" })
+    await bin.getByLabel("Name").fill(name!)
+    await bin.getByRole("button", { name: /Next collection/ }).click()
+    await page.getByRole("button", { name: /January 8/ }).click()
+    await bin.getByLabel("Colour", { exact: true }).fill(color!)
+    await page.waitForTimeout(500)
+    if (name === "Recycling") await shot("d-item-form")
+    await bin.getByRole("button", { name: "Add bin" }).click()
+    await expect(bin).toHaveCount(0)
+  }
+  await page.getByRole("button", { name: "Reorder Food waste" }).press("ArrowUp")
+
+  // The rest, each by its own control. The calendar works from the keyboard alone.
+  await page.getByRole("button", { name: /^Start day/ }).press("Enter")
+  await expect(page.getByRole("button", { name: /January 1st?,/ })).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("ArrowRight")
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("button", { name: /^Start day: .*9 Jan 2027/ })).toBeFocused()
+  await page.getByRole("button", { name: /^Away/ }).click()
+  await page.getByRole("button", { name: /January 21/ }).click()
+  await page.getByRole("button", { name: /January 12/ }).click()
+  await expect(page.getByRole("button", { name: /^Away: 12.*21 Jan 2027/ })).toBeVisible()
+  await page.getByLabel("Quiet hours, to").fill("06:45")
+  await page.getByLabel("Quiet hours, to").blur()
+  await page.getByRole("combobox", { name: "Speaker" }).click()
+  await page.getByRole("option", { name: /Kitchen/ }).click()
+  await page.getByRole("button", { name: "Fri", exact: true }).click()
+  await page.getByRole("slider", { name: "Volume" }).press("ArrowRight")
+  await page.getByLabel(/Note for guests/).fill("Shoes off, please.\nWi-Fi details are on the fridge.")
+  await shot("e-every-input")
+  await page.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible()
+  expect(saved).toMatchObject({ start: "2027-01-09", away: "2027-01-12/2027-01-21", quiet: "22:00/06:45", days: '["mon","wed","fri"]', volume: "65", note: "Shoes off, please.\nWi-Fi details are on the fridge." })
+  expect(JSON.parse(saved.bins!).map((item: { fields: object }) => item.fields)).toEqual([
+    { name: "Food waste", next: "2027-01-08", every: "1", color: "#16a34a" }, { name: "Recycling", next: "2027-01-08", every: "1", color: "#2563eb" }])
+  await page.reload()
+  await expect(page.getByRole("button", { name: /^Away: 12.*21 Jan 2027/ })).toBeVisible()
+  await expect(page.getByRole("combobox", { name: "Speaker" })).toHaveValue("Kitchen")
+  await expect(page.getByLabel(/Note for guests/)).toHaveValue(/fridge/)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })

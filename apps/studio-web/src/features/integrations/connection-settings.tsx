@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query"
 import { useId, type ReactNode } from "react"
-import { connectionSettingDefault, connectionSettingType, connectionSettingValueIssue } from "@haku/contracts"
+import { connectionSettingDefault, connectionSettingType, settingProblem, visibleSettings } from "@haku/contracts"
 import type { V1ExtensionConnectionSetting, V1ExtensionConnectionSettingType, V1IntegrationAddressTest, V1ShownAddressAccount } from "@haku/contracts"
 import { studioApi, type IntegrationProvider } from "@/api/client"
 import { problemMessage } from "@/api/errors"
@@ -9,9 +9,12 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/ui/input-group"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
 import { AddressEntry } from "./address-entry"
 import { CreateKeyLink } from "./api-key"
+import { ControlField, hasControl, SettingControl } from "./setting-inputs"
+import type { InputSetting } from "./setting-values"
 
 /** A declared setting. Manifests stored before HAK-233 have no type, and mean text. */
 export type ConnectionSetting = Omit<V1ExtensionConnectionSetting, "type"> & { type?: V1ExtensionConnectionSettingType }
@@ -26,11 +29,11 @@ export type SavedConnectionSettings = Record<string, { set: boolean } | { value:
 const shown = (setting: ConnectionSetting, values: Record<string, string>) => values[setting.key] ?? connectionSettingDefault(setting)
 
 /** Why the setting's value can't be sent, or undefined when it can. */
-function settingIssue(setting: ConnectionSetting, values: Record<string, string>) {
-  const value = shown(setting, values).trim()
-  if (!value) return setting.required ? `Enter ${setting.label}.` : undefined
-  return connectionSettingValueIssue(setting, value)
-}
+const settingIssue = (setting: ConnectionSetting, values: Record<string, string>) => settingProblem(setting, shown(setting, values))
+
+/** What connecting asks for: the required settings that show with the values so far. The rest are on the Settings tab (doc 12). */
+export const neededSettings = (settings: readonly ConnectionSetting[], values: Record<string, string>) =>
+  visibleSettings(settings, values).filter(setting => setting.required)
 
 /** The first setting the Owner still has to fix, or undefined when every value can be sent. */
 export function invalidConnectionSetting(declared: readonly ConnectionSetting[], values: Record<string, string>) {
@@ -72,7 +75,7 @@ export function ConnectionSettingsFields({ declared, values, onChange, submitted
 }
 
 export function SettingField({ setting, value, onChange, disabled, problem, extensionId, after }: {
-  setting: ConnectionSetting
+  setting: InputSetting
   value: string
   onChange: (value: string) => void
   disabled: boolean
@@ -98,6 +101,11 @@ export function SettingField({ setting, value, onChange, disabled, problem, exte
     {footer}
   </Field>
 
+  if (hasControl(setting)) return <ControlField label={<>{setting.label}{optional && <span className="text-haku-secondary"> (optional)</span>}</>}
+    footer={problem ? <p className="text-xs text-destructive-foreground">{problem}</p> : description && <p className="text-xs text-muted-foreground">{description}</p>}>
+    <SettingControl setting={setting} value={value} onChange={onChange} disabled={disabled} invalid={Boolean(problem)} name={name} />
+  </ControlField>
+
   if (type === "choice") {
     const options = setting.options ?? []
     const items = [...optional ? [{ value: "", label: "None" }] : [], ...options]
@@ -117,16 +125,23 @@ export function SettingField({ setting, value, onChange, disabled, problem, exte
     {label}
     <InputGroup>
       <InputGroupInput name={name} type="number" inputMode="decimal" value={value} onChange={event => onChange(event.target.value)}
-        min={setting.min} max={setting.max} step={setting.step ?? "any"} disabled={disabled} required={!optional} aria-labelledby={labelId} />
+        min={limit(setting.min)} max={limit(setting.max)} step={setting.step ?? "any"} disabled={disabled} required={!optional} aria-labelledby={labelId} />
       {setting.unit && <InputGroupAddon align="inline-end"><InputGroupText>{setting.unit}</InputGroupText></InputGroupAddon>}
     </InputGroup>
     {problem ? footer : <FieldDescription>{[setting.help, range(setting)].filter(Boolean).join(" ")}</FieldDescription>}
   </Field>
 
+  if (setting.multiline) return <Field invalid={Boolean(problem)}>
+    {label}
+    <Textarea name={name} value={value} onChange={event => onChange(event.target.value)} maxLength={setting.maxLength} disabled={disabled} required={!optional}
+      aria-labelledby={labelId} placeholder={setting.placeholder} />
+    {footer}
+  </Field>
+
   const input = <Input name={name} type={setting.secret ? "password" : "text"} value={value}
     onChange={event => onChange(event.target.value)} maxLength={setting.maxLength} autoComplete="off"
     spellCheck={false} autoCapitalize="off" disabled={disabled} required={!optional} aria-labelledby={labelId}
-    placeholder={type === "address" ? "<device-ip>:8080" : undefined} inputMode={type === "address" ? "url" : undefined} />
+    placeholder={setting.placeholder ?? (type === "address" ? "<device-ip>:8080" : undefined)} inputMode={type === "address" ? "url" : undefined} />
   if (type === "address" && extensionId) return <Field invalid={Boolean(problem)}>
     {label}
     <AddressTest extensionId={extensionId} settingKey={setting.key} label={setting.label} value={value} disabled={disabled}>{input}</AddressTest>
@@ -140,11 +155,15 @@ export function SettingField({ setting, value, onChange, disabled, problem, exte
   </Field>
 }
 
+/** A number's limit: a date has others. */
+const limit = (value: InputSetting["min"]) => typeof value === "number" ? value : undefined
+
 /** "From 1 to 60." for a number with limits, so the Owner knows the range before typing. */
-function range(setting: ConnectionSetting) {
-  if (setting.min !== undefined && setting.max !== undefined) return `From ${setting.min} to ${setting.max}.`
-  if (setting.min !== undefined) return `At least ${setting.min}.`
-  if (setting.max !== undefined) return `At most ${setting.max}.`
+function range(setting: InputSetting) {
+  const min = limit(setting.min), max = limit(setting.max)
+  if (min !== undefined && max !== undefined) return `From ${min} to ${max}.`
+  if (min !== undefined) return `At least ${min}.`
+  if (max !== undefined) return `At most ${max}.`
   return undefined
 }
 

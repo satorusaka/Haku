@@ -26,8 +26,8 @@ const search = () => {
 it("waits for an integration that is still connecting", async () => {
   const london = { value: "51.51,-0.13", label: "London", detail: "England, United Kingdom" }
   let asked = 0
-  vi.spyOn(studioApi, "searchIntegrationSettingOptions").mockImplementation(async (_id, _key, query) => {
-    if (query === "london" && ++asked === 2) return { options: [london] }
+  vi.spyOn(studioApi, "searchIntegrationSettingOptions").mockImplementation(async (_id, _key, request) => {
+    if ("query" in request && request.query === "london" && ++asked === 2) return { options: [london] }
     throw new RequestError(409, { code: "INTEGRATION_NOT_CONNECTED", message: "Conflict" })
   })
   search()
@@ -51,7 +51,7 @@ it("offers this device’s location only over HTTPS, where browsers share it", a
     await screen.findByLabelText("Latitude")
   }
   vi.spyOn(studioApi, "household").mockResolvedValue({ location: null } as never)
-  vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { geolocation: {} }))
+  vi.stubGlobal("navigator", Object.create(navigator, { geolocation: { value: {} }, language: { value: "en" } }))
   vi.stubGlobal("isSecureContext", true)
   await open()
   expect(screen.getByRole("button", { name: "Use this device’s location" })).toBeInTheDocument()

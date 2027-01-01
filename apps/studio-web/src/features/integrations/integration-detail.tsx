@@ -110,7 +110,7 @@ function IntegrationContent({ integration, heading, error }: {
   const active = requested === "resources" || (requested === "settings" && hasSettings) ? requested : "overview"
   const openTab = (value: string) => setParams(value === "overview" ? {} : { tab: value }, { replace: true })
   // A list setting makes the resources (a bus stop per item), so an empty catalog points there.
-  const listSetting = provider?.builtIn ? undefined : declared.find(setting => setting.type === "choices")
+  const listSetting = provider?.builtIn ? undefined : declared.find(setting => setting.type === "choices" || setting.type === "list")
   const empty = listSetting ? { title: `No ${listSetting.label.toLowerCase()} yet`, action: "Open Settings", onAction: () => openTab("settings") } : undefined
   // Back from signing in at the provider's address: say how it went once, then drop it from the page's address.
   // An extension's sign-in reads its own outcome beside its Sign in button.

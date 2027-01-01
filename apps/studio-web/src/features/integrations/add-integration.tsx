@@ -31,7 +31,7 @@ import { KindIcon } from "./kind-icon"
 import { asksFor, manifestAsksFor, offerOf, useOffers, type Offer } from "./offer"
 import { kindSummary } from "./resource-kinds"
 import { apiKeyRefusal } from "./api-key"
-import { ConnectionSettingsFields, connectionSettingsInput, invalidConnectionSetting, TestableAddress } from "./connection-settings"
+import { ConnectionSettingsFields, neededSettings, connectionSettingsInput, invalidConnectionSetting, TestableAddress } from "./connection-settings"
 import {
   clearSignInDraft, readSignInDraft, readSignInReturn, signInOutcome, useAddressSignIn, withoutSignInReturn, type AddressSignInDraft,
 } from "./address-sign-in"
@@ -224,8 +224,7 @@ export function Connect({ provider, returned, phone, open, onOpenChange, finalFo
   const [returnedOutcome, setReturnedOutcome] = useState(returned?.outcome)
   // The provider's settings, such as a service's API key.
   const [settings, setSettings] = useState<Record<string, string>>({})
-  // Adding asks only for required settings; the rest are on the Settings tab (doc 12).
-  const declared = provider.settings.filter(setting => setting.required)
+  const declared = neededSettings(provider.settings, settings)
   // ADR-025: writable connections start with device control on. The Owner can turn it off before saving.
   // A provider without controls starts with device control off and doesn't ask.
   const { controls } = provider
