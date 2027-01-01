@@ -194,6 +194,17 @@ test("the Media cover stays the same loaded element and no snapshot is fetched t
       let snapshots = 0
       screen.on("request", item => { if (item.url().includes("/api/v1/runtime/snapshot")) snapshots++ })
       await cover.evaluate(img => { (img as HTMLImageElement & { __probe?: number }).__probe = 1 })
+      // While a released page slides, nothing is rendered for it: the window moves once the track rests (HAK-846).
+      await screen.evaluate(() => {
+        const track = document.querySelector<HTMLElement>(".react-display-track")!
+        const probe = window as unknown as { __midSlide: number; __moved: number }
+        probe.__midSlide = probe.__moved = 0
+        new MutationObserver(records => {
+          if (!records.some(record => record.attributeName === "data-slot")) return
+          probe.__moved++
+          if (track.dataset.motion !== undefined) probe.__midSlide++
+        }).observe(track, { attributes: true, subtree: true, attributeFilter: ["data-slot"] })
+      })
       await drag(screen, -Math.round(width * 0.4), 250)
       await expect(screen.getByRole("region", { name: "Photo", exact: true })).toBeInViewport({ ratio: 0.9 })
       await screen.waitForTimeout(600)
@@ -205,6 +216,11 @@ test("the Media cover stays the same loaded element and no snapshot is fetched t
         const img = document.querySelector<HTMLImageElement & { __probe?: number }>(".hw-artwork img, .hw-image img")
         return { probe: img?.__probe, loaded: !!img?.complete && img.naturalWidth > 0 }
       })
+      const slides = await screen.evaluate(() => {
+        const { __midSlide, __moved } = window as unknown as { __midSlide: number; __moved: number }
+        return { midSlide: __midSlide, moved: __moved }
+      })
+      expect.soft(slides, `${name}: the window moves once per swipe, after its slide`).toEqual({ midSlide: 0, moved: 2 })
       await runGestures(screen)
       await stop(recordings ? `${recordings}/${label}-${name}.webp` : info.outputPath(`${name}.webp`))
       const trace = await screen.evaluate(() => (window as unknown as { __trace: unknown[] }).__trace)

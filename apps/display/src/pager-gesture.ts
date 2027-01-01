@@ -46,3 +46,27 @@ export function releaseTarget({ position, total, fingerDx, velocity, width }: {
   if (flick) return position + (velocity < 0 ? 1 : -1)
   return Math.round(position - total / width)
 }
+
+/** How long a slide and a shorter snap back take at most. A quick flick gets there sooner. */
+const slideMs = 380
+const snapMs = 280
+/** A snap back covers less than this, in px. */
+const shortPx = 160
+const shortestMs = 180
+/** Where the settle curve's first control point sits in time. */
+const lead = 0.25
+
+/**
+ * How the track gets from where a finger let go to rest: it leaves at the finger's speed and eases to a stop, never
+ * past it. `distance` is how far it has to go and `velocity` the finger's, both signed the same way; without a velocity
+ * (a button or key) it starts briskly. A cubic Bézier, so the compositor runs it in every browser.
+ */
+export function settle({ distance, velocity }: { distance: number; velocity?: number }): { ms: number; easing: string } {
+  const length = Math.max(1, Math.abs(distance))
+  const speed = velocity === undefined ? undefined : Math.max(0, velocity * Math.sign(distance))
+  const longest = length < shortPx ? snapMs : slideMs
+  // The curve's starting slope is the speed over the average speed. Above 1 / lead it would run past the end.
+  const ms = Math.round(speed ? Math.min(longest, Math.max(shortestMs, 2.5 * length / speed)) : longest)
+  const slope = speed === undefined ? 2 : Math.min(1 / lead, speed * ms / length)
+  return { ms, easing: `cubic-bezier(${lead}, ${Number((slope * lead).toFixed(4))}, 0.4, 1)` }
+}

@@ -22,8 +22,7 @@ import { useInUse, useResting } from './resting.ts'
 import { CoverLayer, CoverPill } from './cover-layer.tsx'
 import { EventCover, useEventCovers } from './event-covers.tsx'
 import { Pager, useMoving, usePaging, type Motion } from './pager.tsx'
-import { DisplayToolbar } from './toolbar.tsx'
-import { useToolbar } from './toolbar-state.ts'
+import { DisplayToolbar, type ToolbarControls } from './toolbar.tsx'
 import { blends } from './background-fade.ts'
 import { photosOnPage, photosShown } from './photo-owners.ts'
 import { clearPhotos, useDisplayPhotos } from './photos.ts'
@@ -138,7 +137,8 @@ function ReactDisplay({ displayId, onUnpaired }: {
 
   // The toolbar (HAK-414) opens on a swipe up from the bottom edge and shows the page dots on a page change. It stays
   // open on Settings and before any page is published, as the way out.
-  const toolbar = useToolbar({ pinned: !live || onSettings, swipeEnabled: !calibrating })
+  const toolbar = useRef<ToolbarControls>(null)
+  const showDots = useCallback(() => toolbar.current?.dots(), [])
   // Swipes, mouse drags, edge buttons and keys page through the published pages, then Settings (ADR-029). A drag may
   // start on a widget button; it then pages instead of pressing it. Sliders, fields and the toolbar keep their own
   // pointer events, so dragging a slider never pages.
@@ -146,7 +146,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
   const paging = usePaging({
     order: views, position, home: config?.homePageId ?? undefined, live, reducedMotion,
     // A drag shows the dots too.
-    onDrag: () => toolbar.dots(),
+    onDrag: showDots,
     navigate(target) {
       if (target === order.length) { setOnSettings(true); return }
       const next = order[target]
@@ -155,19 +155,17 @@ function ReactDisplay({ displayId, onUnpaired }: {
       if (next !== page?.id) controller.navigate(next)
     },
   })
-  // Every page change, however it came (a swipe, a key, Smart rotate, idle return), shows the dots, as does a drag.
-  const shownPosition = useRef(position)
-  useEffect(() => {
-    if (shownPosition.current === position) return
-    shownPosition.current = position
-    toolbar.dots()
-  }, [position])
-  function move(step: number) {
-    return paging.goTo(position + step)
+  function move(step: -1 | 1) {
+    return paging.move(step)
   }
   function goHome() {
+    paging.drop()
     setOnSettings(false)
     controller.navigate(config?.homePageId ?? undefined)
+  }
+  function openSettings() {
+    paging.drop()
+    setOnSettings(true)
   }
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
@@ -177,9 +175,9 @@ function ReactDisplay({ displayId, onUnpaired }: {
       if (event.key === 'ArrowLeft') move(-1)
       else if (event.key === 'ArrowRight') move(1)
       else if (event.key === 'Home') goHome()
-      else if (event.key.toLowerCase() === 's') setOnSettings(true)
+      else if (event.key.toLowerCase() === 's') openSettings()
       else return
-      toolbar.open()
+      toolbar.current?.open()
       event.preventDefault()
     }
     window.addEventListener('keydown', keyboard)
@@ -233,7 +231,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
   const calibrateFromNotice = () => {
     if (!runtime?.pin) { calibrate(); return }
     setCalibrateWanted(true)
-    setOnSettings(true)
+    openSettings()
   }
 
   // Full-screen states (Haku Flows R6, R7, R16, R17, R19, F8–F10): eyebrow, title, one sentence, and a quiet footnote.
@@ -264,7 +262,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
   const { showing: coverEvent, dismiss: dismissCover, minimise: minimiseCover, minimised, reopen: reopenCover } = useEventCovers(state.snapshot?.events ?? [], config)
   const homeIsFullPage = Boolean(page?.fullPage && page.id === config?.homePageId && !onSettings)
   // A cover above Home takes touches itself, so the display doesn't rest under it.
-  const resting = useResting(homeIsFullPage && live && !calibrating && !coverEvent, idleSeconds, toolbar.dots)
+  const resting = useResting(homeIsFullPage && live && !calibrating && !coverEvent, idleSeconds, showDots)
   const coverMotion = settings.lowPower ? 'off' as const : reducedMotion ? 'reduced' as const : 'full' as const
   // Doc 35 (HAK-383): while someone uses the display, a normal event shows as a pill at the top. Tapping it, or the
   // display going idle, opens the full cover, which then stays until closed. Critical events always take over.
@@ -460,8 +458,8 @@ function ReactDisplay({ displayId, onUnpaired }: {
         {'progress' in message && <div className="react-display-progress" role="progressbar" aria-label="Saving pages for offline use" />}
         {message.note && <p className="react-display-note">{message.note}</p>}
       </section>}
-      <DisplayToolbar toolbar={toolbar} live={live} position={position} pages={order} onSettings={onSettings}
-        onMove={step => move(step)} onHome={goHome} onOpenSettings={() => setOnSettings(true)} />
+      <DisplayToolbar controls={toolbar} swipeEnabled={!calibrating} live={live} heading={paging.heading} pages={order} onSettings={onSettings}
+        onMove={step => move(step)} onHome={goHome} onOpenSettings={openSettings} />
       {calibrating && <Calibration configuration={config ?? undefined} bounds={bounds}
         onClose={() => setCalibrating(false)} />}
       {config && profile && <CoverLayer id={pill ? undefined : coverEvent?.id} motion={coverMotion}

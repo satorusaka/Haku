@@ -391,11 +391,8 @@ h3 {
   opacity: 0;
   will-change: opacity;
 }
-.react-display-track[data-motion='snap'] {
-  transition: transform 220ms var(--ease);
-}
-.react-display-track[data-motion='slide'] {
-  transition: transform 320ms var(--ease);
+.react-display-track[data-motion] {
+  transition: transform var(--pager-settle);
 }
 .react-display-pane {
   position: absolute;

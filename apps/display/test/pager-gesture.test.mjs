@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { releaseStep, releaseVelocity } from '../src/pager-gesture.ts'
+import { releaseStep, releaseVelocity, settle } from '../src/pager-gesture.ts'
 
 test('a quick flick advances a page however short it is', () => {
   assert.equal(releaseStep({ dx: -40, velocity: -0.6, width: 800 }), 1)
@@ -60,4 +60,35 @@ test('a swipe from rest goes by the release rule', async () => {
   const { releaseTarget } = await import('../src/pager-gesture.ts')
   assert.equal(releaseTarget({ position: 1, total: -40, fingerDx: -40, velocity: -0.6, width: 800 }), 2)
   assert.equal(releaseTarget({ position: 1, total: -60, fingerDx: -60, velocity: -0.05, width: 800 }), 1)
+})
+
+const curve = easing => easing.match(/^cubic-bezier\((.+)\)$/)[1].split(', ').map(Number)
+/** The speed a settle starts at, in px/ms: its curve's starting slope over its average speed. */
+const startSpeed = (distance, velocity) => {
+  const { ms, easing } = settle({ distance, velocity })
+  const [x, y] = curve(easing)
+  return (y / x) * Math.abs(distance) / ms
+}
+
+test('a released page carries on at the speed of the finger', () => { // HAK-846
+  assert.ok(Math.abs(startSpeed(-700, -0.5) - 0.5) < 0.01)
+  assert.ok(Math.abs(startSpeed(-700, -2) - 2) < 0.01)
+  assert.ok(Math.abs(startSpeed(60, 0.1) - 0.1) < 0.01)
+  // Let go at a standstill, or moving the other way, it starts from rest.
+  assert.equal(startSpeed(60, 0), 0)
+  assert.equal(startSpeed(60, -0.2), 0)
+})
+
+test('a settle never runs past the page, and takes 180 to 380 ms', () => {
+  for (const distance of [1, 40, 300, 900, 2000]) for (const velocity of [undefined, 0, 0.3, 2, 8, 40]) {
+    const { ms, easing } = settle({ distance, velocity })
+    const [x1, y1, x2, y2] = curve(easing)
+    assert.ok(ms >= 180 && ms <= 380, `${distance} px at ${velocity}: ${ms} ms`)
+    for (const value of [x1, y1, x2, y2]) assert.ok(value >= 0 && value <= 1, easing)
+  }
+})
+
+test('a faster flick gets there sooner; a button or key starts briskly', () => {
+  assert.ok(settle({ distance: 800, velocity: 8 }).ms < settle({ distance: 800, velocity: 1 }).ms)
+  assert.ok(startSpeed(800, undefined) > startSpeed(800, 0))
 })

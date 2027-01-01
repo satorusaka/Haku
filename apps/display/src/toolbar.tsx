@@ -1,6 +1,7 @@
 import { HakuIcon } from '@haku/renderer-react'
-import { useEffect, useRef } from 'react'
-import type { useToolbar } from './toolbar-state.ts'
+import { useEffect, useImperativeHandle, useRef, type Ref } from 'react'
+import { useHeading, type Heading } from './pager.tsx'
+import { useToolbar } from './toolbar-state.ts'
 
 // The display toolbar (ADR-029, HAK-414): previous, Home, page dots, Settings, next, floating at the bottom centre.
 // It stays out of the way of the widgets under it:
@@ -8,19 +9,36 @@ import type { useToolbar } from './toolbar-state.ts'
 // - a swipe up from the bottom edge opens the whole toolbar, which closes after a few seconds or on the next tap
 //   anywhere else, and that tap still reaches what it lands on;
 // - keyboard use opens it, and keyboard focus keeps it open. A tapped button's focus doesn't.
+// It keeps its own state, so showing and hiding it never re-renders the pages, which may be moving (HAK-846).
 // On Settings and before any page is published it stays open, since it is the way out.
 
-export function DisplayToolbar({ toolbar, live, position, pages, onSettings, onMove, onHome, onOpenSettings }: {
-  toolbar: ReturnType<typeof useToolbar>
+/** Shows the toolbar from outside it. */
+export type ToolbarControls = { open(): void; dots(): void }
+
+export function DisplayToolbar({ controls, swipeEnabled, live, heading, pages, onSettings, onMove, onHome, onOpenSettings }: {
+  controls?: Ref<ToolbarControls>
+  swipeEnabled: boolean
   live: boolean
-  /** The current position over the published pages, then Settings. */
-  position: number
+  /** The position the pages are at or sliding to, over the published pages, then Settings. */
+  heading: Heading
   pages: string[]
   onSettings: boolean
   onMove: (step: -1 | 1) => void
   onHome: () => void
   onOpenSettings: () => void
 }) {
+  const position = useHeading(heading)
+  const toolbar = useToolbar({ pinned: !live || onSettings, swipeEnabled })
+  const latest = useRef(toolbar)
+  latest.current = toolbar
+  useImperativeHandle(controls, () => ({ open: () => latest.current.open(), dots: () => latest.current.dots() }), [])
+  // Every page change, however it came (a swipe, a key, Smart rotate, idle return), shows the dots.
+  const shown = useRef(position)
+  useEffect(() => {
+    if (shown.current === position) return
+    shown.current = position
+    latest.current.dots()
+  }, [position])
   const used = (action: () => void) => () => { action(); toolbar.open() }
   // The last shape shown, kept while the toolbar fades out so it doesn't change shape as it goes.
   const shape = useRef<'dots' | 'open'>('open')
@@ -40,7 +58,7 @@ export function DisplayToolbar({ toolbar, live, position, pages, onSettings, onM
       <HakuIcon name="chevron_left" /></button>}
     {pages.length > 1 && <button type="button" aria-label="Home" onClick={used(onHome)}>
       {/* Fill marks where you are: Home on the first page, Settings on its page. */}
-      <HakuIcon name="home" weight={position === 0 && !onSettings ? 'fill' : 'regular'} /></button>}
+      <HakuIcon name="home" weight={position === 0 ? 'fill' : 'regular'} /></button>}
     {live && pages.length > 0 && <span className="react-display-dots" aria-hidden>
       {pages.map((id, at) => <span key={id} data-current={at === position || undefined} />)}
     </span>}
