@@ -176,6 +176,9 @@ test('a Photos background lists its photos, shows them only on its own display a
   const large = await call('GET', looked.photos[0].image, undefined, 200, editor)
   assert.deepEqual([large.headers['content-type'], (await sharp(large.rawPayload).metadata()).width], ['image/webp', 1280])
   await call('GET', looked.photos[0].image, undefined, 401, '')
+  // Blurred, for a filter to go over.
+  assert.ok((await sharp((await call('GET', looked.photos[0].image + '?blur=100', undefined, 200, editor)).rawPayload).metadata()).width < 1280)
+  await call('GET', looked.photos[0].image + '?blur=7', undefined, 400, editor)
   assert.deepEqual(looked.chosen, [])
   // Chosen photos come back by their ids too, so the picker can show the ones picked before.
   const single = photoPreviewSchema.parse(await preview([{ kind: 'photo', id: 'p1' }, { kind: 'photo', id: 'p2' }]))
@@ -205,7 +208,8 @@ test('a Photos background lists its photos, shows them only on its own display a
   assert.equal((await setBackground(kitchen, { ...holidays, source: { ...holidays.source, picks: [{ kind: 'person', id: 'x', label: 'X' }] } }, 422)).issues[0].code, 'PHOTO_PICK_UNKNOWN')
   // The far side of the date line, so the household's date is rarely the server's.
   await call('PUT', '/household/time-zone', { timeZone: 'Pacific/Kiritimati' })
-  await setBackground(kitchen, holidays)
+  await setBackground(kitchen, { ...holidays, filter: { preset: 'dither', amount: 20, colors: 'key' } })
+  assert.equal((await body('GET', kitchen.path + '/settings', undefined, 200, editor)).settings.background.filter.preset, 'dither')
   const runtime = async display => v1RuntimeSettingsSchema.parse(await body('GET', '/runtime/settings', undefined, 200, display.cookie))
   const listed = (display, count) => until(async () => { const { photos } = await runtime(display); return photos?.backgrounds[0]?.count === count && photos })
   const first = await listed(kitchen, 3)

@@ -1,4 +1,4 @@
-import type { V1Background } from '@haku/contracts'
+import type { V1Background, V1ImageFilter } from '@haku/contracts'
 import { hexToOklch, type Appearance, type Backdrop } from './style.ts'
 // Background maths (ADR-005, HAK-127): which image rendition to load, the colours a shader uses and the frame it
 // shows. Pure functions, so they are testable in Node.
@@ -55,7 +55,7 @@ export function shaderFrame(background: ShaderBackground, elapsedMs: number, ani
 }
 
 /** WCAG relative luminance of #rrggbb. */
-function luminance(hex: string) {
+export function luminance(hex: string) {
   const channel = (offset: number) => {
     const c = parseInt(hex.slice(offset, offset + 2), 16) / 255
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
@@ -70,7 +70,7 @@ const lightAbove = 0.179
  * text, `dark` white. On a shader or an image the text is always white: `dark` where that is dark enough for it,
  * `shaded` where it is light, so the host shades it (BackgroundShade) and the text takes a soft shadow. A solid colour
  * is read by its luminance, a shader by the average of its colours, and an image by
- * its average colour (`sampled`, once read) under the page's dim. An image not yet read counts as dark under a dim of
+ * its average colour (`sampled`, once read), as its filter leaves it, under the page's dim. An image not yet read counts as dark under a dim of
  * 40% or more, else it follows the appearance. Without a background the canvas follows the appearance.
  */
 export function backdropTone(background: V1Background | null | undefined, appearance: Appearance, keyHex: string, sampled?: string): Backdrop {
@@ -81,10 +81,42 @@ export function backdropTone(background: V1Background | null | undefined, appear
     const colors = shaderColors(background, keyHex, appearance)
     return tone(colors.reduce((sum, color) => sum + luminance(color), 0) / colors.length > lightAbove)
   }
-  if (!sampled || !/^#[0-9a-f]{6}$/i.test(sampled)) return tone(background.dim < 40 && appearance === 'light')
+  const read = sampled && /^#[0-9a-f]{6}$/i.test(sampled) ? sampled : undefined
+  const color = background.filter ? filteredColor(background.filter, read, keyHex, appearance) : read
+  if (!color) return tone(background.dim < 40 && appearance === 'light')
   const keep = 1 - background.dim / 100
-  const dimmed = '#' + [1, 3, 5].map(offset => Math.round(parseInt(sampled.slice(offset, offset + 2), 16) * keep).toString(16).padStart(2, '0')).join('')
-  return tone(luminance(dimmed) > lightAbove)
+  return tone(luminance(mapChannels(color, value => value * keep)) > lightAbove)
+}
+
+const channels = [1, 3, 5]
+const channelOf = (hex: string, offset: number) => parseInt(hex.slice(offset, offset + 2), 16)
+const mapChannels = (hex: string, change: (value: number, offset: number) => number) =>
+  '#' + channels.map(offset => Math.round(change(channelOf(hex, offset), offset)).toString(16).padStart(2, '0')).join('')
+
+/**
+ * An image's average colour once filtered, from its own (`sampled`, once read). Measured on photos: Halftone's dark
+ * ground takes 18 to 33% off as its dots grow, and the others keep the average. In the key colour, the brighter the
+ * image, the more of the lighter of the two colours shows.
+ */
+export function filteredColor(filter: ImageFilter, sampled: string | undefined, keyHex: string, appearance: Appearance) {
+  if (filter.colors === 'key') {
+    const { ink, back } = filterInk(keyHex, appearance)
+    const [dark, light] = appearance === 'dark' ? [back, ink] : [ink, back]
+    const bright = sampled ? channels.reduce((sum, offset) => sum + channelOf(sampled, offset), 0) / 765 : 0.5
+    return mapChannels(dark, (value, offset) => value + (channelOf(light, offset) - value) * bright)
+  }
+  if (!sampled || filter.preset !== 'halftone') return sampled
+  return mapChannels(sampled, value => value * (0.82 - 0.0015 * filter.amount))
+}
+
+export type ImageFilter = V1ImageFilter
+
+/** The two colours a filter in the key colour prints with, calm enough to sit behind widgets. */
+export function filterInk(keyHex: string, appearance: Appearance) {
+  const key = hexToOklch(keyHex)
+  return appearance === 'dark'
+    ? { ink: oklchToHex({ l: 0.56, c: Math.min(key.c, 0.1), h: key.h }), back: keyRamp(keyHex, 'dark')[0]! }
+    : { ink: oklchToHex({ l: 0.72, c: Math.min(key.c, 0.09), h: key.h }), back: oklchToHex({ l: 0.95, c: 0.02, h: key.h }) }
 }
 
 /** A CSS gradient of the same colours, for displays without WebGL 2. */

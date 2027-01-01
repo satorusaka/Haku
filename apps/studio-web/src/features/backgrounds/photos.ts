@@ -59,6 +59,10 @@ export function picksSummary(picks: PhotoPick[], collections: Collection[]) {
   return picks.length === 1 ? "1 collection" : `${picks.length} collections`
 }
 
+/** A preview photo as a background has it: the server's blurred copy under a filter, else the photo, which Studio blurs with CSS. */
+export const previewPhotoUrl = (image: string, { filter, blur }: Pick<PhotosBackground, "filter" | "blur">) =>
+  filter && blur > 0 ? `${image}?blur=${blur}` : image
+
 /** The photo to show on a screen while the background is being chosen. */
 export function choosePhoto(photos: PhotoPreview["photos"], screen: { width: number; height: number }, orientation: PhotoSelection["orientation"]) {
   const wide = screen.width >= screen.height

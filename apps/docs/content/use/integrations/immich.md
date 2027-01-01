@@ -30,7 +30,7 @@ Haku only reads. To leave out albums other people share with you, turn off **Sha
 - **Background:** open a page's background in the editor and pick Immich.
 - **Full page:** Photos is also a full page, for a photo frame.
 
-For each, choose favourites, photos from this day in past years, all photos, albums, people, tags or single photos. You also set how often it changes, the order, and how much to dim or blur it.
+For each, choose favourites, photos from this day in past years, all photos, albums, people, tags or single photos. You also set how often it changes, the order, and how much to dim or blur it. A background can also have a [**Filter**](../display-settings.md#background).
 
 **Prefer photos that fit** picks tall photos for tall places and wide ones for wide places.
 

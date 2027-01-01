@@ -17,15 +17,14 @@ import { RadioGroup, RadioPrimitive } from "@/components/ui/radio-group"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
-import { BackdropImage } from "./backdrop-image"
+import { BackdropImage, type FilterInk } from "./backdrop-image"
+import { FilterOptions, tileRing } from "./filter-options"
 import { Level } from "./level"
 import { PhotoOptions } from "./photo-options"
 import {
   backgroundOf, focusFromPoint, labelFromFile, shaderPresets, solidColors, uploadProblem, uploadTypes, usageLabel, type BackgroundKind,
 } from "./backgrounds"
 
-/** The selection ring on a picture tile, and the focus ring keyboard users see while moving between tiles. */
-const tileRing = "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-checked:ring-2 data-checked:ring-foreground data-checked:ring-offset-2 data-checked:ring-offset-background data-disabled:cursor-not-allowed"
 const fitOptions = [{ value: "fill", label: "Fill" }, { value: "fit", label: "Fit" }] as const
 const colourOptions = [{ value: "key", label: "Key colour" }, { value: "custom", label: "Custom" }] as const
 
@@ -76,9 +75,9 @@ export function BackgroundPicker({ value, onChange, noneLabel, keyColor, appeara
     {kind === "solid" && value?.type === "solid" && <SettingsBlock>
       <SolidOptions value={value.color} readOnly={readOnly} onChange={color => onChange({ type: "solid", color })} />
     </SettingsBlock>}
-    {kind === "image" && <SettingsBlock><ImageOptions value={value?.type === "image" ? value : null} readOnly={readOnly} onChange={onChange} /></SettingsBlock>}
+    {kind === "image" && <SettingsBlock><ImageOptions value={value?.type === "image" ? value : null} readOnly={readOnly} onChange={onChange} ink={{ keyColor, appearance }} wide /></SettingsBlock>}
     {kind === "shader" && value?.type === "shader" && <ShaderOptions value={value} keyColor={keyColor} appearance={appearance} readOnly={readOnly} onChange={onChange} rows />}
-    {kind === "photos" && <PhotoOptions value={value?.type === "photos" ? value : null} readOnly={readOnly} onChange={onChange} rows />}
+    {kind === "photos" && <PhotoOptions value={value?.type === "photos" ? value : null} readOnly={readOnly} onChange={onChange} ink={{ keyColor, appearance }} rows />}
   </>
 
   return <div className="grid gap-4">
@@ -87,9 +86,9 @@ export function BackgroundPicker({ value, onChange, noneLabel, keyColor, appeara
       {kindSelect({ "aria-labelledby": labelId })}
     </div>
     {kind === "solid" && value?.type === "solid" && <SolidOptions value={value.color} readOnly={readOnly} onChange={color => onChange({ type: "solid", color })} />}
-    {kind === "image" && <ImageOptions value={value?.type === "image" ? value : null} readOnly={readOnly} onChange={onChange} />}
+    {kind === "image" && <ImageOptions value={value?.type === "image" ? value : null} readOnly={readOnly} onChange={onChange} ink={{ keyColor, appearance }} />}
     {kind === "shader" && value?.type === "shader" && <ShaderOptions value={value} keyColor={keyColor} appearance={appearance} readOnly={readOnly} onChange={onChange} />}
-    {kind === "photos" && <PhotoOptions value={value?.type === "photos" ? value : null} readOnly={readOnly} onChange={onChange} />}
+    {kind === "photos" && <PhotoOptions value={value?.type === "photos" ? value : null} readOnly={readOnly} onChange={onChange} ink={{ keyColor, appearance }} />}
   </div>
 }
 
@@ -97,7 +96,11 @@ function SolidOptions({ value, readOnly, onChange }: { value: string; readOnly?:
   return <SwatchPicker label="Colour" value={value} swatches={solidColors.map(color => ({ value: color }))} disabled={readOnly} onChange={onChange} />
 }
 
-function ImageOptions({ value, readOnly, onChange }: { value: Image | null; readOnly?: boolean; onChange: (value: V1Background) => void }) {
+function ImageOptions({ value, readOnly, onChange, ink, wide }: {
+  value: Image | null; readOnly?: boolean; onChange: (value: V1Background) => void; ink: FilterInk
+  /** Room for the filters in one row. */
+  wide?: boolean
+}) {
   const client = useQueryClient()
   const images = useBackgroundImages()
   const usage = useBackgroundImageUsage()
@@ -133,13 +136,14 @@ function ImageOptions({ value, readOnly, onChange }: { value: Image | null; read
   }
 
   return <div className="grid gap-4">
-    {value && <ImageFocus value={value} shown={draft ?? value} readOnly={readOnly} onChange={onChange} />}
+    {value && <ImageFocus value={value} shown={draft ?? value} ink={ink} readOnly={readOnly} onChange={onChange} />}
     {value && <>
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm">Fit</span>
         <ChoiceSegments aria-label="Image fit" value={value.fit} disabled={readOnly} size="sm" options={fitOptions}
           onChange={fit => onChange({ ...value, fit })} />
       </div>
+      <FilterOptions value={value} src={backgroundImageUrl(value.imageId, { width: 640, height: 0 })} focus={value.focus} readOnly={readOnly} onChange={onChange} onDraft={setDraft} ink={ink} wide={wide} />
       <Level label="Dim" min={0} max={80} step={5} value={value.dim} readOnly={readOnly} format={dim => `${dim}%`}
         onDraft={dim => setDraft(dim === null ? null : { ...value, dim })} onCommit={dim => onChange({ ...value, dim })} />
       <Level label="Blur" min={0} max={100} step={5} value={value.blur} readOnly={readOnly} format={blur => `${blur}%`}
@@ -176,8 +180,8 @@ function ImageOptions({ value, readOnly, onChange }: { value: Image | null; read
 }
 
 /** The chosen image with its focus point. A click moves the point kept in view when the image is cropped. */
-function ImageFocus({ value, shown, readOnly, onChange }: {
-  value: Image; shown: Image; readOnly?: boolean; onChange: (value: V1Background) => void
+function ImageFocus({ value, shown, readOnly, onChange, ink }: {
+  value: Image; shown: Image; ink: FilterInk; readOnly?: boolean; onChange: (value: V1Background) => void
 }) {
   function place(event: MouseEvent<HTMLButtonElement>) {
     const box = event.currentTarget.getBoundingClientRect()
@@ -186,7 +190,8 @@ function ImageFocus({ value, shown, readOnly, onChange }: {
   return <div className="grid gap-1.5">
     <button type="button" disabled={readOnly} onClick={place} aria-label="Set the focus point"
       className="relative block aspect-video w-full cursor-crosshair overflow-hidden rounded-md border border-haku-divider bg-black">
-      <BackdropImage src={backgroundImageUrl(value.imageId, { width: 1280, height: 0 })} fit={value.fit} focus={value.focus} dim={shown.dim} blur={shown.blur} />
+      <BackdropImage src={backgroundImageUrl(value.imageId, { width: 1280, height: 0 }, shown.filter ? shown.blur : 0)} fit={value.fit} focus={value.focus} dim={shown.dim}
+        blur={shown.filter ? 0 : shown.blur} filter={shown.filter} ink={ink} />
       <span aria-hidden className="absolute size-4 -translate-1/2 rounded-full border-2 border-white shadow-[0_0_0_1px_#0008]"
         style={{ left: `${value.focus.x * 100}%`, top: `${value.focus.y * 100}%` }} />
     </button>

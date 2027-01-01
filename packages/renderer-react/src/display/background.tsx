@@ -1,7 +1,8 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { v1ImageBlurSigma, type V1Background } from '@haku/contracts'
-import { backdropTone, coverSize, type ImageSize, keyRamp, paintedWidth, shaderAnimates, shaderColors, shaderFallback, type ShaderBackground } from './background.ts'
+import { backdropTone, coverSize, type ImageFilter, type ImageSize, keyRamp, paintedWidth, shaderAnimates, shaderColors, shaderFallback, type ShaderBackground } from './background.ts'
 import type { Backdrop, DisplayStyle } from './style.ts'
+import type { FilteredImageProps, FilteredPhotoProps } from './image-filter.tsx'
 import { useImageColor } from './image-color.ts'
 import { useDisplayStyle } from './surface.tsx'
 
@@ -12,6 +13,7 @@ import { useDisplayStyle } from './surface.tsx'
 export type BackgroundImageUrl = (imageId: string, size: ImageSize, blur?: number) => string
 /** The photo a Photos background shows now, and the point of it to keep in view. */
 export type BackgroundPhoto = {
+  /** With a filter, the blurred copy, since the filter goes over the blur. */
   src: string; focus?: { x: number; y: number }
   /** A display playing its photos: the copy at `src` has its blur already, and a new photo fades in over the last. */
   playing?: boolean
@@ -49,8 +51,8 @@ export function DisplayBackground({ background, screenCssPx, imageUrl, photo, pa
   if (background.type === 'solid') return <div className="hd-background" style={{ backgroundColor: background.color }} />
   if (background.type === 'image') return <ImageBackground background={background} screenCssPx={screenCssPx} imageUrl={imageUrl} blurInBrowser={blurInBrowser} />
   if (background.type === 'photos') return photo?.playing
-    ? <PlayingPhotos photo={photo} dim={background.dim} />
-    : photo ? <Picture kind="photos" src={photo.src} fit="fill" focus={photo.focus ?? { x: 0.5, y: 0.5 }} dim={background.dim} blur={background.blur} screenCssPx={screenCssPx} />
+    ? <PlayingPhotos photo={photo} filter={background.filter} dim={background.dim} />
+    : photo ? <Picture kind="photos" src={photo.src} fit="fill" focus={photo.focus ?? { x: 0.5, y: 0.5 }} filter={background.filter} dim={background.dim} blur={background.filter ? 0 : background.blur} screenCssPx={screenCssPx} />
     : <KeyColorBackground dim={background.dim} />
   return <ShaderLayer background={background} paused={paused} still={still} />
 }
@@ -58,10 +60,14 @@ export function DisplayBackground({ background, screenCssPx, imageUrl, photo, pa
 /** How long a photo's fade can take before the one under it goes anyway: the CSS transition's 1.2 s and some room. */
 const photoFadeMs = 1500
 
-function PlayingPhotos({ photo, dim }: { photo: BackgroundPhoto; dim: number }) {
-  const { lowPower } = useDisplayStyle()
+function PlayingPhotos({ photo, filter, dim }: { photo: BackgroundPhoto; filter?: ImageFilter; dim: number }) {
+  const { lowPower, keyColor, appearance } = useDisplayStyle()
+  const plain = <PhotoLayers photo={photo} cut={lowPower} />
   return <div className="hd-background" data-background="photos">
-    <PhotoLayers photo={photo} cut={lowPower} />
+    {filter ? <PhotoFilterLayer {...{ photo, filter, keyColor, appearance, lowPower }} plain={plain}>
+      {shown => shown ? <PhotoLayers photo={shown} cut={lowPower} />
+        : <div style={{ position: 'absolute', inset: 0, backgroundImage: shaderFallback(keyRamp(keyColor, appearance)) }} />}
+    </PhotoFilterLayer> : plain}
     {dim > 0 && <div className="hd-background-dim" style={{ opacity: dim / 100 }} />}
   </div>
 }
@@ -128,16 +134,19 @@ function ImageBackground({ background, screenCssPx, imageUrl, blurInBrowser }: {
   background: Extract<V1Background, { type: 'image' }>; screenCssPx: ImageSize; imageUrl?: BackgroundImageUrl; blurInBrowser?: boolean
 }) {
   const { lowPower } = useDisplayStyle()
-  const { blur } = background
+  const { filter } = background
+  // A filter goes over the blur, so Studio too loads the blurred copy for one.
+  const blur = background.blur, cssBlur = blurInBrowser && !filter ? blur : 0
   const size = coverSize(screenCssPx, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, lowPower)
-  return <Picture kind="image" src={imageUrl?.(background.imageId, size, blurInBrowser ? 0 : blur)} fit={background.fit} focus={background.focus}
-    dim={background.dim} blur={blurInBrowser ? blur : 0} screenCssPx={screenCssPx} />
+  return <Picture kind="image" src={imageUrl?.(background.imageId, size, blur - cssBlur)} fit={background.fit} focus={background.focus}
+    filter={filter} dim={background.dim} blur={cssBlur} screenCssPx={screenCssPx} />
 }
 
-/** An image over the whole screen, with a CSS blur when `blur` is above 0. */
-function Picture({ kind, src, fit, focus, dim, blur, screenCssPx }: {
-  kind: 'image' | 'photos'; src: string | undefined; fit: 'fill' | 'fit'; focus: { x: number; y: number }; dim: number; blur: number; screenCssPx: ImageSize
+/** An image over the whole screen, with a CSS blur when `blur` is above 0, or with a filter. */
+function Picture({ kind, src, fit, focus, filter, dim, blur, screenCssPx }: {
+  kind: 'image' | 'photos'; src: string | undefined; fit: 'fill' | 'fit'; focus: { x: number; y: number }; filter?: ImageFilter; dim: number; blur: number; screenCssPx: ImageSize
 }) {
+  const { keyColor, appearance, lowPower } = useDisplayStyle()
   const [failed, setFailed] = useState<string | null>(null)
   const [natural, setNatural] = useState<ImageSize | null>(null)
   const placed = {
@@ -145,16 +154,31 @@ function Picture({ kind, src, fit, focus, dim, blur, screenCssPx }: {
     objectPosition: `${focus.x * 100}% ${focus.y * 100}%`,
   } as const
   const sigma = blur > 0 && natural ? v1ImageBlurSigma(blur, paintedWidth(screenCssPx, natural, fit)) : 0
-  return <div className="hd-background" data-background={kind}>
+  const plain = src && failed !== src && <>
     {/* A CSS blur fades to transparent at the image's edges. A copy scaled past them sits behind, so the edges keep
         their colour as the server's copy does. */}
-    {src && failed !== src && sigma > 0 && <img alt="" aria-hidden src={src} decoding="async" draggable={false}
+    {sigma > 0 && <img alt="" aria-hidden src={src} decoding="async" draggable={false}
       style={{ ...placed, position: 'absolute', inset: 0, filter: `blur(${sigma}px)`, transform: `scale(${1 + (6 * sigma) / Math.max(1, Math.min(screenCssPx.width, screenCssPx.height))})` }} />}
-    {src && failed !== src && <img alt="" src={src} decoding="async" draggable={false} onError={() => setFailed(src)}
+    <img alt="" src={src} decoding="async" draggable={false} onError={() => setFailed(src)}
       onLoad={event => setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
-      style={{ ...placed, position: 'relative', filter: sigma > 0 ? `blur(${sigma}px)` : undefined }} />}
+      style={{ ...placed, position: 'relative', filter: sigma > 0 ? `blur(${sigma}px)` : undefined }} />
+  </>
+  return <div className="hd-background" data-background={kind}>
+    {src && filter ? <ImageFilterLayer {...{ src, filter, fit, focus, keyColor, appearance, lowPower }}>{plain}</ImageFilterLayer> : plain}
     {dim > 0 && <div className="hd-background-dim" style={{ opacity: dim / 100 }} />}
   </div>
+}
+
+/** An image drawn through a filter (HAK-838), or `children`, the plain image, where that can't be done. Fills its positioned parent. */
+export function ImageFilterLayer({ children, ...image }: FilteredImageProps & { children: ReactNode }) {
+  if (!supportsWebGl2()) return children
+  return <ShaderBoundary instead={children}><Suspense fallback={null}><FilteredImage {...image}>{children}</FilteredImage></Suspense></ShaderBoundary>
+}
+
+/** Photos drawn through a filter before they show (HAK-839), or `plain` where that can't be done. */
+function PhotoFilterLayer({ plain, ...photo }: FilteredPhotoProps & { plain: ReactNode }) {
+  if (!supportsWebGl2()) return plain
+  return <ShaderBoundary instead={plain}><Suspense fallback={photo.children(undefined)}><FilteredPhoto {...photo} /></Suspense></ShaderBoundary>
 }
 
 let webGl2: boolean | undefined
@@ -185,6 +209,8 @@ function useReducedMotion() {
 const ShaderCanvas = lazy(() => import('./shader-canvas.tsx'))
 
 const ShaderStill = lazy(() => import('./shader-still.tsx'))
+const FilteredImage = lazy(() => import('./image-filter.tsx'))
+const FilteredPhoto = lazy(() => import('./image-filter.tsx').then(module => ({ default: module.FilteredPhoto })))
 
 function ShaderLayer({ background, paused, still }: { background: ShaderBackground; paused?: boolean; still?: boolean }) {
   const style = useDisplayStyle()
@@ -202,12 +228,12 @@ function ShaderLayer({ background, paused, still }: { background: ShaderBackgrou
   </Suspense></ShaderBoundary></>
 }
 
-class ShaderBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+class ShaderBoundary extends Component<{ children: ReactNode; instead?: ReactNode }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() {
     return { failed: true }
   }
   render() {
-    return this.state.failed ? null : this.props.children
+    return this.state.failed ? this.props.instead ?? null : this.props.children
   }
 }

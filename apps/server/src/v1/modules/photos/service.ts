@@ -99,6 +99,14 @@ export function createPhotoService(pool: Pool, integrations: Photos, options: Ph
       .catch(() => undefined)
     return original && inTurn(() => render(original))
   }
+  /** The photo `sharp` makes, kept under `key`, and a blurred copy of it when a background asks for one. */
+  const blurred = async (key: string, blur: number, sharp: () => Promise<Buffer | undefined>) => {
+    const kept = () => cache.get(key, sharp)
+    return blur <= 0 ? kept() : cache.get(`${key}-b${blur}`, async () => {
+      const data = await kept()
+      return data && inTurn(() => blurRendition(data, blur))
+    })
+  }
   const found = (data: Buffer | undefined) => {
     if (!data) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     return data
@@ -192,21 +200,17 @@ export function createPhotoService(pool: Pool, integrations: Photos, options: Ph
         chosen: chosen.map(({ id, image }) => ({ id, thumbnail: thumbnail(integrationId, image) })),
       }
     },
-    async previewImage(integrationId: string, key: string) {
+    /** A photo a preview named. Studio asks for it blurred to draw a filter over it, and blurs it with CSS otherwise. */
+    async previewImage(integrationId: string, key: string, blur: number) {
       const image = referenced(integrationId, key)
-      return found(await cache.get('p-' + key, () => fetchFrom(integrationId, image, input => renderPhoto(input, previewWidth))))
+      return found(await blurred('p-' + key, blur, () => fetchFrom(integrationId, image, input => renderPhoto(input, previewWidth))))
     },
 
     /** A photo for a screen, blurred when its background asks for it, made the same way as an uploaded image. */
     async rendition(photo: StoredPhoto, screen: { width: number; height: number }, blur: number) {
       const width = photoWidth(photo, screen)
       const key = `${photo.id}-${width}`
-      const sharp = () => cache.get(key, () => fetchFrom(photo.integrationId, photo.image, input => renderPhoto(input, width)))
-      if (blur <= 0) return found(await sharp())
-      return found(await cache.get(`${key}-b${blur}`, async () => {
-        const data = await sharp()
-        return data && inTurn(() => blurRendition(data, blur))
-      }))
+      return found(await blurred(key, blur, () => fetchFrom(photo.integrationId, photo.image, input => renderPhoto(input, width))))
     },
   }
 }

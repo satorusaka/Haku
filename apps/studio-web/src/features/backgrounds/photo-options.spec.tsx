@@ -83,6 +83,20 @@ it("shows how the photos play, and saves each change", async () => {
   expect(changed).toHaveBeenLastCalledWith({ ...saved(japan), orientation: "any", interval: 3600 })
 })
 
+it("offers the image filters, keeps one through other changes and takes it off again", async () => {
+  const changed = show({ ...saved(japan), blur: 40 })
+  const filters = await screen.findByRole("radiogroup", { name: "Filter" })
+  fireEvent.click(within(filters).getByRole("radio", { name: "Dither" }))
+  const dither = { preset: "dither", amount: 20, colors: "image" }
+  expect(changed).toHaveBeenLastCalledWith({ ...saved(japan), blur: 40, filter: dither })
+  // The filter goes over the blur, so the server makes that.
+  await waitFor(() => expect(document.querySelector('img[src="/photo.webp?blur=40"]')).toBeTruthy())
+  await choose("Order", "Newest first")
+  expect(changed).toHaveBeenLastCalledWith({ ...saved(japan), blur: 40, order: "newest", filter: dither })
+  fireEvent.click(within(filters).getByRole("radio", { name: "None" }))
+  expect(changed).toHaveBeenLastCalledWith({ ...saved(japan), blur: 40, order: "newest" })
+})
+
 it("offers to drop a deleted album, but not the last one", async () => {
   preview.mockImplementation(async (_id, picks) => ({ photos: [], chosen: [], missing: picks.filter(pick => pick.id === "venice").map(({ kind, id }) => ({ kind, id })) }))
   const changed = show(saved(japan, venice))
@@ -145,10 +159,10 @@ describe("choosing photos", () => {
     const dialog = await screen.findByRole("dialog", { name: "Choose photos" })
     await waitFor(() => expect(inside).toHaveBeenCalledWith(immich.integrationId, "favourites", null, expect.anything()))
     fireEvent.click(await within(dialog).findByRole("button", { name: /Japan 2026/ }))
-    const day = await within(dialog).findByRole("region", { name: "Thu 9 April" })
+    const day = await within(dialog).findByRole("region", { name: /^Thu 9 April/ })
     expect(changed).not.toHaveBeenCalled()
     fireEvent.click(within(day).getAllByRole("checkbox")[1]!)
-    fireEvent.click(within(within(dialog).getByRole("region", { name: "Wed 8 April" })).getByRole("checkbox"))
+    fireEvent.click(within(within(dialog).getByRole("region", { name: /^Wed 8 April/ })).getByRole("checkbox"))
     expect(tiles(dialog)).toEqual(["false", "true", "true"])
     expect(within(dialog).getByText("2 photos")).toBeTruthy()
     fireEvent.click(within(dialog).getByRole("button", { name: "Done" }))
@@ -238,7 +252,7 @@ describe("a display's photos", () => {
   })
 })
 
-it("gives a Photos widget the same choices, without a background's dim and blur", async () => {
+it("gives a Photos widget the same choices, without a background's dim, blur and filter", async () => {
   const { type: _type, dim: _dim, blur: _blur, ...selection } = saved(japan)
   const changed = vi.fn()
   render(<QueryClientProvider client={new QueryClient()}><MemoryRouter>
@@ -248,6 +262,7 @@ it("gives a Photos widget the same choices, without a background's dim and blur"
   await screen.findByRole("switch", { name: "Prefer photos that fit" })
   expect(screen.queryByText("Dim")).toBeNull()
   expect(screen.queryByText("Blur")).toBeNull()
+  expect(screen.queryByText("Filter")).toBeNull()
   await choose("Order", "Newest first")
   expect(changed).toHaveBeenCalledExactlyOnceWith({ ...selection, order: "newest" })
 })

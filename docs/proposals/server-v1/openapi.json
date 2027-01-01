@@ -8620,6 +8620,19 @@
               "type": "string",
               "pattern": "^[\\w-]{43}$"
             }
+          },
+          {
+            "name": "blur",
+            "in": "query",
+            "required": false,
+            "description": "A Photos background's blur, 0 to 100. Above 0 the server answers with a blurred copy.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100,
+              "multipleOf": 5,
+              "default": 0
+            }
           }
         ],
         "responses": {
@@ -18729,6 +18742,40 @@
                 "multipleOf": 5,
                 "default": 0,
                 "description": "A Gaussian blur whose standard deviation is blur/100 × 4% of the image's drawn width."
+              },
+              "filter": {
+                "type": "object",
+                "description": "A Paper Shaders image filter, drawn over the blur and under the dim.",
+                "properties": {
+                  "preset": {
+                    "type": "string",
+                    "enum": [
+                      "paper",
+                      "glass",
+                      "halftone",
+                      "dither"
+                    ]
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "multipleOf": 5
+                  },
+                  "colors": {
+                    "default": "image",
+                    "type": "string",
+                    "enum": [
+                      "image",
+                      "key"
+                    ]
+                  }
+                },
+                "required": [
+                  "preset",
+                  "amount"
+                ],
+                "additionalProperties": false
               }
             }
           },
@@ -18871,6 +18918,40 @@
                 "minimum": 0,
                 "maximum": 100,
                 "multipleOf": 5
+              },
+              "filter": {
+                "type": "object",
+                "description": "A Paper Shaders image filter, drawn over the blur and under the dim.",
+                "properties": {
+                  "preset": {
+                    "type": "string",
+                    "enum": [
+                      "paper",
+                      "glass",
+                      "halftone",
+                      "dither"
+                    ]
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "multipleOf": 5
+                  },
+                  "colors": {
+                    "default": "image",
+                    "type": "string",
+                    "enum": [
+                      "image",
+                      "key"
+                    ]
+                  }
+                },
+                "required": [
+                  "preset",
+                  "amount"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createStills } from '../src/display/shader-stills.ts'
+import { createStills } from '../src/display/stills.ts'
 
 const asker = (stills, key) => {
   const heard = { count: 0 }
@@ -44,4 +44,18 @@ test('only the latest pictures are kept', () => {
   const stills = createStills(2)
   for (const key of ['a', 'b', 'c']) stills.drawn(key, 'data:' + key)
   assert.deepEqual(['a', 'b', 'c'].map(key => stills.picture(key)), [undefined, 'data:b', 'data:c'])
+})
+
+test('a picture no longer kept is let go of, and one that could not be drawn is known', () => {
+  const gone = []
+  const stills = createStills(2, picture => gone.push(picture))
+  for (const key of ['a', 'b', 'c']) stills.drawn(key, 'blob:' + key)
+  assert.deepEqual(gone, ['blob:a'])
+  stills.drawn('b', 'blob:b2')
+  assert.deepEqual(gone, ['blob:a', 'blob:b'])
+  const page = asker(stills, 'd')
+  assert.equal(page.waits(), true)
+  stills.drawn('d', undefined)
+  assert.equal(page.waits(), false)
+  assert.equal(stills.picture('d'), undefined)
 })
