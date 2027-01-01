@@ -1,10 +1,11 @@
-import { extensionDigestSchema, extensionLabelSchema, extensionRepositorySchema, extensionVersionSchema } from '@haku/contracts'
+import { extensionDigestSchema, iconDrawingOf, extensionLabelSchema, extensionRepositorySchema, extensionVersionSchema } from '@haku/contracts'
 import type { V1ExtensionOrigin, V1RuntimeWidening } from '@haku/contracts'
 import type { FastifyInstance } from 'fastify'
 import type { Pool, PoolClient } from 'pg'
 import { z } from 'zod'
 import { inV1Transaction } from '../../database.ts'
 import { validate } from '../../http.ts'
+import { readExtensionIcons } from '../runtime/icons.ts'
 import { V1Problem } from '../../problem.ts'
 import { requireOwner, requireSession } from '../identity/http.ts'
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
@@ -282,6 +283,15 @@ export function registerExtensionRoutes(
       icon = await github.icon(repository, version, digest)
     }
     return reply.header('Cache-Control', immutable).type('image/webp').send(icon)
+  })
+
+  // The icons installed extensions add, for Studio's icon picker (doc 34). Anyone who edits displays picks icons.
+  app.get(base + '/icons', async request => {
+    await requireSession(pool, request)
+    const icons = await readExtensionIcons(pool)
+    return { items: [...icons].sort(([a], [b]) => a.localeCompare(b)).map(([name, icon]) => ({
+      name, label: icon.label, keywords: icon.keywords ?? [], extension: { id: icon.extensionId, title: icon.extensionTitle }, ...iconDrawingOf(icon),
+    })) }
   })
 
   app.get(base + '/installed', async request => {

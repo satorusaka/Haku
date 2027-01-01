@@ -133,4 +133,4 @@ export const extensionIconSetSchema = z.strictObject({
 export type ExtensionIconSet = z.infer<typeof extensionIconSetSchema>
 
 /** One icon's drawing in the renderer's form: both weights, the fill falling back to the outline. */
-export const iconDrawingOf = (icon: Pick<ExtensionIcon, 'regular' | 'fill'>) => ({ regular: [...icon.regular], fill: [...(icon.fill ?? icon.regular)] })
+export const iconDrawingOf = (icon: { readonly regular: readonly string[]; readonly fill?: readonly string[] }) => ({ regular: [...icon.regular], fill: [...(icon.fill ?? icon.regular)] })

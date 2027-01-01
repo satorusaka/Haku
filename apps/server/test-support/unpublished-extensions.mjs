@@ -35,12 +35,13 @@ export const moduleWriting = mark => `globalThis.__module = {
 }`
 
 /** A release's files, as \`haku build\` would make them. */
-export function release({ id = 'example.buses', from = repository, version = '1.0.0', widgets = [widget({ release: version })], complications = [], capabilities = [arrivals()], module, runtime = {}, icon, haku } = {}) {
+export function release({ id = 'example.buses', from = repository, version = '1.0.0', widgets = [widget({ release: version })], complications = [], capabilities = [arrivals()], module, runtime = {}, icon, icons, haku } = {}) {
   const files = new Map()
   const add = (path, bytes) => { files.set(path, Buffer.from(bytes)); return { path, sha256: sha256(Buffer.from(bytes)) } }
   const manifest = {
     formatVersion: 1, id, title: 'Buses', repository: from, version, compatibility: { serverMajor: 1, haku },
     ...(icon ? { iconFile: add('release/icon.png', icon) } : {}),
+    ...(icons ? { icons: add('release/icons.json', JSON.stringify({ formatVersion: 1, icons })) } : {}),
     widgets: widgets.map((item, index) => add(`release/${index}.widget.json`, JSON.stringify(item))),
     ...(complications.length ? { complications: complications.map((item, index) => add(`release/${index}.complication.json`, JSON.stringify(item))) } : {}),
     capabilities: capabilities.map((item, index) => add(`release/${index}.capability.json`, JSON.stringify(item))),

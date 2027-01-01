@@ -148,7 +148,7 @@ test('widgets that can’t stay are named first, then leave the display and its 
   const hall = await display('Hall', [['map', 2]])
   const before = [await shown(kitchen), await shown(hall)]
 
-  assert.deepEqual(await losses('1.1.0'), [{ id: kitchen.id, name: 'Kitchen', widgets: ['Gone'], complications: [], photos: false }])
+  assert.deepEqual(await losses('1.1.0'), [{ id: kitchen.id, name: 'Kitchen', widgets: ['Gone'], complications: [], photos: false, icons: [] }])
   // Looking changes nothing, and without agreement it is still refused.
   assert.deepEqual([await shown(kitchen), await shown(hall), await active()], [...before, '1.0.0'])
   assert.equal((await takePublished(extension, '1.0.0', 409)).result.code, 'WIDGET_IN_USE')
@@ -208,7 +208,7 @@ test('a complication follows its extension: an update keeps it, and one that dro
 
   // The newest release drops it: said first, then the page stays with an empty place.
   assert.deepEqual(await losses('1.1.0'), [])
-  assert.deepEqual(await losses('1.2.0'), [{ id, name: 'Kitchen', widgets: [], complications: ['Next bus'], photos: false }])
+  assert.deepEqual(await losses('1.2.0'), [{ id, name: 'Kitchen', widgets: [], complications: ['Next bus'], photos: false, icons: [] }])
   assert.equal((await takePublished(extension, '1.0.0', 409)).result.code, 'WIDGET_IN_USE')
   await takePublished(extension, '1.0.0', 200, { allowRemoval: true })
   const after = await places()

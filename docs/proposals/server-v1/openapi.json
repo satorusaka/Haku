@@ -12875,6 +12875,37 @@
           }
         }
       }
+    },
+    "/api/v1/extensions/icons": {
+      "get": {
+        "operationId": "listExtensionIcons",
+        "summary": "List the icons installed extensions add",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Human",
+        "description": "Every icon the active release of each installed extension adds (doc 34), for Studio's icon picker: its full name, label, keywords, the extension it comes from, and its drawing as path data. No SVG markup.",
+        "responses": {
+          "200": {
+            "description": "The icons, sorted by name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionIconList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -17346,7 +17377,8 @@
                 "id",
                 "name",
                 "widgets",
-                "photos"
+                "photos",
+                "icons"
               ],
               "properties": {
                 "id": {
@@ -17364,6 +17396,13 @@
                 },
                 "photos": {
                   "type": "boolean"
+                },
+                "icons": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The labels of the extension's icons this display shows that the new release no longer has (doc 34). The update still goes ahead; each place then shows its widget's default icon."
                 }
               }
             }
@@ -23959,6 +23998,76 @@
           "manifestDigest"
         ],
         "additionalProperties": false
+      },
+      "ExtensionIconList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "label",
+                "keywords",
+                "extension",
+                "regular",
+                "fill"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "<extension id>:<icon>, such as satorusaka.sgbus:bus_double_deck."
+                },
+                "label": {
+                  "type": "string"
+                },
+                "keywords": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "extension": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "title"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "regular": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "SVG path data on a 24 × 24 grid (Fill 0)."
+                },
+                "fill": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "SVG path data on a 24 × 24 grid (Fill 1)."
+                }
+              }
+            }
+          }
+        }
       }
     },
     "parameters": {

@@ -17,7 +17,8 @@ import { coverGrants, presentedResources, presentingInput } from './covers.ts'
 import { readRevisionPackages } from './packages.ts'
 import type { RevisionPackage } from './packages.ts'
 import { convertReport, readHouseholdUnits } from './units.ts'
-import { iconDrawings, snapshotIconLimit, usedIconNames } from './icons.ts'
+import { iconDrawings, readExtensionIcons, snapshotIconLimit, usedIconNames, withoutMissingIcons } from './icons.ts'
+import type { ExtensionIcons } from './icons.ts'
 import { commandIntervalMs } from './command-interval.ts'
 // Typed as a v1 input state; clients parse it with the widget schema.
 const loadingObservation = { availability: 'loading', value: null, receivedAt: null } as unknown as V1RuntimeInputState
@@ -91,7 +92,9 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
   const { rows: [revision] } = await db.query<{ document: unknown }>(
     'SELECT document FROM haku_v1.display_revisions WHERE display_id = $1 AND id = $2', [displayId, revisionId],
   )
-  const configuration = v1ConfigurationSchema.parse(revision.document)
+  // A setting that names an icon no installed extension draws falls back to the widget's own default (doc 34).
+  const extensionIcons = await readExtensionIcons(db)
+  const configuration = withoutMissingIcons(v1ConfigurationSchema.parse(revision.document), extensionIcons)
   const packages = await readRevisionPackages(db, displayId, revisionId)
   const packageVersions = packages.map(({ version }) => version)
   const used = new Set(packageVersions.flatMap(version => Object.values(version.package.inputs).map(input => input.capability)))
@@ -203,16 +206,16 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
     }
   }
   const capabilities = extensionNames.filter(name => Object.hasOwn(contracts, name)).map(name => ({ name, ...contracts[name]! }))
-  return { configuration, packages, packageVersions, bindings, widgets, capabilities }
+  return { configuration, packages, packageVersions, bindings, widgets, capabilities, extensionIcons }
 }
 
 /** The drawings for every icon a snapshot's configuration, widgets and reports name (HAK-300). */
-function viewIcons(view: Pick<V1RuntimeSnapshot, 'configuration' | 'widgets' | 'members'>, packages: readonly RevisionPackage[]): V1IconDrawings {
+function viewIcons(view: Pick<V1RuntimeSnapshot, 'configuration' | 'widgets' | 'members'>, packages: readonly RevisionPackage[], extensionIcons: ExtensionIcons): V1IconDrawings {
   const names = usedIconNames(view.configuration)
   for (const { icons } of packages) for (const name of icons) names.add(name)
   usedIconNames(view.widgets, names)
   usedIconNames(view.members, names)
-  return iconDrawings(names, snapshotIconLimit)
+  return iconDrawings(names, snapshotIconLimit, extensionIcons)
 }
 
 export function createRuntimeProjection(pool: Pool, observations?: ObservationCache, displayEvents?: DisplayEvents) {
@@ -227,7 +230,7 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
       }
       if (!revisionId) return { session, snapshot: null, integrationIds: [], configurationDigest: '' }
       const events = displayEvents?.covers(displayId, revisionId) ?? []
-      const { configuration, packages, packageVersions, bindings, widgets, capabilities } = await projectRevision(db, displayId, revisionId, observations, undefined, events)
+      const { configuration, packages, packageVersions, bindings, widgets, capabilities, extensionIcons } = await projectRevision(db, displayId, revisionId, observations, undefined, events)
       // Each group's members go once, not in every input bound to the group.
       const shared = hoistGroupMembers(configuration, packageVersions, widgets)
       const view = {
@@ -243,7 +246,7 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
       const previous = versionsByDisplay.get(displayId)
       const projectionVersion = previous?.digest === digest ? previous.version : (previous?.version ?? 0) + 1
       // The drawings follow from the view, so they are found again only when it changes (HAK-300).
-      const icons = previous?.digest === digest ? previous.icons : viewIcons(view, packages)
+      const icons = previous?.digest === digest ? previous.icons : viewIcons(view, packages, extensionIcons)
       const snapshot = { ...view, ...(Object.keys(icons).length ? { icons } : {}), projectionVersion }
       const bytes = Buffer.byteLength(JSON.stringify({ ...snapshot, definitions: [] }))
         + packages.reduce((sum, item) => sum + item.bytes, Math.max(0, packages.length - 1))
@@ -280,7 +283,7 @@ export async function readOwnerDisplaySnapshot(pool: Pool, displayId: string, ob
     )
     if (!display) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     if (!display.revisionId) return null
-    const { configuration, packages, widgets, capabilities } = await projectRevision(db, displayId, display.revisionId, observations, ownerPictureRoute)
+    const { configuration, packages, widgets, capabilities, extensionIcons } = await projectRevision(db, displayId, display.revisionId, observations, ownerPictureRoute)
     const view = {
       // The Overview only looks: it offers no controls.
       revisionId: display.revisionId, projectionVersion: 0, configuration, navigation: null,
@@ -288,7 +291,7 @@ export async function readOwnerDisplaySnapshot(pool: Pool, displayId: string, ob
       definitions: packages.map(({ definition }) => definition),
       ...(capabilities.length ? { capabilities } : {}),
     }
-    const icons = viewIcons(view, packages)
+    const icons = viewIcons(view, packages, extensionIcons)
     return { ...view, ...(Object.keys(icons).length ? { icons } : {}) }
   })
 }
