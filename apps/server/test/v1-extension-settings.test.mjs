@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { connectionSettingDefault, connectionSettingValueIssue, readChoices, readLocation, v1ExtensionManifestSchema, v2StandardCapabilities } from '@haku/contracts'
+import { checkSettings } from '@haku/extension-host/settings'
 import { startRunner } from '@haku/extension-host/host'
 import { defaultRunnerLimits } from '@haku/extension-host/protocol'
 import { runtimeDeclarationSchema } from '@haku/extension-host/registry'
@@ -127,4 +128,46 @@ test('settings list the resources, the module answers searches, and a save appli
     session.close()
   }
   assert.equal(await session.closed, 'stopped')
+})
+
+test('saving keeps what is left out, clears what is emptied, and asks only for the fields that show', () => {
+  const declared = { settings: [
+    { key: 'version', label: 'Version', type: 'choice', options: [{ value: '2', label: '2' }, { value: '3', label: '3' }], required: true },
+    { key: 'password', label: 'Password', secret: true, required: true, visibleWhen: { key: 'version', equals: '2' } },
+    { key: 'key', label: 'API key', secret: true, required: true, visibleWhen: { key: 'version', equals: '3' } },
+    { key: 'since', label: 'Since', type: 'date', min: 'today', required: false },
+    { key: 'days', label: 'Days', type: 'choice', multiple: true, options: [{ value: 'mon', label: 'Mon' }, { value: 'tue', label: 'Tue' }], required: true, default: ['mon'] },
+    { key: 'note', label: 'Note', multiline: true, required: false },
+  ] }
+  const check = (input, stored) => checkSettings(declared, input, stored, '2027-01-01')
+  assert.deepEqual(check({ version: '3', key: 'k' }), { values: { version: '3', key: 'k', days: '["mon"]' }, issues: [] })
+  assert.deepEqual(check({ version: '2', key: 'k' }).issues.map(issue => issue.path), ['/settings/password'])
+  const stored = { version: '2', password: 'p', since: '2026-12-01', days: '["tue"]', note: 'a' }
+  assert.deepEqual(check({ note: 'b\nc' }, stored), { values: { ...stored, note: 'b\nc' }, issues: [] }, 'a saved date may have passed')
+  assert.deepEqual(check({ since: '', note: '', password: '' }, stored).values, { version: '2', password: 'p', days: '["tue"]' }, 'a secret is never cleared by leaving it empty')
+  assert.match(check({ since: '2026-12-02' }, stored).issues[0].message, /on or after/)
+  assert.match(check({ days: '[]' }, stored).issues[0].message, /Days/)
+  assert.deepEqual(check({ version: '3', key: 'k' }, stored).values.password, 'p', 'switching back finds the password')
+})
+
+test('a form’s fields reach the search by name, and an error can name the field it is about', async () => {
+  const fields = [{ key: 'number', label: 'Flight number' }, { key: 'date', label: 'Leaves on', type: 'date' }, { key: 'seats', label: 'Seats', type: 'number', required: false }]
+  const runtime = runtimeDeclarationSchema.parse({ settings: [{ key: 'flights', type: 'choices', fields }, { key: 'away', type: 'dateRange' }, { key: 'trips', type: 'list', fields }] })
+  const code = `globalThis.__module = { catalog: async () => [], refresh: async () => [], options: async (ctx, key, { query, fields }) => {
+    if (fields.number === 'XX1') throw ctx.fieldError('number', 'No such flight.');
+    return [query, fields, ctx.settings.away, ctx.settings.trips].map((given, index) => ({ value: String(index), label: JSON.stringify(given) }));
+  } }`
+  const registry = new Map([['flights', { name: 'flights', code, runtime, trustedCertificates: {} }]])
+  const updates = []
+  const session = await connectRuntimeModule({
+    integrationId: randomUUID(), generation: randomUUID(), endpoint: 'haku-runtime://flights', capabilities: v2StandardCapabilities, context: { settings: {} },
+  }, async update => { updates.push(update) }, { runtimeModules: registry, runtimeTesting: { refreshMs: 60_000 } })
+  const deadline = Date.now() + 15_000
+  while (!updates.some(update => update.type === 'baseline.end') && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20))
+  try {
+    const values = { away: '2027-02-12/2027-02-21', trips: '[{"id":"t1","fields":{"number":"SQ1","date":"2027-03-01"}}]' }
+    const found = await session.options('flights', '', values, { number: 'TR805', date: '2027-02-12' })
+    assert.deepEqual(found.map(({ label }) => JSON.parse(label)), ['', { number: 'TR805', date: '2027-02-12', seats: null }, { start: '2027-02-12', end: '2027-02-21' }, [{ id: 't1', number: 'SQ1', date: '2027-03-01', seats: null }]])
+    await assert.rejects(session.options('flights', '', values, { number: 'XX1', date: '2027-02-12' }), error => error.message === 'No such flight.' && error.field === 'number')
+  } finally { session.close() }
 })

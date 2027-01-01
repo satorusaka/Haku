@@ -56,9 +56,10 @@ function describe(error: unknown) {
   return String(error).slice(0, messageLength)
 }
 
-/** What a failed call answers: the error, and the module's reason when it threw `ctx.keyRejected()`. */
+/** What a failed call answers: the error, and the module's reason when it threw `ctx.keyRejected()`, or the field when it threw `ctx.fieldError()`. */
 function failure(error: unknown) {
-  const { name, message } = (error && typeof error === 'object' ? error : {}) as { name?: unknown; message?: unknown }
+  const { name, message, field } = (error && typeof error === 'object' ? error : {}) as { name?: unknown; message?: unknown; field?: unknown }
+  if (name === 'FieldError' && typeof field === 'string') return { error: typeof message === 'string' && message ? message.slice(0, messageLength) : 'Check this.', field: field.slice(0, 32) }
   if (name !== 'KeyRejected') return { error: describe(error) }
   const keyRejected = typeof message === 'string' ? message.slice(0, messageLength) : ''
   return { error: keyRejected || 'The key was refused.', keyRejected }
@@ -134,6 +135,7 @@ const ctx = {
   hasSecret: key => callData.filled.includes(String(key)),
   address: (key, id) => host.secret(String(key) + '.' + String(id)),
   keyRejected: message => Object.assign(new Error(message == null ? '' : String(message)), { name: 'KeyRejected' }),
+  fieldError: (field, message) => Object.assign(new Error(message == null ? '' : String(message)), { name: 'FieldError', field: String(field) }),
   get settings() { return callData.settings },
   get household() { return callData.household },
   get oauth() { return callData.oauth && Object.freeze({ ...callData.oauth, renew }) },
@@ -353,7 +355,7 @@ async function call(id: string, handler: string, args: unknown[], data: unknown,
   const started = performance.now()
   const record = { cpuMs: 0, budgetMs, started }
   calls.set(id, record)
-  const finish = (fields: { value?: unknown; error?: string; keyRejected?: string }): RunnerReply => {
+  const finish = (fields: { value?: unknown; error?: string; keyRejected?: string; field?: string }): RunnerReply => {
     calls.delete(id)
     for (const entry of unresolved) if (entry.callId === id) entry.deferred.dispose()
     unresolved = unresolved.filter(entry => entry.callId !== id)

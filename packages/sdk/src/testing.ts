@@ -1,7 +1,7 @@
 // The testing kit: runs an extension's module in the sandbox Haku runs it in, with the same request checks and the same
 // CPU, time, size and rate limits. The test supplies the service's answers, the Owner's settings and the time.
 import { dirname, resolve } from 'node:path'
-import { readAddresses } from '@haku/contracts'
+import { parseSettingFields, readAddresses, settingFieldIssues, settingFieldsText, settingValueText } from '@haku/contracts'
 import type { PhotoImage, PhotoPick, V2CapabilityContract } from '@haku/contracts'
 import { standardRegistry } from '@haku/contracts/widgets'
 import type { CalendarRangeReport, HistoryReport, HistoryRequest, WidgetReportSettings } from '@haku/contracts/widgets'
@@ -58,9 +58,12 @@ export type StartModuleOptions = {
 export class ModuleError extends Error {
   /** The reason the module gave with `ctx.keyRejected`, or an empty string without one. Undefined for any other failure. */
   readonly keyRejected: string | undefined
-  constructor(message: string, keyRejected?: string) {
+  /** The field the module named with `ctx.fieldError`. */
+  readonly field: string | undefined
+  constructor(message: string, keyRejected?: string, field?: string) {
     super(message)
     this.keyRejected = keyRejected
+    this.field = field
   }
 }
 
@@ -71,7 +74,6 @@ const headers = (response: Response) => {
   response.headers.forEach((value, name) => { found[name] = value })
   return found
 }
-const settingText = (value: SettingInput) => typeof value === 'object' ? JSON.stringify(value) : String(value)
 
 /** What Haku would refuse in one report for a capability, or undefined when it takes it. */
 export function reportProblem(definition: CapabilityDefinition, value: unknown) {
@@ -93,8 +95,10 @@ export async function startModule(options: StartModuleOptions = {}) {
   const release = await buildRelease(resolve(options.root ?? nearestConfig()), options.extension)
   const runtime = runtimeDeclarationFromManifest(release.manifest)
   if (!runtime || release.module === undefined) throw new ExtensionProblem(['This extension has no runtime module to test.'])
+  const declared = release.manifest.connection?.settings ?? []
   const { values, issues } = checkSettings(release.manifest.connection,
-    Object.fromEntries(Object.entries(options.settings ?? {}).map(([key, value]) => [key, settingText(value)])))
+    Object.fromEntries(Object.entries(options.settings ?? {}).map(([key, value]) => [key, settingValueText(declared.find(setting => setting.key === key) ?? {}, value)])),
+    undefined, options.now === undefined ? undefined : householdDate(options.timeZone ?? options.household?.timeZone ?? 'UTC', new Date(options.now).getTime()))
   if (issues.length) throw new ExtensionProblem(issues.map(({ path, message }) => `${path.slice(1)}: ${message}`))
 
   let time = options.now === undefined ? Date.now() : new Date(options.now).getTime()
@@ -148,9 +152,9 @@ export async function startModule(options: StartModuleOptions = {}) {
   })
 
   async function call(handler: RunnerHandler, args: unknown[]) {
-    const { value, error, keyRejected, cpuMs, wallMs } = await runner.call(handler, args)
+    const { value, error, keyRejected, field, cpuMs, wallMs } = await runner.call(handler, args)
     calls.push({ handler, cpuMs, wallMs })
-    if (error !== undefined) throw new ModuleError(`${handler}: ${error}`, keyRejected)
+    if (error !== undefined) throw new ModuleError(`${handler}: ${error}`, keyRejected, field)
     return value
   }
   function accept<T>(handler: string, checked: Checked<Record<string, unknown>>[]) {
@@ -223,9 +227,13 @@ export async function startModule(options: StartModuleOptions = {}) {
       if (!runtime.actions) throw new ModuleError('invoke: Haku sends no actions unless runtime.actions is true.')
       return await call('invoke', [{ args: {}, ...request }]) as 'accepted' | 'declined'
     },
-    /** Searches a `choices` setting, as the Owner types. */
-    async search(setting: string, query = '') {
-      return await call('options', [setting, { query }]) as RuntimeSettingOption[]
+    /** Searches a `choices` setting or a `choice` with `search`: as the Owner types, or with the fields of its form, such as `{ number: 'SQ322', date: '2027-02-12' }`. */
+    async search(setting: string, request: string | Record<string, unknown> = '') {
+      const fields = declared.find(({ key }) => key === setting)?.fields ?? []
+      const typed = typeof request === 'string' ? {} : settingFieldsText(fields, request)
+      const wrong = settingFieldIssues(fields, typed, { today: today() })
+      if (wrong.length) throw new ModuleError(`search: ${wrong.map(({ message }) => message).join(' ')}`, undefined, wrong[0]!.key)
+      return await call('options', [setting, { query: typeof request === 'string' ? request : '', fields: parseSettingFields(fields, typed) }]) as RuntimeSettingOption[]
     },
     /** Asks the module what a link in an `addresses` setting is, as when the Owner pastes it. */
     async check(setting: string, id: string) {

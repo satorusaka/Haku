@@ -45,6 +45,8 @@ export type CallResult = {
   value?: unknown; error?: string; cpuMs: number; wallMs: number
   /** The module says the service refused the Owner's API key, with its reason or an empty string (HAK-540). */
   keyRejected?: string
+  /** The field of a form that `ctx.fieldError` named. */
+  field?: string
 }
 export type Runner = Awaited<ReturnType<typeof startRunner>>
 
@@ -111,9 +113,9 @@ export async function startRunner(options: {
   // A service may repeat a key back in an error. What the module says about it is shown and logged without the key.
   const secrets = [...addressesSecrets(options.runtime, options.values), ...options.runtime.settings.flatMap(setting => setting.secret && (options.values[setting.key]?.length ?? 0) >= 4 ? [options.values[setting.key]!] : [])]
   const clean = (text: string) => secrets.reduce((cleaned, secret) => cleaned.replaceAll(secret, '•••'), text).slice(0, 500)
-  function readResult({ value, error, keyRejected, cpuMs, wallMs }: Extract<RunnerReply, { type: 'result' }>): CallResult {
+  function readResult({ value, error, keyRejected, field, cpuMs, wallMs }: Extract<RunnerReply, { type: 'result' }>): CallResult {
     if (error === undefined) return { value, cpuMs, wallMs }
-    if (keyRejected === undefined) return { error: clean(error), cpuMs, wallMs }
+    if (keyRejected === undefined) return { error: clean(error), ...field === undefined ? {} : { field }, cpuMs, wallMs }
     if (!options.runtime.apiKey) return { error: `Declare apiKey to use ctx.keyRejected: ${clean(error)}`, cpuMs, wallMs }
     return { error: clean(error), keyRejected: clean(keyRejected), cpuMs, wallMs }
   }

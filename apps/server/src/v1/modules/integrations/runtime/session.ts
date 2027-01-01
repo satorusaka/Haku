@@ -2,7 +2,7 @@
 // through the provider ingress, so catalog limits, capability checks and report schemas apply before Haku keeps it.
 import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { choiceCodeMax, providerBatchSize, v2StandardCapabilities } from '@haku/contracts'
+import { choiceCodeMax, parseSettingFields, providerBatchSize, v2StandardCapabilities } from '@haku/contracts'
 import { historyWindowSpan, negotiateHistory } from '@haku/contracts/widgets'
 import type { CivilRange, HistoryRequest, WidgetReportSettings } from '@haku/contracts/widgets'
 import { shapeCalendarRange } from '@haku/extension-host/calendar-dates'
@@ -126,7 +126,14 @@ const logLines = 50
 type Observation = Extract<ProviderFrame, { type: 'observations' }>['observations'][number]
 
 
-export class RuntimeModuleError extends Error {}
+export class RuntimeModuleError extends Error {
+  /** The field of a form the module named with `ctx.fieldError`. */
+  readonly field: string | undefined
+  constructor(message: string, field?: string) {
+    super(message)
+    this.field = field
+  }
+}
 /** The module says the service refused the Owner's API key (HAK-540). */
 class KeyRejected extends RuntimeModuleError {}
 
@@ -774,14 +781,16 @@ export async function connectRuntimeModule(
     close: () => lifetime.abort(),
     photos,
     /**
-     * Search results for a `choices` setting as the Owner types (doc 12): at most 50 items the module offers, each a
+     * Search results for a `choices` setting or a `choice` with `search` (doc 12), as the Owner types, or for the
+     * `fields` of its form: at most 50 items the module offers, each a
      * value, label and optional detail, meta and group. `values` are the settings as the Owner has them on screen,
      * unsaved, so a search can use a location they just picked. Undefined while the module isn't running.
      */
-    async options(key: string, query: string, values: Record<string, string>) {
+    async options(key: string, query: string, values: Record<string, string>, fields: Record<string, string> = {}) {
       if (!baseline || signal.aborted || !runner || runner.exited) return undefined
-      const result = await call('options', [key, { query }], values)
-      if (result.error) throw new RuntimeModuleError(moduleProblem(result.error) ?? 'The extension could not search.')
+      const declared = definition.runtime.settings.find(setting => setting.key === key)?.fields ?? []
+      const result = await call('options', [key, { query, fields: parseSettingFields(declared, fields) }], values)
+      if (result.error) throw new RuntimeModuleError(moduleProblem(result.error) ?? 'The extension could not search.', result.field)
       return readOptions(result.value)
     },
     /** What displays or Studio use may have changed: tells the module, when it follows only that. */

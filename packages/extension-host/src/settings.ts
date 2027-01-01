@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { connectionSettingDefault, connectionSettingType, connectionSettingValueIssue, readAddressAccounts, readAddressEdits, readAddresses, readSecretAddress } from '@haku/contracts'
+import { connectionSettingDefault, connectionSettingType, connectionSettingValueIssue, readAddressAccounts, readAddressEdits, readAddresses, readSecretAddress, visibleSettings } from '@haku/contracts'
 import type { FieldIssue, V1ExtensionConnectionSetting, V1ExtensionManifest, V1SavedAddress, V1SavedAddressAccount } from '@haku/contracts'
 
 type SavedItem = V1SavedAddress | V1SavedAddressAccount
@@ -61,26 +61,32 @@ function mergeAddresses(setting: V1ExtensionConnectionSetting, value: string, st
 
 /**
  * Checks an Owner's connection settings against the manifest's `connection` declaration. A setting left out keeps its
- * stored value, so editing a connection needn't repeat a secret; a required setting with neither fails. Unknown keys
- * and empty values fail too.
+ * stored value, and so does a secret sent empty, so editing a connection needn't repeat it; any other setting sent empty
+ * is cleared. A required setting with no value fails, unless its `visibleWhen` hides it. Unknown keys fail too. `today`
+ * is the household's date, which a date may be limited by.
  */
-export function checkSettings(declaration: V1ExtensionManifest['connection'], input: Record<string, string> | undefined, stored?: Record<string, string>) {
+export function checkSettings(declaration: V1ExtensionManifest['connection'], input: Record<string, string> | undefined, stored?: Record<string, string>, today?: string) {
   const declared = declaration?.settings ?? []
   const values: Record<string, string> = {}
   const issues: FieldIssue[] = []
   for (const key of Object.keys(input ?? {})) {
     if (!declared.some(setting => setting.key === key)) issues.push({ path: `/settings/${key}`, code: 'unrecognized_keys', message: 'The extension doesn’t declare this setting.' })
   }
-  for (const setting of declared) {
+  // A setting the Owner never set takes the manifest's default; a toggle is off without one.
+  const current = Object.fromEntries(declared.map(setting => {
     const given = input?.[setting.key]?.trim()
-    // A choice, number or toggle the Owner never set takes the manifest's default; a toggle is off without one.
+    const keeps = given === undefined || setting.secret || setting.type === 'addresses'
+    return [setting.key, given || (keeps && stored?.[setting.key]) || connectionSettingDefault(setting)]
+  }))
+  const shown = visibleSettings(declared, current)
+  for (const setting of declared) {
     const type = connectionSettingType(setting)
-    const value = given || stored?.[setting.key] || (type === 'text' || type === 'address' ? '' : connectionSettingDefault(setting))
-    if (!value) {
-      if (setting.required) issues.push({ path: `/settings/${setting.key}`, code: 'required', message: `Enter ${setting.label}.` })
+    const value = current[setting.key]
+    if (!value || (setting.multiple && setting.required && value === '[]')) {
+      if (setting.required && shown.includes(setting)) issues.push({ path: `/settings/${setting.key}`, code: 'required', message: `Enter ${setting.label}.` })
       continue
     }
-    const problem = connectionSettingValueIssue(setting, value)
+    const problem = connectionSettingValueIssue(setting, value, { today, stored: stored?.[setting.key] })
     if (problem) {
       issues.push({ path: `/settings/${setting.key}`, code: 'invalid', message: problem })
       continue
@@ -92,7 +98,7 @@ export function checkSettings(declaration: V1ExtensionManifest['connection'], in
       else if (setting.required) issues.push({ path: `/settings/${setting.key}`, code: 'required', message: `Enter ${setting.label}.` })
       continue
     }
-    values[setting.key] = type === 'number' ? String(Number(value)) : value
+    values[setting.key] = type === 'number' || type === 'duration' ? String(Number(value)) : value
   }
   return { values, issues }
 }

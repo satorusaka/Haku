@@ -53,8 +53,8 @@ export type RunnerReply =
   | { type: 'fatal'; message: string; broken?: boolean }
   | { type: 'log'; level: 'debug' | 'info' | 'warn' | 'error'; message: string }
   | { type: 'fetch' | 'calendar' | 'tasks' | 'store' | 'connection' | 'event' | 'resources' | 'renew'; id: number; payload: string }
-  /** `keyRejected` is the module's reason for refusing the Owner's API key, or empty when it gave none (HAK-540). */
-  | { type: 'result'; id: string; cpuMs: number; wallMs: number; value?: unknown; error?: string; keyRejected?: string }
+  /** `keyRejected` is the module's reason for refusing the Owner's API key, or empty when it gave none (HAK-540). `field` is the form's field its error is about (HAK-842). */
+  | { type: 'result'; id: string; cpuMs: number; wallMs: number; value?: unknown; error?: string; keyRejected?: string; field?: string }
   | { type: 'memory'; rss: number; engineBytes: number; cpuPercent: number }
 
 /** Resources in one `refresh` call, and connection events in one `message` call. Haku makes several calls for more. */

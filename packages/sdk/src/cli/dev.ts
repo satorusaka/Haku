@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { shownAddresses } from '@haku/contracts'
+import { parseSettingFields, settingFieldIssues, settingFieldsText, settingValueText, shownAddresses } from '@haku/contracts'
 import type { V2CapabilityContract } from '@haku/contracts'
 import { calendarCaps, isCivilDate, standardRegistry, summarizeHistory } from '@haku/contracts/widgets'
 import type { HistoryRequest, WidgetReportSettings } from '@haku/contracts/widgets'
@@ -38,7 +38,7 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
   const contracts = new Map<string, V2CapabilityContract>([...Object.entries(standardRegistry), ...capabilities.map(item => [item.name, item] as const)])
   const typed = flags.settings ? JSON.parse(readFileSync(resolve(flags.settings), 'utf8')) as Record<string, unknown> : {}
   const { values: settings, issues } = checkSettings(manifest.connection,
-    Object.fromEntries(Object.entries(typed).map(([key, value]) => [key, typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value)])))
+    Object.fromEntries(Object.entries(typed).map(([key, value]) => [key, settingValueText(manifest.connection?.settings?.find(setting => setting.key === key) ?? {}, value)])))
   if (issues.length) throw new ExtensionProblem(issues.map(({ path, message }) => `${path.slice(1)}: ${message}`))
   const household = flags.household ? readHousehold(flags.household) : null
   if (runtime.household !== 'none' && !household) out('! The module asks for the household location. Pass --household latitude,longitude,timeZone.')
@@ -144,9 +144,16 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
       const key = split < 0 ? text : text.slice(0, split)
       const query = split < 0 ? '' : text.slice(split + 1)
       const setting = manifest.connection?.settings?.find(entry => entry.key === key)
-      if (setting?.type !== 'choices') { problems++; out(`search ${key}: ✗ not a choices setting`); continue }
-      const result = await runner.call('options', [key, { query }])
-      if (result.error) { problems++; out(`search ${text}: failed: ${result.error}`); continue }
+      if (setting?.type !== 'choices' && !setting?.search) { problems++; out(`search ${key}: ✗ not a setting with a search`); continue }
+      let form: Record<string, string> = {}
+      if (setting.fields) {
+        try { form = settingFieldsText(setting.fields, JSON.parse(query || '{}')) }
+        catch { problems++; out(`search ${key}: ✗ give the form as JSON, such as '${key}:{"${setting.fields[0]!.key}":"…"}'`); continue }
+        const wrong = settingFieldIssues(setting.fields, form, { today: householdDate(household?.timeZone ?? 'UTC', Date.now()) })
+        if (wrong.length) { problems++; for (const { message } of wrong) out(`search ${key}: ✗ ${message}`); continue }
+      }
+      const result = await runner.call('options', [key, { query: setting.fields ? '' : query, fields: parseSettingFields(setting.fields ?? [], form) }])
+      if (result.error) { problems++; out(`search ${text}: failed${result.field === undefined ? '' : ` at ${result.field}`}: ${result.error}`); continue }
       const options = Array.isArray(result.value) ? result.value : []
       out(`search ${text}: ${options.length} options in ${result.cpuMs} ms CPU${options.length > 50 ? ' (Haku keeps 50)' : ''}`)
       for (const option of options.slice(0, 10)) out(`  ${option?.group ? `[${option.group}] ` : ''}${option?.value} · ${option?.code ? `${option.code} · ` : ''}${option?.label}${option?.detail ? ` · ${option.detail}` : ''}${option?.meta ? ` · ${option.meta}` : ''}`)

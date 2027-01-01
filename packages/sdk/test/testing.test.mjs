@@ -23,6 +23,22 @@ const catalog = `export const catalog = () => [{ key: 'a', label: 'A', capabilit
 const report = value => `[{ key: 'a', capability: 'sensor.number.v1', value: ${value} }]`
 const network = [{ host: 'api.example.com', purpose: 'Readings' }]
 
+test('takes settings and a form in the shape the module gets them', async t => {
+  const fields = [{ key: 'number', label: 'Flight number' }, { key: 'date', label: 'Leaves on', type: 'date', min: 'today' }]
+  const module = await start(t, `${catalog}export const refresh = () => []
+  export const options = (ctx, key, { query, fields }) => {
+    if (fields.number === 'XX1') throw ctx.fieldError('number', 'No such flight.')
+    return [query, fields, ctx.settings.quiet, ctx.settings.trips].map((given, index) => ({ value: String(index), label: JSON.stringify(given) }))
+  }`, { settings: [
+    { key: 'flights', label: 'Flights', type: 'choices', maxItems: 3, required: false, item: 'flight', fields },
+    { key: 'quiet', label: 'Quiet', type: 'timeRange' }, { key: 'trips', label: 'Trips', type: 'list', maxItems: 3, required: false, item: 'trip', fields },
+  ] }, { now: '2027-01-01T02:00:00Z', settings: { quiet: { start: '22:00', end: '07:00' }, trips: [{ number: 'SQ1', date: '2027-01-02' }] } })
+  const found = await module.search('flights', { number: 'TR805', date: '2027-02-12' })
+  assert.deepEqual(found.map(({ label }) => JSON.parse(label)), ['', { number: 'TR805', date: '2027-02-12' }, { start: '22:00', end: '07:00' }, [{ id: 'item1', number: 'SQ1', date: '2027-01-02' }]])
+  await assert.rejects(module.search('flights', { number: 'TR805', date: '2026-12-31' }), error => error.field === 'date')
+  await assert.rejects(module.search('flights', { number: 'XX1', date: '2027-02-12' }), error => error instanceof ModuleError && error.field === 'number')
+})
+
 test('fills in secrets where they may go, and refuses hosts the extension doesn’t declare', async t => {
   const module = await start(t, `${catalog}export async function refresh(ctx) {
     await ctx.fetch('https://elsewhere.example/').catch(error => ctx.log('warn', error.message))
