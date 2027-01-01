@@ -1221,6 +1221,10 @@ for (const theme of ["light", "dark"] as const) test(`an extension's settings ta
     await expect(bin).toHaveCount(0)
   }
   await page.getByRole("button", { name: "Reorder Food waste" }).press("ArrowUp")
+  await expect(page.getByRole("list", { name: "Bins" }).getByRole("listitem").first()).toContainText("Food waste")
+  // Focus goes back to the row a frame after it moves.
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+  await expect(page.getByRole("button", { name: "Reorder Food waste" })).toBeFocused()
 
   // The rest, each by its own control. The calendar works from the keyboard alone.
   await page.getByRole("button", { name: /^Start day/ }).press("Enter")
