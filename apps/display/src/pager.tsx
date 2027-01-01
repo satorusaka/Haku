@@ -8,6 +8,10 @@
 // doing it during the slide froze the page on release, then showed it far along (HAK-846). When the change is applied,
 // the panes move one page and the track resets in the same frame, so nothing on screen moves. A new gesture or page
 // change during a slide applies the change first and carries on from where the page is.
+//
+// The slide is moved frame by frame, like a drag, and is not a CSS transition. Safari keeps pixels only for layers on
+// screen as of the last frame the page itself drew, so a transition slid in a page whose widgets were missing until it
+// ended, after a pause on release.
 import { flushSync } from 'react-dom'
 import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type ReactNode } from 'react'
 import { HoldScrolling } from '@haku/renderer-react/widgets'
@@ -15,6 +19,10 @@ import { releaseTarget, releaseVelocity, settle } from './pager-gesture.ts'
 import { paneWindow, type PaneSlot } from './pager-layout.ts'
 import { fade } from './background-fade.ts'
 import { createWheelPaging } from './wheel-paging.ts'
+
+/** What a slide's first frame moves by, and the most any later one does, in ms. */
+const firstFrameMs = 1000 / 60
+const longestFrameMs = 34
 
 export type PagerHandle = {
   /** Holds the track `px` from rest, following a finger. */
@@ -59,126 +67,75 @@ export const Pager = forwardRef<PagerHandle, {
   // Where each page is on the track, for its background's fade.
   const slots = useRef(new Map<string, number | null>())
   slots.current = new Map(panes.map(pane => [pane.view, pane.slot]))
-  const offset = () => track.current ? new DOMMatrixReadOnly(getComputedStyle(track.current).transform).m41 : 0
+  // Where the track is, in px from rest.
+  const at = useRef(0)
   const width = () => track.current?.getBoundingClientRect().width || window.innerWidth
-  /**
-   * Puts each page background where the track at `px` puts it. With `timing` (the track's own transition) and the
-   * view the track is heading for, the backgrounds head there on the compositor alongside the track instead of
-   * following it frame by frame, so a busy main thread doesn't stall the fade.
-   */
-  const follow = useRef((px: number, timing?: string, toward?: string) => {
+  /** Puts each page background where the track at `px` puts it. */
+  const follow = useRef((px: number, page: number) => {
     const layers = stack.current?.children
     if (!layers) return
-    const page = width()
     const placed = (Array.from(layers) as HTMLElement[]).map(layer => {
       const slot = slots.current.get(layer.dataset.view!)
-      const opacity = timing !== undefined ? (layer.dataset.view === toward ? 1 : 0)
-        : slot === null || slot === undefined ? 0 : fade({ offsetPx: slot * page + px, width: page })
-      // Mid-fade, what shows now (a finger catching a slide reads it once, not every frame).
-      const now = timing === undefined ? 0 : Number(getComputedStyle(layer).opacity)
-      return { layer, opacity, now, opaque: !layer.dataset.seeThrough }
+      return { layer, opaque: !layer.dataset.seeThrough, opacity: slot === null || slot === undefined ? 0 : fade({ offsetPx: slot * page + px, width: page }) }
     })
-    placed.forEach(({ layer, opacity, now }, index) => {
+    placed.forEach(({ layer, opacity }, index) => {
       // Two pages' own backgrounds crossfade: the lower stays opaque while the upper fades over it, so what is beneath
       // never shows through between them. A background beside a page without one, or beside a see-through scrim, fades
       // over what is beneath.
-      const above = placed.slice(index + 1).filter(item => item.opaque)
-      const covered = above.some(item => item.opacity > 0 || (timing !== undefined && item.now > 0))
-      if (timing === undefined) { layer.style.transition = 'none'; layer.style.opacity = String(opacity > 0 && covered ? 1 : opacity); return }
-      if (covered) {
-        // Under a background that fades: show at once if it stays, hold until rest if it goes.
-        layer.style.transition = 'none'
-        if (opacity > 0) layer.style.opacity = '1'
-        return
-      }
-      layer.style.transition = `opacity ${timing}`
-      layer.style.opacity = String(opacity)
+      const covered = placed.slice(index + 1).some(item => item.opaque && item.opacity > 0)
+      layer.style.opacity = String(opacity > 0 && covered ? 1 : opacity)
     })
   })
-  // The view the track is heading for while it eases (a snap or a slide); null when it rests or follows a finger.
-  const heading = useRef<string | null>(null)
-  const viewAt = (slot: number) => [...slots.current].find(([, at]) => at === slot)?.[0] ?? null
-  const timing = () => {
-    const style = getComputedStyle(track.current!)
-    return `${style.transitionDuration} ${style.transitionTimingFunction}`
-  }
-  const overdue = useRef<ReturnType<typeof setTimeout>>(undefined)
-  /** The track has stopped where it was heading. */
-  const finish = useRef(() => {
-    clearTimeout(overdue.current)
-    if (track.current) delete track.current.dataset.motion
-    heading.current = null
-    follow.current(offset())
-    settled.current()
-  })
+  // A slide or snap under way; null while the track rests or follows a finger.
+  const slide = useRef<{ stop(): void } | null>(null)
   useImperativeHandle(ref, () => {
-    const element = () => track.current!
-    const place = (px: number) => {
-      const node = element()
-      clearTimeout(overdue.current)
-      delete node.dataset.motion
-      node.style.transform = `translateX(${px}px)`
-      heading.current = null
-      follow.current(px)
+    // Reads the layout before writing to it, so a frame never lays out twice.
+    const put = (px: number, page = width()) => {
+      at.current = px
+      track.current!.style.transform = `translateX(${px}px)`
+      follow.current(px, page)
     }
+    const stop = () => {
+      slide.current?.stop()
+      slide.current = null
+      delete track.current!.dataset.motion
+    }
+    const place = (px: number) => { stop(); put(px) }
     const ease = (from: number, to: number, velocity?: number) => {
-      const node = element()
       place(from)
-      if (Math.abs(to - from) < 0.5) { place(to); finish.current(); return }
-      void node.offsetWidth
-      const { ms, easing } = settle({ distance: to - from, velocity })
-      node.style.setProperty('--pager-settle', `${ms}ms ${easing}`)
-      node.dataset.motion = ''
-      node.style.transform = `translateX(${to}px)`
-      heading.current = viewAt(Math.round(-to / width()))
-      follow.current(to, timing(), heading.current ?? undefined)
-      // No transitionend comes while the browser doesn't draw (a hidden tab), and a page change waits for it.
-      overdue.current = setTimeout(finish.current, ms + 200)
+      const finish = () => { place(to); settled.current() }
+      if (Math.abs(to - from) < 0.5) { finish(); return }
+      const { ms, progress } = settle({ distance: to - from, velocity })
+      let elapsed = 0
+      let last: number | undefined
+      const step = (now: number) => {
+        // A frame that came late moves the page a little, not all the way the clock went: a busy moment slows the slide
+        // instead of making it jump.
+        elapsed += last === undefined ? firstFrameMs : Math.min(longestFrameMs, now - last)
+        last = now
+        if (elapsed >= ms) { finish(); return }
+        put(from + (to - from) * progress(elapsed / ms))
+        frame = requestAnimationFrame(step)
+      }
+      let frame = requestAnimationFrame(step)
+      // No frames come while the browser doesn't draw (a hidden tab), and a page change waits for the slide to end.
+      const overdue = setTimeout(finish, 2000)
+      slide.current = { stop() { cancelAnimationFrame(frame); clearTimeout(overdue) } }
+      track.current!.dataset.motion = ''
     }
     return {
       drag: place,
-      snap(velocity) { ease(offset(), 0, velocity ?? 0) },
+      snap(velocity) { ease(at.current, 0, velocity ?? 0) },
       depart(step, fromPx, velocity) { ease(fromPx, -step * width(), velocity) },
-      land(step) {
-        const px = element().dataset.motion === undefined ? 0 : offset() + step * width()
-        place(px)
-      },
+      land(step) { place(slide.current ? at.current + step * width() : 0) },
       jump() { place(0); settled.current() },
-      grab() {
-        const px = offset()
-        place(px)
-        return px
-      },
+      grab() { stop(); return at.current },
       width,
     }
   }, [])
-  useLayoutEffect(() => () => clearTimeout(overdue.current), [])
+  useLayoutEffect(() => () => slide.current?.stop(), [])
   // The window moved (a new current page, a page arriving or leaving): place the backgrounds for it.
-  useLayoutEffect(() => {
-    if (heading.current !== null && track.current?.dataset.motion !== undefined) follow.current(offset(), timing(), heading.current)
-    else follow.current(offset())
-  })
-  // A slide that ends, or whose transition is cancelled (reduced motion turned on mid-slide), leaves the track where it was heading.
-  const rest = useRef((event: globalThis.TransitionEvent) => {
-    const node = track.current
-    // A track a swipe has caught (or that has started a new slide) isn't at rest: its motion was already changed.
-    if (!node || event.target !== node || event.propertyName !== 'transform' || node.dataset.motion === undefined) return
-    // A cancel means rest only if transitions are now off (reduced motion turned on): a new slide replacing a running
-    // one cancels the old one too, and that one will end on its own.
-    if (event.type === 'transitioncancel' && getComputedStyle(node).transitionDuration.split(',').some(duration => parseFloat(duration) > 0)) return
-    finish.current()
-  })
-  // React doesn't deliver transitioncancel, so the track listens for both itself.
-  useLayoutEffect(() => {
-    const node = track.current!
-    const listener = (event: globalThis.TransitionEvent) => rest.current(event)
-    node.addEventListener('transitionend', listener)
-    node.addEventListener('transitioncancel', listener)
-    return () => {
-      node.removeEventListener('transitionend', listener)
-      node.removeEventListener('transitioncancel', listener)
-    }
-  }, [])
+  useLayoutEffect(() => follow.current(at.current, width()))
   const rank = (view: string) => order.indexOf(view)
   const sorted = [...panes].sort((a, b) => rank(a.view) - rank(b.view))
   return <div className="react-display-pager">

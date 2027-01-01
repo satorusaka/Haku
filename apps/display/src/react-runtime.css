@@ -91,9 +91,6 @@ body { margin: 0; background: #0b0c0e; }
 .react-display-page-backgrounds { position: absolute; inset: 0; pointer-events: none; }
 .react-display-page-background { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; will-change: opacity; }
 .react-display-page-background > [data-haku-display-theme] { display: grid; place-items: center; width: 100%; height: 100%; }
-/* --pager-settle is set per release: it carries on at the finger's speed (settle in pager-gesture.ts). */
-.react-display-track[data-motion] { transition: transform var(--pager-settle); }
-@media (prefers-reduced-motion: reduce) { .react-display-track[data-motion] { transition: none; } }
 /* Each page is its own GPU layer. In the one track layer, a page change moved every pane within it (data-slot), which
    repainted and re-rastered the whole track, two or three screens of it: a 150–300 ms stall on a kiosk's GPU. As layers, panes only move, and stay rastered while they do. */
 .react-display-pane { position: absolute; inset: 0; display: grid; place-items: center; will-change: transform; }

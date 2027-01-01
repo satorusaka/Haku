@@ -391,9 +391,6 @@ h3 {
   opacity: 0;
   will-change: opacity;
 }
-.react-display-track[data-motion] {
-  transition: transform var(--pager-settle);
-}
 .react-display-pane {
   position: absolute;
   inset: 0;

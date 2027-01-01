@@ -53,20 +53,36 @@ const snapMs = 280
 /** A snap back covers less than this, in px. */
 const shortPx = 160
 const shortestMs = 180
-/** Where the settle curve's first control point sits in time. */
+/** Where the settle curve's two control points sit in time. */
 const lead = 0.25
+const tail = 0.4
+
+/** A CSS-style cubic Bézier from 0,0 to 1,1: its value at `time`. */
+function bezier(time: number, x1: number, y1: number, x2: number, y2: number) {
+  if (time <= 0) return 0
+  if (time >= 1) return 1
+  const along = (s: number, a: number, b: number) => 3 * (1 - s) ** 2 * s * a + 3 * (1 - s) * s * s * b + s ** 3
+  let low = 0
+  let high = 1
+  for (let turn = 0; turn < 24; turn++) {
+    const middle = (low + high) / 2
+    if (along(middle, x1, x2) < time) low = middle
+    else high = middle
+  }
+  return along((low + high) / 2, y1, y2)
+}
 
 /**
  * How the track gets from where a finger let go to rest: it leaves at the finger's speed and eases to a stop, never
- * past it. `distance` is how far it has to go and `velocity` the finger's, both signed the same way; without a velocity
- * (a button or key) it starts briskly. A cubic Bézier, so the compositor runs it in every browser.
+ * past it. `progress` gives how far along it is, 0 to 1, for a time from 0 to 1. `distance` is how far it has to go and `velocity` the finger's, both signed the same way; without a velocity
+ * (a button or key) it starts briskly.
  */
-export function settle({ distance, velocity }: { distance: number; velocity?: number }): { ms: number; easing: string } {
+export function settle({ distance, velocity }: { distance: number; velocity?: number }): { ms: number; progress: (time: number) => number } {
   const length = Math.max(1, Math.abs(distance))
   const speed = velocity === undefined ? undefined : Math.max(0, velocity * Math.sign(distance))
   const longest = length < shortPx ? snapMs : slideMs
   // The curve's starting slope is the speed over the average speed. Above 1 / lead it would run past the end.
   const ms = Math.round(speed ? Math.min(longest, Math.max(shortestMs, 2.5 * length / speed)) : longest)
   const slope = speed === undefined ? 2 : Math.min(1 / lead, speed * ms / length)
-  return { ms, easing: `cubic-bezier(${lead}, ${Number((slope * lead).toFixed(4))}, 0.4, 1)` }
+  return { ms, progress: time => bezier(time, lead, slope * lead, tail, 1) }
 }
