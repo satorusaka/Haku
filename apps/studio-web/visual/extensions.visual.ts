@@ -77,7 +77,7 @@ type Computer = { id: string; name: string; live: boolean; waiting: object | nul
 async function mockExtensions(page: Page, { installed: isInstalled = false, officialStatus = "ready", codeNoticeSeen = false,
   busWidening = undefined as Widening | undefined, extensions = undefined as unknown[] | undefined, householdPolicy = "notify",
   notifications = [] as unknown[], rcFrom = {}, testBuilds = undefined as TestBuilds | undefined,
-  losses = [] as { id: string; name: string; widgets: string[]; photos: boolean }[], tooLarge = [] as string[],
+  losses = [] as { id: string; name: string; widgets: string[]; photos: boolean; complications?: string[]; icons?: string[] }[], tooLarge = [] as string[],
   removal = { connections: [{ id: integration.id, name: integration.name }], displays: [{ id: display.id, name: display.name, widgetCount: 2, complicationCount: 0, photoBackground: false }] } } = {}) {
   const list = (items: unknown[]) => ({ items, nextCursor: null })
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
@@ -602,7 +602,7 @@ test("Installed shows updates and the update, rollback and removal previews", as
 
 test("An update names what it removes from displays before it runs (HAK-659)", async ({ page }, info) => {
   const loses = (index: string, name: string, widgets: string[], photos = false, complications: string[] = []) => ({ id: uuid(index), name, widgets, complications, photos })
-  const open = async (losses: ReturnType<typeof loses>[]) => {
+  const open = async (losses: (ReturnType<typeof loses> & { icons?: string[] })[]) => {
     await page.unrouteAll({ behavior: "ignoreErrors" })
     await mockExtensions(page, { installed: true, losses })
     await page.goto("extensions/installed")
