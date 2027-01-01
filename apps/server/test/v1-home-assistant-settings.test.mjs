@@ -61,11 +61,12 @@ test('Home Assistant brings in what the Settings tab chooses and searches areas,
   assert.deepEqual(kitchen.labels, {
     [entries.kitchenLight.id]: 'Kitchen · Ceiling', [entries.kitchenFan.id]: 'Kitchen fan', [entries.porchSwitch.id]: 'Porch',
   })
-  assert.deepEqual(await kitchen.session.options('areas', ''), [{ value: 'bedroom', label: 'Bedroom' }, { value: 'kitchen', label: 'Kitchen' }])
-  assert.deepEqual(await kitchen.session.options('labels', 'ni'), [{ value: 'night', label: 'Night' }])
-  assert.deepEqual(await kitchen.session.options('include', ''), [])
-  assert.deepEqual((await kitchen.session.options('exclude', 'light.bed')).map(item => item.value), [entries.bedroomLight.id])
-  assert.deepEqual((await kitchen.session.options('include', 'garden'))[0], { value: entries.garden.id, label: 'Garden temperature', detail: 'sensor.garden' })
+  const search = async (key, query) => (await kitchen.session.options({ key, label: key, type: 'choices' }, { query, form: null, field: null, fields: {} })).options
+  assert.deepEqual(await search('areas', ''), [{ value: 'bedroom', label: 'Bedroom' }, { value: 'kitchen', label: 'Kitchen' }])
+  assert.deepEqual(await search('labels', 'ni'), [{ value: 'night', label: 'Night' }])
+  assert.deepEqual(await search('include', ''), [])
+  assert.deepEqual((await search('exclude', 'light.bed')).map(item => item.value), [entries.bedroomLight.id])
+  assert.deepEqual((await search('include', 'garden'))[0], { value: entries.garden.id, label: 'Garden temperature', detail: 'sensor.garden' })
 
   // Labels, kinds switched off, leave out, hidden sensors.
   const night = await connect({ bringIn: 'labels', labels: choices(['night']) })

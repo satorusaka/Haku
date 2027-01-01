@@ -1,7 +1,7 @@
 // The testing kit: runs an extension's module in the sandbox Haku runs it in, with the same request checks and the same
 // CPU, time, size and rate limits. The test supplies the service's answers, the Owner's settings and the time.
 import { dirname, resolve } from 'node:path'
-import { parseSettingFields, readAddresses, settingFieldIssues, settingFieldsText, settingValueText } from '@haku/contracts'
+import { readAddresses, settingFieldsText, settingForm, settingSearch, settingValueText } from '@haku/contracts'
 import type { PhotoImage, PhotoPick, V2CapabilityContract } from '@haku/contracts'
 import { standardRegistry } from '@haku/contracts/widgets'
 import type { CalendarRangeReport, HistoryReport, HistoryRequest, WidgetReportSettings } from '@haku/contracts/widgets'
@@ -17,10 +17,11 @@ import type { RunnerHandler, RunnerLimits } from '@haku/extension-host/protocol'
 import { PhotoSourceError, householdDate, readPhotoPage, resolvePhotos } from '@haku/extension-host/photos'
 import { createResourceList } from '@haku/extension-host/resources'
 import { runtimeDeclarationFromManifest } from '@haku/extension-host/registry'
+import { readSettingAnswer } from '@haku/extension-host/setting-answer'
 import { checkSettings } from '@haku/extension-host/settings'
 import { ExtensionProblem, buildRelease, configPath } from './release-files.ts'
 import type { CapabilityDefinition, ExtensionConfig } from './extension.ts'
-import type { RuntimeReport, RuntimeResource, RuntimeSettingOption } from './runtime-module.ts'
+import type { RuntimeReport, RuntimeResource, RuntimeSettingAnswer, RuntimeSettingValues } from './runtime-module.ts'
 
 /** A request as the service gets it. Header names are in lower case. */
 export type ModuleRequest = { url: URL; method: string; headers: Record<string, string>; body?: string }
@@ -182,6 +183,18 @@ export async function startModule(options: StartModuleOptions = {}) {
     try { return whole(handler, readPhotoPage(handler, value, declared.picks)).page }
     catch (error) { throw error instanceof PhotoSourceError ? new ModuleError(`${handler}: ${error.message}`) : error }
   }
+  async function ask(what: string, key: string, at: { query?: string; form?: string; field?: string }, values?: RuntimeSettingValues): Promise<RuntimeSettingAnswer> {
+    const setting = declared.find(entry => entry.key === key)
+    const search = setting && settingSearch(setting, { ...at, fields: values && settingFieldsText(settingForm(setting, at.form ?? null) ?? [], values) }, today())
+    if (!setting || !search) throw new ModuleError(`${what}: ${key} has no ${values ? 'form' : 'search'}${at.form ? ` ${at.form}` : ''}${at.field ? ` for ${at.field}` : ''}.`)
+    if (search.issues.length) throw new ModuleError(`${what}: ${search.issues.map(({ message }) => message).join(' ')}`, undefined, search.issues[0]!.key)
+    const value = await call('options', [key, search.request])
+    let problems: string[]
+    try { ({ problems } = readSettingAnswer(at.field ? {} : setting, at.form ?? null, value)) }
+    catch (error) { throw new ModuleError(`${what}: ${(error as Error).message}`) }
+    if (problems.length) throw new ModuleError(`${what}: ${problems.join(' ')}`)
+    return (Array.isArray(value) ? { options: value } : value) as RuntimeSettingAnswer
+  }
   return {
     /** What Haku lists for the connection. Throws `ModuleError` when it would refuse a resource. */
     async catalog() {
@@ -227,14 +240,10 @@ export async function startModule(options: StartModuleOptions = {}) {
       if (!runtime.actions) throw new ModuleError('invoke: Haku sends no actions unless runtime.actions is true.')
       return await call('invoke', [{ args: {}, ...request }]) as 'accepted' | 'declined'
     },
-    /** Searches a `choices` setting or a `choice` with `search`: as the Owner types, or with the fields of its form, such as `{ number: 'SQ322', date: '2027-02-12' }`. */
-    async search(setting: string, request: string | Record<string, unknown> = '') {
-      const fields = declared.find(({ key }) => key === setting)?.fields ?? []
-      const typed = typeof request === 'string' ? {} : settingFieldsText(fields, request)
-      const wrong = settingFieldIssues(fields, typed, { today: today() })
-      if (wrong.length) throw new ModuleError(`search: ${wrong.map(({ message }) => message).join(' ')}`, undefined, wrong[0]!.key)
-      return await call('options', [setting, { query: typeof request === 'string' ? request : '', fields: parseSettingFields(fields, typed) }]) as RuntimeSettingOption[]
-    },
+    /** Searches a `choices` setting or a `choice` with `search` as the Owner types, and answers with the matches. For a search inside a form, name its `field`, and the `form` when there are several. */
+    async search(setting: string, query = '', at: { form?: string; field?: string } = {}) { return [...(await ask('search', setting, { query, ...at })).options] },
+    /** Fills in the form of a `choices` setting, such as `{ number: 'SQ322', date: '2027-02-12' }`, and answers with `options` and any `message` and `try`. Name the `form` when there are several. */
+    async find(setting: string, fields: RuntimeSettingValues, form?: string) { return await ask('find', setting, { form }, fields) },
     /** Asks the module what a link in an `addresses` setting is, as when the Owner pastes it. */
     async check(setting: string, id: string) {
       const answer = await askAddressCheck({ call: async (handler, args) => {

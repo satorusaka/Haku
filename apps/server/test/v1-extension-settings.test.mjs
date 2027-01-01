@@ -86,6 +86,9 @@ globalThis.__module = {
   },
 };`
 
+/** Asks a session as the routes do, once the search is checked. */
+const ask = (session, key, query, values, rest = {}) => session.options({ key, label: key, type: 'choices', required: false }, { query, form: null, field: null, fields: {}, ...rest }, values)
+
 test('settings list the resources, the module answers searches, and a save applies without a reconnect', async () => {
   const runtime = runtimeDeclarationSchema.parse({ household: 'precise', settings: [{ key: 'stops', type: 'choices' }, { key: 'place', type: 'location' }] })
   const registry = new Map([['buses', { name: 'buses', code: busCode, runtime, trustedCertificates: {} }]])
@@ -100,13 +103,13 @@ test('settings list the resources, the module answers searches, and a save appli
     assert.equal(updates.find(update => update.type === 'catalog.complete').resources.length, 0, 'a new connection has no stops')
 
     // No location: matches by name or code, no group. The unsaved Household choice sorts nearest first.
-    assert.deepEqual((await session.options('stops', 'blk', { place: '{"mode":"none"}' })).map(item => item.value), ['59073', '83139'])
-    const nearby = await session.options('stops', '', { place: '{"mode":"household"}' })
+    assert.deepEqual((await ask(session, 'stops', 'blk', { place: '{"mode":"none"}' })).options.map(item => item.value), ['59073', '83139'])
+    const { options: nearby } = await ask(session, 'stops', '', { place: '{"mode":"household"}' })
     assert.deepEqual(nearby.map(item => item.value), ['59009', '59073', '83139'])
     assert.equal(nearby[0].group, 'Nearest first')
     assert.equal(nearby[0].code, 'S59')
     assert.equal(nearby.length, 3, 'items without a value or label are dropped')
-    await assert.rejects(session.options('areas', '', {}), /No such list/)
+    await assert.rejects(ask(session, 'areas', '', {}), /No such list/)
 
     // Adding two stops lists them and reports them at once; the connection stays up.
     assert.equal(await session.applySettings({ place: '{"mode":"household"}', stops: list([['59009', 'Yishun Int'], ['83139', 'Opp Blk 1']]) }), true)
@@ -166,8 +169,8 @@ test('a form’s fields reach the search by name, and an error can name the fiel
   while (!updates.some(update => update.type === 'baseline.end') && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20))
   try {
     const values = { away: '2027-02-12/2027-02-21', trips: '[{"id":"t1","fields":{"number":"SQ1","date":"2027-03-01"}}]' }
-    const found = await session.options('flights', '', values, { number: 'TR805', date: '2027-02-12' })
+    const { options: found } = await ask(session, 'flights', '', values, { fields: { number: 'TR805', date: '2027-02-12', seats: null } })
     assert.deepEqual(found.map(({ label }) => JSON.parse(label)), ['', { number: 'TR805', date: '2027-02-12', seats: null }, { start: '2027-02-12', end: '2027-02-21' }, [{ id: 't1', number: 'SQ1', date: '2027-03-01', seats: null }]])
-    await assert.rejects(session.options('flights', '', values, { number: 'XX1', date: '2027-02-12' }), error => error.message === 'No such flight.' && error.field === 'number')
+    await assert.rejects(ask(session, 'flights', '', values, { fields: { number: 'XX1' } }), error => error.message === 'No such flight.' && error.field === 'number')
   } finally { session.close() }
 })

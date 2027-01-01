@@ -208,11 +208,24 @@ export const v1IntegrationConnectionSchema = z.object({
   /** A provider that signs in at its address only: whether this connection did, rather than using a token. */
   signedIn: z.boolean().optional(),
 })
-/** A runtime module's search results for a list setting (doc 12): at most 50, with an optional group heading. */
-export const v1IntegrationSettingOptionsSchema = z.object({ options: z.array(z.object({
-  value: z.string().max(64), label: z.string().max(120), detail: z.string().max(120).optional(),
-  meta: z.string().max(32).optional(), group: z.string().max(40).optional(), code: z.string().max(choiceCodeMax).optional(),
-})).max(50) })
+const settingOptionEnd = z.object({ text: z.string().max(16), note: z.string().max(16).optional() })
+const settingFormValues = z.record(z.string(), z.string())
+/**
+ * A runtime module's answer to a search for a setting (doc 12, HAK-842): at most 50 matches, with an optional group
+ * heading, two ends and what may follow once it is added. `message` and `try` are for a form without the right match.
+ * The values of a form are text.
+ */
+export const v1IntegrationSettingOptionsSchema = z.object({
+  options: z.array(z.object({
+    value: z.string().max(64), label: z.string().max(120), detail: z.string().max(120).optional(),
+    meta: z.string().max(32).optional(), group: z.string().max(40).optional(), code: z.string().max(choiceCodeMax).optional(),
+    note: z.string().max(40).optional(), start: settingOptionEnd.optional(), end: settingOptionEnd.optional(), length: z.string().max(16).optional(),
+    next: z.object({ label: z.string().max(40), detail: z.string().max(120).optional(), form: z.string().max(32).optional(), fields: settingFormValues }).optional(),
+  })).max(50),
+  message: z.string().max(200).optional(),
+  try: z.array(settingFormValues).max(4).optional(),
+})
+export type V1IntegrationSettingAnswer = z.infer<typeof v1IntegrationSettingOptionsSchema>
 export type V1IntegrationSettingOption = z.infer<typeof v1IntegrationSettingOptionsSchema>['options'][number]
 /** Owner-only diagnostics for a connection that runs an extension's code on the Haku server (HAK-207). */
 /** What location a runtime module asks for, and whether the Owner lowered it to approximate (about 1 km). */

@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { parseSettingFields, settingFieldIssues, settingFieldsText, settingValueText, shownAddresses } from '@haku/contracts'
+import { settingFieldsText, settingForm, settingSearch, settingValueText, shownAddresses } from '@haku/contracts'
 import type { V2CapabilityContract } from '@haku/contracts'
 import { calendarCaps, isCivilDate, standardRegistry, summarizeHistory } from '@haku/contracts/widgets'
 import type { HistoryRequest, WidgetReportSettings } from '@haku/contracts/widgets'
@@ -21,6 +21,7 @@ import { householdDate, readPhotoPage, resolvePhotos } from '@haku/extension-hos
 import { createResourceList } from '@haku/extension-host/resources'
 import { runtimeDeclarationFromManifest } from '@haku/extension-host/registry'
 import type { RuntimeDeclaration } from '@haku/extension-host/registry'
+import { readSettingAnswer } from '@haku/extension-host/setting-answer'
 import { checkSettings } from '@haku/extension-host/settings'
 import { ExtensionProblem, openRelease } from '../release-files.ts'
 
@@ -141,22 +142,40 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
     }
     for (const text of flags.search ?? []) {
       const split = text.indexOf(':')
-      const key = split < 0 ? text : text.slice(0, split)
-      const query = split < 0 ? '' : text.slice(split + 1)
+      const path = split < 0 ? text : text.slice(0, split)
+      const typed = split < 0 ? '' : text.slice(split + 1)
+      // setting, setting.form, setting.field or setting.form.field: a name is a form where the setting has one of that key.
+      const [key = '', ...rest] = path.split('.')
       const setting = manifest.connection?.settings?.find(entry => entry.key === key)
-      if (setting?.type !== 'choices' && !setting?.search) { problems++; out(`search ${key}: ✗ not a setting with a search`); continue }
-      let form: Record<string, string> = {}
-      if (setting.fields) {
-        try { form = settingFieldsText(setting.fields, JSON.parse(query || '{}')) }
-        catch { problems++; out(`search ${key}: ✗ give the form as JSON, such as '${key}:{"${setting.fields[0]!.key}":"…"}'`); continue }
-        const wrong = settingFieldIssues(setting.fields, form, { today: householdDate(household?.timeZone ?? 'UTC', Date.now()) })
-        if (wrong.length) { problems++; for (const { message } of wrong) out(`search ${key}: ✗ ${message}`); continue }
+      const form = setting?.forms?.some(({ key }) => key === rest[0]) ? rest.shift() : undefined
+      const field = rest.shift()
+      const fields = setting && settingForm(setting, form ?? null)
+      let values: Record<string, string> | undefined
+      if (field === undefined && fields?.length) {
+        try { values = settingFieldsText(fields, JSON.parse(typed || '{}')) }
+        catch { problems++; out(`search ${path}: ✗ give the form as JSON, such as '${path}:{"${fields[0]!.key}":"…"}'`); continue }
       }
-      const result = await runner.call('options', [key, { query: setting.fields ? '' : query, fields: parseSettingFields(setting.fields ?? [], form) }])
+      const search = setting && !rest.length ? settingSearch(setting, { form, field, query: values ? '' : typed, fields: values }, householdDate(household?.timeZone ?? 'UTC', Date.now())) : undefined
+      if (!setting || !search) {
+        problems++
+        out(`search ${path}: ✗ ${setting?.forms && !form ? `name a form, such as ${key}.${setting.forms[0]!.key}` : 'not a setting with a search'}`)
+        continue
+      }
+      if (search.issues.length) { problems++; for (const { message } of search.issues) out(`search ${path}: ✗ ${message}`); continue }
+      const result = await runner.call('options', [key, search.request])
       if (result.error) { problems++; out(`search ${text}: failed${result.field === undefined ? '' : ` at ${result.field}`}: ${result.error}`); continue }
-      const options = Array.isArray(result.value) ? result.value : []
-      out(`search ${text}: ${options.length} options in ${result.cpuMs} ms CPU${options.length > 50 ? ' (Haku keeps 50)' : ''}`)
-      for (const option of options.slice(0, 10)) out(`  ${option?.group ? `[${option.group}] ` : ''}${option?.value} · ${option?.code ? `${option.code} · ` : ''}${option?.label}${option?.detail ? ` · ${option.detail}` : ''}${option?.meta ? ` · ${option.meta}` : ''}`)
+      let read: ReturnType<typeof readSettingAnswer>
+      try { read = readSettingAnswer(field === undefined ? setting : {}, field === undefined ? form ?? null : null, result.value) }
+      catch (error) { problems++; out(`search ${text}: ✗ ${(error as Error).message}`); continue }
+      const { options, message, try: tries } = read.answer
+      out(`search ${text}: ${options.length} options in ${result.cpuMs} ms CPU`)
+      for (const problem of read.problems) { problems++; out(`  ✗ ${problem}`) }
+      for (const { group, value, code, note, label, detail, meta, start, end, length, next } of options.slice(0, 10)) {
+        const journey = start && end ? [start.text, start.note, '→', end.text, end.note].filter(Boolean).join(' ') : undefined
+        out(`  ${group ? `[${group}] ` : ''}${[value, code, note, label, detail, meta, journey, length].filter(Boolean).join(' · ')}${next ? ` · then ${next.label} ${JSON.stringify(next.fields)}` : ''}`)
+      }
+      if (message) out(`  ${message}`)
+      for (const change of tries ?? []) out(`  try ${JSON.stringify(change)}`)
     }
     if (flags.check) {
       for (const { key } of runtime.settings.filter(({ type }) => type === 'address')) {

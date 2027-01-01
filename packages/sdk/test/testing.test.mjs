@@ -33,10 +33,30 @@ test('takes settings and a form in the shape the module gets them', async t => {
     { key: 'flights', label: 'Flights', type: 'choices', maxItems: 3, required: false, item: 'flight', fields },
     { key: 'quiet', label: 'Quiet', type: 'timeRange' }, { key: 'trips', label: 'Trips', type: 'list', maxItems: 3, required: false, item: 'trip', fields },
   ] }, { now: '2027-01-01T02:00:00Z', settings: { quiet: { start: '22:00', end: '07:00' }, trips: [{ number: 'SQ1', date: '2027-01-02' }] } })
-  const found = await module.search('flights', { number: 'TR805', date: '2027-02-12' })
+  const { options: found } = await module.find('flights', { number: 'TR805', date: '2027-02-12' })
   assert.deepEqual(found.map(({ label }) => JSON.parse(label)), ['', { number: 'TR805', date: '2027-02-12' }, { start: '22:00', end: '07:00' }, [{ id: 'item1', number: 'SQ1', date: '2027-01-02' }]])
-  await assert.rejects(module.search('flights', { number: 'TR805', date: '2026-12-31' }), error => error.field === 'date')
-  await assert.rejects(module.search('flights', { number: 'XX1', date: '2027-02-12' }), error => error instanceof ModuleError && error.field === 'number')
+  await assert.rejects(module.find('flights', { number: 'TR805', date: '2026-12-31' }), error => error.field === 'date')
+  await assert.rejects(module.find('flights', { number: 'XX1', date: '2027-02-12' }), error => error instanceof ModuleError && error.field === 'number')
+})
+
+test('finds by one of several forms, searches inside one, and refuses what Studio couldn’t show', async t => {
+  const airport = (key, label) => ({ key, label, type: 'choice', search: true })
+  const module = await start(t, `${catalog}export const refresh = () => []
+  export const options = (ctx, key, { query, form, field, fields }) => {
+    if (field) return [{ value: 'KIX', label: [form, field, query].join(' ') }]
+    if (form === 'number') return { options: [], message: 'Not that day.', try: [{ date: '2027-02-12' }] }
+    return [{ value: 'a', label: fields.from.value + ' to ' + fields.to.value, start: { text: '03:05' }, ...fields.from.value === 'SIN' ? { end: { text: '10:15' } } : {} }]
+  }`, { settings: [{ key: 'flights', label: 'Flights', type: 'choices', maxItems: 3, required: false, item: 'flight', find: 'auto', forms: [
+    { key: 'number', label: 'Number', fields: [{ key: 'number', label: 'Number' }, { key: 'date', label: 'Leaves on', type: 'date' }] },
+    { key: 'route', label: 'Route', fields: [airport('from', 'From'), airport('to', 'To')], swap: ['from', 'to'] },
+  ] }] }, {})
+  const sin = { value: 'SIN', label: 'Singapore' }, kix = { value: 'KIX', label: 'Osaka' }
+  assert.deepEqual(await module.search('flights', 'osa', { form: 'route', field: 'to' }), [{ value: 'KIX', label: 'route to osa' }])
+  assert.deepEqual(await module.find('flights', { number: 'TR805', date: '2027-02-11' }, 'number'), { options: [], message: 'Not that day.', try: [{ date: '2027-02-12' }] })
+  assert.equal((await module.find('flights', { from: sin, to: kix }, 'route')).options[0].label, 'SIN to KIX')
+  await assert.rejects(module.find('flights', { from: kix, to: sin }, 'route'), /a start and an end, or neither/)
+  await assert.rejects(module.find('flights', { number: 'TR805' }), /no form/)
+  await assert.rejects(module.search('flights', 'x', { form: 'number', field: 'number' }), /no search/)
 })
 
 test('fills in secrets where they may go, and refuses hosts the extension doesn’t declare', async t => {

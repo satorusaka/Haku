@@ -40,7 +40,7 @@ defineRuntimeModule<TripSettings>({
     if (!fields?.number) throw ctx.fieldError('number', 'Enter a number.')
     // @ts-expect-error a field error needs a message
     ctx.fieldError('number')
-    return []
+    return { options: [], message: 'Not that day.', try: [{ date: '2027-02-12' }] }
   },
 })
 

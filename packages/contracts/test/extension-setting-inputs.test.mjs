@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  connectionSettingDefault, connectionSettingValueIssue, dateLimit, parseConnectionSettingValue, parseSettingFields, readListItems, settingFieldIssues, settingValueText,
+  connectionSettingDefault, connectionSettingValueIssue, dateLimit, parseConnectionSettingValue, parseSettingFields, readListItems, settingFieldIssues, settingSearch, settingValueText,
   v1ExtensionManifestSchema, visibleSettings,
 } from '../src/index.ts'
 
@@ -59,7 +59,7 @@ test('an input declares only what belongs to it', () => {
   refused(fields(flight[0], flight[0]), /distinct/)
   refused(fields({ key: 'password', label: 'Password', secret: true }), /secret/)
   refused(fields({ key: 'place', label: 'Place', type: 'location' }), /type/)
-  refused(fields({ key: 'speaker', label: 'Speaker', type: 'choice', search: true }), /search/)
+  refused(fields({ key: 'speaker', label: 'Speaker', type: 'text', search: true }), /search/)
   refused(fields({ key: 'name', label: 'Name', visibleWhen: { key: 'kind', equals: 'x' } }), /Declare kind/)
   refused(fields(...Array.from({ length: 7 }, (_, index) => ({ key: `f${index}`, label: 'F' }))), /fields/)
 })
@@ -149,4 +149,37 @@ test('a value in the module’s shape turns into the text that travels', () => {
   assert.equal(settingValueText({ type: 'number' }, 5), '5')
   const text = settingValueText({ type: 'list', fields }, [{ name: 'Food', every: 2, away: null }, { id: 'b2', name: 'Paper', every: 1 }])
   assert.deepEqual(JSON.parse(text), [{ id: 'item1', fields: { name: 'Food', every: '2' } }, { id: 'b2', fields: { name: 'Paper', every: '1' } }])
+})
+
+const airport = (key, label) => ({ key, label, type: 'choice', search: true, placeholder: 'City or airport' })
+const forms = [
+  { key: 'number', label: 'Flight number', fields: flight },
+  { key: 'route', label: 'Route', fields: [airport('from', 'From'), airport('to', 'To'), { key: 'date', label: 'Leaves on', type: 'date' }], swap: ['from', 'to'] },
+]
+const osaka = { value: 'KIX', label: 'Osaka', detail: 'Kansai', code: 'KIX' }
+
+test('a list can offer several forms, look things up by itself and search inside a form', () => {
+  const flights = { type: 'choices', maxItems: 50, required: false, item: 'flight' }
+  assert.deepEqual(problems({ ...flights, find: 'auto', forms }), [])
+  assert.deepEqual(problems({ type: 'list', maxItems: 5, required: false, item: 'trip', fields: [airport('to', 'To')] }), [])
+  assert.match(problems({ ...flights, forms, fields: flight })[0], /^forms: /)
+  assert.match(problems({ ...flights, type: 'list', forms }).join(), /forms: Only a choices/)
+  assert.match(problems({ ...flights, forms: [forms[0], forms[0]] })[0], /^forms: /)
+  assert.match(problems({ ...flights, forms: [{ ...forms[1], swap: ['from', 'date'] }] })[0], /^forms\/0\/swap: /)
+  assert.match(problems({ type: 'choices', maxItems: 5, required: false, find: 'auto' })[0], /^find: /)
+  assert.match(problems({ ...flights, item: undefined, forms })[0], /^item: /)
+})
+
+test('a search names the form and the field it is for, and reaches the module checked', () => {
+  const flights = { key: 'flights', label: 'Flights', type: 'choices', forms }
+  const ask = (setting, request) => settingSearch(setting, request, today)
+  assert.deepEqual(ask(flights, { form: 'route', field: 'to', query: 'osa' }), { request: { query: 'osa', form: 'route', field: 'to', fields: {} }, issues: [] })
+  assert.deepEqual(ask(flights, { form: 'route', fields: { from: JSON.stringify({ value: 'SIN', label: 'Singapore' }), to: JSON.stringify(osaka), date: '2027-02-12' } }).request.fields,
+    { from: { value: 'SIN', label: 'Singapore' }, to: osaka, date: '2027-02-12' })
+  assert.deepEqual(ask(flights, { form: 'number', fields: { number: 'TR805' } }).issues, [{ key: 'date', message: 'Choose a date.' }])
+  // Without forms there is no form to name, and only a field with a search can be searched.
+  assert.deepEqual(ask({ key: 'stops', label: 'Stops', type: 'choices' }, { query: 'blk' }).request, { query: 'blk', form: null, field: null, fields: {} })
+  assert.deepEqual(ask({ key: 'trips', label: 'Trips', type: 'list', fields: [airport('to', 'To')] }, { field: 'to', query: 'o' }).request, { query: 'o', form: null, field: 'to', fields: {} })
+  for (const [setting, request] of [[flights, { form: 'train' }], [flights, {}], [flights, { form: 'number', field: 'number' }], [{ key: 'trips', label: 'Trips', type: 'list', fields: flight }, {}], [{ key: 'a', label: 'A' }, {}]])
+    assert.equal(ask(setting, request), undefined)
 })

@@ -93,6 +93,8 @@ const inputShape = {
   options: z.array(settingOptionSchema).min(2).max(32).optional(),
   /** For `choice`: the Owner may pick several of the options. */
   multiple: z.boolean().optional(),
+  /** For `choice`: the Owner finds the one they want in the service, and the module answers the search. */
+  search: z.boolean().optional(),
   /** The least and most: numbers, minutes for `duration`, or days for `date` and `dateRange`. */
   min: z.union([z.number().finite(), dateLimitSchema]).optional(),
   max: z.union([z.number().finite(), dateLimitSchema]).optional(),
@@ -108,6 +110,7 @@ const noDefault: readonly string[] = ['text', 'address', 'choices', 'list', 'add
 function inputIssues(setting: SettingRules & { search?: boolean; placeholder?: string; unit?: string; secret?: boolean }, issue: (path: string, message: string) => void) {
   const type = connectionSettingType(setting)
   if (setting.placeholder !== undefined && type !== 'text' && type !== 'choices' && type !== 'address' && !setting.search) issue('placeholder', 'Only text, an address or a search has a placeholder.')
+  if (setting.search !== undefined && type !== 'choice') issue('search', 'Only a choice has search.')
   if (setting.multiline !== undefined && (type !== 'text' || setting.secret)) issue('multiline', 'Only plain text is multiline.')
   if (setting.multiple !== undefined && (type !== 'choice' || setting.search)) issue('multiple', 'Only a choice from options is multiple.')
   if ((setting.options !== undefined) !== (type === 'choice' && !setting.search)) issue('options', type === 'choice' && !setting.search ? 'A choice lists its options.' : 'Only a choice without a search has options.')
@@ -151,6 +154,16 @@ export const v1ExtensionSettingFieldSchema = z.strictObject({
   type: z.enum(fieldTypes).default('text'),
 }).superRefine((field, context) => inputIssues(field, (path, message) => context.addIssue({ code: 'custom', path: [path], message })))
 export type V1ExtensionSettingField = z.infer<typeof v1ExtensionSettingFieldSchema>
+const settingFieldsSchema = z.array(v1ExtensionSettingFieldSchema).min(1).max(settingFieldsMax)
+/** One way to fill in what a list is searched with, such as by flight number or by route. */
+const settingFormSchema = z.strictObject({
+  key: settingKeySchema,
+  /** Its tab. */
+  label: extensionLabelSchema.max(24),
+  fields: settingFieldsSchema,
+  /** Two fields of one kind with a button that swaps them, such as from and to. */
+  swap: z.tuple([settingKeySchema, settingKeySchema]).optional(),
+})
 export function v1ExtensionConnectionSettingSchema() {
   return z.strictObject({
     ...inputShape,
@@ -173,12 +186,14 @@ export function v1ExtensionConnectionSettingSchema() {
     maxItems: z.int().min(1).max(choicesMaxItems).optional(),
     /** For `choices`: Studio keeps the list in the order of its values, such as dates, instead of the Owner's own. */
     sorted: z.boolean().optional(),
-    /** For `choice`: the Owner finds the one they want in the service, and the module answers the search. */
-    search: z.boolean().optional(),
     /** What one item of a list with `fields` is, for its buttons: "flight" gives "Add a flight". */
     item: extensionLabelSchema.max(24).optional(),
     /** For `choices`: a form to search with, instead of one box. For `list`: the form each item is. */
-    fields: z.array(v1ExtensionSettingFieldSchema).min(1).max(settingFieldsMax).optional(),
+    fields: settingFieldsSchema.optional(),
+    /** For `choices`: several forms to search with, as tabs, instead of `fields`. */
+    forms: z.array(settingFormSchema).min(1).max(4).optional(),
+    /** For `choices` with a form: `auto` searches as soon as the form is filled in, without a Find button. */
+    find: z.literal('auto').optional(),
     /** For `addresses`: what one is, and how to find it. */
     addresses: addressesSchema.optional(),
     /** For `location`: whether the Owner may choose None. On by default. */
@@ -196,13 +211,25 @@ export function v1ExtensionConnectionSettingSchema() {
     if (type === 'addresses' && (setting.maxItems ?? 0) > addressesMaxItems) issue('maxItems', `At most ${addressesMaxItems} addresses.`)
     if (list && setting.maxItems === undefined) issue('maxItems', 'Say how many items the Owner may add.')
     if (setting.allowNone !== undefined && type !== 'location') issue('allowNone', 'Only a location setting has allowNone.')
-    if (setting.search !== undefined && type !== 'choice') issue('search', 'Only a choice has search.')
     if (setting.fields !== undefined && type !== 'choices' && type !== 'list') issue('fields', 'Only a choices or list setting has fields.')
     if (type === 'list' && !setting.fields) issue('fields', 'Say which fields an item has.')
-    if ((setting.item !== undefined) !== (setting.fields !== undefined)) issue('item', setting.fields ? 'Say what one item is, such as flight.' : 'Only a list with fields has item.')
-    if (setting.fields && !distinctKeys(setting.fields)) issue('fields', 'Give each field a distinct key.')
-    conditionIssues(setting.fields ?? [], (index, message) => context.addIssue({ code: 'custom', path: ['fields', index, 'visibleWhen'], message }))
-    if (setting.required && (setting.search || setting.fields)) issue('required', 'The Owner fills this in once connected, so add required: false.')
+    if (setting.forms !== undefined && (type !== 'choices' || setting.fields)) issue('forms', type === 'choices' ? 'Give fields or forms, not both.' : 'Only a choices setting has forms.')
+    if (setting.forms && !distinctKeys(setting.forms)) issue('forms', 'Give each form a distinct key.')
+    const hasForm = setting.fields !== undefined || setting.forms !== undefined
+    if (setting.find !== undefined && (type !== 'choices' || !hasForm)) issue('find', 'Only a choices setting with fields or forms has find.')
+    if ((setting.item !== undefined) !== hasForm) issue('item', hasForm ? 'Say what one item is, such as flight.' : 'Only a list with fields or forms has item.')
+    const fieldsIssues = (fields: V1ExtensionSettingField[], path: (string | number)[]) => {
+      if (!distinctKeys(fields)) context.addIssue({ code: 'custom', path, message: 'Give each field a distinct key.' })
+      conditionIssues(fields, (index, message) => context.addIssue({ code: 'custom', path: [...path, index, 'visibleWhen'], message }))
+    }
+    fieldsIssues(setting.fields ?? [], ['fields'])
+    setting.forms?.forEach(({ fields, swap }, index) => {
+      fieldsIssues(fields, ['forms', index, 'fields'])
+      if (!swap) return
+      const [one, other] = swap.map(key => fields.find(field => field.key === key))
+      if (!one || !other || one === other || one.type !== other.type || one.search !== other.search) context.addIssue({ code: 'custom', path: ['forms', index, 'swap'], message: 'Name two fields of this form that hold the same kind of value.' })
+    })
+    if (setting.required && (setting.search || hasForm)) issue('required', 'The Owner fills this in once connected, so add required: false.')
     inputIssues(setting, issue)
   })
 }
@@ -210,6 +237,7 @@ type SettingRules = {
   type?: V1ExtensionConnectionSettingType; label: string; maxLength?: number; multiline?: boolean; options?: { value: string }[]; multiple?: boolean; search?: boolean
   min?: number | V1SettingDateLimit; max?: number | V1SettingDateLimit; step?: number; slider?: boolean
   default?: string | number | boolean | string[] | { start: string; end: string }; maxItems?: number; allowNone?: boolean; fields?: FieldRules[]
+  forms?: { key: string; fields: FieldRules[] }[]
 }
 type FieldRules = SettingRules & { key: string; required?: boolean; visibleWhen?: { key: string; equals: string | boolean } }
 /** A setting's type. Manifests stored before HAK-233 have none, and mean `text`. */
@@ -296,6 +324,22 @@ export function parseSettingFields(fields: readonly FieldRules[], values: Record
     const value = shown.includes(field) ? values[field.key]?.trim() || connectionSettingDefault(field) : ''
     return [field.key, value ? parseConnectionSettingValue(field, value) : null]
   }))
+}
+/** The form of a list a search is for: the named one of `forms`, or its `fields`. Undefined when there is no such form. */
+export const settingForm = <Field>(setting: { fields?: Field[]; forms?: { key: string; fields: Field[] }[] }, form: string | null) =>
+  setting.forms ? setting.forms.find(({ key }) => key === form)?.fields : form === null ? setting.fields ?? [] : undefined
+/** What a module's `options` is asked: the text typed in a search box, or the values of a form. `field` names the form's field the box is for. */
+export type V1SettingSearch = { query: string; form: string | null; field: string | null; fields: Record<string, unknown> }
+/** Checks a search, with the form's values as text, and turns it into what the module gets. Undefined when the setting has no such search. */
+export function settingSearch(setting: FieldRules, asked: { query?: string; form?: string; field?: string; fields?: Record<string, string> }, today?: string) {
+  const form = asked.form ?? null, field = asked.field ?? null, query = asked.query ?? ''
+  const fields = settingForm(setting, form)
+  if (!fields) return undefined
+  if (field !== null) return fields.some(({ key, search }) => key === field && search) ? { request: { query, form, field, fields: {} } satisfies V1SettingSearch, issues: [] } : undefined
+  if (connectionSettingType(setting) !== 'choices' && !setting.search) return undefined
+  const values = asked.fields ?? {}
+  const issues = settingFieldIssues(fields, values, { today })
+  return { request: { query, form, field, fields: issues.length ? {} : parseSettingFields(fields, values) } satisfies V1SettingSearch, issues }
 }
 /** Reads an address the Owner typed: a URL, or a bare `host[:port]`. Undefined when it isn't one. */
 export function readSettingAddress(value: string) {

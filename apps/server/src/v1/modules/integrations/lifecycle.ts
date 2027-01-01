@@ -1,8 +1,8 @@
 import { hakuRepository } from '@haku/extension-host/release'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { readAddressAccounts, readAddresses, runtimeOAuthHakuAddress, runtimeOAuthHost, runtimeWidening, settingFieldIssues, v1ExtensionRuntimeSchema } from '@haku/contracts'
-import type { ProviderInvocation, V1ExtensionConnectionSetting, V1IntegrationAccess, V1IntegrationDeviceSignIn, V1IntegrationSignIn, V2CapabilityRegistry } from '@haku/contracts'
+import { readAddressAccounts, readAddresses, runtimeOAuthHakuAddress, runtimeOAuthHost, runtimeWidening, settingForm, settingSearch, v1ExtensionRuntimeSchema } from '@haku/contracts'
+import type { ProviderInvocation, V1ExtensionConnectionSetting, V1IntegrationAccess, V1IntegrationDeviceSignIn, V1IntegrationSettingAnswer, V1IntegrationSignIn, V1SettingSearch, V2CapabilityRegistry } from '@haku/contracts'
 import type { FastifyBaseLogger } from 'fastify'
 import type { Pool } from 'pg'
 import { NotFound } from '@haku/extension-host/devices'
@@ -90,12 +90,11 @@ type Session = {
   /** An extension runtime module's own words for why it stopped (HAK-363). */
   problem?: () => string | undefined
   /** Search results for a `choices` setting from an extension runtime module (doc 12). */
-  options?: (key: string, query: string, values: Record<string, string>, fields?: Record<string, string>) => Promise<SettingOption[] | undefined>
+  options?: (setting: V1ExtensionConnectionSetting, search: V1SettingSearch, values: Record<string, string>) => Promise<V1IntegrationSettingAnswer | undefined>
   /** Applies saved settings without reconnecting, or false when the connection must restart (doc 12). */
   applySettings?: (values: Record<string, string>) => Promise<boolean>
 }
 type PhotoSourceSession = NonNullable<Awaited<ReturnType<typeof connectRuntimeModule>>['photos']>
-type SettingOption = { value: string; label: string; detail?: string; meta?: string; group?: string; code?: string }
 /** Searches one connection runs at once: the Owner types faster than a module answers. */
 const maximumSearches = 2
 type InvocationOutcome = Extract<ProviderEvent, { type: 'result' }>['outcome'] | 'unavailable'
@@ -995,16 +994,17 @@ export function createIntegrationLifecycle(
       return updated
     },
     /**
-     * Search results for a `choices` setting or a `choice` with `search`, from the connection's running module (doc 12),
-     * by the text typed or the `fields` of its form. `draft` holds the plain
+     * Search results for a setting, or for one field of its form, from the connection's running module (doc 12),
+     * by the text typed or the values of the form. `draft` holds the plain
      * settings as the Owner has them on screen; secrets always come from what's stored.
      */
-    async searchSettingOptions(id: string, key: string, query: string, draft: Record<string, string>, fields: Record<string, string> = {}) {
+    async searchSettingOptions(id: string, key: string, asked: { query?: string; form?: string; field?: string; fields?: Record<string, string> }, draft: Record<string, string>) {
       const current = await readIntegrationConfiguration(pool, id)
       const declaration = await readSettingsDeclaration(pool, current.kind, current.extensionId)
       const setting = declaration?.settings?.find(entry => entry.key === key)
-      if (!setting || (setting.type !== 'choices' && !setting.search)) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
-      const wrong = settingFieldIssues(setting.fields ?? [], fields, { today: await householdToday() })
+      const search = setting && settingSearch(setting, asked, await householdToday())
+      if (!setting || !search) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+      const wrong = search.issues
       if (wrong.length) throw new V1Problem(422, 'INVALID_CONNECTION_SETTINGS', 'Unprocessable Content', undefined, { issues: wrong.map(({ key, message }) => ({ path: `/fields/${key}`, code: 'invalid', message })) })
       const stored = current.settingsEnvelope ? JSON.parse(cipher.open(id, current.settingsEnvelope, 'settings')) as Record<string, string> : {}
       const plain = Object.fromEntries(Object.entries(draft).filter(([name]) => declaration!.settings!.some(entry => entry.key === name && !entry.secret)))
@@ -1017,12 +1017,12 @@ export function createIntegrationLifecycle(
       if (running >= maximumSearches) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
       searches.set(id, running + 1)
       try {
-        const options = await session.options(key, query, values, fields)
-        if (!options) throw new V1Problem(409, 'INTEGRATION_NOT_CONNECTED', 'Conflict')
-        return { options }
+        const answer = await session.options(setting, search.request, values)
+        if (!answer) throw new V1Problem(409, 'INTEGRATION_NOT_CONNECTED', 'Conflict')
+        return answer
       } catch (error) {
         if (error instanceof V1Problem) throw error
-        throw new V1Problem(422, 'SETTING_SEARCH_FAILED', 'Unprocessable Content', undefined, { testMessage: moduleProblem(error) ?? 'The extension could not search.', ...error instanceof RuntimeModuleError && setting.fields?.some(field => field.key === error.field) ? { field: error.field } : {} })
+        throw new V1Problem(422, 'SETTING_SEARCH_FAILED', 'Unprocessable Content', undefined, { testMessage: moduleProblem(error) ?? 'The extension could not search.', ...error instanceof RuntimeModuleError && settingForm(setting, search.request.form)?.some(field => field.key === error.field) ? { field: error.field } : {} })
       } finally {
         const left = (searches.get(id) ?? 1) - 1
         if (left) searches.set(id, left)
