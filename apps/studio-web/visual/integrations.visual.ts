@@ -1178,7 +1178,11 @@ for (const theme of ["light", "dark"] as const) test(`an extension's settings ta
     if (pathname.endsWith("/settings")) { Object.assign(saved, route.request().postDataJSON().settings); return route.fulfill({ json: summary }) }
     return pathname.endsWith(buses) ? route.fulfill({ json: summary }) : route.fallback()
   })
-  const shot = (name: string) => capture(page, info, `K15${name}-${theme}`, name.startsWith("e"))
+  const shot = async (name: string) => {
+    // The whole page in one window, so the bar with Save stays at its end.
+    if (name.startsWith("e")) await page.setViewportSize({ width: page.viewportSize()!.width, height: await page.evaluate(() => document.documentElement.scrollHeight) })
+    await capture(page, info, `K15${name}-${theme}`, false)
+  }
   await page.goto(`integrations/${buses}?tab=settings`)
 
   // A form on a list: what is missing shows at its field before anything is sent.
