@@ -26,6 +26,8 @@ ENV NODE_ENV=production HAKU_BUILD_VERSION=${HAKU_BUILD_VERSION} HAKU_REFERENCE_
 # Build tooling and its transitive packages are unnecessary in the serving image.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
     /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
+# pg_dump, for the backup before a database update. The same major version as the database in compose.yaml, or newer.
+RUN apk add --no-cache postgresql18-client && rm -f /var/log/apk.log
 WORKDIR /app
 COPY LICENSE THIRD_PARTY_NOTICES.md ./
 COPY --from=dependencies /app/node_modules ./node_modules

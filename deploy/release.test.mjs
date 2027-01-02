@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { releaseHighlights } from '../apps/server/src/v1/modules/operations/releases.ts'
-import { noteProblems, parseVersion, publishedVersions, releaseBranch, releaseNotes, releasePlan, releaseProblems, releasedCompose, sdkProblems, settingChanges, settings } from './release.mjs'
+import { composeChanged, noteProblems, parseVersion, publishedVersions, releaseBranch, releaseNotes, releasePlan, releaseProblems, releasedCompose, releasedExample, sdkProblems, settingChanges, settings } from './release.mjs'
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const versions = (...list) => list.map(parseVersion)
@@ -68,6 +68,15 @@ test('notes have to name each setting that changed, and a patch has no migration
   assert.match(problems('0.1.1', ['0200_x.sql']).join(), /Release this as 0\.2\.0: 0200_x\.sql/)
 })
 
+test('notes have to say what to do about a compose.yaml that changed', () => {
+  assert.equal(composeChanged('# One\na: 1\n', '# Two\n\na: 1\n'), false)
+  assert.equal(composeChanged('a: 1\n', 'a: 2\n'), true)
+  const problems = (compose, notes) => releaseProblems(parseVersion('0.2.0'), parseVersion('0.1.0'), { settings: [], migrations: [], compose }, notes)
+  assert.match(problems(true, '### Fixes\n\n- A').join(), /compose\.yaml changed since 0\.1\.0/)
+  assert.deepEqual(problems(true, '### Migration steps\n\n- Replace `compose.yaml`.'), [])
+  assert.deepEqual(problems(false, '### Fixes\n\n- A'), [])
+})
+
 test('a release brings an SDK that needs no newer Haku, under a new version when it changed', () => {
   const problems = (version, { since = '0.3.0', released = false, changed = [] } = {}) =>
     sdkProblems(parseVersion(version), { version: '0.8.0', features: [{ since, name: 'A thing' }], released, changed })
@@ -84,6 +93,10 @@ test('the repository’s own files can be released', () => {
   const candidate = releasedCompose(read('compose.yaml'), parseVersion('0.1.0-rc.1'))
   assert.equal(candidate.match(/ghcr\.io\/satorusaka\/haku:0\.1\.0-rc\.1\}/g).length, 3, 'a candidate runs itself')
   assert.ok(!compose.includes('haku:local'))
+  for (const version of ['0.1.0', '0.1.0-rc.1'].map(parseVersion)) {
+    const named = /^# HAKU_IMAGE=(.+)$/m.exec(releasedExample(read('example.env'), version))[1]
+    assert.ok(releasedCompose(read('compose.yaml'), version).includes(`\${HAKU_IMAGE:-${named}}`), 'example.env names the version compose.yaml runs')
+  }
   const template = [...read('example.env').matchAll(/^#? ?(HAKU_[A-Z0-9_]+)=/gm)].map(match => match[1])
   assert.deepEqual(template.toSorted(), [...settings(compose, '').keys()].toSorted(), 'example.env and compose.yaml name the same settings')
   const [, newest] = /^## (\S+)$/m.exec(read('CHANGELOG.md'))

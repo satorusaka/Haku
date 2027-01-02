@@ -20,14 +20,14 @@ flowchart LR
 | `haku` | The production image serves the built Studio and Display Runtime along with Fastify HTTP and WebSocket routes. Extensions, Home Assistant's included, run in a sandbox inside this service. |
 | `setup` | A one-shot job that makes the database passwords and encryption key on first start. |
 | `db` | The official PostgreSQL 18 image, pinned by digest, on a private network with a dedicated `v1_pg_data` volume. |
-| `migrate` | A one-shot job using the same Haku image that creates the database logins, applies schema migrations and exits. Haku starts only after the job succeeds. |
-| `backup`, `restore` | Run by you: `docker compose run --rm backup`. |
+| `migrate` | A one-shot job using the same Haku image that creates the database logins, backs up a database it is about to change, applies schema migrations and exits. Haku starts only after the job succeeds. |
+| `backup`, `restore` | Run by you, at any time: `docker compose run --rm backup`. |
 
 The reverse proxy remains outside the Haku Compose project. It owns TLS and the public-facing address. Home Assistant and any OIDC provider remain external dependencies. The stack assumes a single Haku replica on one Docker host. A Haku container restart may disconnect live sockets. Displays recover from their cached pages and resynchronize when it returns.
 
 ## How it behaves
 
-- Compose waits for PostgreSQL, runs `migrate` to completion, and then starts Haku. A migration runs as one transaction, so a failed one changes nothing. An image refuses to serve a migration history it doesn't know.
+- Compose waits for PostgreSQL, runs `migrate` to completion, and then starts Haku. A migration runs as one transaction, so a failed one changes nothing. Before migrations change an existing database, `migrate` saves it with `pg_dump` as `backups/haku-<time>-before-update.dump`. If that fails, it stops there. After a successful update it keeps the newest three of these files and never touches others. With a `compose.yaml` from before 0.4, which gives it no backups folder, it updates without a backup and says so in its log. An image refuses to serve a migration history it doesn't know.
 - `/health/live` says whether Haku answers. `/health/ready` also checks that it can reach PostgreSQL and that the migrations match the image.
 - If Haku loses its PostgreSQL ownership connection, it stops serving and exits, and Compose restarts it. On shutdown it closes the display WebSockets, so browsers reconnect.
 - `migrate` creates the `haku_migrator` and `haku_app` logins on a new database. The migrator owns the database and schema. The app login can only do what serving needs.

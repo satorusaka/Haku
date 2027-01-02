@@ -68,6 +68,10 @@ verify upgrade
 # With HAKU_ORIGIN set, the port stays closed to the network (ADR-043).
 [[ $(compose port haku 8080) == 127.0.0.1:* ]]
 new_migrations=$(migrations)
+if [[ $new_migrations != "$old_migrations" ]]; then
+  # The one Haku made by itself.
+  backup=$(basename "$workspace"/backups/*-before-update.dump)
+fi
 
 echo 'Undo the upgrade.'
 install_release "$old_compose" "$old_image"

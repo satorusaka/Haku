@@ -11,6 +11,8 @@ docker compose run --rm backup
 
 This writes a dated file to `backups`, beside `compose.yaml`. A file ending in `.part` is a backup that didn't finish.
 
+Haku also [backs up by itself](update.md#automatic-backups) before an update changes the database, and only then.
+
 Copy these off the server:
 
 - the newest backup, regularly;
