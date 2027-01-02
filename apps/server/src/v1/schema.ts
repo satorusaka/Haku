@@ -65,6 +65,15 @@ export async function v1SchemaIsCurrent(connection: string | PoolConfig, migrati
   }
 }
 
+/** Whether the database has data that migrations are about to change. A new database has none. */
+export async function v1UpdatePending(client: Client, migrations: AppliedMigration[]) {
+  const { rows: [schema] } = await client.query<{ exists: boolean }>("SELECT to_regclass('haku_v1.migrations') IS NOT NULL AS exists")
+  if (!schema?.exists) return false
+  const applied = await readApplied(client)
+  verifyHistory(applied, migrations)
+  return applied.length < migrations.length
+}
+
 export async function checkV1ServingPrivileges(client: Client) {
   const { rows: [role] } = await client.query<{ allowed: boolean }>(`
     SELECT serving_role = current_user

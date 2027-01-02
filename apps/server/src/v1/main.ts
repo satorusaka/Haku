@@ -5,7 +5,7 @@ import { databaseConnection, secretValue, serverOptions } from '../config.ts'
 import { acquireV1Database, V1DatabaseBusyError, V1StartupError, verifyV1Lock } from './database.ts'
 import { createOpenedAddresses } from './address.ts'
 import type { OpenedAddresses } from './address.ts'
-import { checkV1Schema, checkV1ServingPrivileges, migrateV1Schema, readV1History, readV1Migrations, v1SchemaIsCurrent } from './schema.ts'
+import { checkV1Schema, checkV1ServingPrivileges, migrateV1Schema, readV1History, readV1Migrations, v1SchemaIsCurrent, v1UpdatePending } from './schema.ts'
 import { catalogRepository, communityRepository } from './modules/extensions/github.ts'
 import { gitHubClientId } from './modules/extensions/github-account.ts'
 import { syncBundledExtensions } from './modules/extensions/bundled.ts'
@@ -28,6 +28,7 @@ import { createLogs, logLevel } from './logs.ts'
 import { provisionV1Database } from './provision.ts'
 import { invalidateV1RestoredAccess } from './restore.ts'
 import { createSecrets } from './secrets.ts'
+import { backUpBeforeUpdate, dumpDatabase, pruneUpdateBackups } from './update-backup.ts'
 import { seedBuiltins } from './modules/widgets/builtins.ts'
 
 export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'recover-owner-v1' | 'invalidate-restored-access-v1', env: NodeJS.ProcessEnv) {
@@ -87,9 +88,20 @@ export async function runV1(command: 'setup-v1' | 'migrate-v1' | 'serve-v1' | 'r
       console.info('The Haku v1 database is up to date.')
       return
     }
+    const backups = env.HAKU_BACKUPS_DIR
     try {
+      const pending = await v1UpdatePending(lock.client, history)
+      if (pending && backups) {
+        console.info('Backing up the database before updating it.')
+        console.info('Saved backups/' + await backUpBeforeUpdate(backups, file => dumpDatabase(lock.client, file)))
+      } else if (pending) {
+        console.warn('Updating the database without a backup. Automatic backups need the compose.yaml of Haku 0.4 or newer.')
+      }
       await migrateV1Schema(lock.client, await readV1Migrations(), servingRole)
       console.info('Haku v1 database migrations applied.')
+      if (pending && backups) {
+        await pruneUpdateBackups(backups).catch((error: Error) => console.warn('Couldn’t remove old automatic backups. ' + error.message))
+      }
     } finally {
       await lock.close()
     }

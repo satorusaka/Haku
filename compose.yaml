@@ -47,11 +47,17 @@ services:
       timeout: 3s
       retries: 20
 
+  # Updates the database when a new version needs it, and saves it in backups first. It keeps the last three of those.
   migrate:
     logging: *haku-logging
     image: ${HAKU_IMAGE:-haku:local}
     command: ["migrate-v1"]
     restart: "no"
+    # Root can write in the backups folder whoever owns it, and needs no other privilege.
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
     depends_on:
       db:
         condition: service_healthy
@@ -64,7 +70,9 @@ services:
       HAKU_SERVING_PASSWORD_FILE: /run/haku/db-app/password
       HAKU_DB_ADMIN_USER: haku_bootstrap
       HAKU_DB_ADMIN_PASSWORD_FILE: /run/haku/db-admin/password
+      HAKU_BACKUPS_DIR: /backups
     volumes:
+      - ./backups:/backups
       - ./secrets/db-admin:/run/haku/db-admin:ro
       - ./secrets/db-migration:/run/haku/db-migration:ro
       - ./secrets/db-app:/run/haku/db-app:ro

@@ -6,6 +6,11 @@
 
 - `HAKU_OIDC_ONLY` is new and optional: `true` turns off passwords, so Studio signs in with your OpenID Connect provider only.
 
+### Migration steps
+
+- Replace `compose.yaml` with the one from this release. With it, Haku backs up the database before changing it. Going back to 0.3 needs that backup.
+- If `.env` has a `HAKU_IMAGE` line, set it to `ghcr.io/satorusaka/haku:0.4`.
+
 ### What’s new
 
 - **New weather widgets:** they all share one heading and even edges. **Today** is new: the whole day’s temperature as a curve, with the high, the low and a line at now. Weather is now called **Now**, and Daily forecast no longer comes three rows tall.
@@ -20,6 +25,7 @@
 - **Calendars page:** switch each calendar on or off, choose the one for public holidays and add a calendar, all in **Settings › Calendars**. New calendars always start on.
 - **Retire a connection in use:** its resources and the widgets that need them leave your displays with it. Studio lists them first.
 - **Single sign-on only:** with `HAKU_OIDC_ONLY=true`, Studio goes straight to your provider and Haku refuses passwords. It takes effect once the Owner has linked OpenID Connect in **Account settings**.
+- **Backups before updates:** Haku saves the database before an update changes it, and keeps the last three. If it can’t, it doesn’t update. From now on you update by changing the version in `.env`, and replace `compose.yaml` only when these notes say so.
 - **Less memory:** Haku itself uses about 120 MB less. Studio now counts only each integration’s own memory, so those numbers drop to about a third.
 - **Single sign-on:** Studio opens the page you asked for after you sign in, instead of always the Overview.
 

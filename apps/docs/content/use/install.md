@@ -97,4 +97,4 @@ sudo cp secrets/encryption/key /path/to/a/safe/place
 
 ## Change the Compose file
 
-Put your changes in `compose.override.yaml`, because an [update](update.md) replaces `compose.yaml`.
+Put your changes in `compose.override.yaml`, because an [update](update.md#replace-composeyaml) sometimes replaces `compose.yaml`.

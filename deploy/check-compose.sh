@@ -149,7 +149,7 @@ db_id=$(compose ps -q db)
 migrate_id=$(compose ps -aq migrate)
 test "$(docker inspect -f '{{len .HostConfig.PortBindings}}' "$app_id" "$db_id" "$migrate_id")" = "$(printf '1\n0\n0')"
 test "$(docker inspect -f '{{len .NetworkSettings.Networks}}' "$app_id" "$db_id")" = "$(printf '2\n1')"
-test "$(docker inspect -f '{{.Config.User}}' "$app_id" "$migrate_id")" = "$(printf 'node\nnode')"
+test "$(docker inspect -f '{{.Config.User}}' "$app_id" "$migrate_id")" = "$(printf 'node\n0:0')"
 test "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql"}}{{.Name}}{{end}}{{end}}' "$db_id")" = "${project}_v1_pg_data"
 test "$(docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$app_id" | awk NF | LC_ALL=C sort)" = \
   "$(printf '/run/haku/db-app\n/run/haku/encryption\n/var/cache/haku')"
@@ -353,6 +353,9 @@ if compose up -d haku; then
   exit 1
 fi
 verify_not_serving
+update_backups=("$workspace"/source/backups/*-before-update.dump)
+test "${#update_backups[@]}" = 1 && test -s "${update_backups[0]}"
+test "$(stat -c '%a %u' "${update_backups[0]}")" = "600 $(id -u)"
 compose logs --no-color db | grep 'division by zero'
 test "$(db_sql compose 'SELECT count(*) FROM haku_v1.migrations')" = "$migration_count"
 test "$(db_sql compose "SELECT to_regclass('haku_v1.compose_upgrade') IS NULL")" = t
@@ -364,14 +367,24 @@ HAKU_SMOKE_RESTORE_FIXTURE="$v1_restore_fixture" node deploy/smoke-v1-restore.mj
 
 compose stop haku
 export HAKU_IMAGE="$upgrade_image"
+if compose run --rm --no-deps -T -e HAKU_BACKUPS_DIR=/missing migrate >"$workspace/rejected.log" 2>&1; then
+  echo 'Expected a failed backup to stop the update.' >&2
+  exit 1
+fi
+grep -q 'Your data is unchanged' "$workspace/rejected.log"
+test "$(db_sql compose 'SELECT count(*) FROM haku_v1.migrations')" = "$migration_count"
 compose up --no-deps --force-recreate --exit-code-from migrate migrate
 compose up -d --wait --wait-timeout 90 haku
 refresh_upstream
 test "$(db_sql compose 'SELECT count(*) FROM haku_v1.migrations')" = "$((migration_count + 1))"
 HAKU_SMOKE_RESTORE_FIXTURE="$v1_restore_fixture" node deploy/smoke-v1-restore.mjs continuity
+# One from the failed upgrade and one from this. Starting again updates nothing, so it adds none.
+compose up --no-deps --force-recreate --exit-code-from migrate migrate
+update_backups=("$workspace"/source/backups/*-before-update.dump)
+test "${#update_backups[@]}" = 2
 
-echo 'Undo the upgrade: the earlier image with the backup, keeping sign-ins, pairings and saved credentials.'
-if compose run --rm -T restore "${backups[0]##*/}" >"$workspace/rejected.log" 2>&1; then
+echo 'Undo the upgrade: the earlier image with the automatic backup, keeping sign-ins, pairings and saved credentials.'
+if compose run --rm -T restore "${update_backups[1]##*/}" >"$workspace/rejected.log" 2>&1; then
   echo 'Expected the restore to refuse a database that is serving.' >&2
   exit 1
 fi
@@ -385,7 +398,7 @@ if compose run --rm -T restore broken.dump; then
   exit 1
 fi
 test "$(db_sql compose 'SELECT count(*) FROM haku_v1.migrations')" = "$((migration_count + 1))"
-compose run --rm -T restore "${backups[0]##*/}"
+compose run --rm -T restore "${update_backups[1]##*/}"
 test "$(db_sql compose "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE datname LIKE 'haku%'")" = haku_v1
 test "$(db_sql compose "SELECT has_database_privilege('haku_app', 'haku_v1', 'CREATE'), has_database_privilege('public', 'haku_v1', 'CONNECT')")" = 'f|f'
 ls "$workspace"/source/backups/*-before-restore.dump >/dev/null

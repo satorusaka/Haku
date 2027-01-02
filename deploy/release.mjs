@@ -1,6 +1,6 @@
 // What a release is made of, read from its tag, CHANGELOG.md and the changes since the last stable release.
 //
-//   node deploy/release.mjs changes              settings and migrations since the last stable release, for writing the notes
+//   node deploy/release.mjs changes              settings, migrations and compose.yaml since the last stable release, for writing the notes
 //   node deploy/release.mjs check <version>      whether the version and its notes can be released; prints the workflow's outputs
 //   node deploy/release.mjs branch <version> <branch>...   which of the branches that have the commit it is released from
 //   node deploy/release.mjs assets <version> <folder>   compose.yaml, example.env, notes.md and SHA256SUMS
@@ -88,6 +88,14 @@ export function settingChanges(before, after) {
   ]
 }
 
+/** Whether compose.yaml does anything new. Its comments don't count. */
+export function composeChanged(before, after) {
+  const lines = text => text.split(/\r?\n/).filter(line => line.trim() && !line.trim().startsWith('#')).join('\n')
+  return lines(before) !== lines(after)
+}
+
+const imageTag = version => version.candidate === undefined ? `${version.major}.${version.minor}` : version.text
+
 /**
  * The repository's compose.yaml, running a published image unless `.env` names another. A stable release runs its minor
  * version's tag, such as 0.1, so a pull brings the later fixes. A candidate runs itself.
@@ -95,15 +103,21 @@ export function settingChanges(before, after) {
 export function releasedCompose(compose, version) {
   const source = '${HAKU_IMAGE:-haku:local}'
   if (!compose.includes(source)) throw Error('compose.yaml no longer uses ' + source)
-  const tag = version.candidate === undefined ? `${version.major}.${version.minor}` : version.text
-  return compose.replaceAll(source, `\${HAKU_IMAGE:-${image}:${tag}}`)
+  return compose.replaceAll(source, `\${HAKU_IMAGE:-${image}:${imageTag(version)}}`)
+}
+
+/** The repository's example.env, naming the same version as its compose.yaml, so turning the line on changes nothing. */
+export function releasedExample(example, version) {
+  const line = /^# HAKU_IMAGE=.*$/m
+  if (!line.test(example)) throw Error('example.env no longer has a # HAKU_IMAGE= line')
+  return example.replace(line, `# HAKU_IMAGE=${image}:${imageTag(version)}`)
 }
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
 const releasedVersions = () => publishedVersions(git('tag', '--list', 'v*').split('\n'), process.env.HAKU_PUBLISHED_RELEASES)
 
 function changesSince(previous) {
-  if (!previous) return { settings: [], migrations: [] }
+  if (!previous) return { settings: [], migrations: [], compose: false }
   const tag = 'v' + previous.text
   const at = path => git('show', `${tag}:${path}`)
   const differences = git('diff', '--no-renames', '--name-status', tag, 'HEAD', '--', migrationsFolder).split('\n').filter(Boolean).map(line => line.split('\t'))
@@ -112,6 +126,7 @@ function changesSince(previous) {
   return {
     settings: settingChanges(settings(at('compose.yaml'), at('example.env')), settings(readFileSync('compose.yaml', 'utf8'), readFileSync('example.env', 'utf8'))),
     migrations: differences.map(([, path]) => path.slice(migrationsFolder.length)),
+    compose: composeChanged(at('compose.yaml'), readFileSync('compose.yaml', 'utf8')),
   }
 }
 
@@ -123,6 +138,9 @@ export function releaseProblems(version, previous, changes, notes) {
   }
   for (const { name, change } of changes.settings) {
     if (!new RegExp(`\\b${name}\\b`).test(notes)) problems.push(`The notes don’t mention ${name}, which was ${change} since ${previous.text}.`)
+  }
+  if (changes.compose && !/\bcompose\.yaml\b/.test(notes)) {
+    problems.push(`compose.yaml changed since ${previous.text}, and people keep theirs unless the notes say to replace it. Say whether they need the new one.`)
   }
   return problems
 }
@@ -151,10 +169,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const [command, text, folder] = process.argv.slice(2)
   if (command === 'changes') {
     const previous = releasedVersions().filter(item => item.candidate === undefined).toSorted(compareVersions).at(-1)
-    const { settings: changed, migrations } = changesSince(previous)
+    const { settings: changed, migrations, compose } = changesSince(previous)
     console.log(previous ? `Since ${previous.text}` : 'There is no stable release yet.')
     for (const { name, change } of changed) console.log(`Setting ${change}: ${name}`)
     for (const name of migrations) console.log('Migration: ' + name)
+    if (compose) console.log('compose.yaml changed')
   } else if (command === 'branch') {
     const version = parseVersion(text ?? '')
     if (!version) throw Error('Usage: node deploy/release.mjs branch <version> <branch>...')
@@ -171,7 +190,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       else console.log([`version=${version.text}`, `previous=${previous?.text ?? ''}`, `latest=${latest}`, `prerelease=${version.candidate !== undefined}`, `tags=${tags.join(' ')}`].join('\n'))
     } else {
       mkdirSync(folder)
-      const files = { 'compose.yaml': releasedCompose(readFileSync('compose.yaml', 'utf8'), version), 'example.env': readFileSync('example.env', 'utf8') }
+      const files = { 'compose.yaml': releasedCompose(readFileSync('compose.yaml', 'utf8'), version), 'example.env': releasedExample(readFileSync('example.env', 'utf8'), version) }
       for (const [name, content] of Object.entries(files)) writeFileSync(join(folder, name), content)
       writeFileSync(join(folder, 'SHA256SUMS'), Object.entries(files).map(([name, content]) => `${createHash('sha256').update(content).digest('hex')}  ${name}\n`).join(''))
       writeFileSync(join(folder, 'notes.md'), notes + '\n')
